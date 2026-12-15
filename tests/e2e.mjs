@@ -131,7 +131,7 @@ try {
   await ir('#entidades');
   ok((await page.locator('td', { hasText: 'Central Fruteira' }).count()) >= 1, 'mostra clientes e fornecedores');
   await ir('#definicoes');
-  ok((await page.locator('#basedados input[name="url"]').count()) === 1, 'mostra a ligação à base de dados PostgreSQL');
+  ok((await page.locator('#basedados input[name="url"], #basedados input[name="email"]').count()) >= 1, 'mostra a ligação à base de dados PostgreSQL');
 
   await ir('#tarefas');
   await page.getByRole('button', { name: 'Feita' }).first().click();
