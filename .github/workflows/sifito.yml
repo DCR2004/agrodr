@@ -1,0 +1,47 @@
+name: Catálogo SIFITO
+
+# Descarrega todas as semanas a lista pública de produtos fitofarmacêuticos autorizados
+# (sifito.dgav.pt, DGAV) e grava-a em dados/sifito/. Se mudou, faz commit e volta a publicar o site.
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sifito
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Descarregar do SIFITO
+        run: node scripts/sifito.mjs
+      - name: Gravar alterações
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dados/sifito
+          if git diff --cached --quiet; then
+            echo "mudou=nao" >> "$GITHUB_OUTPUT"
+            echo "Catálogo sem alterações."
+          else
+            git commit -m "Catálogo SIFITO atualizado ($(date -u +%Y-%m-%d))"
+            git push
+            echo "mudou=sim" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publicar o site com o catálogo novo
+        if: steps.commit.outputs.mudou == 'sim'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref main

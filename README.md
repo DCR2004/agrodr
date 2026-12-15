@@ -1,76 +1,126 @@
 # AgroGestor
 
-Gestão agrícola para pomares e vinha, em português, que funciona no navegador e no telemóvel, mesmo sem rede no campo.
+Sistema de gestão agrícola para pomares, vinha e viveiros, em português. Funciona no navegador e no telemóvel, mesmo sem rede no campo.
 
 **Abrir a aplicação:** https://dcr2004.github.io/agrogestor/
 
 ## O que faz
 
 - **Caderno de campo** com 8 tipos de registo: pulverização, fertilização, operação cultural, colheita, rega, observação, análise e controlo biológico.
-- **Custo automático de cada atividade:** horas de cada trabalhador e máquina × custo/hora, produtos ao preço médio de compra e serviços contratados, repartido pelas subparcelas conforme a área.
-- **Stock de produtos** com preço médio, desconto automático a cada aplicação, stock mínimo e validade dos lotes.
-- **Vendas e outras receitas** (subsídios, serviços prestados), com a receita atribuída a cada subparcela pelo lote ou pela colheita da mesma fruta nos dias anteriores à venda.
-- **Rentabilidade** por subparcela, cultura, hectare e quilo, com o preço de equilíbrio (custo por kg). Os custos gerais podem ficar à parte ou ser repartidos por área ou por nº de plantas. Os investimentos são amortizados pela vida útil.
-- **Previsto e real:** a produção e o preço previstos de cada subparcela, comparados com o que aconteceu.
-- **Alertas e automatismos:**
-  - intervalo de segurança (com aviso se se colher dentro dele);
-  - dose acima do máximo e número máximo de aplicações;
-  - stock baixo ou negativo e validade dos produtos;
-  - manutenção das máquinas pelas horas de trabalho;
-  - tarefas em atraso, geada e vendas sem valor.
-- **Tarefas** com responsável e repetição automática.
-- **Rastreabilidade de lotes:** colheitas, tratamentos nas subparcelas de origem (com verificação do intervalo de segurança) e vendas.
-- **Clima** com dados do [Open-Meteo](https://open-meteo.com/):
-  - previsão de 7 dias e janelas de pulverização;
-  - horas de frio e graus-dia acumulados;
-  - necessidade de rega por subparcela (ET0 × Kc − chuva).
-- **Relatórios em CSV:**
-  - caderno de campo;
+- **Custo automático de cada atividade.** Soma:
+  - as horas de cada trabalhador e máquina × o custo por hora;
+  - os produtos ao preço médio de compra;
+  - os serviços contratados.
+
+  O custo é repartido pelas subparcelas conforme a área.
+- **Catálogo SIFITO (DGAV).** Tem os cerca de 1 900 produtos fitofarmacêuticos autorizados em Portugal e os seus cerca de 75 000 usos, atualizados sozinhos todas as semanas.
+  - Procura por nome, substância ativa, n.º de autorização, cultura e função.
+  - Ao adicionar um produto, a ficha vem preenchida com o IS, a dose máxima e o n.º de aplicações das suas culturas.
+  - Cada pulverização é verificada contra os usos autorizados na cultura de cada subparcela: dose por ha e por hL, número de aplicações, alvo e prazo de utilização.
+  - Há um alerta quando a autorização de um produto em stock está a terminar, ou quando o produto sai do SIFITO.
+- **Relatórios em PDF, Excel e CSV**, com gráficos:
+  - caderno de campo oficial, com n.º de autorização, aplicador e assinatura;
+  - lucros e prejuízos por hectare, cultura e subparcela;
+  - custos de produção;
   - atividades;
-  - rentabilidade;
-  - inventário;
-  - entradas e saídas de dinheiro.
-- **Cópia de segurança e importação:**
-  - cópia de segurança em JSON;
-  - importação da extração do Wisecrop.
+  - colheitas;
+  - vendas;
+  - inventário e movimentos;
+  - nutrientes N-P-K aplicados;
+  - fitossanidade;
+  - rega;
+  - mão de obra;
+  - máquinas.
+- **Base de dados PostgreSQL** (Supabase):
+  - contas de utilizador;
+  - várias pessoas por exploração (dono, editor, leitor);
+  - segurança por linha;
+  - vistas SQL para consultas.
 
-## Onde ficam os dados
+  A aplicação continua a funcionar sem rede e envia as alterações quando volta a ligação.
+- **Stock de produtos** com preço médio, desconto automático a cada aplicação, stock mínimo e validade dos lotes.
+- **Vendas e outras receitas** (subsídios, serviços prestados). A receita é atribuída a cada subparcela pelo lote, ou pela colheita da mesma fruta nos dias anteriores à venda.
+- **Rentabilidade** por subparcela, cultura, hectare e quilo, com o custo por kg.
+  - Os custos gerais podem ficar à parte, ou ser repartidos por área ou pelo n.º de plantas.
+  - Os investimentos são amortizados pela vida útil.
+- **Rega:**
+  - setores com caudal;
+  - registo de regas e fertirregas, com os m³ calculados pelo caudal × horas;
+  - plano de rega por setor em horas (ET0 × Kc − chuva).
+- **Fitossanidade:**
+  - quadro «pode colher hoje?» por subparcela;
+  - substâncias ativas aplicadas;
+  - observações de pragas.
+- **Alertas:**
+  - intervalo de segurança;
+  - dose e número de aplicações;
+  - stock e validade;
+  - autorizações SIFITO;
+  - manutenção das máquinas;
+  - tarefas em atraso;
+  - geada;
+  - vendas sem valor.
+- **Tarefas, rastreabilidade de lotes, clientes e fornecedores.**
+- **Clima** com o [Open-Meteo](https://open-meteo.com/): previsão de 7 dias, janelas de pulverização, horas de frio e graus-dia.
+- **Importação do Wisecrop** e cópia de segurança em JSON.
 
-Os registos ficam no navegador de cada dispositivo. Nada é enviado para este repositório.
+## Base de dados
 
-Para ter os mesmos dados no telemóvel e no computador, e uma cópia com histórico, ligue a **sincronização com o GitHub** em *Automatismos e definições*:
+O esquema está em [`db/schema.sql`](db/schema.sql).
 
-1. Crie um repositório **privado**, por exemplo `agrogestor-dados`.
-2. Crie um [token fine-grained](https://github.com/settings/personal-access-tokens/new) só para esse repositório, com a permissão *Contents: Read and write*.
-3. Escreva o utilizador, o repositório e o token na aplicação. O token fica guardado apenas nesse navegador.
+- **Tabelas:**
+  - `exploracoes`;
+  - `membros`, com o papel de cada pessoa;
+  - `registos`: uma linha por registo da aplicação, com os campos em JSON.
+- **Vistas com colunas:**
+  - `v_subparcelas`;
+  - `v_produtos`;
+  - `v_atividades`;
+  - `v_aplicacoes`;
+  - `v_horas`;
+  - `v_vendas`;
+  - `v_compras`;
+  - `v_custos`;
+  - `v_resumo`.
+- **Regras de acesso por linha (RLS):** cada utilizador só vê as explorações de que é membro. Os leitores não alteram nada.
+- **Alterações em vários dispositivos:** vence a mais recente. O servidor ignora uma alteração mais antiga do que a que tem guardada.
 
-A aplicação grava o ficheiro `agrogestor-dados.json` nesse repositório. Em cada registo, a versão mais recente ganha, e os registos apagados também se sincronizam.
+Para instalar:
 
-## Importar do Wisecrop
+1. Crie um projeto em [supabase.com](https://supabase.com).
+2. No *SQL Editor*, corra o ficheiro `db/schema.sql`. Pode voltar a corrê-lo sem perder dados.
+3. Em *Project Settings › API*, copie o endereço do projeto e a chave pública (*anon* ou *publishable*).
+4. Ponha-os em `config.js`, ou escreva-os na aplicação em *Automatismos e definições › Base de dados*.
+5. Crie a conta e a exploração na aplicação. Os registos que já estão no dispositivo são enviados para a base de dados.
 
-O comando de relatório de custos do Claude extrai do Wisecrop as subparcelas, os custos por subparcela, as colheitas e as vendas para um ficheiro JSON. Em *Relatórios e dados › Importar*, escolha esse ficheiro:
+A chave pública pode estar no código da página: quem protege os dados são as regras de acesso.
 
-- as compras e as vendas ficam separadas;
-- as alfaias e as infraestruturas passam a investimentos amortizados;
-- as colheitas registadas num grupo são repartidas pelas subparcelas do grupo.
+## Catálogo SIFITO
+
+A ação [`Catálogo SIFITO`](.github/workflows/sifito.yml) corre todas as segundas-feiras e pode também ser lançada à mão em *Actions*. Funciona assim:
+
+1. Lê as listas públicas de produtos e de usos autorizados do [SIFITO](https://sifito.dgav.pt) da DGAV.
+2. Compacta-as em `dados/sifito/`, com uma lista de produtos, um índice por cultura e um ficheiro de usos por produto.
+3. Se o catálogo mudou, faz commit e volta a publicar o site.
+
+Se o SIFITO devolver muito menos registos do que da última vez, a ação recusa substituir o catálogo.
+
+## Sincronização com o GitHub (opcional)
+
+Em alternativa, ou além da base de dados, os registos podem ser copiados para um ficheiro JSON num repositório GitHub **privado** seu, com histórico. Precisa de um [token fine-grained](https://github.com/settings/personal-access-tokens/new) só para esse repositório, com *Contents: Read and write*. O token fica guardado apenas no navegador.
 
 ## Testes
 
-Cada envio para o GitHub corre três verificações (ver *Actions*):
+Cada envio corre três verificações (ver *Actions*):
 
-- **Testes dos cálculos:** `npm test`.
-- **Teste no navegador:** `npm run e2e`. Simula um utilizador com os dados de exemplo: regista um tratamento com dose errada e corrige-a, confirma o stock e os alertas, marca uma tarefa recorrente, exporta, importa, recarrega e verifica o ecrã do telemóvel.
-- **O mesmo teste no site publicado**, depois de cada publicação no GitHub Pages.
+1. Testes dos cálculos, dos relatórios (PDF, Excel, CSV), do SIFITO e da base de dados: `npm test`.
+2. Teste num navegador real com o Playwright: `npm run e2e`. Usa a exploração de exemplo, o catálogo SIFITO, os relatórios, a rega, o telemóvel e a importação do Wisecrop.
+3. O mesmo teste no site publicado no GitHub Pages.
 
-## Ideias de outros sistemas
+Bibliotecas incluídas em `vendor/`: [jsPDF](https://github.com/parallax/jsPDF) e [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable), ambas com licença MIT. O Excel é gerado sem bibliotecas externas.
 
-O desenho segue o Wisecrop e alguns sistemas livres:
-
-- o [farmOS](https://github.com/farmOS/farmOS), com registos ligados a ativos e uso sem rede;
-- o [LiteFarm](https://github.com/LiteFarmOrg/LiteFarm), com lucro por cultura e receitas e despesas personalizadas;
-- o [Ekylibre](https://github.com/ekylibre/ekylibre), com custos por intervenção;
-- o [Tania](https://github.com/usetania/tania).
+Fonte dos dados fitofarmacêuticos: SIFITO, DGAV. Confirme sempre o rótulo do produto antes de aplicar.
 
 ## Licença
 
-MIT
+MIT.

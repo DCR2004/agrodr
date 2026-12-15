@@ -1,0 +1,98 @@
+// Testes dos relatórios (PDF, Excel, CSV) com a exploração de exemplo.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const C = require('../calc.js');
+const R = require('../relatorios.js');
+const XL = require('../xlsx-lite.js');
+const cfg = { camp_inicio: '10-01', custo_hora: 7.5, janela_dias: 10, reparticao: 'nao', invest_modo: 'amortizar', auto: {} };
+const hoje = '2026-12-15';
+const E = C.exemplo(hoje);
+const S = {}; ['sub', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'atv', 'cfg', 'setor', 'ent'].forEach((k) => { S[k] = E[k] || []; });
+const y = C.camp(hoje, cfg) - 1;
+
+// Lê um ZIP sem compressão e devolve { nome: texto }; confirma assinaturas e CRC.
+function unzip(b) {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength); const out = {}; let p = 0;
+  const crcT = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  while (dv.getUint32(p, true) === 0x04034b50) {
+    const crc = dv.getUint32(p + 14, true), tam = dv.getUint32(p + 18, true), nl = dv.getUint16(p + 26, true);
+    const nome = new TextDecoder().decode(b.subarray(p + 30, p + 30 + nl)); const d = b.subarray(p + 30 + nl, p + 30 + nl + tam);
+    let c = 0xffffffff; for (const x of d) c = crcT[(c ^ x) & 0xff] ^ (c >>> 8); assert.equal((c ^ 0xffffffff) >>> 0, crc, 'CRC de ' + nome);
+    out[nome] = new TextDecoder().decode(d); p += 30 + nl + tam;
+  }
+  assert.equal(dv.getUint32(b.length - 22, true), 0x06054b50, 'fim do ZIP');
+  return out;
+}
+
+test('todos os relatórios geram-se sem erros', () => {
+  for (const [id] of R.LISTA) {
+    const rp = R.gerar(id, S, cfg, y, hoje, { agora: '2026-12-15T12:00:00Z' });
+    assert.ok(rp.titulo && rp.secoes.length, id);
+    rp.secoes.filter((s) => s.cols).forEach((s) => s.rows.forEach((r) => assert.equal(r.length, s.cols.length, id + ' / ' + s.titulo)));
+  }
+});
+
+test('lucros e prejuízos batem com o cálculo de rentabilidade', () => {
+  const r = C.rentab(S, y, cfg);
+  const rp = R.gerar('rentabilidade', S, cfg, y, hoje);
+  assert.equal(rp.kpis.find((k) => k[0] === 'Resultado')[1], r.resultado);
+  const sub = rp.secoes.find((s) => s.titulo === 'Por subparcela');
+  const soma = sub.rows.reduce((t, x) => t + x[7], 0);
+  assert.ok(Math.abs(soma - r.rows.filter((x) => x.receita || x.despesa || x.area).reduce((t, x) => t + x.resultado, 0)) < 0.05);
+  assert.ok(rp.secoes.some((s) => s.tipo === 'grafico' && /hectare, por cultura/.test(s.titulo)));
+});
+
+test('caderno de campo traz as aplicações com IS e aplicador', () => {
+  const rp = R.gerar('caderno', S, cfg, y, hoje);
+  const t = rp.secoes[0];
+  assert.equal(t.rows.length, 2);
+  const iIS = t.cols.findIndex((c) => c.h.startsWith('IS')), iAp = t.cols.findIndex((c) => c.h === 'Aplicador');
+  assert.ok(t.rows.every((r) => r[iIS] > 0));
+  assert.ok(t.rows.some((r) => /AP-0000/.test(r[iAp])));
+});
+
+test('rega usa o caudal do setor quando falta o volume', () => {
+  const rp = R.gerar('rega', S, cfg, y, hoje);
+  const reg = rp.secoes.find((s) => s.titulo === 'Registos de rega');
+  assert.equal(reg.rows.length, 2);
+  assert.equal(reg.rows[0][4], 48); // 6 h × 8 m³/h
+});
+
+test('nutrientes aplicados (N-P-K)', () => {
+  const rp = R.gerar('fertilizacao', S, cfg, y, hoje);
+  const n = rp.kpis.find((k) => k[0] === 'N aplicado')[1];
+  assert.ok(Math.abs(n - (450 + 60) * 0.15) < 0.01, 'N total = (450 + 60) kg × 15 %');
+});
+
+test('Excel válido: ZIP, folhas e números', () => {
+  const rp = R.gerar('rentabilidade', S, cfg, y, hoje);
+  const z = unzip(R.xlsx(rp));
+  assert.ok(z['xl/workbook.xml'].includes('<sheet name="Resumo"'));
+  const folhas = Object.keys(z).filter((k) => k.startsWith('xl/worksheets/'));
+  assert.equal(folhas.length, 1 + rp.secoes.filter((s) => s.cols).length);
+  assert.ok(/<c r="B\d+" s="7"><v>-?\d/.test(z['xl/worksheets/sheet1.xml']), 'valores em euros como números');
+  const b = XL.livro([{ nome: 'a/b[c]', cols: [{ h: 'x', f: 'txt' }], rows: [['<&>']] }]);
+  const z2 = unzip(b);
+  assert.ok(z2['xl/workbook.xml'].includes('name="a b c"'));
+  assert.ok(z2['xl/worksheets/sheet1.xml'].includes('&lt;&amp;&gt;'));
+});
+
+test('CSV com ponto e vírgula e vírgula decimal', () => {
+  const csv = R.csv(R.gerar('vendas', S, cfg, y, hoje));
+  assert.ok(csv.startsWith('﻿'));
+  assert.ok(/;9310;|;9310,?\d*;/.test(csv) || csv.includes('9310'));
+  assert.ok(!/\d\.\d{2};/.test(csv.split('\r\n').slice(3).join('\n')), 'sem ponto decimal');
+});
+
+test('PDF com jsPDF quando disponível', async (t) => {
+  let jsPDF, autoTable;
+  try { ({ jsPDF } = require('jspdf')); ({ autoTable } = require('jspdf-autotable')); } catch (e) { t.skip('jspdf não instalado'); return; }
+  const rp = R.gerar('rentabilidade', S, cfg, y, hoje);
+  const doc = R.pdf(rp, jsPDF, autoTable);
+  const pdf = Buffer.from(doc.output('arraybuffer'));
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(doc.internal.getNumberOfPages() >= 1);
+  assert.equal(R.limpa('−1 234 €'), '-1 234 €');
+});

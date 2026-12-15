@@ -31,7 +31,7 @@ test('custo de uma atividade: horas, máquinas e produtos ao preço médio', () 
 test('stock desce com cada aplicação', () => {
   const st = C.stock(exemplo());
   perto(st['ex-p1'].stock, 10 - 4 - 3);
-  perto(st['ex-p3'].stock, 600 - 450);
+  perto(st['ex-p3'].stock, 600 - 450 - 60); // adubação e fertirrega
 });
 
 test('receita atribuída por lote e por janela de preço', () => {

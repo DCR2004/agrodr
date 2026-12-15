@@ -1,14 +1,17 @@
 {
   "name": "agrogestor",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Gestão agrícola: caderno de campo, custos, stock, vendas e rentabilidade por subparcela.",
+  "description": "Gestão agrícola: caderno de campo, custos, stock, vendas, rentabilidade por subparcela, catálogo SIFITO, relatórios PDF e Excel e base de dados PostgreSQL.",
   "scripts": {
-    "test": "node --test tests/calc.test.mjs",
+    "test": "node --test tests/*.test.mjs",
     "e2e": "node tests/e2e.mjs",
-    "site": "rm -rf site && mkdir site && cp index.html calc.js app.js sw.js manifest.webmanifest icon-192.png icon-512.png site/ && touch site/.nojekyll"
+    "sifito": "node scripts/sifito.mjs",
+    "site": "rm -rf site && mkdir site && cp index.html config.js calc.js sifito-core.js xlsx-lite.js relatorios.js db-supabase.js app.js modulos.js sw.js manifest.webmanifest icon-192.png icon-512.png site/ && cp -r vendor site/vendor && mkdir -p site/db && cp db/schema.sql site/db/ && (test -d dados && cp -r dados site/dados || true) && touch site/.nojekyll"
   },
   "devDependencies": {
+    "jspdf": "4.2.1",
+    "jspdf-autotable": "5.0.9",
     "playwright": "1.63.0"
   },
   "license": "MIT"

@@ -1,0 +1,338 @@
+// AgroGestor — módulos: catálogo SIFITO, relatórios PDF/Excel, rega, fitossanidade, entidades e base de dados.
+(function () {
+  const AG = window.AG; if (!AG) return;
+  const { esc, $, L, S, cfg, hoje, gravar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, kpi, vazio, ls, N } = AG;
+  const render = () => AG.render();
+  const CONF = window.AG_CONFIG || {};
+
+  // ---------- menu ----------
+  const meter = (depois, novas) => { const i = VIEWS.findIndex((v) => v[0] === depois); VIEWS.splice(i + 1, 0, ...novas); };
+  meter('clima', [['fitossanidade', 'Fitossanidade'], ['rega', 'Rega']]);
+  meter('stock', [['sifito', 'Catálogo SIFITO']]);
+  meter('recursos', [['entidades', 'Clientes e fornecedores']]);
+  const iD = VIEWS.findIndex((v) => v[0] === 'dados'); VIEWS.splice(iD, 1, ['relatorios', 'Relatórios PDF e Excel'], ['dados', 'Importar e cópias']);
+
+  // ---------- catálogo SIFITO ----------
+  const SIF = { meta: null, produtos: null, culturas: null, idx: null, usos: {}, erro: '', estado: 'por carregar', q: ls.get('sif_q') || '', cult: ls.get('sif_cult') || '', func: '', validos: true, sel: '', pag: 0 };
+  AG.SIF = SIF;
+  const sifBase = () => { const c = cfg(); if (c.sifito_url) return String(c.sifito_url).replace(/\/?$/, '/'); if (CONF.sifito_url) return CONF.sifito_url; if (/^https?:$/.test(location.protocol) && !AG.CLAUDE) return new URL('dados/sifito/', location.href).href; return 'https://dcr2004.github.io/agrogestor/dados/sifito/'; };
+  async function sifCarregar() {
+    if (SIF.estado === 'a carregar' || SIF.estado === 'pronto') return;
+    SIF.estado = 'a carregar';
+    try {
+      const b = sifBase(); const get = async (f) => { const r = await fetch(b + f, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status === 404 ? 'o catálogo ainda não foi descarregado' : 'erro ' + r.status); return r.json(); };
+      const [meta, produtos, culturas] = await Promise.all([get('meta.json'), get('produtos.json'), get('culturas.json')]);
+      Object.assign(SIF, { meta, produtos, culturas, estado: 'pronto', erro: '' });
+      SIF.idx = new Map(produtos.map((p) => [p.k, p]));
+      SIF.porCult = new Map(culturas.nomes.map((n, i) => [n, new Set(culturas.produtos[i])]));
+      let dl = document.getElementById('sifito-culturas'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'sifito-culturas'; document.body.appendChild(dl); }
+      dl.innerHTML = culturas.nomes.map((n) => '<option value="' + esc(n) + '">').join('');
+    } catch (e) { SIF.estado = 'erro'; SIF.erro = e.message || 'sem ligação'; }
+    render();
+  }
+  async function sifUsos(k) {
+    if (SIF.usos[k]) return SIF.usos[k];
+    const r = await fetch(sifBase() + 'u/' + k.replace(/[^A-Za-z0-9_-]/g, '_') + '.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error('erro ' + r.status);
+    const f = await r.json(); SIF.usos[k] = { info: f.info || {}, usos: SF.expandir(f) };
+    return SIF.usos[k];
+  }
+  const nomesCult = () => (SIF.culturas ? SIF.culturas.nomes : []);
+  const cultSub = (s) => SF.culturaSifito(s, nomesCult());
+  const cultExp = () => [...new Set(L('sub').map(cultSub).filter(Boolean))].sort();
+  const valido = (p, h) => !p.lu || p.lu >= h;
+  const unProd = (us) => { const c = {}; us.forEach((u) => { const d = SF.dose(u.dose) || SF.dose(u.concentracao); if (d) { const x = /^m?l$/i.test(d.un) ? 'L' : /^k?g$/i.test(d.un) ? 'kg' : d.un; c[x] = (c[x] || 0) + 1; } }); return Object.entries(c).sort((a, b) => b[1] - a[1]).map((x) => x[0])[0] || 'L'; };
+
+  async function sifAdicionar(k) {
+    const p = SIF.idx && SIF.idx.get(k); if (!p) return;
+    let U; try { U = await sifUsos(k); } catch (e) { toast('Não consegui ler os usos de ' + p.n + '.'); return; }
+    const cs = cultExp().flatMap(SF.compat).map(SF.norm);
+    const rel = U.usos.filter((u) => cs.includes(SF.norm(u.cultura))); const base = rel.length ? rel : U.usos;
+    const un = unProd(base);
+    const doses = base.map((u) => SF.dose(u.dose)).filter((d) => d && d.base === 'ha').map((d) => SF.conv(d.max, d.un, un)).filter((v) => v != null);
+    const ex = L('prod').find((x) => x.sifito_k === k) || {};
+    const o = { ...ex, nome: ex.nome || p.n, tipo: 'Fitossanitário', unidade: ex.unidade || un, substancia: p.sa, num_aut: p.t + ' ' + p.num, titular: p.tit, formulacao: [p.f, p.teor].filter(Boolean).join(' · '), func: p.func || '', validade_aut: p.lu, is_dias: Math.max(0, ...base.map((u) => N(u.is_dias))) || '', dose_max_ha: doses.length ? Math.round(Math.max(...doses) * 1000) / 1000 : '', max_apl: Math.max(0, ...base.map((u) => N(u.max_n))) || '', sifito_k: k, sifito_em: SIF.meta ? SIF.meta.atualizado.slice(0, 10) : '' };
+    await gravar('prod', o);
+    toast((ex.id ? 'Ficha de ' : '') + p.n + (ex.id ? ' atualizada com o SIFITO.' : ' adicionado aos seus produtos, com IS, dose máxima e n.º de aplicações das suas culturas.'));
+  }
+
+  RENDER.sifito = () => {
+    if (SIF.estado === 'por carregar') sifCarregar();
+    const h = hoje();
+    const ctl = '<a class="b" href="https://sifito.dgav.pt/divulgacao/produtos" target="_blank" rel="noopener" style="display:inline-flex;align-items:center">Abrir o SIFITO</a>';
+    if (SIF.estado !== 'pronto') return { t: 'Catálogo SIFITO', s: 'Produtos fitofarmacêuticos autorizados em Portugal (DGAV)', ctl, h: '<div class="card">' + (SIF.estado === 'erro' ? '<p class="neg">Não foi possível ler o catálogo: ' + esc(SIF.erro) + '.</p><p class="mut">O catálogo é descarregado do SIFITO todas as semanas pela ação automática «Catálogo SIFITO» do repositório e publicado com a aplicação. Se acabou de instalar, corra essa ação uma vez no separador Actions do GitHub.</p><button class="b" data-act="sif-tentar">Tentar de novo</button>' : '<p class="mut">A carregar o catálogo…</p>') + '</div>' };
+    const cults = cultExp();
+    let lista = SIF.produtos;
+    if (SIF.validos) lista = lista.filter((p) => valido(p, h));
+    if (SIF.cult) { const ks = new Set(SF.compat(SIF.cult).flatMap((c) => [...(SIF.porCult.get(c) || [])])); lista = lista.filter((p) => ks.has(p.k)); }
+    if (SIF.func) lista = lista.filter((p) => SF.norm(p.func).includes(SF.norm(SIF.func)));
+    if (SIF.q) { const q = SF.norm(SIF.q); lista = lista.filter((p) => SF.norm(p.n + ' ' + p.sa + ' ' + p.num + ' ' + p.tit).includes(q)); }
+    const meus = new Map(L('prod').filter((x) => x.sifito_k).map((x) => [x.sifito_k, x]));
+    const POR = 60, pag = Math.min(SIF.pag, Math.max(0, Math.ceil(lista.length / POR) - 1));
+    const funcs = ['Inseticida', 'Acaricida', 'Fungicida', 'Herbicida', 'Nematodicida', 'Moluscicida', 'Regulador de crescimento', 'Rodenticida'];
+    const det = SIF.sel ? detalhe(SIF.sel, h) : '';
+    return {
+      t: 'Catálogo SIFITO', s: fmt0.format(SIF.meta.produtos) + ' produtos e ' + fmt0.format(SIF.meta.usos) + ' usos autorizados · atualizado do SIFITO a ' + String(SIF.meta.atualizado).slice(0, 10).split('-').reverse().join('/'), ctl,
+      h: det + '<div class="card"><div class="row" style="gap:10px;align-items:flex-end">'
+        + '<label style="flex:2;min-width:220px">Procurar (nome, substância, n.º, titular)<input id="sif-q" type="search" value="' + esc(SIF.q) + '" placeholder="ex.: cobre, captana, 1860"></label>'
+        + '<label style="flex:1;min-width:180px">Cultura<input id="sif-cult" list="sifito-culturas" value="' + esc(SIF.cult) + '" placeholder="todas"></label>'
+        + '<label style="flex:1;min-width:160px">Função<select id="sif-func"><option value="">todas</option>' + funcs.map((f) => '<option' + (SIF.func === f ? ' selected' : '') + '>' + f + '</option>').join('') + '</select></label>'
+        + '<label class="row" style="font-size:14px;color:var(--mut);flex:none"><input type="checkbox" id="sif-val" style="width:auto;min-height:0"' + (SIF.validos ? ' checked' : '') + '> Só os que ainda se podem utilizar</label></div>'
+        + (cults.length ? '<div class="chips" style="margin-top:10px"><span class="mut" style="font-size:14px">As suas culturas:</span>' + cults.map((c) => '<button class="chip ' + (SIF.cult === c ? 'on' : '') + '" data-act="sif-cult" data-v="' + esc(c) + '">' + esc(c) + '</button>').join('') + (SIF.cult ? '<button class="chip" data-act="sif-cult" data-v="">Todas</button>' : '') + '</div>' : '')
+        + '</div><div class="card"><h2>' + fmt0.format(lista.length) + ' produtos' + (SIF.cult ? ' autorizados em ' + esc(SIF.cult) + (SF.compat(SIF.cult).length > 1 ? ' (inclui ' + esc(SF.compat(SIF.cult).slice(1).join(', ')) + ')' : '') : '') + '</h2>'
+        + (lista.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Substância ativa</th><th>Função</th><th>Titular</th><th>N.º</th><th>Utilizar até</th><th class="n">Culturas</th><th></th></tr></thead><tbody>'
+          + lista.slice(pag * POR, pag * POR + POR).map((p) => '<tr><td><b>' + esc(p.n) + '</b>' + (p.br ? ' <span class="tag">baixo risco</span>' : '') + (p.cs ? ' <span class="tag">candidato a substituição</span>' : '') + (meus.has(p.k) ? ' <span class="tag pos">nos seus produtos</span>' : '') + '<div class="mut" style="font-size:13px">' + esc([p.f, p.teor, p.util].filter(Boolean).join(' · ')) + '</div></td><td>' + esc(p.sa) + '</td><td>' + esc(p.func || '') + '</td><td>' + esc(p.tit) + '</td><td>' + esc(p.t + ' ' + p.num) + '</td><td class="d ' + (valido(p, h) ? '' : 'neg') + '">' + esc((p.lu || '').split('-').reverse().join('/')) + '</td><td class="n">' + fmt0.format(p.nc || 0) + '</td><td class="n"><button class="b s" data-act="sif-ver" data-k="' + esc(p.k) + '">Usos</button> <button class="b s p" data-act="sif-add" data-k="' + esc(p.k) + '">' + (meus.has(p.k) ? 'Atualizar' : 'Adicionar') + '</button></td></tr>').join('') + '</tbody></table></div>'
+          + (lista.length > POR ? '<div class="row" style="margin-top:10px;justify-content:space-between"><button class="b s" data-act="sif-pag" data-v="' + (pag - 1) + '"' + (pag ? '' : ' disabled') + '>‹ Anteriores</button><span class="mut">' + (pag * POR + 1) + '–' + Math.min(lista.length, pag * POR + POR) + ' de ' + fmt0.format(lista.length) + '</span><button class="b s" data-act="sif-pag" data-v="' + (pag + 1) + '"' + (pag * POR + POR < lista.length ? '' : ' disabled') + '>Seguintes ›</button></div>' : '')
+          : '<p class="mut">Nenhum produto com estes filtros.</p>') + '</div>'
+        + '<p class="mut" style="font-size:13px">Fonte: SIFITO – Sistema de Gestão das Autorizações de Produtos Fitofarmacêuticos, DGAV (sifito.dgav.pt). Confirme sempre o rótulo do produto antes de aplicar.</p>',
+    };
+  };
+  function detalhe(k, h) {
+    const p = SIF.idx.get(k); if (!p) return '';
+    const U = SIF.usos[k];
+    if (!U) { sifUsos(k).then(render, () => { toast('Não consegui ler os usos.'); }); return '<div class="card"><p class="mut">A carregar os usos de ' + esc(p.n) + '…</p></div>'; }
+    const cs = SIF.cult ? SF.compat(SIF.cult).map(SF.norm) : null;
+    const us = cs ? U.usos.filter((u) => cs.includes(SF.norm(u.cultura))) : U.usos;
+    const lin = us.slice(0, 400).map((u) => '<tr><td>' + esc(u.cultura) + '</td><td>' + esc(u.inimigo) + (u.inimigo_cient ? '<div class="mut" style="font-size:12px"><i>' + esc(u.inimigo_cient) + '</i></div>' : '') + '</td><td>' + esc([u.dose, u.concentracao].filter(Boolean).join(' · ')) + '</td><td>' + esc(u.calda) + '</td><td>' + esc(u.max_aplic) + '</td><td>' + esc(u.is_ir) + '</td><td style="min-width:220px">' + esc(u.epoca) + (u.condicoes ? '<div class="mut" style="font-size:12px">' + esc(u.condicoes) + '</div>' : '') + '</td><td>' + esc(u.local) + (u.uso_menor ? ' · uso menor' : '') + '</td></tr>').join('');
+    return '<div class="card" id="sif-det"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin-bottom:4px">' + esc(p.n) + '</h2><div class="mut">' + esc([p.t + ' ' + p.num, p.sa + (p.teor ? ' ' + p.teor : ''), p.f, p.tit].filter(Boolean).join(' · ')) + '</div></div><div class="row"><button class="b p" data-act="sif-add" data-k="' + esc(k) + '">Adicionar aos meus produtos</button><button class="b" data-act="sif-fechar">Fechar</button></div></div>'
+      + '<p style="margin:10px 0">' + esc(U.info.desc || '') + '</p><p class="mut" style="font-size:13px">Autorizado a ' + esc((U.info.aut || '').split('-').reverse().join('/')) + ' · válido até ' + esc((p.val || '').split('-').reverse().join('/')) + ' · venda até ' + esc((U.info.lc || '').split('-').reverse().join('/')) + ' · utilização até ' + esc((p.lu || '').split('-').reverse().join('/')) + (U.info.cl ? '<br>Classificação: ' + esc(U.info.cl) : '') + '</p>'
+      + '<h3 style="margin:14px 0 6px">' + us.length + ' usos' + (SIF.cult ? ' em ' + esc(SIF.cult) : '') + (us.length > 400 ? ' (mostro 400)' : '') + '</h3>' + (us.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Cultura</th><th>Inimigo</th><th>Dose / concentração</th><th>Calda</th><th>Máx. aplicações / intervalo</th><th>IS / IR</th><th>Época e condições</th><th>Local</th></tr></thead><tbody>' + lin + '</tbody></table></div>' : '<p class="mut">Sem usos nesta cultura.</p>') + '</div>';
+  }
+  Object.assign(AG.ACTS, {
+    'sif-tentar': () => { SIF.estado = 'por carregar'; render(); },
+    'sif-ver': (b) => { SIF.sel = b.dataset.k; render(); setTimeout(() => { const d = $('#sif-det'); if (d) d.scrollIntoView({ block: 'start' }); }, 50); },
+    'sif-fechar': () => { SIF.sel = ''; render(); },
+    'sif-add': async (b) => { await sifAdicionar(b.dataset.k); },
+    'sif-cult': (b) => { SIF.cult = b.dataset.v; SIF.pag = 0; ls.set('sif_cult', SIF.cult); render(); },
+    'sif-pag': (b) => { SIF.pag = Math.max(0, Number(b.dataset.v)); render(); window.scrollTo(0, 0); },
+  });
+  AG.ON.change.push((e) => {
+    if (e.id === 'sif-func') { SIF.func = e.value; SIF.pag = 0; render(); return true; }
+    if (e.id === 'sif-val') { SIF.validos = e.checked; SIF.pag = 0; render(); return true; }
+    if (e.id === 'sif-cult') { SIF.cult = e.value.trim(); SIF.pag = 0; ls.set('sif_cult', SIF.cult); render(); return true; }
+    if (e.name === 'setor' && e.closest && e.closest('#fatv')) { const st = AG.ST.data.setor.get(e.value); if (st) $('#subsel').querySelectorAll('input').forEach((x) => { x.checked = (st.subs || []).includes(x.value); }); return false; }
+    return false;
+  });
+  AG.ON.input.push((e) => {
+    if (e.id === 'sif-q') { SIF.q = e.value; SIF.pag = 0; ls.set('sif_q', SIF.q); clearTimeout(SIF.t); SIF.t = setTimeout(() => { const pos = e.selectionStart; render(); const n = $('#sif-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 250); return true; }
+    return false;
+  });
+
+  // Verificação das aplicações no formulário da atividade (chamada pelo cálculo do formulário).
+  AG.avisosAtv = (o, area) => {
+    const w = []; let txt = '';
+    if (!['pulverizacao', 'biologico', 'fertilizacao', 'rega'].includes(o.tipo) || !(o.prods || []).length) return { w, txt };
+    if (SIF.estado === 'por carregar') sifCarregar();
+    const h = hoje(), c = cfg(), ix = { sub: Object.fromEntries(L('sub').map((s) => [s.id, s])) };
+    (o.prods || []).forEach((l) => {
+      const p = AG.ST.data.prod.get(l.p); if (!p) return;
+      if (p.validade_aut && p.validade_aut < (o.data || h)) w.push(p.nome + ': a autorização de utilização terminou a ' + p.validade_aut.split('-').reverse().join('/') + '.');
+      if (!p.sifito_k || SIF.estado !== 'pronto') return;
+      const U = SIF.usos[p.sifito_k];
+      if (!U) { sifUsos(p.sifito_k).then(() => { const f = $('#fatv'); if (f) f.dispatchEvent(new Event('input', { bubbles: true })); }, () => {}); return; }
+      const porCult = {}; (o.subs || []).forEach((s) => { const cu = cultSub(ix.sub[s]); if (cu) (porCult[cu] = porCult[cu] || []).push(s); });
+      Object.entries(porCult).forEach(([cu, subs]) => {
+        const nAnt = Math.max(0, ...subs.map((s) => L('atv').filter((a) => a.id !== o.id && C.inCamp(a.data, C.camp(o.data || h, c), c) && (a.subs || []).includes(s) && (a.prods || []).some((x) => x.p === l.p)).length));
+        const r = SF.verificar(U.usos, cu, { ha: area > 0 ? N(l.q) / area : 0, hl: N(o.calda) > 0 ? N(l.q) / (N(o.calda) / 100) : 0, un: p.unidade }, nAnt + 1, o.data || h, o.tipo === 'pulverizacao' ? o.alvo : '');
+        r.av.forEach((x) => w.push(p.nome + ' em ' + cu + ': ' + x));
+        if (r.alvos.length) txt += '<br><span class="mut">' + esc(p.nome) + ' em ' + esc(cu) + ' (SIFITO): ' + esc(r.alvos.slice(0, 8).join(', ')) + (r.alvos.length > 8 ? '… (' + r.alvos.length + ' alvos)' : '') + (r.is && !N(p.is_dias) ? ' · IS ' + r.is + ' dias' : '') + '</span>';
+      });
+    });
+    return { w, txt };
+  };
+
+  // Alertas extra: autorizações a terminar e produtos que saíram do SIFITO.
+  const alertasBase = C.alertas;
+  C.alertas = (Sx, c, h, m) => {
+    const out = alertasBase(Sx, c, h, m);
+    if ((c.auto || {}).sifito === false) return out;
+    const st = C.stock(Sx);
+    (Sx.prod || []).forEach((p) => {
+      const temStock = st[p.id] && st[p.id].stock > 0.0001;
+      if (p.validade_aut && temStock) {
+        if (p.validade_aut < h) out.push({ n: 'erro', a: 'Fitossanidade', t: p.nome + ': a autorização de utilização terminou a ' + p.validade_aut.split('-').reverse().join('/') + ' e ainda tem ' + fmt3.format(st[p.id].stock) + ' ' + (p.unidade || '') + ' em stock. Entregue as sobras ao Valorfito.' });
+        else if (p.validade_aut <= C.addDays(h, 120)) out.push({ n: 'aviso', a: 'Fitossanidade', t: p.nome + ': só pode ser utilizado até ' + p.validade_aut.split('-').reverse().join('/') + ' (SIFITO).', d: p.validade_aut });
+      }
+      if (p.sifito_k && SIF.estado === 'pronto') {
+        const q = SIF.idx.get(p.sifito_k);
+        if (!q) out.push({ n: 'aviso', a: 'Fitossanidade', t: p.nome + ' deixou de constar do catálogo SIFITO (autorização cancelada ou retirada?). Confirme antes de usar.' });
+        else if (q.lu && q.lu !== p.validade_aut) out.push({ n: 'info', a: 'Fitossanidade', t: p.nome + ': o SIFITO indica utilização até ' + q.lu.split('-').reverse().join('/') + '. Atualize a ficha no Catálogo SIFITO.' });
+      }
+    });
+    return out;
+  };
+
+  // ---------- relatórios ----------
+  const REL_ST = { id: ls.get('rel_id') || 'rentabilidade', gerando: '' };
+  const carregarScript = (src) => new Promise((ok, falha) => { if (document.querySelector('script[data-src="' + src + '"]')) return ok(); const s = document.createElement('script'); s.src = src; s.dataset.src = src; s.onload = ok; s.onerror = () => falha(new Error('não carregou ' + src)); document.head.appendChild(s); });
+  async function libsPdf() { if (!window.jspdf) await carregarScript('vendor/jspdf.umd.min.js'); if (!window.autoTable && !(window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable)) await carregarScript('vendor/jspdf.plugin.autotable.min.js'); return [window.jspdf.jsPDF, window.autoTable || null]; }
+  const relAtual = (id) => { const c = cfg(); return REL.gerar(id, S(), c, AG.campanhaAtual(), hoje(), { nomeExploracao: c.nome_exploracao || '', responsavel: c.responsavel || '' }); };
+  async function descarregar(nome, blob) {
+    if (AG.CLAUDE) { let dl = null; try { dl = await window.claude.use('downloads'); } catch (e) { dl = null; } if (dl) { try { await dl.save({ filename: nome, data: blob }); toast('Ficheiro ' + nome + ' pronto.'); return; } catch (e) {} } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    toast('Ficheiro ' + nome + ' descarregado.');
+  }
+  async function gerarFicheiro(id, fmt, partilhar) {
+    REL_ST.gerando = id + fmt; render();
+    try {
+      const rp = relAtual(id); let blob, nome;
+      if (fmt === 'pdf') { const [J, at] = await libsPdf(); const doc = REL.pdf(rp, J, at); blob = doc.output('blob'); nome = REL.nomeFicheiro(rp, 'pdf'); }
+      else if (fmt === 'xlsx') { blob = new Blob([REL.xlsx(rp)], { type: XL.MIME }); nome = REL.nomeFicheiro(rp, 'xlsx'); }
+      else { blob = new Blob([REL.csv(rp)], { type: 'text/csv;charset=utf-8' }); nome = REL.nomeFicheiro(rp, 'csv'); }
+      if (partilhar && navigator.canShare) { const f = new File([blob], nome, { type: blob.type }); if (navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: rp.titulo }); } catch (e) {} REL_ST.gerando = ''; render(); return; } }
+      await descarregar(nome, blob);
+    } catch (e) { toast('Não foi possível gerar o ficheiro: ' + (e.message || e)); }
+    REL_ST.gerando = ''; render();
+  }
+  AG.gerarFicheiro = gerarFicheiro;
+  const fmtCel = (v, f) => { const t = REL.fmt(v, f); return f === 'eur' && typeof v === 'number' ? '<span class="' + (v < -0.005 ? 'neg' : '') + '">' + esc(t) + '</span>' : esc(t); };
+  const relHtml = (rp) => (rp.kpis.length ? '<div class="kpis">' + rp.kpis.map((k) => kpi(esc(k[0]), esc(REL.kpiTxt(k)), '', typeof k[1] === 'number' && k[2] === 'eur' ? (k[1] < -0.5 ? 'neg' : '') : '')).join('') + '</div>' : '')
+    + (rp.avisos || []).map((a) => '<div class="warnbox" style="margin-bottom:12px">' + esc(a) + '</div>').join('')
+    + rp.secoes.map((s) => {
+      if (s.tipo === 'grafico') return s.itens.length ? '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + AG.barrasDiv(s.itens.filter((x) => Number.isFinite(x[1])), (x) => x[1], (v) => (v > 0.5 && s.un.startsWith('€') ? '+' : '') + fmt0.format(v) + ' ' + s.un, (x) => x[0]) + '</section>' : '';
+      return '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + (s.nota ? '<p class="mut" style="margin-top:0">' + esc(s.nota) + '</p>' : '') + (s.rows.length ? '<div class="scroll"><table class="stack"><thead><tr>' + s.cols.map((c) => '<th' + (c.f !== 'txt' && c.f !== 'data' ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + s.rows.slice(0, 500).map((r) => '<tr>' + r.map((v, i) => '<td class="' + (s.cols[i].f === 'data' ? 'd' : s.cols[i].f !== 'txt' ? 'n' : '') + '">' + fmtCel(v, s.cols[i].f) + '</td>').join('') + '</tr>').join('') + (s.tot ? '<tr class="tot">' + s.tot.map((v, i) => '<td class="' + (s.cols[i].f !== 'txt' && s.cols[i].f !== 'data' ? 'n' : '') + '"><b>' + fmtCel(v, s.cols[i].f) + '</b></td>').join('') + '</tr>' : '') + '</tbody></table></div>' + (s.rows.length > 500 ? '<p class="mut">Mostro 500 de ' + s.rows.length + ' linhas; o ficheiro tem todas.</p>' : '') : '<p class="mut">Sem registos.</p>') + '</section>';
+    }).join('');
+  const botoes = (id) => ['pdf', 'xlsx', 'csv'].map((f) => '<button class="b s' + (f === 'pdf' ? ' p' : '') + '" data-act="rel-fich" data-id="' + id + '" data-f="' + f + '"' + (REL_ST.gerando === id + f ? ' disabled' : '') + '>' + (REL_ST.gerando === id + f ? 'A gerar…' : { pdf: 'PDF', xlsx: 'Excel', csv: 'CSV' }[f]) + '</button>').join('') + (navigator.canShare ? '<button class="b s" data-act="rel-part" data-id="' + id + '">Partilhar PDF</button>' : '');
+  RENDER.relatorios = () => {
+    const id = REL.LISTA.some((x) => x[0] === REL_ST.id) ? REL_ST.id : 'rentabilidade';
+    let corpo = ''; try { corpo = relHtml(relAtual(id)); } catch (e) { corpo = '<p class="neg">Erro ao preparar o relatório: ' + esc(e.message) + '</p>'; }
+    const r = REL.LISTA.find((x) => x[0] === id);
+    return { t: 'Relatórios PDF e Excel', s: 'Escolha o relatório; os ficheiros usam a campanha selecionada', ctl: AG.campSelect(),
+      h: '<div class="card"><div class="chips">' + REL.LISTA.map(([k, t]) => '<button class="chip ' + (k === id ? 'on' : '') + '" data-act="rel-ver" data-id="' + k + '">' + esc(t) + '</button>').join('') + '</div></div>'
+        + '<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin-bottom:4px">' + esc(r[1]) + '</h2><p class="mut" style="margin:0">' + esc(r[2]) + '</p></div><div class="row">' + botoes(id) + '</div></div></div>' + corpo };
+  };
+  Object.assign(AG.ACTS, {
+    'rel-ver': (b) => { REL_ST.id = b.dataset.id; ls.set('rel_id', REL_ST.id); render(); },
+    'rel-fich': async (b) => { await gerarFicheiro(b.dataset.id, b.dataset.f); },
+    'rel-part': async (b) => { await gerarFicheiro(b.dataset.id, 'pdf', true); },
+  });
+  // Atalhos de relatórios no ecrã «Importar e cópias».
+  const dadosBase = RENDER.dados;
+  RENDER.dados = (c, h, al) => { const o = dadosBase(c, h, al); o.h = '<section class="card"><h2>Relatórios em PDF e Excel</h2><p class="mut">Caderno de campo, lucros e prejuízos, custos, colheitas, vendas, stock, nutrientes, fitossanidade, rega, mão de obra e máquinas.</p><a class="b p" href="#relatorios" style="display:inline-flex;align-items:center">Abrir relatórios</a></section>' + o.h; o.t = 'Importar e cópias'; return o; };
+
+  // ---------- fitossanidade ----------
+  RENDER.fitossanidade = () => {
+    const c = cfg(), h = hoje(), y = AG.campanhaAtual();
+    const rp = REL.gerar('fitossanidade', S(), c, y, h, {});
+    const ix = C.index(S());
+    const emIS = {};
+    L('atv').filter((a) => (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (!p || !N(p.is_dias)) return; const fim = C.addDays(a.data, N(p.is_dias)); if (a.data <= h && fim > h) (a.subs || []).forEach((s) => { if (!emIS[s] || emIS[s].fim < fim) emIS[s] = { fim, p: p.nome, d: a.data }; }); }));
+    const subs = L('sub').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+    if (SIF.estado === 'por carregar') sifCarregar();
+    return { t: 'Fitossanidade', s: 'Intervalos de segurança, substâncias ativas e observações · campanha ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="pulverizacao">+ Pulverização</button> <button class="b" data-act="new-atv" data-tipo="observacao">+ Observação</button>',
+      h: '<section class="card"><h2>Pode colher hoje?</h2>' + (subs.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Subparcela</th><th>Cultura no SIFITO</th><th>Situação</th><th>Produto</th></tr></thead><tbody>' + subs.map((s) => { const x = emIS[s.id]; return '<tr><td>' + esc(s.nome) + '</td><td>' + esc(cultSub(s) || '—') + '</td><td class="' + (x ? 'neg' : 'pos') + '">' + (x ? 'Não colher antes de ' + esc(x.fim.split('-').reverse().join('/')) : 'Sem intervalo de segurança em curso') + '</td><td>' + (x ? esc(x.p) + ' (' + esc(x.d.split('-').reverse().join('/')) + ')' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="mut">Sem subparcelas.</p>') + '</section>'
+        + relHtml(rp) + '<div class="row"><button class="b" data-act="rel-fich" data-id="fitossanidade" data-f="pdf">Fitossanidade em PDF</button><button class="b" data-act="rel-fich" data-id="caderno" data-f="pdf">Caderno de campo em PDF</button><a class="b" href="#sifito" style="display:inline-flex;align-items:center">Catálogo SIFITO</a></div>' };
+  };
+
+  // ---------- rega ----------
+  const caudal = (s) => N(s.caudal_m3h) || (N(s.emissores) * N(s.debito_lh)) / 1000;
+  RENDER.rega = () => {
+    const c = cfg(), h = hoje(), y = AG.campanhaAtual(), Sx = S();
+    const setores = L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+    const sug = C.rega(Sx, AG.meteo(), h);
+    const porSetor = setores.map((st) => { const ss = sug.filter((x) => (st.subs || []).includes(x.id)); const m3 = ss.reduce((t, x) => t + x.m3, 0); const q = caudal(st); return { st, m3, horas: q ? m3 / q : 0, mm: ss.length ? ss.reduce((t, x) => t + x.mm, 0) / ss.length : 0 }; });
+    const rp = REL.gerar('rega', Sx, c, y, h, {});
+    const m = AG.meteo();
+    return { t: 'Rega', s: 'Setores, plano de rega pela evapotranspiração e registos · campanha ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="rega">+ Rega ou fertirrega</button> <button class="b" data-act="new" data-col="setor">+ Setor</button>',
+      h: '<section class="card"><h2>Setores de rega</h2>' + AG.tabelaGen('setor', setores, [['nome', 'Setor'], [(o) => AG.subsTags(o.subs), 'Subparcelas'], ['sistema', 'Sistema'], [(o) => (N(o.emissores) ? fmt0.format(N(o.emissores)) : '—'), 'Emissores', 1], [(o) => (caudal(o) ? fmt2.format(caudal(o)) + ' m³/h' : '—'), 'Caudal', 1], ['origem', 'Origem']]) + '</section>'
+        + '<section class="card"><h2>Plano de rega para os próximos dias</h2>' + (m && m.dias && m.dias.length ? '<p class="mut" style="margin-top:0">Necessidade = ET0 × Kc − 80 % da chuva prevista, com a previsão guardada em «Clima e tratamentos» (' + esc(m.local || '') + ').</p>' + (setores.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Setor</th><th class="n">mm</th><th class="n">m³</th><th class="n">Horas de rega</th></tr></thead><tbody>' + porSetor.map((x) => '<tr><td>' + esc(x.st.nome) + '</td><td class="n">' + fmt1.format(x.mm) + '</td><td class="n">' + fmt0.format(x.m3) + '</td><td class="n">' + (x.horas ? fmt1.format(x.horas) + ' h' : 'indique o caudal') + '</td></tr>').join('') + '</tbody></table></div>' : '') + '<div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Subparcela</th><th class="n">Kc</th><th class="n">ET0 (mm)</th><th class="n">Chuva (mm)</th><th class="n">Necessidade (mm)</th><th class="n">m³</th></tr></thead><tbody>' + sug.map((x) => '<tr><td>' + esc(x.nome) + '</td><td class="n">' + fmt2.format(x.kc) + '</td><td class="n">' + fmt1.format(x.et0) + '</td><td class="n">' + fmt1.format(x.chuva) + '</td><td class="n">' + fmt1.format(x.mm) + '</td><td class="n">' + fmt0.format(x.m3) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Peça a previsão do tempo em <a href="#clima">Clima e tratamentos</a> para calcular as necessidades de rega.</p>') + '</section>'
+        + relHtml(rp) };
+  };
+
+  // ---------- entidades ----------
+  RENDER.entidades = () => {
+    const es = L('ent').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+    const vendas = {}; L('venda').forEach((v) => { if (v.cliente) vendas[v.cliente] = (vendas[v.cliente] || 0) + N(v.valor); });
+    const compras = {}; L('compra').forEach((v) => { if (v.fornecedor) compras[v.fornecedor] = (compras[v.fornecedor] || 0) + N(v.valor); }); L('custo').forEach((v) => { if (v.fornecedor) compras[v.fornecedor] = (compras[v.fornecedor] || 0) + N(v.valor); });
+    const semFicha = [...new Set([...Object.keys(vendas), ...Object.keys(compras)])].filter((n) => !es.some((e) => e.nome === n)).sort();
+    return { t: 'Clientes e fornecedores', s: es.length + ' entidades', ctl: '<button class="b p" data-act="new" data-col="ent">+ Entidade</button>',
+      h: '<div class="card">' + (es.length ? AG.tabelaGen('ent', es, [['nome', 'Nome'], ['tipo', 'Tipo'], ['nif', 'NIF'], ['telefone', 'Telefone'], ['email', 'E-mail'], [(o) => (vendas[o.nome] ? eur(vendas[o.nome]) : ''), 'Vendas', 1], [(o) => (compras[o.nome] ? eur(compras[o.nome]) : ''), 'Compras e custos', 1]]) : vazio('Sem entidades', 'Registe clientes, fornecedores, prestadores e técnicos.')) + '</div>'
+        + (semFicha.length ? '<div class="card"><h2>Nomes usados em vendas e compras sem ficha</h2><div class="chips">' + semFicha.map((n) => '<button class="chip" data-act="ent-criar" data-n="' + esc(n) + '" data-t="' + (vendas[n] ? 'Cliente' : 'Fornecedor') + '">+ ' + esc(n) + '</button>').join('') + '</div></div>' : '') };
+  };
+  AG.ACTS['ent-criar'] = (b) => AG.abrirForm('ent', { nome: b.dataset.n, tipo: b.dataset.t });
+
+  // ---------- definições: exploração e base de dados ----------
+  const defBase = RENDER.definicoes;
+  RENDER.definicoes = (c, h, al) => { const o = defBase(c, h, al); o.h = cardExploracao(c) + cardBD() + o.h; return o; };
+  function cardExploracao(c) {
+    const f = (k, l, t) => '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)">' + l + '<input name="' + k + '" type="' + (t || 'text') + '" value="' + esc(c[k] || '') + '"></label>';
+    return '<section class="card"><h2>Dados da exploração</h2><p class="mut" style="margin-top:0">Aparecem nos relatórios (o responsável assina o caderno de campo).</p><form id="fexp" class="grid2" style="gap:12px">' + f('nome_exploracao', 'Nome da exploração') + f('titular', 'Titular') + f('nif', 'NIF') + f('nifap', 'NIFAP') + f('morada', 'Morada') + f('responsavel', 'Responsável técnico / aplicador') + f('sifito_url', 'Endereço do catálogo SIFITO (opcional)', 'url') + '<div><button class="b p" type="submit">Guardar</button></div></form></section>';
+  }
+  AG.ON.submit.fexp = async (f) => { const g = AG.ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.value.trim(); }); await gravar('cfg', o); if (o.sifito_url !== g.sifito_url) { SIF.estado = 'por carregar'; } toast('Dados da exploração guardados.'); };
+
+  // Base de dados PostgreSQL (Supabase).
+  const BD = { conf: null, cli: null, exps: null, membros: null, estado: '', erro: '', sujos: new Set(ls.get('sb_sujos') || []), a: false };
+  const bdConf = () => { const l = ls.get('sb_conf') || {}; const sb = CONF.supabase || {}; return { url: l.url || sb.url || '', chave: l.chave || sb.chave || '', exp: l.exp || '' }; };
+  const cli = () => { const c = bdConf(); if (!c.url || !c.chave) return null; if (!BD.cli || BD.cli._u !== c.url + c.chave) { BD.cli = SB.criar({ url: c.url, chave: c.chave, guarda: { ler: () => ls.get('sb_sess'), gravar: (s) => ls.set('sb_sess', s) } }); BD.cli._u = c.url + c.chave; } return BD.cli; };
+  const guardaSujos = () => ls.set('sb_sujos', [...BD.sujos]);
+  AG.HOOK.gravou.push((col, id) => { if (AG.ST.db) return; BD.sujos.add(col + '|' + id); guardaSujos(); const c = bdConf(); if (c.exp && ls.get('sb_sess')) { clearTimeout(BD.t); BD.t = setTimeout(() => bdSync(true), 3000); } });
+  async function bdSync(silencioso) {
+    const c = bdConf(), k = cli(); if (!k || !k.sessao || !c.exp || AG.ST.db) return false;
+    if (BD.a) return false; BD.a = true; BD.estado = 'a sincronizar';
+    let ok = false;
+    try {
+      const desde = ls.get('sb_desde_' + c.exp) || '';
+      const linhas = await k.puxar(c.exp, desde);
+      const n = SB.juntar(linhas, AG.ST.data, AG.ST.tomb, AG.COLS);
+      const max = linhas.reduce((m, l) => (String(l.servidor_em) > m ? String(l.servidor_em) : m), desde);
+      const enviar = SB.pendentes(BD.sujos, AG.ST.data, AG.ST.tomb);
+      const enviados = new Set(BD.sujos);
+      if (enviar.length) await k.empurrar(c.exp, enviar);
+      enviados.forEach((x) => BD.sujos.delete(x)); guardaSujos();
+      ls.set('sb_desde_' + c.exp, max); ls.set('tomb', AG.ST.tomb); AG.guardarLocal();
+      ok = true; BD.erro = '';
+      ls.set('sb_stat', { at: new Date().toISOString(), ok: true, rec: n, env: enviar.length });
+      if (!silencioso) toast('Base de dados sincronizada: ' + n + ' recebidos, ' + enviar.length + ' enviados.');
+    } catch (e) { BD.erro = e.status === 401 ? 'sessão expirada: entre de novo' : e.message || 'sem ligação'; ls.set('sb_stat', { at: new Date().toISOString(), ok: false, msg: BD.erro }); if (!silencioso) toast('Sincronização falhou: ' + BD.erro); }
+    BD.a = false; BD.estado = ''; render();
+    return ok;
+  }
+  AG.bdSync = bdSync;
+  async function bdExps() { const k = cli(); if (!k || !k.sessao) return; try { BD.exps = await k.exploracoes(); const c = bdConf(); if (c.exp) BD.membros = await k.membros(c.exp); } catch (e) { BD.erro = e.message; BD.exps = []; } render(); }
+  function cardBD() {
+    if (AG.ST.db) return '';
+    const c = bdConf(), k = cli(), s = k && k.sessao, st = ls.get('sb_stat');
+    const f = (n, l, t, v, ph) => '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)">' + l + '<input name="' + n + '" type="' + (t || 'text') + '" value="' + esc(v || '') + '" placeholder="' + esc(ph || '') + '" autocomplete="' + (t === 'password' ? 'current-password' : t === 'email' ? 'email' : 'off') + '"></label>';
+    let h = '<section class="card" id="basedados"><h2>Base de dados (PostgreSQL)</h2><p class="mut" style="margin-top:0">Guarda todos os registos numa base de dados PostgreSQL no Supabase, com contas de utilizador, várias pessoas na mesma exploração (dono, editor, leitor) e consultas em SQL. A aplicação continua a funcionar sem rede e envia as alterações quando volta a ligação.</p>';
+    if (!c.url || !c.chave) return h + '<form id="fbdconf" class="grid2" style="gap:12px">' + f('url', 'Endereço do projeto Supabase', 'url', c.url, 'https://xxxx.supabase.co') + f('chave', 'Chave pública (anon / publishable)', 'text', c.chave, 'eyJ… ou sb_publishable_…') + '<div><button class="b p" type="submit">Ligar</button></div></form><p class="mut" style="font-size:13px">Crie o projeto em supabase.com, corra o ficheiro db/schema.sql no SQL Editor e copie o endereço e a chave pública em Project Settings › API.</p></section>';
+    h += '<p style="font-size:14px">Projeto: <b>' + esc(c.url.replace(/^https?:\/\//, '')) + '</b> <button class="b s" data-act="bd-desligar">Mudar</button></p>';
+    if (!s) return h + '<form id="fbdentrar" class="grid2" style="gap:12px">' + f('email', 'E-mail', 'email') + f('senha', 'Palavra-passe', 'password') + '<div class="row"><button class="b p" type="submit" name="acao" value="entrar">Entrar</button><button class="b" type="submit" name="acao" value="registar">Criar conta</button></div></form>' + (BD.erro ? '<p class="neg">' + esc(BD.erro) + '</p>' : '') + '</section>';
+    if (BD.exps == null) { BD.exps = []; bdExps(); }
+    h += '<p style="font-size:14px">Ligado como <b>' + esc((s.user && s.user.email) || '') + '</b> <button class="b s" data-act="bd-sair">Sair</button></p>';
+    h += '<div class="row" style="align-items:flex-end;gap:10px"><label style="flex:1;min-width:220px">Exploração<select id="bd-exp"><option value="">— escolher —</option>' + (BD.exps || []).map((x) => '<option value="' + esc(x.id) + '"' + (x.id === c.exp ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select></label><form id="fbdnova" class="row" style="gap:6px"><input name="nome" placeholder="Nova exploração" style="max-width:220px"><button class="b" type="submit">Criar</button></form></div>';
+    if (c.exp) {
+      h += '<div class="row" style="margin-top:12px"><button class="b p" data-act="bd-sync"' + (BD.a ? ' disabled' : '') + '>' + (BD.a ? 'A sincronizar…' : 'Sincronizar agora') + '</button><span class="mut" style="font-size:14px">' + (BD.sujos.size ? BD.sujos.size + ' alterações por enviar · ' : '') + (st ? 'última: ' + esc(String(st.at).slice(0, 16).replace('T', ' ')) + (st.ok ? ' (' + st.rec + ' recebidos, ' + st.env + ' enviados)' : ' · falhou: ' + esc(st.msg)) : '') + '</span></div>';
+      h += '<h3 style="margin:16px 0 6px">Pessoas com acesso</h3>' + ((BD.membros || []).length ? '<ul style="margin:0 0 8px;padding-left:20px">' + BD.membros.map((m) => '<li>' + esc(m.email || m.user_id) + ' · ' + esc(m.papel) + '</li>').join('') + '</ul>' : '') + '<form id="fbdconv" class="row" style="gap:6px"><input name="email" type="email" placeholder="e-mail da pessoa" style="max-width:260px"><select name="papel" style="max-width:140px"><option>editor</option><option>leitor</option><option>dono</option></select><button class="b" type="submit">Convidar</button></form>';
+    }
+    return h + (BD.erro ? '<p class="neg">' + esc(BD.erro) + '</p>' : '') + '</section>';
+  }
+  AG.ON.submit.fbdconf = async (f) => { const url = f.elements.url.value.trim(), chave = f.elements.chave.value.trim(); if (!/^https:\/\//.test(url) || !chave) { toast('Indique o endereço https:// e a chave pública.'); return; } ls.set('sb_conf', { url, chave }); BD.cli = null; render(); };
+  AG.ON.submit.fbdentrar = async (f, ev) => {
+    const email = f.elements.email.value.trim(), senha = f.elements.senha.value, acao = (ev && ev.submitter && ev.submitter.value) || 'entrar';
+    if (!email || !senha) { toast('Indique o e-mail e a palavra-passe.'); return; }
+    try { const k = cli(); if (acao === 'registar') { const j = await k.registar(email, senha); if (!j.access_token) { toast('Conta criada. Confirme o e-mail que recebeu e depois entre.'); return; } } else await k.entrar(email, senha); BD.erro = ''; BD.exps = null; toast('Sessão iniciada.'); }
+    catch (e) { BD.erro = /invalid login/i.test(e.message) ? 'E-mail ou palavra-passe errados.' : /not confirmed/i.test(e.message) ? 'Confirme primeiro o e-mail.' : e.message; }
+    render();
+  };
+  AG.ON.submit.fbdnova = async (f) => { const nome = f.elements.nome.value.trim(); if (!nome) return; try { const x = await cli().criarExploracao(nome); const c = ls.get('sb_conf') || {}; ls.set('sb_conf', { ...c, url: bdConf().url, chave: bdConf().chave, exp: x.id }); AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, id) => BD.sujos.add(col + '|' + id))); guardaSujos(); BD.exps = null; toast('Exploração criada. A enviar os registos deste dispositivo…'); await bdSync(false); } catch (e) { BD.erro = e.message; render(); } };
+  AG.ON.submit.fbdconv = async (f) => { const c = bdConf(); try { const r = await cli().convidar(c.exp, f.elements.email.value.trim(), f.elements.papel.value); toast(String(r || 'Feito.')); BD.membros = await cli().membros(c.exp); } catch (e) { toast('Não foi possível convidar: ' + e.message); } render(); };
+  AG.ON.change.push(async (e) => {
+    if (e.id !== 'bd-exp') return false;
+    const conf = ls.get('sb_conf') || {}; const c = bdConf();
+    ls.set('sb_conf', { ...conf, url: c.url, chave: c.chave, exp: e.value });
+    if (e.value) { AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, id) => BD.sujos.add(col + '|' + id))); guardaSujos(); BD.membros = null; await bdSync(false); bdExps(); }
+    return true;
+  });
+  Object.assign(AG.ACTS, {
+    'bd-sync': async () => { await bdSync(false); },
+    'bd-sair': () => { const k = cli(); if (k) k.sair(); BD.exps = null; BD.membros = null; render(); },
+    'bd-desligar': () => { ls.set('sb_conf', {}); BD.cli = null; BD.exps = null; render(); },
+  });
+  // Sincroniza ao abrir, ao voltar a ter rede e de 2 em 2 minutos com a página visível.
+  setTimeout(() => bdSync(true), 1500);
+  window.addEventListener('online', () => bdSync(true));
+  setInterval(() => { if (document.visibilityState === 'visible') bdSync(true); }, 120000);
+
+  // Automatismo novo na lista das definições.
+  render();
+})();

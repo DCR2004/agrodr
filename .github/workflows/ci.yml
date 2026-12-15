@@ -26,7 +26,7 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
-      - name: Testes dos cálculos
+      - name: Testes dos cálculos, relatórios, SIFITO e base de dados
         run: npm test
       - name: Teste no navegador
         run: npm run e2e

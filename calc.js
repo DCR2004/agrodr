@@ -167,7 +167,13 @@ C.exemplo = (hoje) => {
   const inv = [{ id: 'ex-i1', data: d(10, 20), desc: 'Pulverizador 600 L (exemplo)', cat: 'Equipamento', valor: 2450, vida: 10, residual: 0, subs: [], fonte: F }];
   const receita = [{ id: 'ex-r1', data: d(6, 30, 1), desc: 'Pagamento base PEPAC (exemplo)', tipo: 'Subsídio', valor: 900, subs: [], fonte: F }];
   const tarefa = [{ id: 'ex-tf1', titulo: 'Verificar armadilhas de psila', data: d(4, 1, 1), subs: ['ex-s1'], estado: 'aberta', recorrencia: 7, fonte: F }];
-  return { sub, prod, compra, trab, maq, atv, venda, custo, inv, receita, tarefa };
+  const setor = [{ id: 'ex-r-s1', nome: 'Setor 1 – Pomar', subs: ['ex-s1', 'ex-s2'], sistema: 'Gota a gota', emissores: 4000, debito_lh: 2, caudal_m3h: 8, fonte: F }, { id: 'ex-r-s2', nome: 'Setor 2 – Vinha', subs: ['ex-s3'], sistema: 'Gota a gota', emissores: 2200, debito_lh: 2.2, caudal_m3h: 4.84, fonte: F }];
+  sub[0].setor = 'ex-r-s1'; sub[1].setor = 'ex-r-s1'; sub[2].setor = 'ex-r-s2';
+  atv.push({ id: 'ex-a11', tipo: 'rega', data: d(6, 12, 1), operacao: 'Rega', setor: 'ex-r-s1', subs: ['ex-s1', 'ex-s2'], horas_rega: 6, contador: 1520, fonte: F });
+  atv.push({ id: 'ex-a12', tipo: 'rega', data: d(7, 2, 1), operacao: 'Fertirrega', setor: 'ex-r-s1', subs: ['ex-s1', 'ex-s2'], horas_rega: 5, prods: [{ p: 'ex-p3', q: 60 }], contador: 1560, fonte: F });
+  trab[0].num_aplicador = 'AP-0000 (exemplo)';
+  const ent = [{ id: 'ex-e1', nome: 'Central Fruteira (exemplo)', tipo: 'Cliente', fonte: F }, { id: 'ex-e2', nome: 'Agro Exemplo', tipo: 'Fornecedor', fonte: F }];
+  return { sub, prod, compra, trab, maq, atv, venda, custo, inv, receita, tarefa, setor, ent };
 };
 C.alertas = (S, cfg, hoje, meteo) => {
   const ix = C.index(S), st = C.stock(S), out = [], A = (cfg && cfg.auto) || {};

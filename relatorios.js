@@ -1,0 +1,380 @@
+// AgroGestor — relatórios. Cada relatório é um objeto com secções (tabelas e gráficos);
+// o mesmo objeto é escrito em PDF (jsPDF), Excel (xlsx-lite) ou CSV.
+(function (raiz, Cg) {
+  const C = Cg || (typeof require !== 'undefined' ? require('./calc.js') : null);
+  const XL = raiz.XL || (typeof require !== 'undefined' ? require('./xlsx-lite.js') : null);
+  const SFm = () => raiz.SF || (typeof require !== 'undefined' ? require('./sifito-core.js') : null);
+  const R = {};
+  const N = (v) => C.N(v);
+  const r2 = (v) => Math.round(N(v) * 100) / 100;
+  const r3 = (v) => Math.round(N(v) * 1000) / 1000;
+  const soma = (rows, i) => rows.reduce((t, r) => t + (typeof r[i] === 'number' ? r[i] : 0), 0);
+  const nomesSubs = (ids, ix) => (ids || []).map((s) => (ix.sub[s] || {}).nome || '?').join(' + ');
+  const porData = (a, b) => String(a.data || '').localeCompare(String(b.data || ''));
+  const mes = (d) => String(d || '').slice(0, 7);
+  const tot = (cols, rows, rotulo, quais) => cols.map((c, i) => (i === 0 ? rotulo || 'Total' : (quais ? quais.includes(i) : ['eur', 'n0', 'n1', 'n2', 'n3'].includes(c.f) && !c.semTotal) ? (c.f === 'n0' ? Math.round(soma(rows, i)) : r3(soma(rows, i))) : ''));
+  const T = (h, f, extra) => ({ h, f: f || 'txt', ...(extra || {}) });
+
+  // Catálogo de relatórios: id -> [título, descrição].
+  R.LISTA = [
+    ['caderno', 'Caderno de campo (tratamentos fitossanitários)', 'Registo obrigatório das aplicações: produto, n.º de autorização, substância ativa, dose, cultura, área, alvo, IS, aplicador e equipamento.'],
+    ['rentabilidade', 'Lucros e prejuízos', 'Resultado por hectare, por cultura e por subparcela, com gráficos e o detalhe da despesa.'],
+    ['custos', 'Custos de produção', 'Despesa por categoria e subparcela, custos gerais e amortizações.'],
+    ['atividades', 'Atividades de campo', 'Todas as atividades da campanha com horas, produtos e custo calculado.'],
+    ['colheitas', 'Colheitas e produção', 'Quilos por subparcela e por hectare, lotes e qualidade.'],
+    ['vendas', 'Vendas e receitas', 'Vendas por fruta e por cliente, outras receitas e valores por receber.'],
+    ['stock', 'Inventário e movimentos', 'Stock atual, valor em armazém e movimentos de entrada e saída de produtos.'],
+    ['fertilizacao', 'Nutrientes aplicados', 'Unidades de N, P2O5 e K2O por hectare em cada subparcela (fertilização e fertirrega).'],
+    ['fitossanidade', 'Fitossanidade', 'Substâncias ativas aplicadas, número de aplicações e intervalos de segurança em curso.'],
+    ['rega', 'Rega', 'Água aplicada por setor e subparcela (m³ e mm) e fertirregas.'],
+    ['maodeobra', 'Mão de obra', 'Horas e custo por trabalhador, por mês, por operação e por subparcela.'],
+    ['maquinas', 'Máquinas e alfaias', 'Horas de trabalho, custo e próxima manutenção de cada máquina.'],
+  ];
+
+  R.gerar = (id, S, cfg, y, hoje, opc) => {
+    const ix = C.index(S), st = C.stock(S), lbl = C.label(y), o = opc || {};
+    const exp = (o.exploracao || (S.cfg || []).find((x) => x.id === 'geral') || {}).nome_exploracao || o.nomeExploracao || '';
+    const base = { id, titulo: (R.LISTA.find((x) => x[0] === id) || [])[1] || id, subtitulo: (exp ? exp + ' · ' : '') + 'Campanha ' + lbl + ' (' + C.range(y, cfg).map((d) => d.split('-').reverse().join('/')).join(' a ') + ')', gerado: o.agora || new Date().toISOString(), kpis: [], secoes: [] };
+    const atvs = (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).sort(porData);
+    const F = R.FAZ[id]; if (!F) throw new Error('Relatório desconhecido: ' + id);
+    F(base, { S, cfg, y, hoje, ix, st, atvs, o });
+    return base;
+  };
+  R.FAZ = {};
+
+  R.FAZ.caderno = (rp, { S, ix, atvs, hoje, o }) => {
+    const cols = [T('Data', 'data'), T('Subparcela(s)'), T('Cultura'), T('Área (ha)', 'n3'), T('Produto comercial'), T('N.º autorização'), T('Substância ativa'), T('Quantidade', 'n3'), T('Un.'), T('Dose/ha', 'n3'), T('Calda (L)', 'n0'), T('Alvo'), T('IS (dias)', 'n0', { semTotal: 1 }), T('Colher a partir de', 'data'), T('Aplicador'), T('Equipamento'), T('Condições')];
+    const rows = [];
+    atvs.filter((a) => (a.prods || []).some((l) => { const p = ix.prod[l.p]; return a.tipo === 'pulverizacao' || a.tipo === 'biologico' || (p && p.tipo === 'Fitossanitário'); })).forEach((a) => {
+      const area = C.areaSubs(a.subs, ix);
+      const cult = [...new Set((a.subs || []).map((s) => (ix.sub[s] || {}).cultura).filter(Boolean))].join(', ');
+      (a.prods || []).forEach((l) => {
+        const p = ix.prod[l.p] || {};
+        if (a.tipo === 'fertilizacao' && p.tipo !== 'Fitossanitário') return;
+        const isd = N(p.is_dias);
+        rows.push([a.data, nomesSubs(a.subs, ix), cult, r3(area), p.nome || '?', p.num_aut || '', p.substancia || '', r3(l.q), p.unidade || '', area ? r3(N(l.q) / area) : '', a.calda ? Math.round(N(a.calda)) : '', a.alvo || '', isd || '', isd ? C.addDays(a.data, isd) : '',
+          (a.trab || []).map((t) => { const w = ix.trab[t.t] || {}; return (w.nome || '?') + (w.num_aplicador ? ' (' + w.num_aplicador + ')' : ''); }).join(', '),
+          (a.maq || []).map((m) => (ix.maq[m.m] || {}).nome || '?').join(', '), [a.temp !== '' && a.temp != null ? a.temp + ' °C' : '', a.vento !== '' && a.vento != null ? a.vento + ' km/h' : '', a.hum !== '' && a.hum != null ? a.hum + ' % HR' : ''].filter(Boolean).join(' · ')]);
+      });
+    });
+    rp.orientacao = 'l';
+    rp.kpis = [['Aplicações', String(rows.length)], ['Produtos diferentes', String(new Set(rows.map((r) => r[4])).size)], ['Substâncias ativas', String(new Set(rows.flatMap((r) => String(r[6]).split(/[,+]/).map((x) => x.trim()).filter(Boolean))).size)]];
+    rp.secoes.push({ titulo: 'Registo de aplicações de produtos fitofarmacêuticos', nota: 'Uma linha por produto aplicado. O n.º de autorização vem do catálogo SIFITO quando o produto foi adicionado a partir dele.', cols, rows });
+    const op = (S.trab || []).filter((t) => t.num_aplicador);
+    if (op.length) rp.secoes.push({ titulo: 'Aplicadores habilitados', cols: [T('Nome'), T('N.º de aplicador'), T('Função')], rows: op.map((t) => [t.nome, t.num_aplicador, t.funcao || '']) });
+    rp.assinatura = o.responsavel || '';
+  };
+
+  R.FAZ.rentabilidade = (rp, { S, cfg, y }) => {
+    const r = C.rentab(S, y, cfg);
+    rp.kpis = [['Receita', r.receitaTotal, 'eur'], ['Despesa', r.despesaTotal, 'eur'], ['Resultado', r.resultado, 'eur'], ['Resultado por ha', r.res_ha, 'eur'], ['Área', r.area, 'ha'], ['Margem', r.margem, 'pct']];
+    const subs = r.rows.filter((x) => x.receita || x.despesa || x.area).sort((a, b) => b.res_ha - a.res_ha);
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Lucro ou prejuízo por hectare, por subparcela', itens: subs.map((x) => [x.nome, x.res_ha]), un: '€/ha' });
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Lucro ou prejuízo por hectare, por cultura', itens: r.culturas.filter((x) => x.receita || x.despesa).map((x) => [x.cultura, x.res_ha]), un: '€/ha' });
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Resultado por subparcela', itens: subs.slice().sort((a, b) => b.resultado - a.resultado).map((x) => [x.nome, x.resultado]), un: '€' });
+    const cs = [T('Cultura'), T('Subparcelas', 'n0'), T('Área (ha)', 'n3'), T('Colhido (kg)', 'n0'), T('Receita', 'eur'), T('Despesa', 'eur'), T('Resultado', 'eur'), T('Resultado/ha', 'eur', { semTotal: 1 }), T('Custo €/kg', 'n3', { semTotal: 1 })];
+    const rc = r.culturas.map((g) => [g.cultura, g.n, r3(g.area), Math.round(g.kg), r2(g.receita + g.outras), r2(g.despesa), r2(g.resultado), r2(g.res_ha), g.kg ? r3(g.custo_kg) : '']);
+    const tc = tot(cs, rc); tc[7] = r.area ? r2(rc.reduce((t, x) => t + x[6], 0) / rc.reduce((t, x) => t + x[2], 0)) : '';
+    rp.secoes.push({ titulo: 'Por cultura', cols: cs, rows: rc, tot: tc });
+    const c2 = [T('Subparcela'), T('Cultura'), T('Área (ha)', 'n3'), T('kg'), T('kg/ha', 'n0', { semTotal: 1 }), T('Receita', 'eur'), T('Despesa', 'eur'), T('Resultado', 'eur'), T('Resultado/ha', 'eur', { semTotal: 1 }), T('Custo €/kg', 'n3', { semTotal: 1 }), T('Venda €/kg', 'n3', { semTotal: 1 })];
+    c2[3].f = 'n0';
+    const rs = subs.map((x) => [x.nome, x.cultura, r3(x.area), Math.round(x.kg), Math.round(x.kg_ha), r2(x.receita + x.outras), r2(x.despesa), r2(x.resultado), r2(x.res_ha), x.kg ? r3(x.custo_kg) : '', x.kg ? r3(x.rec_kg) : '']);
+    rp.secoes.push({ titulo: 'Por subparcela', cols: c2, rows: rs, tot: tot(c2, rs) });
+    const c3 = [T('Subparcela'), T('Produtos', 'eur'), T('Mão de obra', 'eur'), T('Equipamentos', 'eur'), T('Serviços', 'eur'), T('Infraestrutura', 'eur'), T('Outros', 'eur'), T('Amortizações', 'eur'), T('Gerais repartidos', 'eur'), T('Despesa', 'eur')];
+    const rd = subs.filter((x) => x.despesa).map((x) => [x.nome, r2(x.pr), r2(x.mo), r2(x.eq), r2(x.sv), r2(x.inf), r2(x.out), r2(x.am), r2(x.rep), r2(x.despesa)]);
+    if (r.modo === 'nao' && r.geralTot) rd.push(['Custos gerais (sem subparcela)', r2(r.geral.pr), r2(r.geral.mo), r2(r.geral.eq), r2(r.geral.sv), r2(r.geral.inf), r2(r.geral.out), r2(r.geral.am), 0, r2(r.geralTot)]);
+    rp.secoes.push({ titulo: 'Composição da despesa', cols: c3, rows: rd, tot: tot(c3, rd), nota: r.modo === 'nao' ? 'Os custos sem subparcela não foram repartidos: entram só no resultado da exploração.' : 'Os custos gerais foram repartidos pelas subparcelas ' + (r.modo === 'plantas' ? 'pelo número de plantas.' : 'pela área.') });
+    if (r.semColheita > 0.5) rp.avisos = ['Há ' + Math.round(r.semColheita) + ' € de vendas sem colheita registada que lhes corresponda: entram na receita da exploração mas não em nenhuma subparcela.'];
+  };
+
+  R.FAZ.custos = (rp, { S, cfg, y, ix, st, atvs }) => {
+    const r = C.rentab(S, y, cfg);
+    const K = [['pr', 'Produtos'], ['mo', 'Mão de obra'], ['eq', 'Equipamentos'], ['sv', 'Serviços'], ['inf', 'Infraestrutura'], ['out', 'Outros'], ['am', 'Amortizações']];
+    const totCat = K.map(([k, t]) => [t, r2(r.rows.reduce((s, x) => s + x[k], 0) + r.geral[k])]).filter((x) => x[1]);
+    const total = totCat.reduce((t, x) => t + x[1], 0);
+    rp.kpis = [['Despesa total', total, 'eur'], ['Por hectare', r.area ? total / r.area : 0, 'eur'], ['Custos sem subparcela', r.geralTot, 'eur']];
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Despesa por categoria', itens: totCat, un: '€' });
+    rp.secoes.push({ titulo: 'Por categoria', cols: [T('Categoria'), T('Valor', 'eur'), T('Peso', 'pct')], rows: totCat.map((x) => [x[0], x[1], total ? x[1] / total : 0]), tot: ['Total', r2(total), 1] });
+    const ca = [T('Data', 'data'), T('Atividade'), T('Operação'), T('Subparcelas'), T('Produtos', 'eur'), T('Mão de obra', 'eur'), T('Máquinas', 'eur'), T('Serviço', 'eur'), T('Total', 'eur')];
+    const ra = atvs.map((a) => { const k = C.custoAtv(a, ix, st, cfg); return [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r2(k.pr), r2(k.mo), r2(k.eq), r2(k.sv), r2(k.total)]; }).filter((x) => x[8]);
+    rp.secoes.push({ titulo: 'Custos das atividades', cols: ca, rows: ra, tot: tot(ca, ra) });
+    const cc = [T('Data', 'data'), T('Descrição'), T('Categoria'), T('Subparcelas'), T('Fornecedor'), T('Pago'), T('Valor', 'eur')];
+    const rc = (S.custo || []).filter((c) => C.inCamp(c.data, y, cfg)).sort(porData).map((c) => [c.data, c.desc || '', c.cat || '', nomesSubs(c.subs, ix) || 'Geral', c.fornecedor || '', c.pago || '', r2(c.valor)]);
+    rp.secoes.push({ titulo: 'Outros custos', cols: cc, rows: rc, tot: tot(cc, rc) });
+    const ci = [T('Compra', 'data'), T('Descrição'), T('Tipo'), T('Valor', 'eur'), T('Vida útil (anos)', 'n0', { semTotal: 1 }), T('Nesta campanha', 'eur')];
+    const ri = (S.inv || []).sort(porData).map((i) => [i.data, i.desc || '', i.cat || '', r2(i.valor), N(i.vida) || '', r2(C.amortizacao(i, y, cfg))]);
+    rp.secoes.push({ titulo: 'Investimentos e amortização', cols: ci, rows: ri, tot: tot(ci, ri), nota: (cfg.invest_modo === 'total' ? 'O investimento entra todo na campanha da compra.' : 'Amortização em linha reta pela vida útil.') });
+    rp.orientacao = 'l';
+  };
+
+  R.FAZ.atividades = (rp, { cfg, ix, st, atvs }) => {
+    const cols = [T('Data', 'data'), T('Tipo'), T('Operação'), T('Subparcelas'), T('Área (ha)', 'n3'), T('Produtos'), T('Horas MO', 'n1'), T('Horas máq.', 'n1'), T('Custo', 'eur'), T('Notas')];
+    const rows = atvs.map((a) => [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r3(C.areaSubs(a.subs, ix)), (a.prods || []).map((l) => ((ix.prod[l.p] || {}).nome || '?') + ' ' + String(r3(l.q)).replace('.', ',') + ' ' + ((ix.prod[l.p] || {}).unidade || '')).join('; '), r2((a.trab || []).reduce((t, l) => t + N(l.h), 0)), r2((a.maq || []).reduce((t, l) => t + N(l.h), 0)), r2(C.custoAtv(a, ix, st, cfg).total), [a.alvo, a.estado, a.praga, a.nivel, a.kg ? a.kg + ' kg' : '', a.lote, a.notas].filter(Boolean).join(' · ')]);
+    const t = tot(cols, rows); t[4] = '';
+    const porTipo = {}; atvs.forEach((a) => { porTipo[a.tipo] = (porTipo[a.tipo] || 0) + 1; });
+    rp.kpis = [['Atividades', String(atvs.length)], ['Custo calculado', soma(rows, 8), 'eur'], ['Horas de mão de obra', soma(rows, 6), 'n1']];
+    rp.secoes.push({ titulo: 'Atividades por tipo', cols: [T('Tipo'), T('Registos', 'n0')], rows: Object.entries(porTipo).map(([k, n]) => [C.TIPOS[k] || k, n]) });
+    rp.secoes.push({ titulo: 'Registo de atividades', cols, rows, tot: t });
+    rp.orientacao = 'l';
+  };
+
+  R.FAZ.colheitas = (rp, { S, cfg, y, ix, atvs }) => {
+    const r = C.rentab(S, y, cfg);
+    const col = atvs.filter((a) => a.tipo === 'colheita');
+    const cs = [T('Subparcela'), T('Cultura'), T('Área (ha)', 'n3'), T('Colhido (kg)', 'n0'), T('kg/ha', 'n0', { semTotal: 1 }), T('Previsto (kg)', 'n0'), T('% do previsto', 'pct', { semTotal: 1 })];
+    const rs = r.rows.filter((x) => x.kg || x.prev_kg).sort((a, b) => b.kg_ha - a.kg_ha).map((x) => [x.nome, x.cultura, r3(x.area), Math.round(x.kg), Math.round(x.kg_ha), Math.round(x.prev_kg) || '', x.prev_kg ? x.kg / x.prev_kg : '']);
+    rp.kpis = [['Colhido', Math.round(soma(rs, 3)), 'kg'], ['Registos de colheita', String(col.length)], ['Lotes', String(new Set(col.map((a) => a.lote).filter(Boolean)).size)]];
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Produção por hectare (kg/ha)', itens: rs.map((x) => [x[0], x[4]]), un: 'kg/ha' });
+    rp.secoes.push({ titulo: 'Produção por subparcela', cols: cs, rows: rs, tot: tot(cs, rs) });
+    const cl = [T('Data', 'data'), T('Fruta'), T('Subparcelas'), T('Lote'), T('Quilos', 'n0'), T('Embalagens'), T('Brix', 'n1', { semTotal: 1 }), T('Desperdício (kg)', 'n0')];
+    const rl = col.map((a) => [a.data, a.fruta || '', nomesSubs(a.subs, ix), a.lote || '', Math.round(N(a.kg)), a.embalagens || '', a.brix !== '' && a.brix != null ? N(a.brix) : '', N(a.desperdicio) ? Math.round(N(a.desperdicio)) : '']);
+    rp.secoes.push({ titulo: 'Registos de colheita', cols: cl, rows: rl, tot: tot(cl, rl) });
+  };
+
+  R.FAZ.vendas = (rp, { S, cfg, y, ix }) => {
+    const vs = (S.venda || []).filter((v) => C.inCamp(v.data, y, cfg)).sort(porData);
+    const rec = (S.receita || []).filter((v) => C.inCamp(v.data, y, cfg)).sort(porData);
+    const agr = (k) => { const m = {}; vs.forEach((v) => { const g = (m[v[k] || '—'] = m[v[k] || '—'] || [v[k] || '—', 0, 0, 0, 0]); g[1] += N(v.kg); g[2] += N(v.valor); if (v.pago === 'Não') g[4] += N(v.valor); }); return Object.values(m).map((g) => [g[0], Math.round(g[1]), r2(g[2]), g[1] ? r3(g[2] / g[1]) : '', r2(g[4])]).sort((a, b) => b[2] - a[2]); };
+    const ca = (n) => [T(n), T('Quilos', 'n0'), T('Valor', 'eur'), T('€/kg', 'n3', { semTotal: 1 }), T('Por receber', 'eur')];
+    const pf = agr('fruta'), pc = agr('cliente');
+    const totV = vs.reduce((t, v) => t + N(v.valor), 0), totR = rec.reduce((t, v) => t + N(v.valor), 0);
+    rp.kpis = [['Vendas', totV, 'eur'], ['Outras receitas', totR, 'eur'], ['Quilos vendidos', Math.round(vs.reduce((t, v) => t + N(v.kg), 0)), 'kg'], ['Por receber', vs.filter((v) => v.pago === 'Não').reduce((t, v) => t + N(v.valor), 0), 'eur']];
+    const tf = tot(ca('Fruta'), pf); tf[3] = soma(pf, 1) ? r3(soma(pf, 2) / soma(pf, 1)) : '';
+    rp.secoes.push({ titulo: 'Por fruta', cols: ca('Fruta'), rows: pf, tot: tf });
+    rp.secoes.push({ titulo: 'Por cliente', cols: ca('Cliente'), rows: pc, tot: tot(ca('Cliente'), pc) });
+    const cv = [T('Data', 'data'), T('Documento'), T('Cliente'), T('Fruta'), T('Lote'), T('Quilos', 'n0'), T('Valor', 'eur'), T('€/kg', 'n3', { semTotal: 1 }), T('Recebido')];
+    const rv = vs.map((v) => [v.data, v.doc || '', v.cliente || '', v.fruta || '', v.lote || (v.sub ? nomesSubs([v.sub], ix) : ''), Math.round(N(v.kg)), r2(v.valor), N(v.kg) ? r3(N(v.valor) / N(v.kg)) : '', v.pago || '']);
+    rp.secoes.push({ titulo: 'Vendas', cols: cv, rows: rv, tot: tot(cv, rv) });
+    const cr = [T('Data', 'data'), T('Descrição'), T('Tipo'), T('Subparcelas'), T('Valor', 'eur')];
+    const rr = rec.map((v) => [v.data, v.desc || '', v.tipo || '', nomesSubs(v.subs, ix) || 'Geral', r2(v.valor)]);
+    rp.secoes.push({ titulo: 'Outras receitas', cols: cr, rows: rr, tot: tot(cr, rr) });
+  };
+
+  R.FAZ.stock = (rp, { S, cfg, y, ix, st }) => {
+    const ci = [T('Produto'), T('Tipo'), T('Substância ativa'), T('Un.'), T('Entradas', 'n3'), T('Gasto', 'n3'), T('Stock', 'n3'), T('Stock mínimo', 'n3', { semTotal: 1 }), T('Preço médio', 'eur', { semTotal: 1 }), T('Valor', 'eur')];
+    const ri = Object.values(st).sort((a, b) => a.p.nome.localeCompare(b.p.nome)).map((r) => [r.p.nome, r.p.tipo || '', r.p.substancia || '', r.p.unidade || '', r3(r.ent), r3(r.sai), r3(r.stock), N(r.p.stock_min) || '', r2(r.pm), r2(r.valor)]);
+    const t = cols0(ci, ri, [9]);
+    rp.kpis = [['Produtos', String(ri.length)], ['Valor em armazém', soma(ri, 9), 'eur'], ['Abaixo do mínimo', String(ri.filter((r) => r[7] !== '' && r[6] < r[7]).length)]];
+    rp.secoes.push({ titulo: 'Inventário', cols: ci, rows: ri, tot: t });
+    const cm = [T('Data', 'data'), T('Produto'), T('Movimento'), T('Origem / destino'), T('Quantidade', 'n3', { semTotal: 1 }), T('Valor', 'eur', { semTotal: 1 }), T('Lote'), T('Documento')];
+    const rm = [];
+    (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg)).forEach((c) => rm.push([c.data, (ix.prod[c.prod] || {}).nome || '?', 'Entrada (compra)', c.fornecedor || '', r3(c.q), r2(c.valor), c.lote || '', c.doc || '']));
+    (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).forEach((a) => (a.prods || []).forEach((l) => rm.push([a.data, (ix.prod[l.p] || {}).nome || '?', 'Saída (' + (C.TIPOS[a.tipo] || a.tipo).toLowerCase() + ')', nomesSubs(a.subs, ix) || 'Geral', -r3(l.q), st[l.p] ? -r2(N(l.q) * st[l.p].pm) : '', '', ''])));
+    rm.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    rp.secoes.push({ titulo: 'Movimentos de produtos na campanha', cols: cm, rows: rm });
+    rp.orientacao = 'l';
+  };
+  const cols0 = (cols, rows, quais) => tot(cols, rows, 'Total', quais);
+
+  // Unidades fertilizantes: q × % / 100 (L contam como kg).
+  R.nutrientes = (S, cfg, y, ix) => {
+    const m = {};
+    (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg) && (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => {
+      const p = ix.prod[l.p]; if (!p || !(N(p.n) || N(p.p2o5) || N(p.k2o))) return;
+      let q = N(l.q); const u = String(p.unidade || '').toLowerCase(); if (u === 'g' || u === 'ml') q /= 1000;
+      C.pesos(a.subs, ix).forEach(([s, w]) => { const g = (m[s] = m[s] || { n: 0, p: 0, k: 0, apl: 0 }); g.n += q * w * N(p.n) / 100; g.p += q * w * N(p.p2o5) / 100; g.k += q * w * N(p.k2o) / 100; g.apl++; });
+    }));
+    return m;
+  };
+  R.FAZ.fertilizacao = (rp, { S, cfg, y, ix, atvs }) => {
+    const m = R.nutrientes(S, cfg, y, ix);
+    const cols = [T('Subparcela'), T('Cultura'), T('Área (ha)', 'n3'), T('N (kg)', 'n1'), T('P2O5 (kg)', 'n1'), T('K2O (kg)', 'n1'), T('N/ha', 'n1', { semTotal: 1 }), T('P2O5/ha', 'n1', { semTotal: 1 }), T('K2O/ha', 'n1', { semTotal: 1 }), T('Aplicações', 'n0')];
+    const rows = Object.entries(m).map(([s, g]) => { const x = ix.sub[s] || {}, a = N(x.area_ha); return [x.nome || '?', x.cultura || '', r3(a), r2(g.n), r2(g.p), r2(g.k), a ? r2(g.n / a) : '', a ? r2(g.p / a) : '', a ? r2(g.k / a) : '', g.apl]; }).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    rp.kpis = [['N aplicado', soma(rows, 3), 'kg'], ['P2O5 aplicado', soma(rows, 4), 'kg'], ['K2O aplicado', soma(rows, 5), 'kg']];
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Azoto (N) por hectare', itens: rows.map((r) => [r[0], N(r[6])]), un: 'kg N/ha' });
+    rp.secoes.push({ titulo: 'Unidades fertilizantes por subparcela', cols, rows, tot: tot(cols, rows), nota: 'Calculado com a riqueza (%) de cada produto. Produtos em litros contam como quilos.' });
+    const cf = [T('Data', 'data'), T('Tipo'), T('Subparcelas'), T('Produto'), T('Quantidade', 'n3', { semTotal: 1 }), T('Un.'), T('N-P-K (%)')];
+    const rf = atvs.filter((a) => a.tipo === 'fertilizacao' || a.tipo === 'rega').flatMap((a) => (a.prods || []).map((l) => { const p = ix.prod[l.p] || {}; return [a.data, C.TIPOS[a.tipo], nomesSubs(a.subs, ix), p.nome || '?', r3(l.q), p.unidade || '', [p.n, p.p2o5, p.k2o].map((v) => N(v)).join('-')]; }));
+    rp.secoes.push({ titulo: 'Fertilizações e fertirregas', cols: cf, rows: rf });
+    rp.orientacao = 'l';
+  };
+
+  R.FAZ.fitossanidade = (rp, { S, cfg, y, ix, atvs, hoje }) => {
+    const SF = SFm();
+    const m = {};
+    atvs.filter((a) => (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => {
+      const p = ix.prod[l.p]; if (!p || (p.tipo !== 'Fitossanitário' && a.tipo !== 'pulverizacao')) return;
+      (a.subs || []).forEach((s) => { const k = s + '|' + (p.substancia || p.nome); const g = (m[k] = m[k] || { s, sa: p.substancia || '(sem substância)', prods: new Set(), n: 0, ult: '', isAte: '', max: 0 }); g.prods.add(p.nome); g.n++; if (a.data > g.ult) g.ult = a.data; const fim = N(p.is_dias) ? C.addDays(a.data, N(p.is_dias)) : ''; if (fim > g.isAte) g.isAte = fim; g.max = Math.max(g.max, N(p.max_apl)); });
+    }));
+    const cols = [T('Subparcela'), T('Substância ativa'), T('Produtos'), T('Aplicações', 'n0'), T('Máx. por campanha', 'n0', { semTotal: 1 }), T('Última', 'data'), T('IS termina', 'data'), T('Situação')];
+    const rows = Object.values(m).sort((a, b) => ((ix.sub[a.s] || {}).nome || '').localeCompare((ix.sub[b.s] || {}).nome || '') || a.sa.localeCompare(b.sa)).map((g) => [(ix.sub[g.s] || {}).nome || '?', g.sa, [...g.prods].join(', '), g.n, g.max || '', g.ult, g.isAte, (g.max && g.n > g.max ? 'Acima do máximo · ' : '') + (g.isAte && g.isAte > hoje ? 'Em intervalo de segurança' : 'Pode colher')]);
+    const em = rows.filter((r) => r[6] && r[6] > hoje);
+    rp.kpis = [['Substâncias ativas', String(new Set(rows.map((r) => r[1])).size)], ['Subparcelas em IS hoje', String(new Set(em.map((r) => r[0])).size)], ['Acima do máximo', String(rows.filter((r) => /Acima/.test(r[7])).length)]];
+    rp.secoes.push({ titulo: 'Substâncias ativas por subparcela', cols, rows });
+    const obs = atvs.filter((a) => a.tipo === 'observacao' && (a.praga || a.nivel || a.capturas));
+    rp.secoes.push({ titulo: 'Observações de pragas e doenças', cols: [T('Data', 'data'), T('Subparcelas'), T('Praga ou doença'), T('Nível'), T('Capturas', 'n0'), T('Estado fenológico')], rows: obs.map((a) => [a.data, nomesSubs(a.subs, ix), a.praga || '', a.nivel || '', N(a.capturas) || '', a.estado || '']) });
+    if (SF) rp.nota = 'O número máximo de aplicações e o IS vêm da ficha do produto (catálogo SIFITO quando disponível).';
+    rp.orientacao = 'l';
+  };
+
+  R.FAZ.rega = (rp, { S, ix, atvs }) => {
+    const setores = {}; (S.setor || []).forEach((s) => { setores[s.id] = s; });
+    const regas = atvs.filter((a) => a.tipo === 'rega');
+    const m3de = (a) => { if (N(a.m3)) return N(a.m3); const s = setores[a.setor]; return s && N(s.caudal_m3h) ? N(a.horas_rega) * N(s.caudal_m3h) : 0; };
+    const porSub = {};
+    regas.forEach((a) => C.pesos(a.subs, ix).forEach(([s, w]) => { const g = (porSub[s] = porSub[s] || { m3: 0, h: 0, n: 0 }); g.m3 += m3de(a) * w; g.h += N(a.horas_rega); g.n++; }));
+    const cs = [T('Subparcela'), T('Setor'), T('Área (ha)', 'n3'), T('Regas', 'n0'), T('Horas', 'n1'), T('Água (m³)', 'n1'), T('mm', 'n1', { semTotal: 1 }), T('m³/ha', 'n0', { semTotal: 1 })];
+    const rs = Object.entries(porSub).map(([s, g]) => { const x = ix.sub[s] || {}, a = N(x.area_ha); return [x.nome || '?', (setores[x.setor] || {}).nome || x.setor || '', r3(a), g.n, r2(g.h), r2(g.m3), a ? r2(g.m3 / (a * 10)) : '', a ? Math.round(g.m3 / a) : '']; }).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    rp.kpis = [['Regas registadas', String(regas.length)], ['Água aplicada', soma(rs, 5), 'm3'], ['Fertirregas', String(regas.filter((a) => (a.prods || []).length).length)]];
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Água aplicada por subparcela (mm)', itens: rs.map((r) => [r[0], N(r[6])]), un: 'mm' });
+    rp.secoes.push({ titulo: 'Água por subparcela', cols: cs, rows: rs, tot: tot(cs, rs) });
+    const cr = [T('Data', 'data'), T('Setor'), T('Subparcelas'), T('Duração (h)', 'n1'), T('Água (m³)', 'n1'), T('Contador (m³)', 'n1', { semTotal: 1 }), T('Fertirrega')];
+    const rr = regas.map((a) => [a.data, (setores[a.setor] || {}).nome || '', nomesSubs(a.subs, ix), N(a.horas_rega) || '', r2(m3de(a)), N(a.contador) || '', (a.prods || []).map((l) => ((ix.prod[l.p] || {}).nome || '?') + ' ' + r3(l.q)).join('; ')]);
+    rp.secoes.push({ titulo: 'Registos de rega', cols: cr, rows: rr, tot: tot(cr, rr) });
+  };
+
+  R.FAZ.maodeobra = (rp, { cfg, ix, atvs }) => {
+    const ch = (t) => (ix.trab[t] && ix.trab[t].custo_hora !== '' && ix.trab[t].custo_hora != null ? N(ix.trab[t].custo_hora) : N(cfg.custo_hora));
+    const pt = {}, pm = {}, po = {}, ps = {};
+    atvs.forEach((a) => (a.trab || []).forEach((l) => {
+      const h = N(l.h), c = h * ch(l.t), nm = (ix.trab[l.t] || {}).nome || '?';
+      const ad = (m, k) => { const g = (m[k] = m[k] || [k, 0, 0]); g[1] += h; g[2] += c; };
+      ad(pt, nm); ad(pm, mes(a.data)); ad(po, a.operacao || C.TIPOS[a.tipo]);
+      C.pesos(a.subs, ix).forEach(([s, w]) => { const k = (ix.sub[s] || {}).nome || '?'; const g = (ps[k] = ps[k] || [k, 0, 0]); g[1] += h * w; g[2] += c * w; });
+      if (!(a.subs || []).length) { const g = (ps.Geral = ps.Geral || ['Geral', 0, 0]); g[1] += h; g[2] += c; }
+    }));
+    const tab = (m, nome) => { const rows = Object.values(m).map((g) => [g[0], r2(g[1]), r2(g[2])]).sort((a, b) => (nome === 'Mês' ? String(a[0]).localeCompare(String(b[0])) : b[1] - a[1])); const cols = [T(nome), T('Horas', 'n1'), T('Custo', 'eur')]; return { titulo: 'Por ' + nome.toLowerCase(), cols, rows, tot: tot(cols, rows) }; };
+    const t1 = tab(pt, 'Trabalhador');
+    rp.kpis = [['Horas', soma(t1.rows, 1), 'n1'], ['Custo da mão de obra', soma(t1.rows, 2), 'eur'], ['Trabalhadores', String(t1.rows.length)]];
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Horas por trabalhador', itens: t1.rows.map((r) => [r[0], r[1]]), un: 'h' });
+    rp.secoes.push(t1, tab(pm, 'Mês'), tab(po, 'Operação'), tab(ps, 'Subparcela'));
+  };
+
+  R.FAZ.maquinas = (rp, { S, ix, atvs }) => {
+    const usadasTotal = (m) => N(m.horas_base) + (S.atv || []).reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0);
+    const cols = [T('Máquina'), T('Tipo'), T('Horas na campanha', 'n1'), T('Custo na campanha', 'eur'), T('Contador total (h)', 'n0', { semTotal: 1 }), T('Próxima manutenção (h)', 'n0', { semTotal: 1 }), T('Faltam (h)', 'n0', { semTotal: 1 })];
+    const rows = (S.maq || []).map((m) => { const h = atvs.reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0); const tot = usadasTotal(m); const prox = N(m.manut_cada_h) ? N(m.ultima_manut_h) + N(m.manut_cada_h) : ''; return [m.nome, m.tipo || '', r2(h), r2(h * N(m.custo_hora)), Math.round(tot), prox, prox !== '' ? Math.round(prox - tot) : '']; }).sort((a, b) => b[2] - a[2]);
+    rp.kpis = [['Horas de máquina', soma(rows, 2), 'n1'], ['Custo', soma(rows, 3), 'eur']];
+    rp.secoes.push({ titulo: 'Máquinas e alfaias', cols, rows, tot: tot(cols, rows) });
+    const po = {}; atvs.forEach((a) => (a.maq || []).forEach((l) => { const k = ((ix.maq[l.m] || {}).nome || '?') + ' | ' + (a.operacao || C.TIPOS[a.tipo]); po[k] = (po[k] || 0) + N(l.h); }));
+    rp.secoes.push({ titulo: 'Horas por máquina e operação', cols: [T('Máquina'), T('Operação'), T('Horas', 'n1')], rows: Object.entries(po).map(([k, h]) => [...k.split(' | '), r2(h)]).sort((a, b) => a[0].localeCompare(b[0]) || b[2] - a[2]) });
+  };
+
+  // ---------- formatação ----------
+  const nf = (min, max) => new Intl.NumberFormat('pt-PT', { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: 'always' });
+  const F0 = nf(0, 0), F1 = nf(1, 1), F2 = nf(2, 2), F3 = nf(3, 3);
+  R.fmt = (v, f) => {
+    if (v == null || v === '') return '';
+    if (f === 'data') return /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? String(v).slice(0, 10).split('-').reverse().join('/') : String(v);
+    if (typeof v !== 'number') return String(v);
+    if (f === 'eur') return F2.format(v) + ' €';
+    if (f === 'n0') return F0.format(v);
+    if (f === 'n1') return F1.format(v);
+    if (f === 'n2') return F2.format(v);
+    if (f === 'n3') return F3.format(v);
+    if (f === 'pct') return F1.format(v * 100) + ' %';
+    if (f === 'ha') return F3.format(v) + ' ha';
+    if (f === 'kg') return F0.format(v) + ' kg';
+    if (f === 'm3') return F1.format(v) + ' m³';
+    return String(v);
+  };
+  R.kpiTxt = (k) => (k[2] ? R.fmt(k[1], k[2] === 'kg' || k[2] === 'ha' || k[2] === 'm3' || k[2] === 'eur' || k[2] === 'pct' ? k[2] : k[2]) : String(k[1]));
+  const nomeFich = (rp, ext) => (rp.titulo.replace(/\(.*?\)/g, '').trim() + ' ' + (rp.subtitulo.match(/\d{4}\/\d{4}/) || [''])[0].replace('/', '-')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ._-]/g, '').replace(/\s+/g, ' ').trim() + '.' + ext;
+  R.nomeFicheiro = nomeFich;
+
+  // CSV (separador ;, vírgula decimal), todas as secções em sequência.
+  R.csv = (rp) => {
+    const q = (s) => { s = String(s == null ? '' : s); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const num = (v, f) => (typeof v === 'number' ? (f === 'pct' ? String(Math.round(v * 1000) / 10) : String(v)).replace('.', ',') : f === 'data' ? R.fmt(v, 'data') : v);
+    const L = [[rp.titulo], [rp.subtitulo]];
+    rp.kpis.forEach((k) => L.push([k[0], R.kpiTxt(k)]));
+    rp.secoes.filter((s) => s.cols).forEach((s) => { L.push([]); L.push([s.titulo]); L.push(s.cols.map((c) => c.h)); s.rows.forEach((r) => L.push(r.map((v, i) => num(v, s.cols[i].f)))); if (s.tot) L.push(s.tot.map((v, i) => num(v, s.cols[i].f))); });
+    return '﻿' + L.map((r) => r.map(q).join(';')).join('\r\n');
+  };
+
+  // Excel: uma folha de resumo e uma folha por tabela.
+  R.xlsx = (rp) => {
+    const folhas = [];
+    const resumo = { nome: 'Resumo', titulo: rp.titulo, subtitulo: rp.subtitulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data'), cols: [T('Indicador'), T('Valor', 'n2'), T('Unidade')], rows: rp.kpis.map((k) => [k[0], typeof k[1] === 'number' ? { v: k[2] === 'pct' ? Math.round(k[1] * 10000) / 10000 : Math.round(k[1] * 1000) / 1000, f: k[2] === 'pct' ? 'pct' : k[2] === 'eur' ? 'eur' : k[2] === 'ha' ? 'n3' : k[2] === 'kg' ? 'n0' : 'n2' } : k[1], { eur: '€', ha: 'ha', kg: 'kg', m3: 'm³', pct: '%', n1: 'h' }[k[2]] || '']) };
+    (rp.avisos || []).forEach((a) => resumo.rows.push(['Aviso', a, '']));
+    folhas.push(resumo);
+    rp.secoes.filter((s) => s.cols).forEach((s) => folhas.push({ nome: s.titulo, titulo: s.titulo, subtitulo: rp.titulo + ' · ' + rp.subtitulo, nota: s.nota, cols: s.cols, rows: s.rows, tot: s.tot }));
+    return XL.livro(folhas, { titulo: rp.titulo });
+  };
+
+  // PDF com jsPDF + jspdf-autotable (carregados pela página ou pelo Node).
+  const limpa = (s) => String(s == null ? '' : s).replace(/[−]/g, '-').replace(/[  ]/g, ' ').replace(/₂/g, '2').replace(/₅/g, '5').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/³/g, '3').replace(/[^\u0000-ÿ€–—‘’“”•…ŒœŠšŸŽžƒˆ˜†‡‰‹›™]/g, '?');
+  R.limpa = limpa;
+  R.pdf = (rp, jsPDF, autoTable) => {
+    const land = rp.orientacao === 'l' || rp.secoes.some((s) => s.cols && s.cols.length > 8);
+    const doc = new jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
+    const VERDE = [47, 107, 72], CINZA = [100, 100, 100], VERM = [176, 58, 46];
+    const at = (opts) => (autoTable ? autoTable(doc, opts) : doc.autoTable(opts));
+    let y = M + 2;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(...VERDE); doc.text(limpa(rp.titulo), M, y + 5);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...CINZA); doc.text(limpa(rp.subtitulo), M, y + 11);
+    y += 17;
+    if (rp.kpis.length) {
+      const n = Math.min(rp.kpis.length, land ? 6 : 4), w = (W - 2 * M - (n - 1) * 3) / n;
+      rp.kpis.forEach((k, i) => {
+        const cx = M + (i % n) * (w + 3), cy = y + Math.floor(i / n) * 17;
+        doc.setDrawColor(210, 225, 212); doc.setFillColor(244, 248, 244); doc.roundedRect(cx, cy, w, 14, 1.5, 1.5, 'FD');
+        doc.setFontSize(8); doc.setTextColor(...CINZA); doc.text(limpa(k[0]), cx + 3, cy + 5);
+        const v = R.kpiTxt(k); doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
+        doc.setTextColor(...(typeof k[1] === 'number' && k[1] < -0.005 && k[2] === 'eur' ? VERM : [30, 30, 30])); doc.text(limpa(v), cx + 3, cy + 11.5); doc.setFont('helvetica', 'normal');
+      });
+      y += Math.ceil(rp.kpis.length / n) * 17 + 2;
+    }
+    (rp.avisos || []).forEach((a) => { doc.setFontSize(8.5); doc.setTextColor(...VERM); const ln = doc.splitTextToSize(limpa('Aviso: ' + a), W - 2 * M); doc.text(ln, M, y + 3); y += ln.length * 4 + 2; });
+    if (rp.nota) { doc.setFontSize(8.5); doc.setTextColor(...CINZA); const ln = doc.splitTextToSize(limpa(rp.nota), W - 2 * M); doc.text(ln, M, y + 3); y += ln.length * 4 + 2; }
+    const tituloSec = (t, nota) => {
+      const precisa = 10 + (nota ? 5 : 0);
+      if (y + precisa + 15 > H - M) { doc.addPage(); y = M + 4; }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...VERDE); doc.text(limpa(t), M, y + 5); doc.setFont('helvetica', 'normal'); y += 8;
+      if (nota) { doc.setFontSize(8); doc.setTextColor(...CINZA); const ln = doc.splitTextToSize(limpa(nota), W - 2 * M); doc.text(ln, M, y + 2); y += ln.length * 3.6 + 1; }
+    };
+    rp.secoes.forEach((s) => {
+      if (s.tipo === 'grafico') {
+        const it = s.itens.filter((x) => Number.isFinite(x[1]));
+        if (!it.length) return;
+        const lh = it.length > 14 ? 4.6 : 5.6, alt = it.length * lh + 4;
+        if (y + alt + 12 > H - M) { doc.addPage(); y = M + 4; }
+        tituloSec(s.titulo);
+        const lab = Math.min(62, Math.max(28, ...it.map((x) => doc.getStringUnitWidth(limpa(x[0])) * 8 / doc.internal.scaleFactor + 3)));
+        const x0 = M + lab, larg = W - 2 * M - lab - 2;
+        const max = Math.max(1e-9, ...it.map((x) => Math.abs(x[1])));
+        const temNeg = it.some((x) => x[1] < 0), temPos = it.some((x) => x[1] > 0);
+        const zero = temNeg && temPos ? x0 + larg * (Math.max(0, ...it.map((x) => -x[1])) / (Math.max(0, ...it.map((x) => -x[1])) + Math.max(0, ...it.map((x) => x[1])))) : temNeg ? x0 + larg : x0;
+        const esc = (temNeg && temPos ? larg : larg * 0.82) / (temNeg && temPos ? (Math.max(0, ...it.map((x) => -x[1])) + Math.max(0, ...it.map((x) => x[1]))) : max);
+        doc.setDrawColor(180); doc.setLineWidth(0.2); doc.line(zero, y, zero, y + it.length * lh);
+        it.forEach((x, i) => {
+          const yy = y + i * lh, w = Math.abs(x[1]) * esc;
+          doc.setFontSize(7.5); doc.setTextColor(50, 50, 50); doc.text(limpa(x[0]).slice(0, 48), x0 - 2, yy + lh * 0.68, { align: 'right' });
+          doc.setFillColor(...(x[1] < 0 ? VERM : VERDE)); if (w > 0.05) doc.rect(x[1] < 0 ? zero - w : zero, yy + 0.7, w, lh - 1.4, 'F');
+          const txt = limpa((x[1] > 0.5 && s.un.startsWith('€') ? '+' : '') + R.fmt(x[1], 'n0') + ' ' + s.un);
+          const tw = doc.getStringUnitWidth(txt) * 7.5 / doc.internal.scaleFactor;
+          doc.setFontSize(7.5);
+          if (w > tw + 3) { doc.setTextColor(255, 255, 255); doc.text(txt, x[1] < 0 ? zero - w + 1.5 : zero + w - 1.5, yy + lh * 0.68, { align: x[1] < 0 ? 'left' : 'right' }); }
+          else if (x[1] < 0 && zero - w - tw - 2 < x0) { doc.setTextColor(...VERM); doc.text(txt, zero + 1.5, yy + lh * 0.68, { align: 'left' }); }
+          else { doc.setTextColor(50, 50, 50); doc.text(txt, x[1] < 0 ? zero - w - 1.5 : zero + w + 1.5, yy + lh * 0.68, { align: x[1] < 0 ? 'right' : 'left' }); }
+        });
+        y += it.length * lh + 6;
+        return;
+      }
+      tituloSec(s.titulo, s.nota);
+      if (!s.rows.length) { doc.setFontSize(9); doc.setTextColor(...CINZA); doc.text('Sem registos.', M, y + 3); y += 9; return; }
+      const colStyles = {}; s.cols.forEach((c, i) => { if (c.f && c.f !== 'txt') colStyles[i] = { halign: c.f === 'data' ? 'left' : 'right', cellWidth: c.f === 'data' ? 18 : 'auto' }; });
+      at({
+        startY: y, margin: { left: M, right: M, top: M + 4, bottom: M + 4 }, theme: 'striped',
+        head: [s.cols.map((c) => limpa(c.h))],
+        body: s.rows.map((r) => r.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))),
+        foot: s.tot ? [s.tot.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))] : undefined,
+        showFoot: 'lastPage',
+        styles: { font: 'helvetica', fontSize: s.cols.length > 12 ? 6.4 : s.cols.length > 9 ? 7 : 8, cellPadding: 1.4, overflow: 'linebreak', textColor: [30, 30, 30] },
+        headStyles: { fillColor: VERDE, textColor: 255, fontStyle: 'bold', fontSize: s.cols.length > 12 ? 6.4 : s.cols.length > 9 ? 7 : 8 },
+        footStyles: { fillColor: [232, 240, 233], textColor: [20, 20, 20], fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [247, 249, 247] },
+        columnStyles: colStyles,
+        didParseCell: (d) => { if ((d.section === 'body' || d.section === 'foot') && s.cols[d.column.index] && s.cols[d.column.index].f === 'eur' && /^-/.test(d.cell.raw)) d.cell.styles.textColor = VERM; },
+      });
+      y = doc.lastAutoTable.finalY + 7;
+    });
+    if (rp.assinatura !== undefined && rp.id === 'caderno') { if (y + 22 > H - M) { doc.addPage(); y = M + 4; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text('Responsável: ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text('Assinatura: ______________________________', M + (W - 2 * M) / 2, y + 8); }
+    const n = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa('AgroGestor · ' + rp.titulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data') + ' ' + rp.gerado.slice(11, 16)), M, H - 6); doc.text('Página ' + i + ' de ' + n, W - M, H - 6, { align: 'right' }); }
+    return doc;
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = R; else raiz.REL = R;
+})(typeof window !== 'undefined' ? window : globalThis, typeof C !== 'undefined' ? C : undefined);

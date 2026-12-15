@@ -2,24 +2,28 @@
 // Uso: node tests/e2e.mjs [url]   — sem url, serve a pasta do repositório num servidor local.
 import { chromium } from 'playwright';
 import http from 'node:http';
-import { readFile, mkdir } from 'node:fs/promises';
+import { readFile, mkdir, access } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { extname, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const tipos = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 let servidor, base = process.argv[2];
+const out = join(raiz, 'tests', 'out');
+await mkdir(out, { recursive: true });
+// Sem catálogo SIFITO no repositório, o servidor local usa um catálogo pequeno feito da amostra de testes.
+let sifitoLocal = null;
 if (!base) {
+  try { await access(join(raiz, 'dados', 'sifito', 'meta.json')); } catch { sifitoLocal = join(out, 'sifito'); execFileSync(process.execPath, [join(raiz, 'scripts', 'sifito.mjs'), join(raiz, 'tests', 'fixtures', 'sifito-amostra.json')], { env: { ...process.env, SIFITO_DEST: sifitoLocal }, stdio: 'ignore' }); }
   servidor = http.createServer(async (req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    try { const f = join(raiz, p.endsWith('/') ? p + 'index.html' : p); const b = await readFile(f); res.writeHead(200, { 'Content-Type': tipos[extname(f)] || 'application/octet-stream' }); res.end(b); }
+    try { const f = sifitoLocal && p.startsWith('/dados/sifito/') ? join(sifitoLocal, p.slice('/dados/sifito/'.length)) : join(raiz, p.endsWith('/') ? p + 'index.html' : p); const b = await readFile(f); res.writeHead(200, { 'Content-Type': tipos[extname(f)] || 'application/octet-stream' }); res.end(b); }
     catch { res.writeHead(404); res.end('não encontrado'); }
   });
   await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + servidor.address().port + '/';
 }
-const out = join(raiz, 'tests', 'out');
-await mkdir(out, { recursive: true });
 const erros = [];
 let falhas = 0, passos = 0;
 const ok = (cond, msg) => { passos++; if (cond) console.log('  ✓ ' + msg); else { falhas++; console.log('  ✗ ' + msg); } };
@@ -42,7 +46,7 @@ try {
   await page.getByRole('button', { name: 'Experimentar com dados de exemplo' }).click();
   await page.waitForFunction(() => document.querySelector('#vtitle').textContent.includes('Painel'));
   const hero = await txt('.hero .big');
-  ok(/28\s?498/.test(hero.replace(/ | /g, ' ')), 'painel mostra o resultado da campanha de exemplo (' + hero + ')');
+  ok(/28\s?465/.test(hero.replace(/ | /g, ' ')), 'painel mostra o resultado da campanha de exemplo (' + hero + ')');
   ok((await page.locator('.al').count()) >= 3, 'painel mostra alertas automáticos');
   await page.screenshot({ path: join(out, '1-painel.png'), fullPage: true });
 
@@ -75,6 +79,60 @@ try {
   await ir('#alertas');
   ok((await page.locator('.al', { hasText: 'Inseticida X' }).count()) >= 1, 'o novo tratamento cria um alerta de intervalo de segurança');
 
+  // Catálogo SIFITO: procurar, ver os usos e adicionar aos produtos.
+  await ir('#sifito');
+  await page.waitForSelector('#sif-q', { timeout: 15000 });
+  ok((await page.locator('#vsub').innerText()).includes('usos autorizados'), 'o catálogo SIFITO carrega');
+  await page.fill('#sif-q', '2382');
+  await page.waitForTimeout(500);
+  ok((await page.locator('tbody tr').count()) === 1, 'procura um produto pelo n.º de autorização');
+  await page.getByRole('button', { name: 'Usos' }).first().click();
+  await page.waitForSelector('#sif-det table', { timeout: 10000 });
+  ok((await page.locator('#sif-det tbody tr').count()) > 3, 'mostra os usos autorizados do produto');
+  await page.getByRole('button', { name: 'Adicionar' }).first().click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: join(out, '4-sifito.png'), fullPage: true });
+  await ir('#stock');
+  ok((await page.locator('tr', { hasText: 'oxifluorfena' }).count()) >= 1, 'o produto do SIFITO entra nos produtos com a substância ativa');
+  await ir('#atividades');
+  await page.getByRole('button', { name: '+ Pulverização' }).click();
+  await dlg.locator('#subsel label', { hasText: 'Pomar Sul' }).locator('input').check();
+  await dlg.getByRole('button', { name: '+ Produto' }).click();
+  const opc = await dlg.locator('.ln select').first().locator('option').allInnerTexts();
+  const nomeSif = opc.find((o) => o.trim() && !/exemplo|Gasóleo/i.test(o));
+  await dlg.locator('.ln select').first().selectOption({ label: nomeSif });
+  await dlg.locator('.ln input').first().fill('1');
+  await page.waitForTimeout(1500);
+  const avisos = await dlg.locator('#warnbox').innerText();
+  ok(/Ameixeira: Dose de 1,25 L\/ha acima da maior autorizada/.test(avisos), 'verifica a dose contra o SIFITO para a cultura da subparcela');
+  ok((await dlg.locator('#calcbox').innerText()).includes('(SIFITO)'), 'mostra os alvos autorizados nessa cultura');
+  await dlg.getByRole('button', { name: 'Cancelar' }).click();
+
+  // Relatórios em PDF, Excel e CSV.
+  await ir('#relatorios');
+  ok((await page.locator('.chip').count()) >= 12, 'lista os relatórios');
+  ok((await page.locator('section.card h2').filter({ hasText: /^Por subparcela$/ }).count()) === 1, 'mostra os lucros e prejuízos no ecrã');
+  const baixar = async (nome) => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: nome, exact: true }).first().click()]); const f = join(out, d.suggestedFilename()); await d.saveAs(f); return { nome: d.suggestedFilename(), b: await readFile(f) }; };
+  const pdf = await baixar('PDF');
+  ok(/\.pdf$/.test(pdf.nome) && pdf.b.subarray(0, 5).toString() === '%PDF-' && pdf.b.length > 5000, 'gera o PDF dos lucros e prejuízos (' + pdf.nome + ', ' + pdf.b.length + ' bytes)');
+  const xl = await baixar('Excel');
+  ok(/\.xlsx$/.test(xl.nome) && xl.b[0] === 0x50 && xl.b[1] === 0x4b, 'gera o Excel (' + xl.nome + ')');
+  await page.getByRole('button', { name: 'Caderno de campo (tratamentos fitossanitários)' }).click();
+  await page.waitForTimeout(300);
+  const pdf2 = await baixar('PDF');
+  ok(/Caderno de campo/.test(pdf2.nome), 'gera o caderno de campo em PDF (' + pdf2.nome + ')');
+  await page.screenshot({ path: join(out, '5-relatorios.png'), fullPage: true });
+
+  await ir('#rega');
+  ok((await page.locator('td', { hasText: 'Setor 1' }).count()) >= 1, 'mostra os setores de rega');
+  ok((await page.locator('h2', { hasText: 'Água por subparcela' }).count()) === 1, 'mostra a água aplicada por subparcela');
+  await ir('#fitossanidade');
+  ok((await page.locator('h2', { hasText: 'Pode colher hoje?' }).count()) === 1, 'mostra o ecrã de fitossanidade');
+  await ir('#entidades');
+  ok((await page.locator('td', { hasText: 'Central Fruteira' }).count()) >= 1, 'mostra clientes e fornecedores');
+  await ir('#definicoes');
+  ok((await page.locator('#basedados input[name="url"]').count()) === 1, 'mostra a ligação à base de dados PostgreSQL');
+
   await ir('#tarefas');
   await page.getByRole('button', { name: 'Feita' }).first().click();
   await page.waitForTimeout(300);
@@ -102,7 +160,7 @@ try {
   ok((await page.locator('table.cmp tbody tr').count()) >= 18, 'mostra a comparação com o Wisecrop');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const h of ['#painel', '#rentabilidade', '#atividades', '#stock']) {
+  for (const h of ['#painel', '#rentabilidade', '#atividades', '#stock', '#sifito', '#relatorios', '#rega', '#fitossanidade']) {
     await ir(h);
     const w = await page.evaluate(() => document.documentElement.scrollWidth);
     ok(w <= 391, 'sem deslocação lateral no telemóvel em ' + h + ' (' + w + ' px)');

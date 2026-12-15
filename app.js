@@ -1,6 +1,7 @@
 // AgroGestor — interface
 {
-  const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'cfg'];
+  const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'setor', 'ent', 'cfg'];
+  const HOOK = { gravou: [], iniciou: [] };
   const CLAUDE = !!(window.claude && window.claude.use);
   const ST = { db: null, mode: 'loading', data: {}, ok: new Set(), erro: '', undo: null, tomb: {} };
   COLS.forEach((c) => { ST.data[c] = new Map(); });
@@ -106,6 +107,7 @@
     ST.data[col].set(id, { ...data, id });
     if (ST.db) { try { await ST.db.doc(col + '/' + id).set(data); } catch (e) { toast(e && e.code === 'quota_exceeded' ? 'A base de dados está cheia: apague registos antigos.' : 'Não foi possível gravar (' + ((e && e.code) || 'erro') + ').'); } }
     else { guardarLocal(); autoSync(); }
+    HOOK.gravou.forEach((f) => { try { f(col, id); } catch (e) {} });
     agendar();
     return id;
   }
@@ -113,6 +115,7 @@
     const old = ST.data[col].get(id);
     ST.data[col].delete(id);
     if (ST.db) { try { await ST.db.doc(col + '/' + id).delete(); } catch (e) { toast('Não foi possível apagar.'); } } else { ST.tomb[col] = ST.tomb[col] || {}; ST.tomb[col][id] = new Date().toISOString(); ls.set('tomb', ST.tomb); guardarLocal(); autoSync(); }
+    HOOK.gravou.forEach((f) => { try { f(col, id, true); } catch (e) {} });
     agendar();
     if (old) toast('Registo apagado.', 'Desfazer', () => gravar(col, old));
   }
@@ -247,7 +250,7 @@
     if (['pulverizacao', 'fertilizacao', 'biologico', 'rega'].includes(T)) h += '<div class="full"><span class="mut" style="font-size:14px">Produtos (quantidade total gasta)</span><div class="lines" id="lprods"></div><button type="button" class="b s" data-act="add-ln" data-l="prods" style="margin-top:6px">+ Produto</button></div>';
     if (T === 'pulverizacao') h += f('Volume de calda (L)', inp('calda', 'number', 'step="any" min="0"')) + f('Alvo (praga ou doença)', inp('alvo')) + f('Temperatura (°C)', inp('temp', 'number', 'step="any"')) + f('Vento (km/h)', inp('vento', 'number', 'step="any" min="0"')) + f('Humidade (%)', inp('hum', 'number', 'step="any" min="0" max="100"'));
     if (T === 'colheita') h += f('Fruta', '<input name="fruta" list="frutas" value="' + esc(edit.fruta || '') + '" required><datalist id="frutas">' + [...new Set(L('atv').map((x) => x.fruta).concat(L('venda').map((x) => x.fruta)).filter(Boolean))].map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist>') + f('Quilos colhidos', inp('kg', 'number', 'step="any" min="0" required')) + f('Lote', inp('lote', 'text', 'placeholder="ex.: Pêra (Rochas-2026)"')) + f('Embalagens', inp('embalagens')) + f('Brix (º)', inp('brix', 'number', 'step="any"')) + f('Desperdício (kg)', inp('desperdicio', 'number', 'step="any" min="0"'));
-    if (T === 'rega') h += f('Volume de água (m³)', inp('m3', 'number', 'step="any" min="0"')) + f('Duração (h)', inp('horas_rega', 'number', 'step="any" min="0"'));
+    if (T === 'rega') h += f('Setor de rega', '<select name="setor"><option value=""></option>' + L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome))).map((x) => '<option value="' + esc(x.id) + '"' + (edit.setor === x.id ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select>') + f('Duração (h)', inp('horas_rega', 'number', 'step="any" min="0"')) + f('Volume de água (m³) – vazio: horas × caudal do setor', inp('m3', 'number', 'step="any" min="0"')) + f('Leitura do contador (m³)', inp('contador', 'number', 'step="any" min="0"'));
     if (T === 'observacao') h += f('Estado fenológico', '<select name="estado"><option value=""></option>' + FENO.map((x) => '<option' + (edit.estado === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>') + f('Praga ou doença', inp('praga')) + f('Nível (0 a 3)', '<select name="nivel">' + ['', '0 – ausente', '1 – baixo', '2 – médio', '3 – alto (tratar)'].map((x) => '<option' + (edit.nivel === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>') + f('Capturas em armadilha', inp('capturas', 'number', 'min="0"'));
     if (T === 'analise') h += f('Tipo', '<select name="tipo_analise">' + ['Solo', 'Água', 'Foliar', 'Fruto'].map((x) => '<option' + (edit.tipo_analise === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>') + f('Laboratório', inp('lab')) + f('Resultados (pH, MO, N, P, K…)', '<textarea name="resultados">' + esc(edit.resultados || '') + '</textarea>', true);
     h += '<div class="full"><span class="mut" style="font-size:14px">Mão de obra (horas)</span><div class="lines" id="ltrab"></div><button type="button" class="b s" data-act="add-ln" data-l="trab" style="margin-top:6px">+ Trabalhador</button></div>';
@@ -286,6 +289,7 @@
     if (o.tipo === 'pulverizacao') { if (N(o.vento) > N(c.vento_max)) w.push('Vento acima de ' + c.vento_max + ' km/h: risco de deriva.'); if (N(o.temp) > N(c.temp_max)) w.push('Temperatura acima de ' + c.temp_max + ' °C.'); }
     if (o.tipo === 'colheita' && o.data) L('atv').filter((a) => (a.prods || []).length && a.data <= o.data && (a.subs || []).some((s) => o.subs.includes(s))).forEach((a) => (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (p && N(p.is_dias) && o.data < C.addDays(a.data, N(p.is_dias))) w.push('Dentro do intervalo de segurança de ' + p.nome + ' (aplicado a ' + a.data + '): só colher a partir de ' + C.addDays(a.data, N(p.is_dias)) + '.'); }));
     if (!o.subs.length && o.tipo !== 'analise') w.push('Escolha pelo menos uma subparcela (sem subparcela, o custo fica nos custos gerais).');
+    if (window.AG && AG.avisosAtv) { const ex = AG.avisosAtv(o, area); w.push(...ex.w); if (ex.txt) txt += ex.txt; }
     $('#calcbox').innerHTML = txt;
     $('#warnbox').innerHTML = w.length ? '<div class="warnbox">' + w.map(esc).join('<br>') + '</div>' : '';
   }
@@ -347,14 +351,16 @@
 
   // ---------- listas genéricas ----------
   const SCH = {
-    sub: { t: 'Subparcela', f: [['nome', 'Nome', 'text', 1], ['parcela', 'Parcela'], ['cultura', 'Cultura (para agrupar)', 'text', 1], ['variedade', 'Variedade'], ['grupo', 'Grupo (zona homogénea)'], ['area_ha', 'Área (ha)', 'number', 1], ['plantas', 'Nº de plantas', 'number'], ['ano', 'Ano de plantação', 'number'], ['compasso', 'Compasso (m)'], ['setor', 'Setor de rega'], ['kc', 'Coeficiente cultural Kc (rega)', 'number'], ['prev_kg_ha', 'Produção prevista (kg/ha)', 'number'], ['prev_preco', 'Preço previsto (€/kg)', 'number'], ['notas', 'Notas', 'textarea']] },
-    prod: { t: 'Produto', f: [['nome', 'Nome comercial', 'text', 1], ['tipo', 'Tipo', ['Fitossanitário', 'Fertilizante', 'Combustível', 'Embalagem', 'Semente/planta', 'Outro']], ['unidade', 'Unidade', ['L', 'kg', 'g', 'mL', 'un']], ['substancia', 'Substância ativa'], ['is_dias', 'Intervalo de segurança (dias)', 'number'], ['dose_max_ha', 'Dose máxima por ha', 'number'], ['max_apl', 'Máx. aplicações por campanha', 'number'], ['n', 'N (%)', 'number'], ['p2o5', 'P₂O₅ (%)', 'number'], ['k2o', 'K₂O (%)', 'number'], ['stock_inicial', 'Stock inicial', 'number'], ['preco_ref', 'Preço de referência por unidade (€)', 'number'], ['stock_min', 'Stock mínimo', 'number'], ['notas', 'Notas', 'textarea']] },
+    sub: { t: 'Subparcela', f: [['nome', 'Nome', 'text', 1], ['parcela', 'Parcela'], ['cultura', 'Cultura (para agrupar)', 'text', 1], ['variedade', 'Variedade'], ['grupo', 'Grupo (zona homogénea)'], ['area_ha', 'Área (ha)', 'number', 1], ['plantas', 'Nº de plantas', 'number'], ['ano', 'Ano de plantação', 'number'], ['compasso', 'Compasso (m)'], ['setor', 'Setor de rega', 'ref:setor'], ['cultura_sifito', 'Cultura no SIFITO (para verificar os produtos autorizados)', 'list:sifito-culturas'], ['parcelario', 'N.º de parcelário (IFAP)'], ['kc', 'Coeficiente cultural Kc (rega)', 'number'], ['prev_kg_ha', 'Produção prevista (kg/ha)', 'number'], ['prev_preco', 'Preço previsto (€/kg)', 'number'], ['notas', 'Notas', 'textarea']] },
+    prod: { t: 'Produto', f: [['nome', 'Nome comercial', 'text', 1], ['tipo', 'Tipo', ['Fitossanitário', 'Fertilizante', 'Combustível', 'Embalagem', 'Semente/planta', 'Outro']], ['unidade', 'Unidade', ['L', 'kg', 'g', 'mL', 'un']], ['substancia', 'Substância ativa'], ['num_aut', 'N.º de autorização de venda'], ['titular', 'Titular / fabricante'], ['formulacao', 'Formulação e teor'], ['func', 'Função (inseticida, fungicida…)'], ['validade_aut', 'Autorização: utilizar até', 'date'], ['is_dias', 'Intervalo de segurança (dias)', 'number'], ['dose_max_ha', 'Dose máxima por ha', 'number'], ['max_apl', 'Máx. aplicações por campanha', 'number'], ['n', 'N (%)', 'number'], ['p2o5', 'P₂O₅ (%)', 'number'], ['k2o', 'K₂O (%)', 'number'], ['stock_inicial', 'Stock inicial', 'number'], ['preco_ref', 'Preço de referência por unidade (€)', 'number'], ['stock_min', 'Stock mínimo', 'number'], ['notas', 'Notas', 'textarea']] },
     compra: { t: 'Compra', f: [['data', 'Data', 'date', 1], ['prod', 'Produto', 'ref:prod', 1], ['q', 'Quantidade', 'number', 1], ['valor', 'Valor total (€)', 'number', 1], ['fornecedor', 'Fornecedor'], ['doc', 'Documento'], ['lote', 'Lote'], ['validade', 'Validade', 'date'], ['pago', 'Pago', ['Sim', 'Não']]] },
     venda: { t: 'Venda', f: [['data', 'Data', 'date', 1], ['doc', 'Documento'], ['cliente', 'Cliente'], ['fruta', 'Fruta', 'text', 1], ['kg', 'Quilos', 'number', 1], ['valor', 'Valor (€, sem IVA)', 'number', 1], ['lote', 'Lote (liga a colheitas)'], ['sub', 'Subparcela (opcional)', 'ref:sub'], ['pago', 'Recebido', ['Sim', 'Não']], ['notas', 'Notas', 'textarea']] },
     receita: { t: 'Outra receita', f: [['data', 'Data', 'date', 1], ['desc', 'Descrição', 'text', 1], ['tipo', 'Tipo', ['Subsídio', 'Serviço prestado', 'Venda de material', 'Indemnização de seguro', 'Outro']], ['valor', 'Valor (€)', 'number', 1], ['subs', 'Subparcelas (vazio = geral)', 'subs'], ['pago', 'Recebido', ['Sim', 'Não']]] },
     custo: { t: 'Custo', f: [['data', 'Data', 'date', 1], ['desc', 'Descrição', 'text', 1], ['cat', 'Categoria', C.CATS.slice(0, 6)], ['valor', 'Valor (€)', 'number', 1], ['subs', 'Subparcelas (vazio = custo geral)', 'subs'], ['fornecedor', 'Fornecedor'], ['pago', 'Pago', ['Sim', 'Não']]] },
     inv: { t: 'Investimento', f: [['data', 'Data de compra', 'date', 1], ['desc', 'Descrição', 'text', 1], ['cat', 'Tipo', ['Equipamento', 'Infraestrutura', 'Plantação', 'Rega', 'Outro']], ['valor', 'Valor (€)', 'number', 1], ['vida', 'Vida útil (anos)', 'number', 1], ['residual', 'Valor residual (€)', 'number'], ['subs', 'Subparcelas (vazio = geral)', 'subs']] },
-    trab: { t: 'Trabalhador', f: [['nome', 'Nome', 'text', 1], ['funcao', 'Função'], ['custo_hora', 'Custo por hora (€)', 'number'], ['tipo', 'Vínculo', ['Próprio', 'Familiar', 'Temporário', 'Prestador']], ['ativo', 'Ativo', ['Sim', 'Não']]] },
+    trab: { t: 'Trabalhador', f: [['nome', 'Nome', 'text', 1], ['funcao', 'Função'], ['custo_hora', 'Custo por hora (€)', 'number'], ['tipo', 'Vínculo', ['Próprio', 'Familiar', 'Temporário', 'Prestador']], ['num_aplicador', 'N.º de aplicador de produtos fitofarmacêuticos'], ['ativo', 'Ativo', ['Sim', 'Não']]] },
+    setor: { t: 'Setor de rega', f: [['nome', 'Nome', 'text', 1], ['subs', 'Subparcelas regadas', 'subs'], ['sistema', 'Sistema', ['Gota a gota', 'Microaspersão', 'Aspersão', 'Pivô', 'Gravidade', 'Outro']], ['emissores', 'N.º de emissores', 'number'], ['debito_lh', 'Débito por emissor (L/h)', 'number'], ['caudal_m3h', 'Caudal do setor (m³/h) – vazio: emissores × débito', 'number'], ['contador', 'Código do contador'], ['origem', 'Origem da água', ['Furo', 'Poço', 'Barragem', 'Rede pública', 'Associação de regantes', 'Outra']], ['notas', 'Notas', 'textarea']] },
+    ent: { t: 'Entidade', f: [['nome', 'Nome', 'text', 1], ['tipo', 'Tipo', ['Cliente', 'Fornecedor', 'Prestador de serviços', 'Técnico', 'Empresa de trabalho temporário', 'Outro']], ['nif', 'NIF'], ['contacto', 'Pessoa de contacto'], ['telefone', 'Telefone', 'tel'], ['email', 'E-mail', 'email'], ['morada', 'Morada'], ['notas', 'Notas', 'textarea']] },
     maq: { t: 'Máquina ou alfaia', f: [['nome', 'Nome', 'text', 1], ['tipo', 'Tipo', ['Trator', 'Pulverizador', 'Alfaia', 'Veículo', 'Outro']], ['custo_hora', 'Custo por hora (€)', 'number'], ['horas_base', 'Horas no contador ao registar', 'number'], ['manut_cada_h', 'Manutenção a cada (h)', 'number'], ['ultima_manut_h', 'Última manutenção às (h)', 'number'], ['notas', 'Notas', 'textarea']] },
     tarefa: { t: 'Tarefa', f: [['titulo', 'Tarefa', 'text', 1], ['data', 'Data', 'date'], ['subs', 'Subparcelas', 'subs'], ['resp', 'Responsável'], ['recorrencia', 'Repetir a cada (dias)', 'number'], ['notas', 'Notas', 'textarea']] },
   };
@@ -365,11 +371,12 @@
       const v = o[k] == null ? '' : o[k], r = req ? ' required' : '';
       if (Array.isArray(type)) return '<label>' + lbl + '<select name="' + k + '"><option value=""></option>' + type.map((x) => '<option' + (v === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>';
       if (type === 'textarea') return '<label class="full">' + lbl + '<textarea name="' + k + '">' + esc(v) + '</textarea></label>';
-      if (type && type.startsWith('ref:')) { const src = L(type.slice(4)).sort((a, b) => a.nome.localeCompare(b.nome)); return '<label>' + lbl + '<select name="' + k + '"' + r + '><option value=""></option>' + src.map((x) => '<option value="' + esc(x.id) + '"' + (v === x.id ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select></label>'; }
+      if (type && type.startsWith('ref:')) { const src = L(type.slice(4)).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''))); return '<label>' + lbl + '<select name="' + k + '"' + r + '><option value=""></option>' + src.map((x) => '<option value="' + esc(x.id) + '"' + (v === x.id ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select></label>'; }
       if (type === 'subs') { const sel = new Set(o[k] || []); return '<div class="full"><span class="mut" style="font-size:14px">' + lbl + '</span><div class="subsel" data-name="' + k + '">' + L('sub').sort((a, b) => a.nome.localeCompare(b.nome)).map((s) => '<label><input type="checkbox" value="' + esc(s.id) + '"' + (sel.has(s.id) ? ' checked' : '') + '>' + esc(s.nome) + '</label>').join('') + '</div></div>'; }
+      if (type && type.startsWith('list:')) return '<label>' + lbl + '<input name="' + k + '" list="' + type.slice(5) + '" value="' + esc(v) + '"' + r + '></label>';
       return '<label>' + lbl + '<input name="' + k + '" type="' + (type || 'text') + '"' + (type === 'number' ? ' step="any"' : '') + ' value="' + esc(v) + '"' + r + '></label>';
     };
-    $('#dlg').innerHTML = '<form method="dialog" id="fgen"><header><h2 id="dlgt">' + (o.id ? 'Editar ' : 'Novo registo: ') + sc.t.toLowerCase() + '</h2><button type="button" class="b s" data-act="fechar">Fechar</button></header><div class="body">' + sc.f.map(ctl).join('') + '</div><footer>' + (o.id ? '<button type="button" class="b d" data-act="del-gen">Apagar</button>' : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Guardar</button></footer></form>';
+    $('#dlg').innerHTML = '<form method="dialog" id="fgen"><header><h2 id="dlgt">' + (o.id ? 'Editar ' : 'Novo registo: ') + sc.t.toLowerCase() + '</h2><button type="button" class="b s" data-act="fechar">Fechar</button></header><div class="body">' + sc.f.map(ctl).join('') + (window.AG && AG.extraForm ? AG.extraForm(col, o) : '') + '</div><footer>' + (o.id ? '<button type="button" class="b d" data-act="del-gen">Apagar</button>' : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Guardar</button></footer></form>';
     $('#dlg').showModal();
   }
   const tabelaGen = (col, rows, cols, extra) => (rows.length ? '<div class="scroll"><table class="stack"><thead><tr>' + cols.map((c) => '<th' + (c[2] ? ' class="n"' : '') + '>' + c[1] + '</th>').join('') + '<th></th></tr></thead><tbody>' + rows.map((o) => '<tr>' + cols.map((c) => '<td' + (c[2] ? ' class="n"' : c[0] === 'data' || c[0] === 'validade' ? ' class="d"' : '') + '>' + (typeof c[0] === 'function' ? c[0](o) : esc(o[c[0]] == null ? '' : o[c[0]])) + '</td>').join('') + '<td class="n">' + (extra ? extra(o) : '') + '<button class="b s" data-act="edit" data-col="' + col + '" data-id="' + esc(o.id) + '">Editar</button></td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Sem registos.</p>');
@@ -467,25 +474,27 @@
 
   RENDER.comparacao = () => {
     const linhas = [
-      ['Caderno de campo (observação, operação, rega, fertilização, pulverização, controlo biológico, análises, colheita)', 'Sim, com formulários muito detalhados e exportação oficial do caderno (limitada a 2 por ano no plano pago)', 'Sim, os mesmos 8 tipos; exportação CSV sem limites'],
+      ['Caderno de campo (observação, operação, rega, fertilização, pulverização, controlo biológico, análises, colheita)', 'Sim, com formulários muito detalhados e exportação oficial do caderno (limitada a 2 por ano no plano pago)', 'Sim, os mesmos 8 tipos; caderno de campo oficial em PDF, Excel e CSV sem limites, com n.º de autorização, aplicador e assinatura'],
       ['Custo de cada atividade', 'Calculado a partir de contratos de mão de obra e equipamentos', 'Automático: horas × €/h de cada trabalhador e máquina, produtos ao preço médio de compra, serviços'],
       ['Rentabilidade', 'Custos por subparcela; vendas ficam em documentos sem ligação à subparcela', 'Receita atribuída a cada subparcela pelas colheitas e lotes; lucro por subparcela, cultura, hectare e kg; preço de equilíbrio'],
       ['Investimentos', 'Contam por inteiro no ano da compra', 'Amortização pela vida útil, ou por inteiro, à escolha'],
       ['Custos gerais', 'Ficam «não alocados»', 'À parte, ou repartidos por área ou nº de plantas'],
       ['Stock de produtos', 'Inventário, movimentos e documentos', 'Inventário com preço médio, desconto automático a cada aplicação, stock mínimo e validade'],
       ['Intervalos de segurança', 'Contagem de tratamentos em IS', 'Bloqueio por subparcela com data de colheita, aviso ao registar colheita dentro do IS e verificação por lote'],
-      ['Dose e número de aplicações', 'Avisos de dosagem e concentração', 'Avisos de dose máxima por ha e de máximo de aplicações por campanha'],
+      ['Dose e número de aplicações', 'Avisos de dosagem e concentração', 'Avisos de dose máxima por ha e de máximo de aplicações por campanha, verificados também contra os usos autorizados no SIFITO para a cultura de cada subparcela'],
+      ['Catálogo de produtos (SIFITO)', 'Catálogo de fitofarmacêuticos com culturas, alvos, IS e doses', 'Catálogo SIFITO completo (≈1 900 produtos, ≈75 000 usos), atualizado sozinho todas as semanas; procurar por nome, substância, cultura e função; adicionar com IS, dose máxima e n.º de aplicações já preenchidos; aviso quando a autorização termina ou o produto sai do SIFITO'],
+      ['Fitossanidade', 'Tratamentos ativos, substâncias aplicadas (Pro)', 'Quadro «pode colher hoje?» por subparcela, substâncias ativas por subparcela e campanha, observações de pragas'],
       ['Clima', 'Estação meteorológica, modelos de risco, horas de frio, graus-dia (Pro)', 'Previsão de 7 dias do Open-Meteo, janelas de pulverização, geada, horas de frio e graus-dia acumulados. Sem sensores próprios'],
-      ['Rega e fertirrega', 'Controlo remoto de programadores, sondas, balanço hídrico (Pro)', 'Registo de rega e necessidade prevista por subparcela (ET0 × Kc − chuva). Sem ligação a programadores nem sondas'],
+      ['Rega e fertirrega', 'Controlo remoto de programadores, sondas, balanço hídrico (Pro)', 'Setores de rega com caudal, registo de regas e fertirregas (m³ pelo caudal × horas), plano de rega por setor em horas (ET0 × Kc − chuva). Sem ligação a programadores nem sondas'],
       ['Mapas e satélite', 'Mapa de parcelas, NDVI a 2,5 m, importação IFAP', 'Não tem'],
       ['Mão de obra e máquinas', 'Equipas, presenças, Kiosk, Fruitrack, Tratores com GPS', 'Equipa e máquinas com custo/hora, horas por atividade e alertas de manutenção. Sem picagem nem GPS'],
       ['Tarefas e planeamento', 'Recomendações e ordens de trabalho', 'Tarefas com responsável, recorrência automática e criação a partir de alertas'],
       ['Rastreabilidade', 'Lotes de colheita', 'Lote → colheitas → tratamentos com verificação do IS → vendas e clientes'],
       ['Inteligência artificial', 'Modelos preditivos de pragas e geada (Pro)', 'Assistente que conhece os seus números e pesquisa na web (avisos agrícolas, previsão)'],
-      ['Aplicação móvel e utilizadores', 'Apps Android e iOS; permissões por utilizador', 'Aplicação web instalável no telemóvel (PWA), funciona sem rede no campo; um utilizador por dispositivo, com sincronização'],
-      ['Onde ficam os dados', 'Servidores do Wisecrop', 'No seu dispositivo e num repositório GitHub privado seu, com histórico de cada alteração'],
+      ['Aplicação móvel e utilizadores', 'Apps Android e iOS; permissões por utilizador', 'Aplicação web instalável no telemóvel (PWA), funciona sem rede no campo; contas de utilizador e várias pessoas por exploração (dono, editor, leitor) com a base de dados'],
+      ['Onde ficam os dados', 'Servidores do Wisecrop', 'Base de dados PostgreSQL sua (Supabase) com segurança por linha e vistas SQL para relatórios; também no dispositivo e, se quiser, num repositório GitHub privado com histórico'],
       ['Outras receitas e orçamento', 'Não', 'Subsídios e outras receitas; produção e preço previstos por subparcela, comparados com o real (ideia do LiteFarm)'],
-      ['Exportação financeira', 'Relatórios por e-mail', 'CSV de entradas e saídas de dinheiro, rentabilidade, inventário e caderno de campo'],
+      ['Relatórios', 'Relatórios em PDF e Excel por e-mail (pedidos à plataforma)', '12 relatórios gerados no momento em PDF, Excel (uma folha por tabela) e CSV, com gráficos: caderno de campo, lucros e prejuízos por ha, cultura e subparcela, custos, atividades, colheitas, vendas, stock, nutrientes N-P-K, fitossanidade, rega, mão de obra e máquinas'],
       ['Preço', 'Gratuito com limites; planos de 30 a 150 €/mês', 'Sem mensalidade; código aberto alojado no GitHub'],
     ];
     return { t: 'Comparação com o Wisecrop', s: 'Com base na exploração do Wisecrop com a sua conta e no site oficial (planos e novidades de 2025-2026)',
@@ -496,6 +505,7 @@
   document.addEventListener('click', async (ev) => {
     const b = ev.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act, id = b.dataset.id;
+    if (AG.ACTS[act]) { await AG.ACTS[act](b, ev); return; }
     if (act === 'fechar') { $('#dlg').close(); return; }
     if (act === 'new-atv') { abrirAtv({ tipo: b.dataset.tipo, data: hoje(), subs: [], prods: [], trab: [], maq: [] }); return; }
     if (act === 'edit-atv') { const a = ST.data.atv.get(id); if (a) abrirAtv(a); return; }
@@ -523,6 +533,7 @@
   });
   document.addEventListener('change', async (ev) => {
     const e = ev.target;
+    for (const fn of AG.ON.change) if (await fn(e)) return;
     if (e.id === 'camp') { campSel = Number(e.value); ls.set('camp', campSel); render(); return; }
     if (e.id === 'fsub') { fSub = e.value; render(); return; }
     if (e.id === 'lote') { loteSel = e.value; render(); return; }
@@ -533,11 +544,13 @@
   });
   document.addEventListener('input', (ev) => {
     const e = ev.target;
+    for (const fn of AG.ON.input) if (fn(e)) return;
     if (e.id === 'ftxt') { fTxt = e.value; clearTimeout(document.ft); document.ft = setTimeout(() => { const pos = e.selectionStart; render(); const n = $('#ftxt'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 300); return; }
     if (e.closest && e.closest('#fatv')) atualizaCalc();
   });
   document.addEventListener('submit', async (ev) => {
     const f = ev.target; ev.preventDefault();
+    if (AG.ON.submit[f.id]) { await AG.ON.submit[f.id](f, ev); return; }
     if (f.id === 'fatv') { const o = lerForm(); if (!o.data) { toast('Indique a data.'); return; } const { _col, ...rest } = o; $('#dlg').close(); await gravar('atv', rest); toast('Registo guardado.'); return; }
     if (f.id === 'fgen') {
       const o = { ...edit }; const col = o._col; delete o._col;
@@ -671,5 +684,6 @@
     for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { await gravar(k, o); I.n++; if (ST.db) await new Promise((r) => setTimeout(r, 40)); } }
     I.estado = 'feito'; campSel = null; render(); toast('Importação concluída: ' + I.n + ' registos.');
   }
+  const AG = (window.AG = { ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
   iniciar();
 }

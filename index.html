@@ -38,7 +38,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,t
 .app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100%}
 nav.side{background:var(--leaf);color:#e9f3ec;padding:20px 12px;position:sticky;top:0;height:100vh;overflow:auto}
 nav.side .logo{display:flex;align-items:center;gap:10px;padding:0 8px 18px;font:600 20px Archivo,sans-serif;color:#fff}
-nav.side a{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border-radius:8px;color:#e9f3ec;text-decoration:none;font-size:15px}
+nav.side a{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 12px;border-radius:8px;color:#e9f3ec;text-decoration:none;font-size:15px}
 nav.side a:hover{background:rgba(255,255,255,.08)}nav.side a.on{background:#fff;color:var(--leaf);font-weight:600}
 nav.side .grp{font-size:12px;opacity:.7;margin:14px 12px 4px}
 nav.side .cnt{margin-left:auto;background:var(--pear);color:#14211a;border-radius:10px;font-size:12px;padding:0 7px;font-weight:600}
@@ -120,7 +120,13 @@ dialog footer{padding:12px 20px;border-top:1px solid var(--line);display:flex;ga
 </style>
 <div id="toast" class="toast" hidden></div>
 
+<script src="config.js"></script>
 <script src="calc.js"></script>
+<script src="sifito-core.js"></script>
+<script src="xlsx-lite.js"></script>
+<script src="relatorios.js"></script>
+<script src="db-supabase.js"></script>
 <script src="app.js"></script>
+<script src="modulos.js"></script>
 </body>
 </html>
