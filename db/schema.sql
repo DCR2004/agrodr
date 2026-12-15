@@ -118,7 +118,9 @@ create policy reg_criar on public.registos for insert to authenticated with chec
 drop policy if exists reg_mudar on public.registos;
 create policy reg_mudar on public.registos for update to authenticated using (public.e_membro(exploracao_id, true)) with check (public.e_membro(exploracao_id, true));
 
+grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.exploracoes, public.membros, public.registos to authenticated;
+grant execute on function public.e_membro(uuid, boolean), public.e_dono(uuid) to authenticated;
 revoke all on public.exploracoes, public.membros, public.registos from anon;
 
 -- Conversão segura de texto para número (vírgula ou ponto decimal).
@@ -183,5 +185,6 @@ create or replace view public.v_resumo with (security_invoker = true) as
   select exploracao_id, colecao, count(*) as registos, max(atualizado) as ultima_alteracao
   from public.registos where not apagado group by exploracao_id, colecao;
 
+grant execute on function public.num(text), public.dia(text) to authenticated;
 grant select on public.v_subparcelas, public.v_produtos, public.v_atividades, public.v_aplicacoes, public.v_horas,
   public.v_vendas, public.v_compras, public.v_custos, public.v_resumo to authenticated;
