@@ -249,6 +249,7 @@
       h: '<div class="card">' + (es.length ? AG.tabelaGen('ent', es, [['nome', 'Nome'], ['tipo', 'Tipo'], ['nif', 'NIF'], ['telefone', 'Telefone'], ['email', 'E-mail'], [(o) => (vendas[o.nome] ? eur(vendas[o.nome]) : ''), 'Vendas', 1], [(o) => (compras[o.nome] ? eur(compras[o.nome]) : ''), 'Compras e custos', 1]]) : vazio('Sem entidades', 'Registe clientes, fornecedores, prestadores e técnicos.')) + '</div>'
         + (semFicha.length ? '<div class="card"><h2>Nomes usados em vendas e compras sem ficha</h2><div class="chips">' + semFicha.map((n) => '<button class="chip" data-act="ent-criar" data-n="' + esc(n) + '" data-t="' + (vendas[n] ? 'Cliente' : 'Fornecedor') + '">+ ' + esc(n) + '</button>').join('') + '</div></div>' : '') };
   };
+  AG.ACTS['ir-bd'] = (b, ev) => { ev.preventDefault(); location.hash = 'definicoes'; setTimeout(() => { const x = $('#basedados'); if (x) x.scrollIntoView({ block: 'start' }); }, 120); };
   AG.ACTS['ent-criar'] = (b) => AG.abrirForm('ent', { nome: b.dataset.n, tipo: b.dataset.t });
 
   // ---------- definições: exploração e base de dados ----------

@@ -168,7 +168,8 @@
     navs(al.filter((a) => a.n !== 'info').length);
     const b = $('#banner');
     const gh = ls.get('gh') || {}, gs = ls.get('ghstat');
-    b.innerHTML = ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Os registos ficam guardados neste dispositivo. Para os ter noutros dispositivos e com cópia de segurança, ligue a sincronização com o GitHub em <a href="#definicoes">Automatismos e definições</a>.</div>')
+    const bd = ls.get('sb_sess') && (ls.get('sb_conf') || {}).exp;
+    b.innerHTML = ST.mode === 'local' && bd ? '' : ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Os registos ficam guardados só neste dispositivo. Para os guardar na base de dados e os ter no telemóvel e no computador, crie a sua conta em <a href="#basedados" data-act="ir-bd">Automatismos e definições › Base de dados</a>.</div>')
       : ST.mode === 'lento' ? '<div class="banner">A base de dados ainda não respondeu. Os dados podem estar incompletos.</div>'
       : ST.mode === 'erro' ? '<div class="banner">Perdeu-se a ligação à base de dados (' + esc(ST.erro) + '). Recarregue a página mais tarde.</div>' : '';
     const v = vista();
