@@ -1,0 +1,15 @@
+{
+  "name": "agrogestor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gestão agrícola: caderno de campo, custos, stock, vendas e rentabilidade por subparcela.",
+  "scripts": {
+    "test": "node --test tests/calc.test.mjs",
+    "e2e": "node tests/e2e.mjs",
+    "site": "rm -rf site && mkdir site && cp index.html calc.js app.js sw.js manifest.webmanifest icon-192.png icon-512.png site/ && touch site/.nojekyll"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  },
+  "license": "MIT"
+}

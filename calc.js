@@ -1,0 +1,249 @@
+// AgroGestor — cálculos (sem dependências). Usado pela página e pelos testes.
+const C = {};
+C.N = (v) => { const x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(x) ? x : 0; };
+C.day = (s) => Date.parse(String(s || '').slice(0, 10) + 'T00:00:00Z');
+C.iso = (t) => new Date(t).toISOString().slice(0, 10);
+C.addDays = (s, n) => C.iso(C.day(s) + n * 864e5);
+C.CATS = ['Produtos', 'Mão de obra', 'Equipamentos', 'Serviços', 'Infraestrutura', 'Outros', 'Amortizações'];
+C.TIPOS = { pulverizacao: 'Pulverização', fertilizacao: 'Fertilização', operacao: 'Operação cultural', colheita: 'Colheita', rega: 'Rega', observacao: 'Observação', analise: 'Análise', biologico: 'Controlo biológico' };
+C.camp = (date, cfg) => { const s = (cfg && cfg.camp_inicio) || '10-01'; const y = +String(date).slice(0, 4); return String(date).slice(5, 10) >= s ? y : y - 1; };
+C.range = (y0, cfg) => { const s = (cfg && cfg.camp_inicio) || '10-01'; return [y0 + '-' + s, (y0 + 1) + '-' + s]; };
+C.inCamp = (date, y0, cfg) => { if (!date) return false; const [a, b] = C.range(y0, cfg); return date >= a && date < b; };
+C.label = (y0) => y0 + '/' + (y0 + 1);
+C.campanhas = (S, cfg, hoje) => {
+  const set = new Set([C.camp(hoje, cfg)]);
+  ['atv', 'venda', 'custo', 'compra', 'inv'].forEach((k) => (S[k] || []).forEach((o) => { if (o.data) set.add(C.camp(o.data, cfg)); }));
+  return [...set].sort((a, b) => b - a);
+};
+C.index = (S) => { const ix = {}; ['sub', 'prod', 'trab', 'maq'].forEach((k) => { ix[k] = {}; (S[k] || []).forEach((o) => { ix[k][o.id] = o; }); }); return ix; };
+C.stock = (S) => {
+  const m = {};
+  (S.prod || []).forEach((p) => { const si = C.N(p.stock_inicial); m[p.id] = { p, ent: si, val: si * C.N(p.preco_ref), sai: 0 }; });
+  (S.compra || []).forEach((c) => { const r = m[c.prod]; if (r) { r.ent += C.N(c.q); r.val += C.N(c.valor); } });
+  (S.atv || []).forEach((a) => (a.prods || []).forEach((l) => { const r = m[l.p]; if (r) r.sai += C.N(l.q); }));
+  Object.values(m).forEach((r) => { r.stock = r.ent - r.sai; r.pm = r.ent > 0 && r.val > 0 ? r.val / r.ent : C.N(r.p.preco_ref); r.valor = Math.max(0, r.stock) * r.pm; });
+  return m;
+};
+C.areaSubs = (ids, ix) => (ids || []).reduce((t, s) => t + (ix.sub[s] ? C.N(ix.sub[s].area_ha) : 0), 0);
+C.pesos = (ids, ix) => {
+  const v = (ids || []).filter((s) => ix.sub[s]);
+  const A = C.areaSubs(v, ix);
+  return v.map((s) => [s, A > 0 ? C.N(ix.sub[s].area_ha) / A : 1 / v.length]);
+};
+C.custoAtv = (a, ix, st, cfg) => {
+  const ch = C.N(cfg && cfg.custo_hora);
+  const mo = (a.trab || []).reduce((t, l) => t + C.N(l.h) * (ix.trab[l.t] && ix.trab[l.t].custo_hora != null && ix.trab[l.t].custo_hora !== '' ? C.N(ix.trab[l.t].custo_hora) : ch), 0);
+  const eq = (a.maq || []).reduce((t, l) => t + C.N(l.h) * C.N(ix.maq[l.m] && ix.maq[l.m].custo_hora), 0);
+  const pr = (a.prods || []).reduce((t, l) => t + C.N(l.q) * (st[l.p] ? st[l.p].pm : 0), 0);
+  const sv = C.N(a.servico);
+  return { mo, eq, pr, sv, total: mo + eq + pr + sv };
+};
+C.receitas = (S, y0, cfg, ix) => {
+  const rec = {};
+  const R = (s) => (rec[s] = rec[s] || { kg: 0, rec: 0 });
+  const colh = (S.atv || []).filter((a) => a.tipo === 'colheita' && C.inCamp(a.data, y0, cfg));
+  const vend = (S.venda || []).filter((v) => C.inCamp(v.data, y0, cfg));
+  const parts = [];
+  colh.forEach((a) => C.pesos(a.subs, ix).forEach(([s, w]) => { const p = { a, sub: s, kg: C.N(a.kg) * w, fruta: a.fruta, lote: a.lote || '', data: a.data, rec: 0 }; parts.push(p); R(s).kg += p.kg; }));
+  const pool = {};
+  let total = 0;
+  vend.forEach((v) => {
+    const val = C.N(v.valor); total += val;
+    if (v.sub && ix.sub[v.sub]) { R(v.sub).rec += val; return; }
+    if (v.lote) { const ps = parts.filter((p) => p.lote === v.lote); const K = ps.reduce((t, p) => t + p.kg, 0); if (K > 0) { ps.forEach((p) => { const r = val * p.kg / K; R(p.sub).rec += r; p.rec += r; p.ligada = true; }); return; } }
+    (pool[v.fruta] = pool[v.fruta] || []).push(v);
+  });
+  const J = C.N(cfg && cfg.janela_dias) || 10;
+  let semColheita = 0;
+  Object.entries(pool).forEach(([fruta, vs]) => {
+    const tk = vs.reduce((t, v) => t + C.N(v.kg), 0), tv = vs.reduce((t, v) => t + C.N(v.valor), 0);
+    let atrib = 0;
+    parts.filter((p) => p.fruta === fruta && !p.ligada).forEach((p) => {
+      const d = C.day(p.data); let kg = 0, val = 0;
+      vs.forEach((v) => { const dv = C.day(v.data); if (dv >= d && dv <= d + J * 864e5) { kg += C.N(v.kg); val += C.N(v.valor); } });
+      const pr = kg > 0 ? val / kg : (tk > 0 ? tv / tk : 0);
+      const r = p.kg * pr; R(p.sub).rec += r; p.rec += r; atrib += r;
+    });
+    semColheita += tv - atrib;
+  });
+  return { rec, parts, semColheita, total };
+};
+C.amortizacao = (inv, y0, cfg) => {
+  const v = C.N(inv.valor), vida = Math.max(1, C.N(inv.vida) || 1), res = C.N(inv.residual);
+  const yi = C.camp(inv.data, cfg);
+  if ((cfg && cfg.invest_modo) === 'total') return y0 === yi ? v : 0;
+  return y0 >= yi && y0 < yi + vida ? (v - res) / vida : 0;
+};
+C.rentab = (S, y0, cfg) => {
+  const ix = C.index(S), st = C.stock(S);
+  const K = ['pr', 'mo', 'eq', 'sv', 'inf', 'out', 'am'];
+  const KC = { 'Produtos': 'pr', 'Mão de obra': 'mo', 'Equipamentos': 'eq', 'Serviços': 'sv', 'Infraestrutura': 'inf', 'Outros': 'out', 'Amortizações': 'am' };
+  const cs = {}; (S.sub || []).forEach((s) => { cs[s.id] = {}; K.forEach((k) => (cs[s.id][k] = 0)); });
+  const geral = {}; K.forEach((k) => (geral[k] = 0));
+  const reparte = (ids, k, val) => { const ps = C.pesos(ids, ix); if (!ps.length) { geral[k] += val; return; } ps.forEach(([s, w]) => { cs[s][k] += val * w; }); };
+  (S.atv || []).filter((a) => C.inCamp(a.data, y0, cfg)).forEach((a) => { const c = C.custoAtv(a, ix, st, cfg); reparte(a.subs, 'pr', c.pr); reparte(a.subs, 'mo', c.mo); reparte(a.subs, 'eq', c.eq); reparte(a.subs, 'sv', c.sv); });
+  (S.custo || []).filter((c) => C.inCamp(c.data, y0, cfg)).forEach((c) => reparte(c.subs, KC[c.cat] || 'out', C.N(c.valor)));
+  (S.inv || []).forEach((i) => { const a = C.amortizacao(i, y0, cfg); if (a) reparte(i.subs, 'am', a); });
+  const R = C.receitas(S, y0, cfg, ix);
+  const outras = {}; let outrasGeral = 0, outrasTotal = 0;
+  (S.receita || []).filter((x) => C.inCamp(x.data, y0, cfg)).forEach((x) => { const v = C.N(x.valor); outrasTotal += v; const ps = C.pesos(x.subs, ix); if (!ps.length) { outrasGeral += v; return; } ps.forEach(([s, w]) => { outras[s] = (outras[s] || 0) + v * w; }); });
+  const geralTot = K.reduce((t, k) => t + geral[k], 0);
+  const modo = (cfg && cfg.reparticao) || 'nao';
+  const prodSubs = (S.sub || []).filter((s) => C.N(s.area_ha) > 0);
+  const base = prodSubs.reduce((t, s) => t + (modo === 'plantas' ? C.N(s.plantas) : C.N(s.area_ha)), 0);
+  const rows = (S.sub || []).map((s) => {
+    const c = cs[s.id], r = R.rec[s.id] || { kg: 0, rec: 0 }, a = C.N(s.area_ha);
+    const rep = modo !== 'nao' && base > 0 && a > 0 ? geralTot * (modo === 'plantas' ? C.N(s.plantas) : a) / base : 0;
+    const direta = K.reduce((t, k) => t + c[k], 0);
+    const despesa = direta + rep;
+    const ro = outras[s.id] || 0;
+    const resultado = r.rec + ro - despesa;
+    const prev_kg = C.N(s.prev_kg_ha) * a, prev_rec = prev_kg * C.N(s.prev_preco);
+    return { id: s.id, nome: s.nome, cultura: s.cultura || '—', grupo: s.grupo || '', area: a, plantas: C.N(s.plantas), kg: r.kg, receita: r.rec, outras: ro, ...c, rep, direta, despesa, resultado,
+      res_ha: a > 0 ? resultado / a : 0, kg_ha: a > 0 ? r.kg / a : 0, custo_kg: r.kg > 0 ? despesa / r.kg : 0, rec_kg: r.kg > 0 ? r.rec / r.kg : 0, prev_kg, prev_rec };
+  });
+  const cult = {};
+  rows.forEach((r) => { const g = (cult[r.cultura] = cult[r.cultura] || { cultura: r.cultura, n: 0, area: 0, kg: 0, receita: 0, outras: 0, despesa: 0, resultado: 0, prev_kg: 0, prev_rec: 0 }); g.n++; g.area += r.area; g.kg += r.kg; g.receita += r.receita; g.outras += r.outras; g.despesa += r.despesa; g.resultado += r.resultado; g.prev_kg += r.prev_kg; g.prev_rec += r.prev_rec; });
+  const culturas = Object.values(cult).map((g) => ({ ...g, res_ha: g.area > 0 ? g.resultado / g.area : 0, custo_kg: g.kg > 0 ? g.despesa / g.kg : 0 })).sort((a, b) => b.res_ha - a.res_ha);
+  const area = rows.reduce((t, r) => t + r.area, 0);
+  const despesaTotal = rows.reduce((t, r) => t + r.direta, 0) + geralTot;
+  const receitaTotal = R.total + outrasTotal;
+  const resultado = receitaTotal - despesaTotal;
+  return { rows, culturas, geral, geralTot, modo, receitaVendas: R.total, outrasTotal, outrasGeral, receitaTotal, semColheita: R.semColheita, despesaTotal, resultado, area, res_ha: area > 0 ? resultado / area : 0, margem: receitaTotal > 0 ? resultado / receitaTotal : 0, parts: R.parts,
+    prev_rec: rows.reduce((t, r) => t + r.prev_rec, 0), prev_kg: rows.reduce((t, r) => t + r.prev_kg, 0) };
+};
+C.KC = { 'Ameixa': 0.9, 'Pêra Rocha': 0.95, 'Pêra Vitória': 0.95, 'Pêra': 0.95, 'Uva': 0.6, 'Viveiros': 0.8 };
+C.rega = (S, meteo, hoje) => {
+  const dias = (meteo && Array.isArray(meteo.dias) ? meteo.dias : []).filter((d) => d.data >= hoje);
+  const et0 = dias.reduce((t, d) => t + C.N(d.et0), 0), chuva = dias.reduce((t, d) => t + C.N(d.chuva_mm), 0);
+  return (S.sub || []).filter((s) => C.N(s.area_ha) > 0).map((s) => {
+    const kc = C.N(s.kc) || C.KC[s.cultura] || 0.8;
+    const mm = Math.max(0, et0 * kc - 0.8 * chuva);
+    return { id: s.id, nome: s.nome, cultura: s.cultura || '', kc, et0, chuva, mm, m3: mm * C.N(s.area_ha) * 10 };
+  });
+};
+C.exemplo = (hoje) => {
+  const y = C.camp(hoje, {}) - 1;
+  const d = (m, dd, off) => (off ? y + 1 : y) + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
+  const F = 'Exemplo';
+  const sub = [
+    { id: 'ex-s1', nome: 'Pomar Norte', parcela: 'Quinta', cultura: 'Pêra Rocha', variedade: 'Rocha', grupo: 'Pomar', area_ha: 1.2, plantas: 3000, prev_kg_ha: 40000, prev_preco: 0.42, fonte: F },
+    { id: 'ex-s2', nome: 'Pomar Sul', parcela: 'Quinta', cultura: 'Ameixa', variedade: 'Black Diamond', grupo: 'Pomar', area_ha: 0.8, plantas: 800, prev_kg_ha: 25000, prev_preco: 0.5, fonte: F },
+    { id: 'ex-s3', nome: 'Vinha Velha', parcela: 'Encosta', cultura: 'Uva', variedade: 'Castelão', area_ha: 1, plantas: 2200, prev_kg_ha: 8000, prev_preco: 0.35, fonte: F },
+    { id: 'ex-s4', nome: 'Viveiro', parcela: 'Quinta', cultura: 'Viveiros', area_ha: 0.1, plantas: 500, fonte: F },
+  ];
+  const prod = [
+    { id: 'ex-p1', nome: 'Cobre 50 (exemplo)', tipo: 'Fitossanitário', unidade: 'kg', substancia: 'oxicloreto de cobre', is_dias: 21, dose_max_ha: 3, max_apl: 4, stock_min: 2, fonte: F },
+    { id: 'ex-p2', nome: 'Inseticida X (exemplo)', tipo: 'Fitossanitário', unidade: 'L', substancia: 'acetamiprida', is_dias: 14, dose_max_ha: 0.5, max_apl: 2, stock_min: 0.5, fonte: F },
+    { id: 'ex-p3', nome: 'Adubo NPK 15-15-15 (exemplo)', tipo: 'Fertilizante', unidade: 'kg', n: 15, p2o5: 15, k2o: 15, fonte: F },
+    { id: 'ex-p4', nome: 'Gasóleo agrícola', tipo: 'Combustível', unidade: 'L', fonte: F },
+  ];
+  const compra = [
+    { id: 'ex-c1', data: d(11, 20), prod: 'ex-p1', q: 10, valor: 95, fornecedor: 'Agro Exemplo', lote: 'L123', validade: d(12, 31, 1), fonte: F },
+    { id: 'ex-c2', data: d(3, 2, 1), prod: 'ex-p2', q: 2, valor: 118, fornecedor: 'Agro Exemplo', fonte: F },
+    { id: 'ex-c3', data: d(2, 10, 1), prod: 'ex-p3', q: 600, valor: 330, fornecedor: 'Agro Exemplo', fonte: F },
+    { id: 'ex-c4', data: d(2, 10, 1), prod: 'ex-p4', q: 300, valor: 330, fornecedor: 'Posto', fonte: F },
+  ];
+  const trab = [{ id: 'ex-t1', nome: 'Trabalhador A', custo_hora: 8, tipo: 'Próprio', fonte: F }, { id: 'ex-t2', nome: 'Trabalhador B', custo_hora: 7, tipo: 'Temporário', fonte: F }];
+  const maq = [{ id: 'ex-m1', nome: 'Trator 4RM', tipo: 'Trator', custo_hora: 12, horas_base: 2400, manut_cada_h: 250, ultima_manut_h: 2420, fonte: F }, { id: 'ex-m2', nome: 'Pulverizador 600 L', tipo: 'Pulverizador', custo_hora: 4, fonte: F }];
+  const atv = [
+    { id: 'ex-a1', tipo: 'operacao', data: d(1, 15, 1), operacao: 'Poda', subs: ['ex-s1', 'ex-s2'], trab: [{ t: 'ex-t1', h: 40 }, { t: 'ex-t2', h: 40 }], fonte: F },
+    { id: 'ex-a2', tipo: 'pulverizacao', data: d(3, 10, 1), operacao: 'Pulverização', subs: ['ex-s1', 'ex-s2'], prods: [{ p: 'ex-p1', q: 4 }], calda: 2000, alvo: 'Pedrado', trab: [{ t: 'ex-t1', h: 3 }], maq: [{ m: 'ex-m1', h: 3 }, { m: 'ex-m2', h: 3 }], temp: 14, vento: 6, fonte: F },
+    { id: 'ex-a3', tipo: 'fertilizacao', data: d(3, 20, 1), operacao: 'Fertilização do solo', subs: ['ex-s1', 'ex-s2', 'ex-s3'], prods: [{ p: 'ex-p3', q: 450 }], trab: [{ t: 'ex-t1', h: 4 }], maq: [{ m: 'ex-m1', h: 4 }], fonte: F },
+    { id: 'ex-a4', tipo: 'pulverizacao', data: d(5, 5, 1), operacao: 'Pulverização', subs: ['ex-s1'], prods: [{ p: 'ex-p2', q: 0.5 }], calda: 1200, alvo: 'Psila', trab: [{ t: 'ex-t1', h: 2 }], maq: [{ m: 'ex-m1', h: 2 }, { m: 'ex-m2', h: 2 }], fonte: F },
+    { id: 'ex-a5', tipo: 'operacao', data: d(5, 20, 1), operacao: 'Monda', subs: ['ex-s2'], trab: [{ t: 'ex-t2', h: 30 }], fonte: F },
+    { id: 'ex-a6', tipo: 'colheita', data: d(7, 8, 1), operacao: 'Colheita', subs: ['ex-s2'], fruta: 'Ameixa', lote: 'Ameixa-EX1', kg: 19000, trab: [{ t: 'ex-t1', h: 24 }, { t: 'ex-t2', h: 24 }], maq: [{ m: 'ex-m1', h: 6 }], fonte: F },
+    { id: 'ex-a7', tipo: 'colheita', data: d(8, 18, 1), operacao: 'Colheita', subs: ['ex-s1'], fruta: 'Pêra', lote: 'Pera-EX1', kg: 46000, trab: [{ t: 'ex-t1', h: 40 }, { t: 'ex-t2', h: 40 }], maq: [{ m: 'ex-m1', h: 10 }], fonte: F },
+    { id: 'ex-a8', tipo: 'colheita', data: d(9, 15, 1), operacao: 'Vindima', subs: ['ex-s3'], fruta: 'Uva', lote: 'Uva-EX1', kg: 7200, servico: 450, fonte: F },
+    { id: 'ex-a10', tipo: 'pulverizacao', data: C.addDays(hoje, -3), operacao: 'Tratamento de inverno', subs: ['ex-s1'], prods: [{ p: 'ex-p1', q: 3 }], calda: 1000, alvo: 'Cancro', trab: [{ t: 'ex-t1', h: 2 }], maq: [{ m: 'ex-m1', h: 2 }, { m: 'ex-m2', h: 2 }], temp: 11, vento: 5, fonte: F },
+    { id: 'ex-a9', tipo: 'observacao', data: d(4, 2, 1), operacao: 'Estado fenológico', subs: ['ex-s1'], estado: 'F2 – Plena floração', fonte: F },
+  ];
+  const venda = [
+    { id: 'ex-v1', data: d(7, 10, 1), doc: 'FT EX/1', cliente: 'Central Fruteira (exemplo)', fruta: 'Ameixa', kg: 19000, valor: 9310, lote: 'Ameixa-EX1', pago: 'Sim', fonte: F },
+    { id: 'ex-v2', data: d(8, 20, 1), doc: 'FT EX/2', cliente: 'Central Fruteira (exemplo)', fruta: 'Pêra', kg: 46000, valor: 19780, pago: 'Não', fonte: F },
+    { id: 'ex-v3', data: d(9, 16, 1), doc: 'FT EX/3', cliente: 'Adega (exemplo)', fruta: 'Uva', kg: 7200, valor: 2520, pago: 'Não', fonte: F },
+  ];
+  const custo = [{ id: 'ex-k1', data: d(10, 15), desc: 'Seguro de colheitas (exemplo)', cat: 'Outros', valor: 480, subs: ['ex-s1', 'ex-s2', 'ex-s3'], fonte: F }, { id: 'ex-k2', data: d(11, 1), desc: 'Eletricidade do poço (exemplo)', cat: 'Outros', valor: 360, subs: [], fonte: F }];
+  const inv = [{ id: 'ex-i1', data: d(10, 20), desc: 'Pulverizador 600 L (exemplo)', cat: 'Equipamento', valor: 2450, vida: 10, residual: 0, subs: [], fonte: F }];
+  const receita = [{ id: 'ex-r1', data: d(6, 30, 1), desc: 'Pagamento base PEPAC (exemplo)', tipo: 'Subsídio', valor: 900, subs: [], fonte: F }];
+  const tarefa = [{ id: 'ex-tf1', titulo: 'Verificar armadilhas de psila', data: d(4, 1, 1), subs: ['ex-s1'], estado: 'aberta', recorrencia: 7, fonte: F }];
+  return { sub, prod, compra, trab, maq, atv, venda, custo, inv, receita, tarefa };
+};
+C.alertas = (S, cfg, hoje, meteo) => {
+  const ix = C.index(S), st = C.stock(S), out = [], A = (cfg && cfg.auto) || {};
+  const on = (k) => A[k] !== false;
+  const nome = (ids) => (ids || []).map((s) => (ix.sub[s] ? ix.sub[s].nome : '?')).join(', ');
+  const y0 = C.camp(hoje, cfg);
+  const apl = (S.atv || []).filter((a) => (a.prods || []).length);
+  if (on('is')) {
+    apl.forEach((a) => (a.prods || []).forEach((l) => {
+      const p = ix.prod[l.p]; if (!p || !C.N(p.is_dias)) return;
+      const fim = C.addDays(a.data, C.N(p.is_dias));
+      if (fim >= hoje && a.data <= hoje) out.push({ n: 'aviso', a: 'Fitossanidade', t: 'Intervalo de segurança de ' + p.nome + ': não colher em ' + nome(a.subs) + ' antes de ' + fim + '.', d: fim });
+      (S.atv || []).filter((c) => c.tipo === 'colheita' && c.data > a.data && c.data < fim && (c.subs || []).some((s) => (a.subs || []).includes(s))).forEach((c) => out.push({ n: 'erro', a: 'Fitossanidade', t: 'Colheita de ' + c.data + ' em ' + nome(c.subs) + ' feita dentro do intervalo de segurança de ' + p.nome + ' (aplicado a ' + a.data + ', só a partir de ' + fim + ').' }));
+    }));
+  }
+  if (on('dose')) apl.forEach((a) => { const ar = C.areaSubs(a.subs, ix); (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (p && C.N(p.dose_max_ha) && ar > 0 && C.N(l.q) / ar > C.N(p.dose_max_ha) * 1.001) out.push({ n: 'erro', a: 'Fitossanidade', t: p.nome + ' a ' + (C.N(l.q) / ar).toFixed(2) + ' ' + (p.unidade || '') + '/ha em ' + a.data + ' (' + nome(a.subs) + '), acima da dose máxima de ' + p.dose_max_ha + '.' }); }); });
+  if (on('maxapl')) {
+    const cnt = {};
+    apl.filter((a) => C.inCamp(a.data, y0, cfg)).forEach((a) => (a.prods || []).forEach((l) => (a.subs || []).forEach((s) => { const k = l.p + '|' + s; cnt[k] = (cnt[k] || 0) + 1; })));
+    Object.entries(cnt).forEach(([k, n]) => { const [pid, s] = k.split('|'); const p = ix.prod[pid]; if (p && C.N(p.max_apl) && n > C.N(p.max_apl)) out.push({ n: 'erro', a: 'Fitossanidade', t: p.nome + ' aplicado ' + n + ' vezes em ' + nome([s]) + ' nesta campanha (máximo ' + p.max_apl + ').' }); });
+  }
+  if (on('stock')) Object.values(st).forEach((r) => {
+    if (r.stock < -0.0001) out.push({ n: 'erro', a: 'Stock', t: r.p.nome + ': stock negativo (' + r.stock.toFixed(2) + ' ' + (r.p.unidade || '') + '). Falta registar compras.' });
+    else if (C.N(r.p.stock_min) && r.stock < C.N(r.p.stock_min)) out.push({ n: 'aviso', a: 'Stock', t: r.p.nome + ': restam ' + r.stock.toFixed(2) + ' ' + (r.p.unidade || '') + ', abaixo do mínimo de ' + r.p.stock_min + '.', tarefa: 'Comprar ' + r.p.nome });
+  });
+  if (on('validade')) (S.compra || []).forEach((c) => { if (!c.validade) return; const p = ix.prod[c.prod]; const dias = (C.day(c.validade) - C.day(hoje)) / 864e5; if (dias <= (C.N(cfg && cfg.validade_dias) || 30) && st[c.prod] && st[c.prod].stock > 0) out.push({ n: dias < 0 ? 'erro' : 'aviso', a: 'Stock', t: (p ? p.nome : 'Produto') + (c.lote ? ' (lote ' + c.lote + ')' : '') + (dias < 0 ? ' fora de validade desde ' : ' perde a validade a ') + c.validade + '.' }); });
+  if (on('manut')) (S.maq || []).forEach((m) => {
+    const usadas = C.N(m.horas_base) + (S.atv || []).reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + C.N(l.h), 0), 0);
+    const cada = C.N(m.manut_cada_h); if (!cada) return;
+    const prox = C.N(m.ultima_manut_h) + cada;
+    if (usadas >= prox - (C.N(cfg && cfg.manut_aviso_h) || 10)) out.push({ n: usadas >= prox ? 'erro' : 'aviso', a: 'Máquinas', t: m.nome + ': ' + usadas.toFixed(0) + ' h de trabalho, manutenção prevista às ' + prox.toFixed(0) + ' h.', tarefa: 'Manutenção de ' + m.nome });
+  });
+  if (on('tarefas')) (S.tarefa || []).filter((t) => t.estado !== 'feita' && t.data && t.data < hoje).forEach((t) => out.push({ n: 'aviso', a: 'Tarefas', t: 'Tarefa em atraso desde ' + t.data + ': ' + t.titulo + '.' }));
+  if (on('meteo') && meteo && Array.isArray(meteo.dias)) meteo.dias.forEach((d) => {
+    if (d.data >= hoje && d.tmin != null && C.N(d.tmin) <= (cfg && cfg.geada != null && cfg.geada !== '' ? C.N(cfg.geada) : 1)) out.push({ n: 'aviso', a: 'Clima', t: 'Risco de geada a ' + d.data + ': mínima prevista de ' + d.tmin + ' °C.', d: d.data });
+  });
+  if (on('qualidade')) {
+    const vend = (S.venda || []).filter((v) => C.inCamp(v.data, y0, cfg) || C.inCamp(v.data, y0 - 1, cfg));
+    vend.forEach((v) => { const kg = C.N(v.kg), val = C.N(v.valor); if (kg > 100 && val / kg < 0.05) out.push({ n: 'aviso', a: 'Vendas', t: 'Venda ' + (v.doc || '') + ' de ' + v.data + ': ' + Math.round(kg) + ' kg de ' + (v.fruta || '') + ' por ' + val.toFixed(2) + ' €. Falta o valor?' }); });
+  }
+  const ord = { erro: 0, aviso: 1, info: 2 };
+  return out.sort((a, b) => ord[a.n] - ord[b.n]);
+};
+C.janelas = (meteo, cfg) => (meteo && Array.isArray(meteo.dias) ? meteo.dias : []).map((d) => {
+  const motivos = [];
+  if (C.N(d.chuva_mm) >= 1) motivos.push('chuva');
+  if (C.N(d.vento_kmh) > (C.N(cfg && cfg.vento_max) || 15)) motivos.push('vento');
+  if (C.N(d.tmax) > (C.N(cfg && cfg.temp_max) || 28)) motivos.push('calor');
+  return { ...d, ok: !motivos.length, motivos, gd: Math.max(0, (C.N(d.tmax) + C.N(d.tmin)) / 2 - 10) };
+});
+C.fromWisecrop = (W) => {
+  const cult = (s) => { const n = s.nome || '', c = s.cultura || ''; if (/viveiro/i.test(n)) return 'Viveiros'; if (/^Ameixeira/.test(c)) return 'Ameixa'; if (/^Pereira Rocha/.test(c)) return 'Pêra Rocha'; if (/^Pereira Vit/.test(c)) return 'Pêra Vitória'; if (/^Pereira/.test(c)) return 'Pêra'; if (/^(Vinha|Videira)/.test(c)) return 'Uva'; return c.split(' ')[0] || 'Outra'; };
+  const grupoDe = {}; (W.grupos || []).forEach((g) => (g.membros || []).forEach((m) => { grupoDe[m] = g.nome; }));
+  const sub = (W.subparcelas || []).map((s) => ({ id: 'wc-sub-' + s.id, nome: s.nome, parcela: s.parcela, cultura: cult(s), variedade: s.cultura, area_ha: s.area_ha, plantas: s.plantas || 0, grupo: grupoDe[s.nome] || '', fonte: 'Wisecrop' }));
+  const porNome = {}; sub.forEach((s) => { porNome[s.nome] = s.id; });
+  const membros = {}; (W.grupos || []).forEach((g) => { membros[g.nome] = (g.membros || []).map((m) => porNome[m]).filter(Boolean); });
+  const ini = W.start || '';
+  const KC = { 'Produtos': 'Produtos', 'Mão de Obra': 'Mão de obra', 'Equipamentos': 'Equipamentos', 'Infraestrutura': 'Infraestrutura', 'Serviços': 'Serviços', 'Outros': 'Outros' };
+  const custo = [];
+  (W.custos || []).forEach((c) => Object.entries(c.cat || {}).forEach(([k, v]) => {
+    if (!v) return;
+    const geral = c.id === 'not_defined' || c.id === 'deleted';
+    if (geral && (k === 'Equipamentos' || k === 'Infraestrutura')) return;
+    custo.push({ id: 'wc-c-' + ini + '-' + c.id + '-' + (KC[k] || k).replace(/\W+/g, ''), data: ini, desc: 'Custos aplicados no Wisecrop (' + (KC[k] || k).toLowerCase() + ')', cat: KC[k] || 'Outros', valor: Math.round(v * 100) / 100, subs: geral ? [] : [porNome[c.nome]].filter(Boolean), fonte: 'Wisecrop' });
+  }));
+  const inv = (W.nao_alocados || []).filter((x) => x.aquisicao && (x.categoria === 'Equipamentos' || x.categoria === 'Infraestrutura') && x.valor).map((x, i) => ({ id: 'wc-inv-' + x.data + '-' + i, data: x.data, desc: x.descricao, cat: x.categoria === 'Equipamentos' ? 'Equipamento' : 'Infraestrutura', valor: x.valor, vida: x.categoria === 'Equipamentos' ? 10 : 20, residual: 0, subs: [], fonte: 'Wisecrop' }));
+  const atv = (W.colheitas || []).map((h) => {
+    const loc = (h.locais || [])[0] || ''; const g = loc.match(/^\[(.*)\]$/);
+    const subs = g ? (membros[g[1]] || []) : [porNome[loc]].filter(Boolean);
+    const fruta = String(h.produto || '').split(' (')[0];
+    return { id: 'wc-colh-' + h.id, tipo: 'colheita', data: h.data, subs, operacao: 'Colheita', fruta, lote: h.produto, kg: h.quantidade, embalagens: h.recipientes, fonte: 'Wisecrop' };
+  });
+  const frutas = new Set(atv.map((a) => a.fruta));
+  const venda = (W.linhas_saida || []).filter((l) => l.movimento === 'Venda' && frutas.has(l.produto)).map((l, i) => ({ id: 'wc-v-' + l.doc + '-' + i, data: l.data, doc: l.codigo, cliente: l.cliente, fruta: l.produto, kg: l.quantidade, valor: Math.round(l.valor * 100) / 100, fonte: 'Wisecrop' }));
+  const vistos = {}; const prod = [];
+  (W.nao_alocados || []).forEach((x) => { if (!['Fitossanitário', 'Fertilizante', 'Combustível'].includes(x.tipo) || !x.descricao) return; const id = 'wc-p-' + x.descricao.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); if (vistos[id]) return; vistos[id] = 1; prod.push({ id, nome: x.descricao, tipo: x.tipo, unidade: x.tipo === 'Combustível' ? 'L' : '', fonte: 'Wisecrop' }); });
+  return { sub, custo, inv, atv, venda, prod };
+};
+if (typeof module !== 'undefined') module.exports = C;

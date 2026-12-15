@@ -1,0 +1,34 @@
+{
+  "status": "done",
+  "start": "2025-10-01",
+  "end": "2026-10-01",
+  "farm": "0",
+  "subparcelas": [
+    { "id": "1", "nome": "Pereiras A", "parcela": "P1", "cultura": "Pereira Rocha", "area_ha": 0.3, "plantas": 900 },
+    { "id": "2", "nome": "Pereiras B", "parcela": "P1", "cultura": "Pereira Rocha", "area_ha": 0.7, "plantas": 2100 },
+    { "id": "3", "nome": "Ameixas", "parcela": "P2", "cultura": "Ameixeira Black Diamond", "area_ha": 0.5, "plantas": 500 }
+  ],
+  "grupos": [{ "nome": "Pereiras", "membros": ["Pereiras A", "Pereiras B"], "area_ha": 1.0 }],
+  "custo_total": 3550,
+  "custos": [
+    { "id": "1", "nome": "Pereiras A", "total": 100, "cat": { "Produtos": 60, "Mão de Obra": 40 } },
+    { "id": "2", "nome": "Pereiras B", "total": 200, "cat": { "Produtos": 120, "Mão de Obra": 80 } },
+    { "id": "3", "nome": "Ameixas", "total": 200, "cat": { "Mão de Obra": 200 } },
+    { "id": "not_defined", "nome": "Não alocado a subparcelas", "total": 3050, "cat": { "Produtos": 50, "Equipamentos": 3000 } }
+  ],
+  "nao_alocados": [
+    { "tipo": "Nova Alfaia", "categoria": "Equipamentos", "data": "2026-02-01", "descricao": "Alfaia de teste", "valor": 3000, "aquisicao": true },
+    { "tipo": "Fitossanitário", "categoria": "Produtos", "data": "2026-03-01", "descricao": "PRODUTO TESTE", "valor": 50, "aquisicao": true }
+  ],
+  "colheitas": [
+    { "id": "900", "data": "2026-08-10", "locais": ["[Pereiras]"], "areas_ha": [1.0], "quantidade": 2000, "unidade": "kg", "recipientes": "6 Palote", "produto": "Pêra (Rocha-2026)" },
+    { "id": "901", "data": "2026-07-05", "locais": ["Ameixas"], "areas_ha": [0.5], "quantidade": 900, "unidade": "kg", "recipientes": "3 Palote", "produto": "Ameixa (BD-2026)" }
+  ],
+  "documentos": [],
+  "linhas_saida": [
+    { "doc": "10", "codigo": "V1", "data": "2026-08-11", "movimento": "Venda", "cliente": "Cliente teste", "produto": "Pêra", "quantidade": 2000, "unidade": "kg", "valor": 1000 },
+    { "doc": "11", "codigo": "V2", "data": "2026-07-06", "movimento": "Venda", "cliente": "Cliente teste", "produto": "Ameixa", "quantidade": 900, "unidade": "kg", "valor": 450 },
+    { "doc": "11", "codigo": "V2", "data": "2026-07-06", "movimento": "Venda", "cliente": "Cliente teste", "produto": "Palotes", "quantidade": 3, "unidade": "palote", "valor": 0 },
+    { "doc": "12", "codigo": "A1", "data": "2026-07-07", "movimento": "Acerto de stock", "cliente": "", "produto": "Adubo", "quantidade": 1, "unidade": "kg", "valor": 5 }
+  ]
+}

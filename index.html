@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgroGestor</title>
+<meta name="claude:search" content="Sistema de gestão agrícola para pomares e vinha: caderno de campo, custos automáticos das atividades, stock de produtos, vendas, rentabilidade por subparcela, cultura e hectare, alertas e automatismos. Inclui tarefas, rastreabilidade de lotes, assistente com previsão do tempo e importação de dados de outra plataforma. Lembra um software de gestão de exploração agrícola, com menu lateral verde e painéis de indicadores.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d4a32">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1712);--panel:light-dark(#f3f6f2,#17231b);--line:light-dark(#d9e1d8,#2a3a2f);--ink:light-dark(#14211a,#e8efe9);--mut:light-dark(#5b6b60,#9db0a3);--leaf:#1d4a32;--leaf2:light-dark(#2f6b48,#4f9a6e);--plum:#7a2e63;--pear:#d9b416;--ok:light-dark(#1f7a45,#5cc58a);--bad:light-dark(#b42318,#ff7a6b);--warn:light-dark(#a15c00,#f0b44a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,3.4vw,40px);font-weight:600}h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;width:100%}
+textarea{min-height:80px}
+:focus-visible{outline:3px solid var(--pear);outline-offset:2px}
+.b{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:500;white-space:nowrap}
+.b.p{background:var(--leaf);border-color:var(--leaf);color:#fff}.b.d{color:var(--bad)}.b.s{min-height:36px;padding:0 10px;font-size:14px}
+.pos{color:var(--ok)}.neg{color:var(--bad)}.mut{color:var(--mut)}.wrn{color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:13px;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100%}
+nav.side{background:var(--leaf);color:#e9f3ec;padding:20px 12px;position:sticky;top:0;height:100vh;overflow:auto}
+nav.side .logo{display:flex;align-items:center;gap:10px;padding:0 8px 18px;font:600 20px Archivo,sans-serif;color:#fff}
+nav.side a{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border-radius:8px;color:#e9f3ec;text-decoration:none;font-size:15px}
+nav.side a:hover{background:rgba(255,255,255,.08)}nav.side a.on{background:#fff;color:var(--leaf);font-weight:600}
+nav.side .grp{font-size:12px;opacity:.7;margin:14px 12px 4px}
+nav.side .cnt{margin-left:auto;background:var(--pear);color:#14211a;border-radius:10px;font-size:12px;padding:0 7px;font-weight:600}
+main{padding:24px max(3vw,16px) 64px;max-width:1280px;width:100%}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;margin-bottom:20px}
+.top .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.top select{width:auto;min-width:150px}
+.banner{background:light-dark(#fff6dc,#33290c);border:1px solid var(--pear);border-radius:10px;padding:10px 14px;margin-bottom:16px;font-size:15px}
+.mobnav{display:none}
+@media(max-width:860px){.app{grid-template-columns:1fr}nav.side{display:none}.mobnav{display:flex;gap:6px;overflow-x:auto;background:var(--leaf);padding:10px 12px;position:sticky;top:0;z-index:5}.mobnav a{flex:none;color:#fff;text-decoration:none;padding:8px 12px;border-radius:8px;font-size:14px;min-height:40px;display:flex;align-items:center}.mobnav a.on{background:#fff;color:var(--leaf);font-weight:600}}
+</style>
+<div class="mobnav" id="mobnav"></div>
+<div class="app">
+<nav class="side" id="side" aria-label="Menu principal">
+  <div class="logo"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="17" r="11" fill="#7a2e63"/><path d="M15 6c1-3 4-4 7-3-1 3-4 4-7 3z" fill="#8fd19e"/><path d="M15 6v4" stroke="#e9f3ec" stroke-width="2"/><circle cx="11" cy="14" r="2.5" fill="#fff" opacity=".35"/></svg>AgroGestor</div>
+  <div id="navlinks"></div>
+</nav>
+<main id="main" tabindex="-1">
+  <div class="top"><div><h1 id="vtitle">A carregar…</h1><p class="mut" id="vsub" style="margin:6px 0 0"></p></div><div class="ctl" id="topctl"></div></div>
+  <div id="banner"></div>
+  <div id="view"><p class="mut">A ligar à base de dados da exploração…</p></div>
+</main>
+</div>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi .l{font-size:13px;color:var(--mut)}.kpi .v{font:600 28px/1.1 Archivo,sans-serif;margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap}.kpi .s{font-size:13px;color:var(--mut);margin-top:4px}
+.hero{background:var(--leaf);color:#fff;border-radius:14px;padding:22px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px;margin-bottom:20px}
+.hero .big{font:600 clamp(36px,5vw,56px)/1 Archivo,sans-serif;font-variant-numeric:tabular-nums}
+.hero .mut{color:#cfe3d6}
+@media(max-width:760px){.hero{grid-template-columns:1fr}}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2,.card h3{margin-bottom:10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;background:var(--panel);cursor:pointer;min-height:36px}.chip.on{background:var(--leaf);color:#fff;border-color:var(--leaf)}
+.al{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.al:last-child{border:0}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;margin-top:7px}.dot.erro{background:var(--bad)}.dot.aviso{background:var(--warn)}.dot.info{background:var(--leaf2)}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.bar .t{display:flex;height:22px;position:relative}.bar .h{width:50%;position:relative}.bar .h.l{display:flex;justify-content:flex-end;border-right:1px solid var(--mut)}
+.bar i{display:block;height:100%;border-radius:3px}.bar .h.l i{background:var(--bad)}.bar .h.r i{background:var(--ok)}
+.bar .vv{position:absolute;top:2px;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bars{overflow:hidden}
+.bar .vv.in{color:#fff;font-weight:600}
+.bar .h.l .vv.in{color:#fff}
+td.d{white-space:nowrap}
+.hero .kpi{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18)}.hero .kpi .l,.hero .kpi .s{color:#cfe3d6}
+@media(max-width:600px){.bar{grid-template-columns:1fr;gap:2px;margin-bottom:4px}}
+.stk{display:flex;height:18px;border-radius:3px;overflow:hidden;background:var(--panel)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin:0 0 10px}.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:var(--c)}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:28px;text-align:center}
+.tag{display:inline-block;font-size:12px;border-radius:6px;padding:1px 7px;background:var(--panel);border:1px solid var(--line);margin:1px 2px 1px 0}
+.wx{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.wx div{background:var(--panel);border-radius:10px;padding:10px;font-size:14px}.wx .ok{outline:2px solid var(--ok)}.wx .no{opacity:.75}
+.chat{display:flex;flex-direction:column;gap:10px}.msg{padding:12px 14px;border-radius:12px;max-width:52rem;white-space:pre-wrap}.msg.u{background:var(--leaf);color:#fff;align-self:flex-end}.msg.a{background:var(--panel)}
+.cmp td:nth-child(2),.cmp td:nth-child(3){width:34%}
+</style>
+
+<dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<style>
+dialog{border:0;border-radius:14px;padding:0;width:min(760px,96vw);max-height:92vh;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,14,.55)}
+dialog form{display:flex;flex-direction:column;max-height:92vh}
+dialog header{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
+dialog .body{padding:16px 20px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+dialog .full{grid-column:1/-1}
+dialog label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}
+dialog footer{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.lines{display:flex;flex-direction:column;gap:6px}.ln{display:grid;grid-template-columns:minmax(0,1fr) 120px 44px;gap:6px}
+.subsel{display:flex;flex-wrap:wrap;gap:6px;max-height:180px;overflow:auto;padding:4px;border:1px solid var(--line);border-radius:8px}
+.subsel label{flex-direction:row;align-items:center;gap:6px;color:var(--ink);background:var(--panel);border-radius:8px;padding:4px 10px;font-size:14px;cursor:pointer}
+.subsel input{width:auto;min-height:0}
+.calc{background:var(--panel);border-radius:10px;padding:10px 12px;font-size:14px}
+.warnbox{background:light-dark(#fdecea,#3a1512);border:1px solid var(--bad);border-radius:10px;padding:10px 12px;font-size:14px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#14211a;color:#fff;border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center;z-index:50;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.toast button{background:none;border:1px solid #fff;color:#fff;border-radius:8px;min-height:36px;padding:0 10px;cursor:pointer}
+</style>
+<div id="toast" class="toast" hidden></div>
+
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

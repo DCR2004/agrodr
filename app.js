@@ -1,0 +1,675 @@
+// AgroGestor — interface
+{
+  const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'cfg'];
+  const CLAUDE = !!(window.claude && window.claude.use);
+  const ST = { db: null, mode: 'loading', data: {}, ok: new Set(), erro: '', undo: null, tomb: {} };
+  COLS.forEach((c) => { ST.data[c] = new Map(); });
+  const N = C.N;
+  const fmt0 = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 0, useGrouping: 'always' });
+  const fmt1 = new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: 'always' });
+  const fmt2 = new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
+  const fmt3 = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 3, useGrouping: 'always' });
+  const eur = (v) => fmt0.format(v) + ' €';
+  const eur2 = (v) => fmt2.format(v) + ' €';
+  const eurS = (v) => (v > 0.5 ? '+' : v < -0.5 ? '−' : '') + fmt0.format(Math.abs(v)) + ' €';
+  const cls = (v) => (v > 0.5 ? 'pos' : v < -0.5 ? 'neg' : '');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const $ = (s, r = document) => r.querySelector(s);
+  const L = (c) => [...ST.data[c].values()];
+  const S = () => { const o = {}; COLS.forEach((c) => { o[c] = L(c); }); return o; };
+  const DEF = { camp_inicio: '10-01', custo_hora: 7.5, janela_dias: 10, reparticao: 'nao', invest_modo: 'amortizar', localidade: 'Lisboa, Portugal', vento_max: 15, temp_max: 28, geada: 1, validade_dias: 30, manut_aviso_h: 10, frio_inicio: '11-01', gd_inicio: '03-01', lat: '', lon: '', auto: {} };
+  const cfg = () => ({ ...DEF, ...(ST.data.cfg.get('geral') || {}), auto: { ...((ST.data.cfg.get('geral') || {}).auto || {}) } });
+  const meteo = () => ST.data.cfg.get('meteo') || null;
+  const ls = { get(k) { try { return JSON.parse(localStorage.getItem('ag:' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('ag:' + k, JSON.stringify(v)); } catch (e) {} } };
+  let campSel = ls.get('camp');
+
+  // ---------- armazenamento ----------
+  async function iniciar() {
+    render();
+    let db = null;
+    if (CLAUDE) {
+      const t = setTimeout(() => { if (ST.mode === 'loading') { ST.mode = 'lento'; render(); } }, 10000);
+      try { db = await window.claude.use('db'); } catch (e) { db = null; }
+      clearTimeout(t);
+      if (db) {
+        ST.db = db;
+        const t2 = setTimeout(() => { if (ST.mode === 'loading') { ST.mode = 'lento'; agendar(); } }, 10000);
+        COLS.forEach((c) => {
+          db.collection(c).onSnapshot((snap) => {
+            ST.data[c] = new Map(snap.docs.map((d) => [d.id, { ...d.data(), id: d.id }]));
+            if (!snap.metadata.fromCache) ST.ok.add(c);
+            if (ST.ok.size === COLS.length && ST.mode !== 'ok') { clearTimeout(t2); ST.mode = 'ok'; }
+            agendar();
+          }, (e) => { clearTimeout(t2); ST.mode = 'erro'; ST.erro = e && e.code; agendar(); });
+        });
+        return;
+      }
+    }
+    ST.mode = 'local';
+    const saved = ls.get('local') || {};
+    COLS.forEach((c) => { ST.data[c] = new Map(Object.entries(saved[c] || {})); });
+    ST.tomb = ls.get('tomb') || {};
+    render();
+    const g = ls.get('gh');
+    if (g && g.token && g.auto) sincronizar(true);
+    if (!CLAUDE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  function guardarLocal() { const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); ls.set('local', o); }
+  // ---------- sincronização com um repositório GitHub ----------
+  const b64e = (str) => { const by = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000)); return btoa(bin); };
+  const b64d = (b) => new TextDecoder().decode(Uint8Array.from(atob(String(b).replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+  async function ghApi(g, method, body, raw) {
+    const path = '/repos/' + encodeURIComponent(g.owner) + '/' + encodeURIComponent(g.repo) + '/contents/' + String(g.path || 'agrogestor-dados.json').split('/').map(encodeURIComponent).join('/');
+    const q = method === 'GET' ? '?ref=' + encodeURIComponent(g.branch || 'main') : '';
+    return fetch('https://api.github.com' + path + q, { method, cache: 'no-store', headers: { Authorization: 'Bearer ' + g.token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  }
+  function juntar(remoto) {
+    const rd = (remoto && remoto.dados) || {}, rt = (remoto && remoto.tomb) || {};
+    COLS.forEach((c) => {
+      const tb = { ...(rt[c] || {}), ...(ST.tomb[c] || {}) };
+      Object.keys(rt[c] || {}).forEach((id) => { if ((rt[c][id] || '') > (tb[id] || '')) tb[id] = rt[c][id]; });
+      (rd[c] || []).forEach((o) => { const loc = ST.data[c].get(o.id); if (!loc || String(o.atualizado || '') > String(loc.atualizado || '')) ST.data[c].set(o.id, o); });
+      Object.entries(tb).forEach(([id, ts]) => { const o = ST.data[c].get(id); if (o && String(o.atualizado || '') <= ts) ST.data[c].delete(id); });
+      ST.tomb[c] = tb;
+    });
+    ls.set('tomb', ST.tomb); guardarLocal();
+  }
+  let syncing = false, syncTimer = null;
+  function autoSync() { const g = ls.get('gh'); if (!g || !g.token || !g.auto) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => sincronizar(true), 4000); }
+  async function sincronizar(silencioso) {
+    const g = ls.get('gh'); if (!g || !g.token || !g.owner || !g.repo) { if (!silencioso) toast('Configure primeiro o repositório e o token.'); return false; }
+    if (syncing) return false; syncing = true;
+    let ok = false, msg = '';
+    try {
+      for (let tent = 0; tent < 2 && !ok; tent++) {
+        const r = await ghApi(g, 'GET');
+        let sha;
+        if (r.status === 200) { const j = await r.json(); sha = j.sha; let txt = j.content && j.encoding === 'base64' ? b64d(j.content) : ''; if (!txt && j.size) { const rr = await ghApi(g, 'GET', null, true); txt = await rr.text(); } if (txt) juntar(JSON.parse(txt)); }
+        else if (r.status !== 404) { msg = r.status === 401 ? 'token inválido ou expirado' : r.status === 403 ? 'o token não tem permissão de escrita neste repositório' : 'erro ' + r.status; break; }
+        const dados = {}; COLS.forEach((c) => { dados[c] = L(c); });
+        const body = { message: 'AgroGestor: sincronização ' + new Date().toISOString().slice(0, 16).replace('T', ' '), content: b64e(JSON.stringify({ versao: 1, app: 'AgroGestor', atualizado: new Date().toISOString(), dados, tomb: ST.tomb }, null, 1)), branch: g.branch || 'main', ...(sha ? { sha } : {}) };
+        const w = await ghApi(g, 'PUT', body);
+        if (w.status === 200 || w.status === 201) ok = true; else if (w.status === 409 || w.status === 422) msg = 'conflito, a tentar de novo'; else { msg = 'erro ' + w.status + ' ao gravar'; break; }
+      }
+    } catch (e) { msg = 'sem ligação à internet'; }
+    syncing = false;
+    ls.set('ghstat', { at: new Date().toISOString(), ok, msg: ok ? '' : msg });
+    if (!silencioso || !ok) toast(ok ? 'Sincronizado com o GitHub.' : 'Sincronização falhou: ' + msg);
+    agendar();
+    return ok;
+  }
+  async function gravar(col, obj) {
+    const id = obj.id || uid();
+    const data = JSON.parse(JSON.stringify({ ...obj, id: undefined, atualizado: new Date().toISOString() }));
+    ST.data[col].set(id, { ...data, id });
+    if (ST.db) { try { await ST.db.doc(col + '/' + id).set(data); } catch (e) { toast(e && e.code === 'quota_exceeded' ? 'A base de dados está cheia: apague registos antigos.' : 'Não foi possível gravar (' + ((e && e.code) || 'erro') + ').'); } }
+    else { guardarLocal(); autoSync(); }
+    agendar();
+    return id;
+  }
+  async function apagar(col, id) {
+    const old = ST.data[col].get(id);
+    ST.data[col].delete(id);
+    if (ST.db) { try { await ST.db.doc(col + '/' + id).delete(); } catch (e) { toast('Não foi possível apagar.'); } } else { ST.tomb[col] = ST.tomb[col] || {}; ST.tomb[col][id] = new Date().toISOString(); ls.set('tomb', ST.tomb); guardarLocal(); autoSync(); }
+    agendar();
+    if (old) toast('Registo apagado.', 'Desfazer', () => gravar(col, old));
+  }
+  let tmr = null;
+  function agendar() { if (tmr) return; tmr = requestAnimationFrame(() => { tmr = null; const ae = document.activeElement; if (ae && $('#view').contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) { ae.addEventListener('blur', agendar, { once: true }); return; } render(); }); }
+  function toast(msg, btn, fn) {
+    const t = $('#toast'); t.replaceChildren(); const s = document.createElement('span'); s.textContent = msg; t.appendChild(s);
+    if (btn) { const b = document.createElement('button'); b.textContent = btn; b.addEventListener('click', () => { t.hidden = true; fn(); }); t.appendChild(b); }
+    t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 6000);
+  }
+
+  // ---------- navegação ----------
+  const VIEWS = [
+    ['g', 'Dia a dia'], ['painel', 'Painel'], ['atividades', 'Caderno de campo'], ['tarefas', 'Tarefas'], ['alertas', 'Alertas'], ['clima', 'Clima e tratamentos'],
+    ['g', 'Gestão'], ['rentabilidade', 'Custos e rentabilidade'], ['vendas', 'Vendas'], ['stock', 'Stock de produtos'], ['custos', 'Outros custos e investimentos'],
+    ['g', 'Exploração'], ['exploracao', 'Subparcelas'], ['recursos', 'Equipa e máquinas'], ['rastreio', 'Rastreabilidade'],
+    ['g', 'Ferramentas'], ['assistente', 'Assistente'], ['dados', 'Relatórios e dados'], ['definicoes', 'Automatismos e definições'], ['comparacao', 'Comparação com o Wisecrop'],
+  ];
+  if (!CLAUDE) VIEWS.splice(VIEWS.findIndex((v) => v[0] === 'assistente'), 1);
+  const vista = () => { const h = (location.hash || '').slice(1); return VIEWS.some((v) => v[0] === h) ? h : 'painel'; };
+  function navs(nAl) {
+    const v = vista();
+    $('#navlinks').innerHTML = VIEWS.map(([k, t]) => (k === 'g' ? '<div class="grp">' + t + '</div>' : '<a href="#' + k + '" class="' + (k === v ? 'on' : '') + '">' + t + (k === 'alertas' && nAl ? '<span class="cnt">' + nAl + '</span>' : '') + '</a>')).join('');
+    $('#mobnav').innerHTML = VIEWS.filter((x) => x[0] !== 'g').map(([k, t]) => '<a href="#' + k + '" class="' + (k === v ? 'on' : '') + '">' + t + '</a>').join('');
+  }
+  window.addEventListener('hashchange', () => { render(); $('#main').focus({ preventScroll: true }); window.scrollTo(0, 0); });
+
+  // ---------- utilidades de vista ----------
+  const subNome = (id) => { const s = ST.data.sub.get(id); return s ? s.nome : '?'; };
+  const subsTags = (ids) => (ids || []).map((s) => '<span class="tag">' + esc(subNome(s)) + '</span>').join('') || '<span class="mut">Geral</span>';
+  const campanhaAtual = () => { const c = cfg(), Sx = S(); const cs = C.campanhas(Sx, c, hoje()); if (campSel == null || !cs.includes(campSel)) { const comDados = cs.find((y) => Sx.venda.some((v) => C.inCamp(v.data, y, c)) || Sx.atv.some((a) => a.tipo === 'colheita' && C.inCamp(a.data, y, c))); campSel = comDados != null ? comDados : cs[0]; } return campSel; };
+  function campSelect() {
+    const c = cfg(), cs = C.campanhas(S(), c, hoje()), y = campanhaAtual();
+    return '<label class="mut" for="camp" style="font-size:14px">Campanha</label><select id="camp">' + cs.map((x) => '<option value="' + x + '"' + (x === y ? ' selected' : '') + '>' + C.label(x) + '</option>').join('') + '</select>';
+  }
+  function barrasDiv(rows, val, fmtv, nome) {
+    const max = Math.max(1, ...rows.map((r) => Math.abs(val(r))));
+    const lbl = (v, w, lado) => { const dentro = w > 55; const sd = dentro ? (lado === 'left' ? 'right' : 'left') : lado; return '<span class="vv' + (dentro ? ' in' : '') + '" style="' + sd + ':' + (dentro ? 100 - w + 2 : w + 1) + '%">' + esc(fmtv(v)) + '</span>'; };
+    return '<div class="bars">' + rows.map((r) => { const v = val(r), w = Math.abs(v) / max * 100; return '<div class="bar"><span class="nm" title="' + esc(nome(r)) + '">' + esc(nome(r)) + '</span><div class="t"><div class="h l">' + (v < 0 ? '<i style="width:' + w + '%"></i>' + lbl(v, w, 'right') : '') + '</div><div class="h r">' + (v >= 0 ? '<i style="width:' + w + '%"></i>' + lbl(v, w, 'left') : '') + '</div></div></div>'; }).join('') + '</div>';
+  }
+
+  const COR = ['#2f6b48', '#d9b416', '#7a2e63', '#3b82a6', '#a15c00', '#8a9a8e', '#5b4636', '#c06c84'];
+  const kpi = (l, v, s, c) => '<div class="kpi"><div class="l">' + l + '</div><div class="v ' + (c || '') + '">' + v + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>';
+  const vazio = (t, b) => '<div class="empty"><h3>' + t + '</h3><p class="mut">' + b + '</p></div>';
+
+  // ---------- render ----------
+  function render() {
+    const c = cfg(), h = hoje();
+    const al = ST.mode === 'loading' ? [] : C.alertas(S(), c, h, meteo());
+    navs(al.filter((a) => a.n !== 'info').length);
+    const b = $('#banner');
+    const gh = ls.get('gh') || {}, gs = ls.get('ghstat');
+    b.innerHTML = ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Os registos ficam guardados neste dispositivo. Para os ter noutros dispositivos e com cópia de segurança, ligue a sincronização com o GitHub em <a href="#definicoes">Automatismos e definições</a>.</div>')
+      : ST.mode === 'lento' ? '<div class="banner">A base de dados ainda não respondeu. Os dados podem estar incompletos.</div>'
+      : ST.mode === 'erro' ? '<div class="banner">Perdeu-se a ligação à base de dados (' + esc(ST.erro) + '). Recarregue a página mais tarde.</div>' : '';
+    const v = vista();
+    const R = RENDER[v];
+    const out = R(c, h, al);
+    $('#vtitle').textContent = out.t;
+    $('#vsub').textContent = out.s || '';
+    $('#topctl').innerHTML = out.ctl || '';
+    $('#view').innerHTML = out.h;
+    if (out.after) out.after();
+  }
+  const RENDER = {};
+
+  RENDER.painel = (c, h, al) => {
+    const y = campanhaAtual(), r = C.rentab(S(), y, c);
+    const atv = L('atv').sort((a, b) => String(b.data).localeCompare(a.data)).slice(0, 8);
+    const tar = L('tarefa').filter((t) => t.estado !== 'feita').sort((a, b) => String(a.data).localeCompare(b.data)).slice(0, 6);
+    const m = meteo(), jan = C.janelas(m, c).filter((d) => d.data >= h).slice(0, 7);
+    if (!L('sub').length) return { t: 'Bem-vindo ao AgroGestor', s: 'A exploração ainda não tem subparcelas.', h: vazio('Comece pela exploração', 'Crie as subparcelas em «Subparcelas» ou importe os dados do Wisecrop em «Relatórios e dados».') + '<p class="row"><a class="b p" href="#exploracao" style="display:inline-flex;align-items:center">Criar subparcelas</a> <a class="b" href="#dados" style="display:inline-flex;align-items:center">Importar do Wisecrop</a> <button class="b" data-act="exemplo">Experimentar com dados de exemplo</button></p>' };
+    const best = r.culturas.filter((x) => x.receita > 0)[0];
+    return {
+      t: 'Painel da exploração', s: 'Campanha ' + C.label(y) + ' · ' + fmt2.format(r.area) + ' ha em ' + L('sub').length + ' subparcelas', ctl: campSelect(),
+      h: '<section class="hero"><div><div class="mut">Resultado da campanha (receita − despesa)</div><div class="big">' + eurS(r.resultado) + '</div><p class="mut" style="margin:8px 0 0">' + eurS(r.res_ha) + ' por hectare · margem de ' + fmt1.format(r.margem * 100) + ' %' + (best ? ' · melhor cultura: ' + esc(best.cultura) + ' (' + eurS(best.res_ha) + '/ha)' : '') + '</p></div>'
+        + '<div class="kpis" style="margin:0;grid-template-columns:repeat(2,minmax(0,1fr))">' + kpi('Receita', eur(r.receitaTotal)) + kpi('Despesa', eur(r.despesaTotal)) + kpi('Alertas', String(al.length), al.filter((a) => a.n === 'erro').length + ' graves') + kpi('Tarefas abertas', String(L('tarefa').filter((t) => t.estado !== 'feita').length)) + '</div></section>'
+        + '<div class="grid2"><section class="card"><h2>Alertas</h2>' + (al.length ? al.slice(0, 6).map(alHtml).join('') + (al.length > 6 ? '<p><a href="#alertas">Ver todos (' + al.length + ')</a></p>' : '') : '<p class="mut">Nada a assinalar.</p>') + '</section>'
+        + '<section class="card"><h2>Lucro ou prejuízo por hectare</h2>' + barrasDiv(r.rows.filter((x) => x.receita || x.despesa).sort((a, b) => b.res_ha - a.res_ha), (x) => x.res_ha, (v) => eurS(v) + '/ha', (x) => x.nome) + '</section></div>'
+        + '<div class="grid2"><section class="card"><h2>Próximas tarefas</h2>' + (tar.length ? '<table class="stack"><thead><tr><th>Data</th><th>Tarefa</th><th>Onde</th></tr></thead><tbody>' + tar.map((t) => '<tr><td>' + esc(t.data || '—') + '</td><td>' + esc(t.titulo) + '</td><td>' + subsTags(t.subs) + '</td></tr>').join('') + '</tbody></table>' : '<p class="mut">Sem tarefas abertas.</p>') + '</section>'
+        + '<section class="card"><h2>Janelas de pulverização</h2>' + (jan.length ? wxHtml(jan) : '<p class="mut">Sem previsão guardada. Peça-a em «Clima e tratamentos».</p>') + '</section></div>'
+        + '<section class="card"><h2>Últimos registos</h2>' + atvTabela(atv) + '</section>',
+    };
+  };
+  const alHtml = (a, i) => '<div class="al"><span class="dot ' + a.n + '"></span><div style="flex:1"><div>' + esc(a.t) + '</div><div class="mut" style="font-size:13px">' + esc(a.a) + '</div></div>' + (a.tarefa ? '<button class="b s" data-act="al-tarefa" data-t="' + esc(a.tarefa) + '">Criar tarefa</button>' : '') + '</div>';
+  const wxHtml = (jan) => '<div class="wx">' + jan.map((d) => '<div class="' + (d.ok ? 'ok' : 'no') + '"><b>' + esc(new Date(C.day(d.data)).toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })) + '</b><br>' + esc(d.tmin) + '–' + esc(d.tmax) + ' °C<br>' + esc(d.chuva_mm) + ' mm · ' + esc(d.vento_kmh) + ' km/h<br><span class="' + (d.ok ? 'pos' : 'neg') + '">' + (d.ok ? 'Bom para tratar' : 'Evitar: ' + esc(d.motivos.join(', '))) + '</span></div>').join('') + '</div>';
+
+  // ---------- caderno de campo ----------
+  let fTipo = '', fSub = '', fTxt = '';
+  function atvTabela(rows, acoes) {
+    if (!rows.length) return '<p class="mut">Sem registos.</p>';
+    const ix = C.index(S()), st = C.stock(S()), c = cfg();
+    return '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Tipo</th><th>Subparcelas</th><th>Detalhe</th><th class="n">Custo</th>' + (acoes ? '<th></th>' : '') + '</tr></thead><tbody>' + rows.map((a) => {
+      const k = C.custoAtv(a, ix, st, c);
+      const det = a.tipo === 'colheita' ? fmt0.format(N(a.kg)) + ' kg de ' + esc(a.fruta || '') + (a.lote ? ' · lote ' + esc(a.lote) : '') : (a.prods || []).map((l) => esc((ix.prod[l.p] || {}).nome || '?') + ' ' + fmt3.format(N(l.q)) + ' ' + esc((ix.prod[l.p] || {}).unidade || '')).join(', ') || esc(a.operacao || a.estado || '');
+      return '<tr><td class="d">' + esc(a.data) + '</td><td>' + esc(C.TIPOS[a.tipo] || a.tipo) + '</td><td>' + subsTags(a.subs) + '</td><td>' + det + (a.notas ? '<div class="mut" style="font-size:13px">' + esc(a.notas) + '</div>' : '') + '</td><td class="n">' + (k.total ? eur2(k.total) : '—') + '</td>' + (acoes ? '<td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Editar</button> <button class="b s" data-act="dup-atv" data-id="' + esc(a.id) + '">Duplicar</button></td>' : '') + '</tr>';
+    }).join('') + '</tbody></table></div>';
+  }
+  RENDER.atividades = (c) => {
+    const y = campanhaAtual();
+    let rows = L('atv').filter((a) => C.inCamp(a.data, y, c));
+    if (fTipo) rows = rows.filter((a) => a.tipo === fTipo);
+    if (fSub) rows = rows.filter((a) => (a.subs || []).includes(fSub));
+    if (fTxt) { const q = fTxt.toLowerCase(); const ix = C.index(S()); rows = rows.filter((a) => JSON.stringify([a.operacao, a.notas, a.fruta, a.lote, (a.prods || []).map((l) => (ix.prod[l.p] || {}).nome)]).toLowerCase().includes(q)); }
+    rows.sort((a, b) => String(b.data).localeCompare(a.data));
+    const ix = C.index(S()), st = C.stock(S());
+    const tot = rows.reduce((t, a) => t + C.custoAtv(a, ix, st, c).total, 0);
+    return {
+      t: 'Caderno de campo', s: rows.length + ' registos na campanha ' + C.label(y) + ' · custo calculado ' + eur(tot), ctl: campSelect(),
+      h: '<div class="card"><div class="row" style="margin-bottom:10px">' + Object.entries(C.TIPOS).map(([k, t]) => '<button class="b s" data-act="new-atv" data-tipo="' + k + '">+ ' + t + '</button>').join('') + '</div>'
+        + '<div class="row"><div class="chips"><button class="chip ' + (!fTipo ? 'on' : '') + '" data-act="ftipo" data-v="">Todos</button>' + Object.entries(C.TIPOS).map(([k, t]) => '<button class="chip ' + (fTipo === k ? 'on' : '') + '" data-act="ftipo" data-v="' + k + '">' + t + '</button>').join('') + '</div></div>'
+        + '<div class="row" style="margin-top:10px"><select id="fsub" style="max-width:320px"><option value="">Todas as subparcelas</option>' + L('sub').sort((a, b) => a.nome.localeCompare(b.nome)).map((s) => '<option value="' + esc(s.id) + '"' + (s.id === fSub ? ' selected' : '') + '>' + esc(s.nome) + '</option>').join('') + '</select><input id="ftxt" type="search" placeholder="Procurar produto, operação, lote…" value="' + esc(fTxt) + '" style="max-width:320px"></div></div>'
+        + '<div class="card">' + atvTabela(rows, true) + '</div>',
+    };
+  };
+
+  // ---------- formulário de atividade ----------
+  const OPS = { pulverizacao: ['Pulverização', 'Tratamento de inverno', 'Herbicida'], fertilizacao: ['Fertilização do solo', 'Fertirrega', 'Adubação foliar'], operacao: ['Poda', 'Monda', 'Limpezas', 'Manutenção de campo', 'Frezar', 'Triturar', 'Plantação', 'Enxertia', 'Ripar', 'Instalação de armadilhas'], colheita: ['Colheita'], rega: ['Rega'], observacao: ['Observação', 'Contagem de armadilhas', 'Estado fenológico'], analise: ['Análise de solo', 'Análise de água', 'Análise foliar', 'Resíduos em fruto'], biologico: ['Largada de auxiliares', 'Confusão sexual'] };
+  const FENO = ['A – Repouso', 'B – Gomo inchado', 'C – Ponta verde', 'D – Botões visíveis', 'E – Botões separados', 'F – Início da floração', 'F2 – Plena floração', 'G – Queda das pétalas', 'H – Queda da última pétala', 'I – Vingamento', 'J – Crescimento do fruto', 'Maturação', 'Colheita', 'Pós-colheita', 'Queda da folha'];
+  let edit = null;
+  function abrirAtv(a) {
+    edit = JSON.parse(JSON.stringify(a));
+    const T = edit.tipo, d = $('#dlg');
+    const subs = L('sub').sort((x, y) => x.nome.localeCompare(y.nome));
+    const grupos = [...new Set(subs.map((s) => s.grupo).filter(Boolean))];
+    const sel = new Set(edit.subs || []);
+    const f = (lbl, html, full) => '<label class="' + (full ? 'full' : '') + '">' + lbl + html + '</label>';
+    const inp = (k, type, extra) => '<input name="' + k + '" type="' + (type || 'text') + '" value="' + esc(edit[k] == null ? '' : edit[k]) + '" ' + (extra || '') + '>';
+    let h = '<form method="dialog" id="fatv"><header><h2 id="dlgt">' + esc(C.TIPOS[T]) + '</h2><button type="button" class="b s" data-act="fechar">Fechar</button></header><div class="body">';
+    h += f('Data', inp('data', 'date', 'required')) + f('Operação', '<input name="operacao" list="ops" value="' + esc(edit.operacao || OPS[T][0]) + '"><datalist id="ops">' + OPS[T].map((o) => '<option value="' + esc(o) + '">').join('') + '</datalist>');
+    h += '<div class="full"><div class="row" style="justify-content:space-between"><span class="mut" style="font-size:14px">Subparcelas</span><span class="chips">' + grupos.map((g) => '<button type="button" class="chip" data-act="grp" data-g="' + esc(g) + '">' + esc(g) + '</button>').join('') + '<button type="button" class="chip" data-act="grp" data-g="*">Todas</button></span></div><div class="subsel" id="subsel">' + subs.map((s) => '<label><input type="checkbox" value="' + esc(s.id) + '"' + (sel.has(s.id) ? ' checked' : '') + ' data-grupo="' + esc(s.grupo || '') + '">' + esc(s.nome) + ' <span class="mut">' + fmt3.format(N(s.area_ha)) + ' ha</span></label>').join('') + '</div></div>';
+    if (['pulverizacao', 'fertilizacao', 'biologico', 'rega'].includes(T)) h += '<div class="full"><span class="mut" style="font-size:14px">Produtos (quantidade total gasta)</span><div class="lines" id="lprods"></div><button type="button" class="b s" data-act="add-ln" data-l="prods" style="margin-top:6px">+ Produto</button></div>';
+    if (T === 'pulverizacao') h += f('Volume de calda (L)', inp('calda', 'number', 'step="any" min="0"')) + f('Alvo (praga ou doença)', inp('alvo')) + f('Temperatura (°C)', inp('temp', 'number', 'step="any"')) + f('Vento (km/h)', inp('vento', 'number', 'step="any" min="0"')) + f('Humidade (%)', inp('hum', 'number', 'step="any" min="0" max="100"'));
+    if (T === 'colheita') h += f('Fruta', '<input name="fruta" list="frutas" value="' + esc(edit.fruta || '') + '" required><datalist id="frutas">' + [...new Set(L('atv').map((x) => x.fruta).concat(L('venda').map((x) => x.fruta)).filter(Boolean))].map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist>') + f('Quilos colhidos', inp('kg', 'number', 'step="any" min="0" required')) + f('Lote', inp('lote', 'text', 'placeholder="ex.: Pêra (Rochas-2026)"')) + f('Embalagens', inp('embalagens')) + f('Brix (º)', inp('brix', 'number', 'step="any"')) + f('Desperdício (kg)', inp('desperdicio', 'number', 'step="any" min="0"'));
+    if (T === 'rega') h += f('Volume de água (m³)', inp('m3', 'number', 'step="any" min="0"')) + f('Duração (h)', inp('horas_rega', 'number', 'step="any" min="0"'));
+    if (T === 'observacao') h += f('Estado fenológico', '<select name="estado"><option value=""></option>' + FENO.map((x) => '<option' + (edit.estado === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>') + f('Praga ou doença', inp('praga')) + f('Nível (0 a 3)', '<select name="nivel">' + ['', '0 – ausente', '1 – baixo', '2 – médio', '3 – alto (tratar)'].map((x) => '<option' + (edit.nivel === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>') + f('Capturas em armadilha', inp('capturas', 'number', 'min="0"'));
+    if (T === 'analise') h += f('Tipo', '<select name="tipo_analise">' + ['Solo', 'Água', 'Foliar', 'Fruto'].map((x) => '<option' + (edit.tipo_analise === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>') + f('Laboratório', inp('lab')) + f('Resultados (pH, MO, N, P, K…)', '<textarea name="resultados">' + esc(edit.resultados || '') + '</textarea>', true);
+    h += '<div class="full"><span class="mut" style="font-size:14px">Mão de obra (horas)</span><div class="lines" id="ltrab"></div><button type="button" class="b s" data-act="add-ln" data-l="trab" style="margin-top:6px">+ Trabalhador</button></div>';
+    h += '<div class="full"><span class="mut" style="font-size:14px">Máquinas e alfaias (horas)</span><div class="lines" id="lmaq"></div><button type="button" class="b s" data-act="add-ln" data-l="maq" style="margin-top:6px">+ Máquina</button></div>';
+    h += f('Serviço contratado (€)', inp('servico', 'number', 'step="any" min="0"')) + f('Notas', '<textarea name="notas">' + esc(edit.notas || '') + '</textarea>', true);
+    h += '<div class="full calc" id="calcbox"></div><div class="full" id="warnbox"></div></div><footer>' + (edit.id ? '<button type="button" class="b d" data-act="del-atv">Apagar</button>' : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Guardar</button></footer></form>';
+    d.innerHTML = h;
+    ['prods', 'trab', 'maq'].forEach((k) => (edit[k] || []).forEach((l) => addLn(k, l)));
+    if (!(edit.trab || []).length && T !== 'analise' && T !== 'observacao' && edit.id == null) {}
+    d.showModal();
+    atualizaCalc();
+  }
+  function addLn(k, l) {
+    const box = $('#l' + k); if (!box) return;
+    const src = k === 'prods' ? L('prod') : k === 'trab' ? L('trab') : L('maq');
+    const key = k === 'prods' ? 'p' : k === 'trab' ? 't' : 'm', qk = k === 'prods' ? 'q' : 'h';
+    const st = C.stock(S());
+    const row = document.createElement('div'); row.className = 'ln'; row.dataset.k = k;
+    row.innerHTML = '<select aria-label="Escolher">' + '<option value=""></option>' + src.sort((a, b) => a.nome.localeCompare(b.nome)).map((o) => '<option value="' + esc(o.id) + '"' + (l && l[key] === o.id ? ' selected' : '') + '>' + esc(o.nome) + (k === 'prods' ? ' (' + fmt3.format(st[o.id] ? st[o.id].stock : 0) + ' ' + esc(o.unidade || '') + ')' : '') + '</option>').join('') + '</select><input type="number" step="any" min="0" aria-label="' + (k === 'prods' ? 'Quantidade' : 'Horas') + '" placeholder="' + (k === 'prods' ? 'Quantidade' : 'Horas') + '" value="' + esc(l ? l[qk] : '') + '"><button type="button" class="b s" data-act="rm-ln" aria-label="Remover">×</button>';
+    box.appendChild(row);
+  }
+  function lerForm() {
+    const fm = $('#fatv'); const o = { ...edit };
+    fm.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value; });
+    o.subs = [...fm.querySelectorAll('#subsel input:checked')].map((e) => e.value);
+    ['prods', 'trab', 'maq'].forEach((k) => { const key = k === 'prods' ? 'p' : k === 'trab' ? 't' : 'm', qk = k === 'prods' ? 'q' : 'h'; o[k] = [...fm.querySelectorAll('.ln[data-k="' + k + '"]')].map((r) => ({ [key]: r.children[0].value, [qk]: Number(r.children[1].value) || 0 })).filter((x) => x[key]); });
+    return o;
+  }
+  function atualizaCalc() {
+    const fm = $('#fatv'); if (!fm) return;
+    const o = lerForm(), Sx = S(), ix = C.index(Sx), st = C.stock(Sx), c = cfg();
+    const k = C.custoAtv(o, ix, st, c), area = C.areaSubs(o.subs, ix);
+    let txt = 'Área: <b>' + fmt3.format(area) + ' ha</b> · Custo calculado: <b>' + eur2(k.total) + '</b> (produtos ' + eur2(k.pr) + ', mão de obra ' + eur2(k.mo) + ', máquinas ' + eur2(k.eq) + ', serviço ' + eur2(k.sv) + ')';
+    const w = [];
+    (o.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (!p) return; const dose = area > 0 ? l.q / area : 0; txt += '<br>' + esc(p.nome) + ': ' + fmt3.format(dose) + ' ' + esc(p.unidade || '') + '/ha' + (o.calda && area ? ' · calda ' + fmt0.format(o.calda / area) + ' L/ha' : '') + (N(p.is_dias) ? ' · IS ' + p.is_dias + ' dias (colher a partir de ' + C.addDays(o.data || hoje(), N(p.is_dias)) + ')' : ''); if (N(p.dose_max_ha) && dose > N(p.dose_max_ha) * 1.001) w.push('Dose de ' + p.nome + ' acima do máximo (' + p.dose_max_ha + ' ' + (p.unidade || '') + '/ha).'); const s = st[l.p]; const prev = edit.id ? ((L('atv').find((x) => x.id === edit.id) || {}).prods || []).filter((x) => x.p === l.p).reduce((t, x) => t + N(x.q), 0) : 0; if (s && s.stock + prev - l.q < -0.0001) w.push('Stock insuficiente de ' + p.nome + ': há ' + fmt3.format(s.stock + prev) + ' ' + (p.unidade || '') + '.'); });
+    if (o.tipo === 'pulverizacao') { if (N(o.vento) > N(c.vento_max)) w.push('Vento acima de ' + c.vento_max + ' km/h: risco de deriva.'); if (N(o.temp) > N(c.temp_max)) w.push('Temperatura acima de ' + c.temp_max + ' °C.'); }
+    if (o.tipo === 'colheita' && o.data) L('atv').filter((a) => (a.prods || []).length && a.data <= o.data && (a.subs || []).some((s) => o.subs.includes(s))).forEach((a) => (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (p && N(p.is_dias) && o.data < C.addDays(a.data, N(p.is_dias))) w.push('Dentro do intervalo de segurança de ' + p.nome + ' (aplicado a ' + a.data + '): só colher a partir de ' + C.addDays(a.data, N(p.is_dias)) + '.'); }));
+    if (!o.subs.length && o.tipo !== 'analise') w.push('Escolha pelo menos uma subparcela (sem subparcela, o custo fica nos custos gerais).');
+    $('#calcbox').innerHTML = txt;
+    $('#warnbox').innerHTML = w.length ? '<div class="warnbox">' + w.map(esc).join('<br>') + '</div>' : '';
+  }
+
+  // ---------- tarefas ----------
+  RENDER.tarefas = () => {
+    const ab = L('tarefa').filter((t) => t.estado !== 'feita').sort((a, b) => String(a.data).localeCompare(b.data));
+    const fe = L('tarefa').filter((t) => t.estado === 'feita').sort((a, b) => String(b.feita_em || '').localeCompare(a.feita_em || '')).slice(0, 15);
+    const lin = (t) => '<tr><td class="d">' + esc(t.data || '—') + '</td><td>' + esc(t.titulo) + (t.recorrencia ? ' <span class="tag">a cada ' + esc(t.recorrencia) + ' dias</span>' : '') + (t.notas ? '<div class="mut" style="font-size:13px">' + esc(t.notas) + '</div>' : '') + '</td><td>' + subsTags(t.subs) + '</td><td>' + esc(t.resp || '') + '</td><td class="n">' + (t.estado !== 'feita' ? '<button class="b s p" data-act="t-feita" data-id="' + esc(t.id) + '">Feita</button> ' : '') + '<button class="b s" data-act="edit" data-col="tarefa" data-id="' + esc(t.id) + '">Editar</button></td></tr>';
+    const th = '<thead><tr><th>Data</th><th>Tarefa</th><th>Onde</th><th>Responsável</th><th></th></tr></thead>';
+    return { t: 'Tarefas', s: ab.length + ' abertas · as recorrentes reaparecem sozinhas quando as marca como feitas', ctl: '<button class="b p" data-act="new" data-col="tarefa">+ Tarefa</button>',
+      h: '<div class="card">' + (ab.length ? '<div class="scroll"><table class="stack">' + th + '<tbody>' + ab.map(lin).join('') + '</tbody></table></div>' : vazio('Sem tarefas abertas', 'Crie tarefas aqui ou a partir dos alertas (por exemplo, comprar um produto em falta ou fazer a manutenção de uma máquina).')) + '</div>' + (fe.length ? '<div class="card"><h2>Feitas recentemente</h2><div class="scroll"><table class="stack">' + th + '<tbody>' + fe.map(lin).join('') + '</tbody></table></div></div>' : '') };
+  };
+
+  RENDER.alertas = (c, h, al) => {
+    const grupos = {}; al.forEach((a) => (grupos[a.a] = grupos[a.a] || []).push(a));
+    return { t: 'Alertas', s: al.length + ' alertas gerados automaticamente a partir dos registos', h: al.length ? Object.entries(grupos).map(([g, xs]) => '<section class="card"><h2>' + esc(g) + '</h2>' + xs.map(alHtml).join('') + '</section>').join('') : vazio('Tudo em ordem', 'Os alertas aparecem aqui quando um registo o justifica: intervalos de segurança, stock, validades, manutenções, tarefas em atraso, geada ou vendas sem valor.') };
+  };
+
+  // ---------- clima e tratamentos ----------
+  RENDER.clima = (c, h) => {
+    const m = meteo(), jan = C.janelas(m, c).filter((d) => d.data >= h);
+    const ix = C.index(S()), y = campanhaAtual();
+    const ativos = []; L('atv').filter((a) => (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (p && N(p.is_dias)) { const fim = C.addDays(a.data, N(p.is_dias)); if (fim >= h && a.data <= h) ativos.push({ a, p, fim }); } }));
+    const sa = {}; L('atv').filter((a) => C.inCamp(a.data, y, c)).forEach((a) => (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (!p || !p.substancia) return; C.pesos(a.subs, ix).forEach(([s, w]) => { const k = s + '|' + p.substancia; sa[k] = sa[k] || { s, sub: p.substancia, q: 0, n: 0, u: p.unidade || '' }; sa[k].q += N(l.q) * w; sa[k].n++; }); }));
+    const gd = jan.reduce((t, d) => t + d.gd, 0);
+    const rega = C.rega(S(), m, h);
+    return {
+      t: 'Clima e tratamentos', s: 'Previsão para ' + c.localidade + (m && m.obtido ? ' · atualizada a ' + String(m.obtido).slice(0, 16).replace('T', ' ') : ''),
+      ctl: '<button class="b p" data-act="meteo">Atualizar previsão</button>' + (CLAUDE ? ' <button class="b" data-act="avisos">Avisos agrícolas da região</button>' : ''),
+      h: (m && (m.frio || m.gd) ? '<div class="kpis">' + (m.frio ? kpi('Horas de frio', fmt0.format(m.frio.horas) + ' h', 'abaixo de 7,2 °C desde ' + esc(m.frio.desde)) : '') + (m.gd ? kpi('Graus-dia', fmt0.format(m.gd.valor), 'base 10 °C desde ' + esc(m.gd.desde)) : '') + kpi('Evapotranspiração prevista', fmt1.format(jan.reduce((t, d) => t + N(d.et0), 0)) + ' mm', 'próximos 7 dias') + kpi('Chuva prevista', fmt1.format(jan.reduce((t, d) => t + N(d.chuva_mm), 0)) + ' mm', 'próximos 7 dias') + '</div>' : '')
+        + '<section class="card"><h2>Janelas de pulverização</h2><p class="mut">Bom para tratar quando não chove, o vento máximo fica abaixo de ' + c.vento_max + ' km/h e a máxima abaixo de ' + c.temp_max + ' °C. Graus-dia (base 10 °C) previstos: ' + fmt0.format(gd) + '.</p>' + (jan.length ? wxHtml(jan) : vazio('Sem previsão', 'Carregue em «Atualizar previsão». A previsão vem do serviço Open-Meteo para a localidade das definições.')) + (m && m.fonte ? '<p class="mut" style="font-size:13px">Fonte: ' + (String(m.fonte).startsWith('https://') ? '<a href="' + esc(m.fonte) + '">' + esc(m.fonte) + '</a>' : esc(m.fonte)) + (m.local ? ' · ' + esc(m.local) : '') + '</p>' : '') + '<div id="avisosbox"></div></section>'
+        + (jan.length && rega.length ? '<section class="card"><h2>Necessidade de rega nos próximos 7 dias</h2><p class="mut" style="margin-top:0">Evapotranspiração de referência × Kc da cultura, menos 80 % da chuva prevista. Kc indicativo: ajuste-o em cada subparcela conforme a fase (em repouso a necessidade é quase nula).</p><div class="scroll"><table class="stack"><thead><tr><th>Subparcela</th><th class="n">Kc</th><th class="n">mm</th><th class="n">m³</th></tr></thead><tbody>' + rega.map((x) => '<tr><td>' + esc(x.nome) + '</td><td class="n">' + fmt2.format(x.kc) + '</td><td class="n">' + fmt1.format(x.mm) + '</td><td class="n">' + fmt0.format(x.m3) + '</td></tr>').join('') + '</tbody></table></div></section>' : '')
+        + '<section class="card"><h2>Intervalos de segurança a decorrer</h2>' + (ativos.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Aplicado</th><th>Subparcelas</th><th>Colher a partir de</th></tr></thead><tbody>' + ativos.sort((a, b) => a.fim.localeCompare(b.fim)).map((x) => '<tr><td>' + esc(x.p.nome) + '</td><td>' + esc(x.a.data) + '</td><td>' + subsTags(x.a.subs) + '</td><td><b>' + esc(x.fim) + '</b></td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Nenhum. Indique os dias de intervalo de segurança de cada produto em «Stock de produtos» para os ver aqui.</p>') + '</section>'
+        + '<section class="card"><h2>Substâncias ativas aplicadas na campanha ' + C.label(y) + '</h2>' + (Object.keys(sa).length ? '<div class="scroll"><table class="stack"><thead><tr><th>Subparcela</th><th>Substância ativa</th><th class="n">Aplicações</th><th class="n">Produto aplicado</th></tr></thead><tbody>' + Object.values(sa).sort((a, b) => subNome(a.s).localeCompare(subNome(b.s))).map((x) => '<tr><td>' + esc(subNome(x.s)) + '</td><td>' + esc(x.sub) + '</td><td class="n">' + x.n + '</td><td class="n">' + fmt2.format(x.q) + ' ' + esc(x.u) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Indique a substância ativa dos produtos para acompanhar as quantidades por subparcela.</p>') + '</section>',
+    };
+  };
+
+  // ---------- rentabilidade ----------
+  RENDER.rentabilidade = (c) => {
+    const y = campanhaAtual(), r = C.rentab(S(), y, c);
+    const rows = r.rows.filter((x) => x.receita || x.despesa);
+    const keys = [['pr', 'Produtos'], ['mo', 'Mão de obra'], ['eq', 'Equipamentos'], ['sv', 'Serviços'], ['inf', 'Infraestrutura'], ['out', 'Outros'], ['am', 'Amortizações'], ['rep', 'Custos gerais repartidos']];
+    const maxD = Math.max(1, ...rows.map((x) => x.despesa));
+    const opt = (k, v, t) => '<option value="' + v + '"' + (c[k] === v ? ' selected' : '') + '>' + t + '</option>';
+    return {
+      t: 'Custos e rentabilidade', s: 'Campanha ' + C.label(y) + ' · receita das vendas atribuída às subparcelas pelas colheitas', ctl: campSelect(),
+      h: '<div class="kpis">' + kpi('Receita', eur(r.receitaTotal), r.outrasTotal ? 'vendas ' + eur(r.receitaVendas) + ' + outras ' + eur(r.outrasTotal) : 'vendas de fruta') + kpi('Despesa total', eur(r.despesaTotal), 'inclui ' + eur(r.geralTot) + ' de custos gerais') + kpi('Resultado', eurS(r.resultado), 'margem ' + fmt1.format(r.margem * 100) + ' %', cls(r.resultado)) + kpi('Por hectare', eurS(r.res_ha) + '/ha', fmt2.format(r.area) + ' ha', cls(r.res_ha)) + kpi('Vendas sem colheita', eurS(r.semColheita), 'diferença entre vendas e colheitas valorizadas') + '</div>'
+        + '<div class="card row"><label class="mut" for="reparticao" style="font-size:14px">Custos gerais e amortizações sem subparcela</label><select id="reparticao" style="max-width:300px">' + opt('reparticao', 'nao', 'Mostrar à parte') + opt('reparticao', 'area', 'Repartir por área') + opt('reparticao', 'plantas', 'Repartir por nº de plantas') + '</select><label class="mut" for="invest_modo" style="font-size:14px">Investimentos</label><select id="invest_modo" style="max-width:300px">' + opt('invest_modo', 'amortizar', 'Amortizar pela vida útil') + opt('invest_modo', 'total', 'Todo no ano da compra') + '</select></div>'
+        + '<div class="grid2"><section class="card"><h2>Lucro ou prejuízo por hectare, por subparcela</h2>' + barrasDiv(rows.slice().sort((a, b) => b.res_ha - a.res_ha), (x) => x.res_ha, (v) => eurS(v) + '/ha', (x) => x.nome) + '</section>'
+        + '<section class="card"><h2>Lucro ou prejuízo por subparcela</h2>' + barrasDiv(rows.slice().sort((a, b) => b.resultado - a.resultado), (x) => x.resultado, eurS, (x) => x.nome) + '</section></div>'
+        + '<section class="card"><h2>Por cultura</h2>' + barrasDiv(r.culturas.filter((x) => x.receita || x.despesa), (x) => x.res_ha, (v) => eurS(v) + '/ha', (x) => x.cultura) + '<div class="scroll" style="margin-top:14px"><table class="stack"><thead><tr><th>Cultura</th><th class="n">Área (ha)</th><th class="n">Colhido (kg)</th><th class="n">Receita</th><th class="n">Despesa</th><th class="n">Resultado</th><th class="n">€/ha</th><th class="n">Custo €/kg</th></tr></thead><tbody>' + r.culturas.map((g) => '<tr><td>' + esc(g.cultura) + '</td><td class="n">' + fmt3.format(g.area) + '</td><td class="n">' + fmt0.format(g.kg) + '</td><td class="n">' + eur(g.receita) + '</td><td class="n">' + eur(g.despesa) + '</td><td class="n ' + cls(g.resultado) + '">' + eurS(g.resultado) + '</td><td class="n ' + cls(g.res_ha) + '">' + eurS(g.res_ha) + '</td><td class="n">' + (g.kg ? fmt3.format(g.custo_kg) : '—') + '</td></tr>').join('') + '</tbody></table></div></section>'
+        + '<section class="card"><h2>Despesa por subparcela</h2><div class="legend">' + keys.map(([k, t], i) => '<span style="--c:' + COR[i] + '">' + t + '</span>').join('') + '</div><div class="bars">' + rows.slice().sort((a, b) => b.despesa - a.despesa).map((x) => '<div class="bar"><span class="nm">' + esc(x.nome) + '</span><div class="row" style="gap:8px;flex-wrap:nowrap"><div class="stk" style="width:' + (x.despesa / maxD * 80) + '%">' + keys.map(([k, t], i) => (x[k] > 0 ? '<i style="background:' + COR[i] + ';width:' + (x[k] / x.despesa * 100) + '%" title="' + esc(t + ': ' + eur(x[k])) + '"></i>' : '')).join('') + '</div><span style="font-size:13px;white-space:nowrap">' + eur(x.despesa) + '</span></div></div>').join('') + '</div></section>'
+        + '<section class="card"><h2>Detalhe por subparcela</h2><div class="scroll"><table class="stack"><thead><tr><th>Subparcela</th><th>Cultura</th><th class="n">Área</th><th class="n">kg/ha</th><th class="n">Receita</th><th class="n">Despesa</th><th class="n">Resultado</th><th class="n">€/ha</th><th class="n">Custo €/kg</th><th class="n">Venda €/kg</th></tr></thead><tbody>' + r.rows.slice().sort((a, b) => b.resultado - a.resultado).map((x) => '<tr><td>' + esc(x.nome) + '</td><td>' + esc(x.cultura) + '</td><td class="n">' + fmt3.format(x.area) + '</td><td class="n">' + fmt0.format(x.kg_ha) + '</td><td class="n">' + eur(x.receita) + '</td><td class="n">' + eur(x.despesa) + '</td><td class="n ' + cls(x.resultado) + '">' + eurS(x.resultado) + '</td><td class="n ' + cls(x.res_ha) + '">' + eurS(x.res_ha) + '</td><td class="n">' + (x.kg ? fmt3.format(x.custo_kg) : '—') + '</td><td class="n">' + (x.kg ? fmt3.format(x.rec_kg) : '—') + '</td></tr>').join('') + '</tbody></table></div><p class="mut" style="font-size:13px">O custo por kg é o preço mínimo de venda para não perder dinheiro nessa subparcela.</p></section>'
+        + (r.prev_rec ? '<section class="card"><h2>Previsto e real</h2><p class="mut" style="margin-top:0">Com a produção e o preço previstos de cada subparcela (em «Subparcelas»). Previsto para a campanha: ' + fmt0.format(r.prev_kg) + ' kg e ' + eur(r.prev_rec) + '.</p><div class="scroll"><table class="stack"><thead><tr><th>Subparcela</th><th class="n">kg previstos</th><th class="n">kg reais</th><th class="n">% da produção</th><th class="n">Receita prevista</th><th class="n">Receita real</th><th class="n">Diferença</th></tr></thead><tbody>' + r.rows.filter((x) => x.prev_kg).map((x) => '<tr><td>' + esc(x.nome) + '</td><td class="n">' + fmt0.format(x.prev_kg) + '</td><td class="n">' + fmt0.format(x.kg) + '</td><td class="n">' + fmt0.format(x.kg / x.prev_kg * 100) + ' %</td><td class="n">' + eur(x.prev_rec) + '</td><td class="n">' + eur(x.receita) + '</td><td class="n ' + cls(x.receita - x.prev_rec) + '">' + eurS(x.receita - x.prev_rec) + '</td></tr>').join('') + '</tbody></table></div></section>' : '')
+        + (r.modo === 'nao' && r.geralTot ? '<section class="card"><h2>Custos gerais sem subparcela: ' + eur(r.geralTot) + '</h2><div class="kpis">' + keys.slice(0, 7).filter(([k]) => r.geral[k]).map(([k, t]) => kpi(t, eur(r.geral[k]))).join('') + '</div></section>' : ''),
+    };
+  };
+
+  // ---------- listas genéricas ----------
+  const SCH = {
+    sub: { t: 'Subparcela', f: [['nome', 'Nome', 'text', 1], ['parcela', 'Parcela'], ['cultura', 'Cultura (para agrupar)', 'text', 1], ['variedade', 'Variedade'], ['grupo', 'Grupo (zona homogénea)'], ['area_ha', 'Área (ha)', 'number', 1], ['plantas', 'Nº de plantas', 'number'], ['ano', 'Ano de plantação', 'number'], ['compasso', 'Compasso (m)'], ['setor', 'Setor de rega'], ['kc', 'Coeficiente cultural Kc (rega)', 'number'], ['prev_kg_ha', 'Produção prevista (kg/ha)', 'number'], ['prev_preco', 'Preço previsto (€/kg)', 'number'], ['notas', 'Notas', 'textarea']] },
+    prod: { t: 'Produto', f: [['nome', 'Nome comercial', 'text', 1], ['tipo', 'Tipo', ['Fitossanitário', 'Fertilizante', 'Combustível', 'Embalagem', 'Semente/planta', 'Outro']], ['unidade', 'Unidade', ['L', 'kg', 'g', 'mL', 'un']], ['substancia', 'Substância ativa'], ['is_dias', 'Intervalo de segurança (dias)', 'number'], ['dose_max_ha', 'Dose máxima por ha', 'number'], ['max_apl', 'Máx. aplicações por campanha', 'number'], ['n', 'N (%)', 'number'], ['p2o5', 'P₂O₅ (%)', 'number'], ['k2o', 'K₂O (%)', 'number'], ['stock_inicial', 'Stock inicial', 'number'], ['preco_ref', 'Preço de referência por unidade (€)', 'number'], ['stock_min', 'Stock mínimo', 'number'], ['notas', 'Notas', 'textarea']] },
+    compra: { t: 'Compra', f: [['data', 'Data', 'date', 1], ['prod', 'Produto', 'ref:prod', 1], ['q', 'Quantidade', 'number', 1], ['valor', 'Valor total (€)', 'number', 1], ['fornecedor', 'Fornecedor'], ['doc', 'Documento'], ['lote', 'Lote'], ['validade', 'Validade', 'date'], ['pago', 'Pago', ['Sim', 'Não']]] },
+    venda: { t: 'Venda', f: [['data', 'Data', 'date', 1], ['doc', 'Documento'], ['cliente', 'Cliente'], ['fruta', 'Fruta', 'text', 1], ['kg', 'Quilos', 'number', 1], ['valor', 'Valor (€, sem IVA)', 'number', 1], ['lote', 'Lote (liga a colheitas)'], ['sub', 'Subparcela (opcional)', 'ref:sub'], ['pago', 'Recebido', ['Sim', 'Não']], ['notas', 'Notas', 'textarea']] },
+    receita: { t: 'Outra receita', f: [['data', 'Data', 'date', 1], ['desc', 'Descrição', 'text', 1], ['tipo', 'Tipo', ['Subsídio', 'Serviço prestado', 'Venda de material', 'Indemnização de seguro', 'Outro']], ['valor', 'Valor (€)', 'number', 1], ['subs', 'Subparcelas (vazio = geral)', 'subs'], ['pago', 'Recebido', ['Sim', 'Não']]] },
+    custo: { t: 'Custo', f: [['data', 'Data', 'date', 1], ['desc', 'Descrição', 'text', 1], ['cat', 'Categoria', C.CATS.slice(0, 6)], ['valor', 'Valor (€)', 'number', 1], ['subs', 'Subparcelas (vazio = custo geral)', 'subs'], ['fornecedor', 'Fornecedor'], ['pago', 'Pago', ['Sim', 'Não']]] },
+    inv: { t: 'Investimento', f: [['data', 'Data de compra', 'date', 1], ['desc', 'Descrição', 'text', 1], ['cat', 'Tipo', ['Equipamento', 'Infraestrutura', 'Plantação', 'Rega', 'Outro']], ['valor', 'Valor (€)', 'number', 1], ['vida', 'Vida útil (anos)', 'number', 1], ['residual', 'Valor residual (€)', 'number'], ['subs', 'Subparcelas (vazio = geral)', 'subs']] },
+    trab: { t: 'Trabalhador', f: [['nome', 'Nome', 'text', 1], ['funcao', 'Função'], ['custo_hora', 'Custo por hora (€)', 'number'], ['tipo', 'Vínculo', ['Próprio', 'Familiar', 'Temporário', 'Prestador']], ['ativo', 'Ativo', ['Sim', 'Não']]] },
+    maq: { t: 'Máquina ou alfaia', f: [['nome', 'Nome', 'text', 1], ['tipo', 'Tipo', ['Trator', 'Pulverizador', 'Alfaia', 'Veículo', 'Outro']], ['custo_hora', 'Custo por hora (€)', 'number'], ['horas_base', 'Horas no contador ao registar', 'number'], ['manut_cada_h', 'Manutenção a cada (h)', 'number'], ['ultima_manut_h', 'Última manutenção às (h)', 'number'], ['notas', 'Notas', 'textarea']] },
+    tarefa: { t: 'Tarefa', f: [['titulo', 'Tarefa', 'text', 1], ['data', 'Data', 'date'], ['subs', 'Subparcelas', 'subs'], ['resp', 'Responsável'], ['recorrencia', 'Repetir a cada (dias)', 'number'], ['notas', 'Notas', 'textarea']] },
+  };
+  function abrirForm(col, o) {
+    edit = { ...o, _col: col };
+    const sc = SCH[col];
+    const ctl = ([k, lbl, type, req]) => {
+      const v = o[k] == null ? '' : o[k], r = req ? ' required' : '';
+      if (Array.isArray(type)) return '<label>' + lbl + '<select name="' + k + '"><option value=""></option>' + type.map((x) => '<option' + (v === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>';
+      if (type === 'textarea') return '<label class="full">' + lbl + '<textarea name="' + k + '">' + esc(v) + '</textarea></label>';
+      if (type && type.startsWith('ref:')) { const src = L(type.slice(4)).sort((a, b) => a.nome.localeCompare(b.nome)); return '<label>' + lbl + '<select name="' + k + '"' + r + '><option value=""></option>' + src.map((x) => '<option value="' + esc(x.id) + '"' + (v === x.id ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select></label>'; }
+      if (type === 'subs') { const sel = new Set(o[k] || []); return '<div class="full"><span class="mut" style="font-size:14px">' + lbl + '</span><div class="subsel" data-name="' + k + '">' + L('sub').sort((a, b) => a.nome.localeCompare(b.nome)).map((s) => '<label><input type="checkbox" value="' + esc(s.id) + '"' + (sel.has(s.id) ? ' checked' : '') + '>' + esc(s.nome) + '</label>').join('') + '</div></div>'; }
+      return '<label>' + lbl + '<input name="' + k + '" type="' + (type || 'text') + '"' + (type === 'number' ? ' step="any"' : '') + ' value="' + esc(v) + '"' + r + '></label>';
+    };
+    $('#dlg').innerHTML = '<form method="dialog" id="fgen"><header><h2 id="dlgt">' + (o.id ? 'Editar ' : 'Novo registo: ') + sc.t.toLowerCase() + '</h2><button type="button" class="b s" data-act="fechar">Fechar</button></header><div class="body">' + sc.f.map(ctl).join('') + '</div><footer>' + (o.id ? '<button type="button" class="b d" data-act="del-gen">Apagar</button>' : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Guardar</button></footer></form>';
+    $('#dlg').showModal();
+  }
+  const tabelaGen = (col, rows, cols, extra) => (rows.length ? '<div class="scroll"><table class="stack"><thead><tr>' + cols.map((c) => '<th' + (c[2] ? ' class="n"' : '') + '>' + c[1] + '</th>').join('') + '<th></th></tr></thead><tbody>' + rows.map((o) => '<tr>' + cols.map((c) => '<td' + (c[2] ? ' class="n"' : c[0] === 'data' || c[0] === 'validade' ? ' class="d"' : '') + '>' + (typeof c[0] === 'function' ? c[0](o) : esc(o[c[0]] == null ? '' : o[c[0]])) + '</td>').join('') + '<td class="n">' + (extra ? extra(o) : '') + '<button class="b s" data-act="edit" data-col="' + col + '" data-id="' + esc(o.id) + '">Editar</button></td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Sem registos.</p>');
+
+  RENDER.exploracao = () => {
+    const subs = L('sub').sort((a, b) => (a.cultura || '').localeCompare(b.cultura || '') || a.nome.localeCompare(b.nome));
+    const area = subs.reduce((t, s) => t + N(s.area_ha), 0);
+    return { t: 'Subparcelas', s: subs.length + ' subparcelas · ' + fmt2.format(area) + ' ha', ctl: '<button class="b p" data-act="new" data-col="sub">+ Subparcela</button>',
+      h: '<div class="card">' + (subs.length ? tabelaGen('sub', subs, [['nome', 'Subparcela'], ['cultura', 'Cultura'], ['variedade', 'Variedade'], ['grupo', 'Grupo'], [(o) => fmt3.format(N(o.area_ha)), 'Área (ha)', 1], [(o) => fmt0.format(N(o.plantas)), 'Plantas', 1], [(o) => (N(o.area_ha) ? fmt0.format(N(o.plantas) / N(o.area_ha)) : '—'), 'Plantas/ha', 1]]) : vazio('Ainda sem subparcelas', 'Cada subparcela é uma parte da exploração com a mesma cultura e variedade. Pode importá-las do Wisecrop em «Relatórios e dados».')) + '</div>' };
+  };
+  RENDER.vendas = (c) => {
+    const y = campanhaAtual();
+    const rows = L('venda').filter((v) => C.inCamp(v.data, y, c)).sort((a, b) => String(b.data).localeCompare(a.data));
+    const F = {}; rows.forEach((v) => { const f = (F[v.fruta] = F[v.fruta] || { kg: 0, v: 0, n: 0, pend: 0 }); f.kg += N(v.kg); f.v += N(v.valor); f.n++; if (v.pago === 'Não') f.pend += N(v.valor); });
+    return { t: 'Vendas', s: rows.length + ' vendas na campanha ' + C.label(y), ctl: campSelect() + ' <button class="b p" data-act="new" data-col="venda">+ Venda</button>',
+      h: '<div class="kpis">' + Object.entries(F).map(([f, x]) => kpi(esc(f), eur(x.v), fmt0.format(x.kg) + ' kg · ' + fmt3.format(x.kg ? x.v / x.kg : 0) + ' €/kg' + (x.pend ? ' · por receber ' + eur(x.pend) : ''))).join('') + '</div><div class="card">' + tabelaGen('venda', rows, [['data', 'Data'], ['doc', 'Documento'], ['cliente', 'Cliente'], ['fruta', 'Fruta'], [(o) => fmt0.format(N(o.kg)), 'kg', 1], [(o) => eur2(N(o.valor)), 'Valor', 1], [(o) => (N(o.kg) ? fmt3.format(N(o.valor) / N(o.kg)) : '—'), '€/kg', 1], ['lote', 'Lote']]) + '</div>'
+        + '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2>Outras receitas</h2><button class="b" data-act="new" data-col="receita">+ Outra receita</button></div><p class="mut" style="margin-top:0">Subsídios, serviços prestados a terceiros, indemnizações de seguros. Contam no resultado da exploração e, se indicar subparcelas, no resultado delas.</p>' + tabelaGen('receita', L('receita').filter((v) => C.inCamp(v.data, y, c)).sort((a, b) => String(b.data).localeCompare(a.data)), [['data', 'Data'], ['desc', 'Descrição'], ['tipo', 'Tipo'], [(o) => subsTags(o.subs), 'Subparcelas'], [(o) => eur2(N(o.valor)), 'Valor', 1]]) + '</div>' };
+  };
+  RENDER.stock = () => {
+    const st = C.stock(S());
+    const rows = Object.values(st).sort((a, b) => a.p.nome.localeCompare(b.p.nome));
+    const compras = L('compra').sort((a, b) => String(b.data).localeCompare(a.data)).slice(0, 40);
+    const tot = rows.reduce((t, r) => t + r.valor, 0);
+    return { t: 'Stock de produtos', s: rows.length + ' produtos · valor em armazém ' + eur(tot) + ' · o stock desce sozinho com cada aplicação registada', ctl: '<button class="b p" data-act="new" data-col="compra">+ Compra</button> <button class="b" data-act="new" data-col="prod">+ Produto</button>',
+      h: '<div class="card"><h2>Inventário</h2>' + (rows.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Tipo</th><th>Substância ativa</th><th class="n">IS (dias)</th><th class="n">Entradas</th><th class="n">Gasto</th><th class="n">Stock</th><th class="n">Preço médio</th><th class="n">Valor</th><th></th></tr></thead><tbody>' + rows.map((r) => '<tr><td>' + esc(r.p.nome) + '</td><td>' + esc(r.p.tipo || '') + '</td><td>' + esc(r.p.substancia || '') + '</td><td class="n">' + esc(r.p.is_dias || '') + '</td><td class="n">' + fmt3.format(r.ent) + '</td><td class="n">' + fmt3.format(r.sai) + '</td><td class="n ' + (r.stock < 0 || (N(r.p.stock_min) && r.stock < N(r.p.stock_min)) ? 'neg' : '') + '">' + fmt3.format(r.stock) + ' ' + esc(r.p.unidade || '') + '</td><td class="n">' + (r.pm ? eur2(r.pm) : '—') + '</td><td class="n">' + eur(r.valor) + '</td><td class="n"><button class="b s" data-act="edit" data-col="prod" data-id="' + esc(r.p.id) + '">Editar</button></td></tr>').join('') + '</tbody></table></div>' : vazio('Sem produtos', 'Registe os produtos com o intervalo de segurança e a dose máxima para ativar os avisos automáticos.')) + '</div>'
+        + '<div class="card"><h2>Compras</h2>' + tabelaGen('compra', compras, [['data', 'Data'], [(o) => esc((ST.data.prod.get(o.prod) || {}).nome || '?'), 'Produto'], [(o) => fmt3.format(N(o.q)), 'Qtd.', 1], [(o) => eur2(N(o.valor)), 'Valor', 1], ['fornecedor', 'Fornecedor'], ['lote', 'Lote'], ['validade', 'Validade']]) + '</div>' };
+  };
+  RENDER.custos = (c) => {
+    const y = campanhaAtual();
+    const cs = L('custo').filter((x) => C.inCamp(x.data, y, c)).sort((a, b) => String(b.data).localeCompare(a.data));
+    const inv = L('inv').sort((a, b) => String(b.data).localeCompare(a.data));
+    return { t: 'Outros custos e investimentos', s: 'Custos que não vêm das atividades (rendas, seguros, eletricidade, custos importados) e amortizações', ctl: campSelect() + ' <button class="b p" data-act="new" data-col="custo">+ Custo</button> <button class="b" data-act="new" data-col="inv">+ Investimento</button>',
+      h: '<div class="card"><h2>Custos da campanha ' + C.label(y) + ': ' + eur(cs.reduce((t, x) => t + N(x.valor), 0)) + '</h2>' + tabelaGen('custo', cs, [['data', 'Data'], ['desc', 'Descrição'], ['cat', 'Categoria'], [(o) => subsTags(o.subs), 'Subparcelas'], [(o) => eur2(N(o.valor)), 'Valor', 1]]) + '</div>'
+        + '<div class="card"><h2>Investimentos e amortização</h2>' + tabelaGen('inv', inv, [['data', 'Compra'], ['desc', 'Descrição'], ['cat', 'Tipo'], [(o) => eur(N(o.valor)), 'Valor', 1], [(o) => esc(o.vida || '') + ' anos', 'Vida útil', 1], [(o) => eur(C.amortizacao(o, y, c)), 'Nesta campanha', 1]]) + '</div>' };
+  };
+  RENDER.recursos = () => {
+    const usadas = (m) => N(m.horas_base) + L('atv').reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0);
+    const horasT = (t) => L('atv').reduce((s, a) => s + (a.trab || []).filter((l) => l.t === t.id).reduce((u, l) => u + N(l.h), 0), 0);
+    return { t: 'Equipa e máquinas', s: 'O custo por hora entra sozinho no custo de cada atividade', ctl: '<button class="b p" data-act="new" data-col="trab">+ Trabalhador</button> <button class="b" data-act="new" data-col="maq">+ Máquina</button>',
+      h: '<div class="card"><h2>Equipa</h2>' + tabelaGen('trab', L('trab').sort((a, b) => a.nome.localeCompare(b.nome)), [['nome', 'Nome'], ['funcao', 'Função'], ['tipo', 'Vínculo'], [(o) => (o.custo_hora !== '' && o.custo_hora != null ? eur2(N(o.custo_hora)) : 'pré-definido'), '€/h', 1], [(o) => fmt1.format(horasT(o)), 'Horas registadas', 1], [(o) => eur(horasT(o) * (o.custo_hora !== '' && o.custo_hora != null ? N(o.custo_hora) : N(cfg().custo_hora))), 'Custo', 1]]) + '</div>'
+        + '<div class="card"><h2>Máquinas e alfaias</h2>' + tabelaGen('maq', L('maq').sort((a, b) => a.nome.localeCompare(b.nome)), [['nome', 'Nome'], ['tipo', 'Tipo'], [(o) => eur2(N(o.custo_hora)), '€/h', 1], [(o) => fmt1.format(usadas(o)), 'Horas', 1], [(o) => (N(o.manut_cada_h) ? fmt0.format(N(o.ultima_manut_h) + N(o.manut_cada_h)) + ' h' : '—'), 'Próx. manutenção', 1]], (o) => (N(o.manut_cada_h) ? '<button class="b s" data-act="manut" data-id="' + esc(o.id) + '">Manutenção feita</button> ' : '')) + '</div>' };
+  };
+
+  // ---------- rastreabilidade ----------
+  let loteSel = '';
+  RENDER.rastreio = () => {
+    const lotes = [...new Set(L('atv').filter((a) => a.tipo === 'colheita' && a.lote).map((a) => a.lote))].sort();
+    if (!loteSel || !lotes.includes(loteSel)) loteSel = lotes[0] || '';
+    const ix = C.index(S());
+    const colh = L('atv').filter((a) => a.tipo === 'colheita' && a.lote === loteSel).sort((a, b) => a.data.localeCompare(b.data));
+    const subs = new Set(colh.flatMap((a) => a.subs || []));
+    const ini = colh.length ? C.addDays(colh[0].data, -240) : '';
+    const trat = L('atv').filter((a) => (a.prods || []).length && a.data >= ini && colh.length && a.data <= colh[colh.length - 1].data && (a.subs || []).some((s) => subs.has(s))).sort((a, b) => a.data.localeCompare(b.data));
+    const fruta = colh[0] ? colh[0].fruta : '';
+    const vend = L('venda').filter((v) => v.lote === loteSel || (!v.lote && v.fruta === fruta && colh.some((cc) => v.data >= cc.data && v.data <= C.addDays(cc.data, N(cfg().janela_dias) || 10))));
+    return { t: 'Rastreabilidade de lotes', s: 'Do tratamento à venda: o que foi aplicado, onde, quando foi colhido e a quem foi vendido', ctl: lotes.length ? '<label class="mut" for="lote" style="font-size:14px">Lote</label><select id="lote">' + lotes.map((l) => '<option' + (l === loteSel ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>' : '',
+      h: !lotes.length ? vazio('Sem lotes', 'Indique o lote ao registar uma colheita para seguir a fruta até ao cliente.') : '<div class="card"><h2>Colheitas do lote</h2><div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Subparcelas</th><th class="n">kg</th><th>Embalagens</th></tr></thead><tbody>' + colh.map((a) => '<tr><td>' + esc(a.data) + '</td><td>' + subsTags(a.subs) + '</td><td class="n">' + fmt0.format(N(a.kg)) + '</td><td>' + esc(a.embalagens || '') + '</td></tr>').join('') + '</tbody></table></div></div>'
+        + '<div class="card"><h2>Tratamentos nas subparcelas de origem (8 meses antes)</h2>' + (trat.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Produto</th><th>Substância</th><th>Subparcelas</th><th>Intervalo de segurança</th></tr></thead><tbody>' + trat.flatMap((a) => (a.prods || []).map((l) => { const p = ix.prod[l.p] || {}; const fim = N(p.is_dias) ? C.addDays(a.data, N(p.is_dias)) : ''; const okIS = !fim || colh.every((cc) => cc.data >= fim || !(cc.subs || []).some((s) => (a.subs || []).includes(s))); return '<tr><td>' + esc(a.data) + '</td><td>' + esc(p.nome || '?') + '</td><td>' + esc(p.substancia || '') + '</td><td>' + subsTags(a.subs) + '</td><td class="' + (okIS ? 'pos' : 'neg') + '">' + (fim ? (okIS ? 'Cumprido (' + esc(fim) + ')' : 'NÃO cumprido (' + esc(fim) + ')') : '—') + '</td></tr>'; })).join('') + '</tbody></table></div>' : '<p class="mut">Sem tratamentos registados nessas subparcelas.</p>') + '</div>'
+        + '<div class="card"><h2>Vendas ligadas</h2>' + (vend.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Documento</th><th>Cliente</th><th class="n">kg</th><th class="n">Valor</th></tr></thead><tbody>' + vend.map((v) => '<tr><td>' + esc(v.data) + '</td><td>' + esc(v.doc || '') + '</td><td>' + esc(v.cliente || '') + '</td><td class="n">' + fmt0.format(N(v.kg)) + '</td><td class="n">' + eur2(N(v.valor)) + '</td></tr>').join('') + '</tbody></table></div><p class="mut" style="font-size:13px">Vendas com o mesmo lote, ou da mesma fruta até ' + (cfg().janela_dias || 10) + ' dias depois da colheita.</p>' : '<p class="mut">Sem vendas ligadas.</p>') + '</div>' };
+  };
+
+  // ---------- assistente ----------
+  const chat = [];
+  function resumo() {
+    const c = cfg(), y = campanhaAtual(), r = C.rentab(S(), y, c), ix = C.index(S());
+    const linhas = ['Exploração em ' + c.localidade + '. Campanha ' + C.label(y) + '. Área ' + r.area.toFixed(2) + ' ha. Vendas ' + r.receitaVendas.toFixed(0) + ' €, despesa ' + r.despesaTotal.toFixed(0) + ' €, resultado ' + r.resultado.toFixed(0) + ' €.', 'Subparcelas (nome; cultura; área ha; kg colhidos; receita €; despesa €; resultado €/ha):'];
+    r.rows.forEach((x) => linhas.push('- ' + x.nome + '; ' + x.cultura + '; ' + x.area + '; ' + x.kg.toFixed(0) + '; ' + x.receita.toFixed(0) + '; ' + x.despesa.toFixed(0) + '; ' + x.res_ha.toFixed(0)));
+    linhas.push('Últimos tratamentos:');
+    L('atv').filter((a) => (a.prods || []).length).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 15).forEach((a) => linhas.push('- ' + a.data + ' ' + (a.subs || []).map((s) => (ix.sub[s] || {}).nome).join('/') + ': ' + (a.prods || []).map((l) => ((ix.prod[l.p] || {}).nome || '?') + ' ' + l.q).join(', ')));
+    linhas.push('Alertas: ' + C.alertas(S(), c, hoje(), meteo()).slice(0, 10).map((a) => a.t).join(' | '));
+    return linhas.join('\n');
+  }
+  RENDER.assistente = () => ({ t: 'Assistente agrícola', s: 'Pergunte sobre a sua exploração: o assistente recebe um resumo dos seus dados e pode pesquisar na web', h: '<div class="card"><div class="chat" id="chatbox">' + (chat.length ? chat.map((m) => '<div class="msg ' + m.r + '">' + esc(m.t) + (m.src && m.src.length ? '<div style="font-size:13px;margin-top:6px">' + m.src.filter((s) => String(s.url).startsWith('https://')).map((s) => '<a href="' + esc(s.url) + '">' + esc(s.title || s.url) + '</a>').join(' · ') + '</div>' : '') + '</div>').join('') : '<p class="mut">Exemplos: «Que subparcela tem o custo por quilo mais alto e porquê?», «Que tratamento devo fazer nas pereiras na queda da pétala?», «Compensa repartir os custos gerais por área?»</p>') + '</div><form id="fchat" class="row" style="margin-top:12px"><textarea id="pergunta" placeholder="Escreva a pergunta…" style="flex:1;min-height:60px"></textarea><label class="row" style="font-size:14px;color:var(--mut)"><input type="checkbox" id="websearch" style="width:auto;min-height:0"> Pesquisar na web</label><button class="b p" type="submit">Perguntar</button></form></div>' });
+
+  // ---------- relatórios e dados ----------
+  RENDER.dados = () => ({ t: 'Relatórios e dados', s: 'Exportar o caderno de campo e os relatórios, fazer cópia de segurança e importar do Wisecrop',
+    h: '<div class="grid2"><section class="card"><h2>Exportar</h2><p class="mut">Ficheiros CSV abrem no Excel. A campanha é a escolhida nos outros ecrãs.</p><div class="row"><button class="b" data-act="exp" data-x="caderno">Caderno de campo (tratamentos)</button><button class="b" data-act="exp" data-x="atividades">Todas as atividades</button><button class="b" data-act="exp" data-x="rentab">Rentabilidade por subparcela</button><button class="b" data-act="exp" data-x="stock">Inventário</button><button class="b" data-act="exp" data-x="transacoes">Entradas e saídas de dinheiro</button><button class="b p" data-act="exp" data-x="backup">Cópia de segurança (JSON)</button></div><textarea id="exptxt" hidden readonly style="margin-top:10px;min-height:160px"></textarea><button class="b s" id="expcopy" hidden data-act="copiar">Copiar</button></section>'
+      + '<section class="card"><h2>Importar</h2><p class="mut">Aceita o ficheiro JSON criado pelo comando «relatório de custos Wisecrop» (subparcelas, custos, colheitas e vendas) ou uma cópia de segurança do AgroGestor. Os registos importados do Wisecrop substituem os da mesma origem, sem duplicar.</p><input type="file" id="impfile" accept=".json,application/json"><div id="impinfo" style="margin-top:10px">' + (ST.imp ? '<p>' + esc(ST.imp.msg) + '</p>' + (ST.imp.estado === 'pronto' ? '<button class="b p" data-act="importar">Importar ' + ST.imp.total + ' registos</button>' : ST.imp.estado === 'a importar' ? '<button class="b p" disabled>A importar… ' + ST.imp.n + ' de ' + ST.imp.total + '</button>' : ST.imp.estado === 'feito' ? '<button class="b" disabled>Importação concluída: ' + ST.imp.n + ' registos</button>' : '') : '') + '</div></section></div>'
+      + '<section class="card"><h2>Dados de exemplo</h2><p class="mut">Uma exploração inventada (4 subparcelas, tratamentos, colheitas e vendas) para experimentar o sistema. Os registos ficam marcados como exemplo e podem ser apagados de uma vez.</p><div class="row"><button class="b" data-act="exemplo">Carregar dados de exemplo</button><button class="b d" data-act="apagar-exemplo">Apagar dados de exemplo</button></div></section>' });
+
+  // ---------- definições ----------
+  const AUTOS = [['is', 'Intervalo de segurança', 'Avisa até ao fim do IS de cada tratamento e assinala colheitas feitas dentro dele.'], ['dose', 'Dose máxima', 'Avisa quando a dose por hectare passa a máxima do produto.'], ['maxapl', 'Número de aplicações', 'Avisa quando um produto passa o máximo de aplicações por campanha numa subparcela.'], ['stock', 'Stock mínimo e negativo', 'Desconta o stock a cada aplicação e avisa quando fica abaixo do mínimo.'], ['validade', 'Validade dos produtos', 'Avisa antes de um lote em stock perder a validade.'], ['manut', 'Manutenção de máquinas', 'Soma as horas das atividades e avisa quando chega a manutenção.'], ['tarefas', 'Tarefas em atraso', 'Lembra as tarefas com data passada; as recorrentes renovam-se ao marcar como feitas.'], ['meteo', 'Geada', 'Avisa quando a previsão guardada traz mínimas abaixo do limite.'], ['qualidade', 'Qualidade dos dados', 'Assinala vendas sem valor ou com preço anormal.']];
+  RENDER.definicoes = (c) => ({ t: 'Automatismos e definições', s: 'O que o sistema faz sozinho, e os valores por omissão',
+    h: '<section class="card"><h2>Automatismos</h2>' + AUTOS.map(([k, t, d]) => '<label class="al" style="cursor:pointer"><input type="checkbox" data-auto="' + k + '"' + (c.auto[k] !== false ? ' checked' : '') + ' style="width:22px;min-height:22px;flex:none;margin-top:3px"><div><b>' + t + '</b><div class="mut" style="font-size:14px">' + d + '</div></div></label>').join('') + '<p class="mut" style="font-size:14px">Sempre ativos: custo de cada atividade (horas × custo/hora + produtos ao preço médio + serviços), repartição por área entre as subparcelas, receita atribuída às subparcelas pelas colheitas e lotes, amortização dos investimentos.</p></section>'
+      + '<section class="card"><h2>Valores por omissão</h2><form id="fcfg" class="grid2" style="gap:12px">' + [['localidade', 'Localidade (para a previsão do tempo)', 'text'], ['lat', 'Latitude (opcional, mais exato)', 'number'], ['lon', 'Longitude (opcional)', 'number'], ['frio_inicio', 'Contar horas de frio desde (MM-DD)', 'text'], ['gd_inicio', 'Contar graus-dia desde (MM-DD)', 'text'], ['camp_inicio', 'Início da campanha (MM-DD)', 'text'], ['custo_hora', 'Custo por hora da mão de obra (€)', 'number'], ['janela_dias', 'Dias entre colheita e venda para valorizar a fruta', 'number'], ['vento_max', 'Vento máximo para tratar (km/h)', 'number'], ['temp_max', 'Temperatura máxima para tratar (°C)', 'number'], ['geada', 'Limite de geada (°C)', 'number'], ['validade_dias', 'Avisar validade com antecedência (dias)', 'number'], ['manut_aviso_h', 'Avisar manutenção com antecedência (h)', 'number']].map(([k, l, t]) => '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)">' + l + '<input name="' + k + '" type="' + t + '" step="any" value="' + esc(c[k]) + '"></label>').join('') + '<div><button class="b p" type="submit">Guardar definições</button></div></form></section>' + (CLAUDE ? '' : ghCard()) });
+  function ghCard() {
+    const g = ls.get('gh') || {}, st = ls.get('ghstat');
+    const f = (k, l, t, ph) => '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)">' + l + '<input name="' + k + '" type="' + (t || 'text') + '" value="' + esc(k === 'token' ? '' : g[k] || '') + '" placeholder="' + esc(ph || '') + '" autocomplete="off"></label>';
+    return '<section class="card" id="github"><h2>Sincronização com o GitHub</h2><p class="mut">Os registos ficam neste dispositivo e são copiados para um ficheiro num repositório GitHub <b>privado</b> seu. Assim tem cópia de segurança, histórico de alterações e os mesmos dados no telemóvel e no computador. Crie um token de acesso <a href="https://github.com/settings/personal-access-tokens/new">fine-grained</a> só para esse repositório, com permissão <i>Contents: Read and write</i>. O token fica guardado apenas neste navegador.</p>'
+      + (st ? '<p class="' + (st.ok ? 'pos' : 'neg') + '">Última sincronização: ' + esc(String(st.at).slice(0, 16).replace('T', ' ')) + (st.ok ? ' · correu bem' : ' · falhou: ' + esc(st.msg)) + '</p>' : '')
+      + '<form id="fgh" class="grid2" style="gap:12px">' + f('owner', 'Utilizador ou organização', 'text', 'ex.: DCR2004') + f('repo', 'Repositório privado', 'text', 'ex.: agrogestor-dados') + f('branch', 'Ramo', 'text', 'main') + f('path', 'Ficheiro', 'text', 'agrogestor-dados.json') + f('token', g.token ? 'Token (guardado; escreva só para trocar)' : 'Token', 'password', 'github_pat_…')
+      + '<label class="row" style="font-size:14px;color:var(--mut)"><input type="checkbox" name="auto" style="width:auto;min-height:0"' + (g.auto !== false ? ' checked' : '') + '> Sincronizar sozinho ao abrir e após cada alteração</label>'
+      + '<div class="row"><button class="b p" type="submit">Guardar e sincronizar</button>' + (g.token ? '<button class="b" type="button" data-act="gh-sync">Sincronizar agora</button><button class="b d" type="button" data-act="gh-off">Esquecer token</button>' : '') + '</div></form></section>';
+  }
+
+  RENDER.comparacao = () => {
+    const linhas = [
+      ['Caderno de campo (observação, operação, rega, fertilização, pulverização, controlo biológico, análises, colheita)', 'Sim, com formulários muito detalhados e exportação oficial do caderno (limitada a 2 por ano no plano pago)', 'Sim, os mesmos 8 tipos; exportação CSV sem limites'],
+      ['Custo de cada atividade', 'Calculado a partir de contratos de mão de obra e equipamentos', 'Automático: horas × €/h de cada trabalhador e máquina, produtos ao preço médio de compra, serviços'],
+      ['Rentabilidade', 'Custos por subparcela; vendas ficam em documentos sem ligação à subparcela', 'Receita atribuída a cada subparcela pelas colheitas e lotes; lucro por subparcela, cultura, hectare e kg; preço de equilíbrio'],
+      ['Investimentos', 'Contam por inteiro no ano da compra', 'Amortização pela vida útil, ou por inteiro, à escolha'],
+      ['Custos gerais', 'Ficam «não alocados»', 'À parte, ou repartidos por área ou nº de plantas'],
+      ['Stock de produtos', 'Inventário, movimentos e documentos', 'Inventário com preço médio, desconto automático a cada aplicação, stock mínimo e validade'],
+      ['Intervalos de segurança', 'Contagem de tratamentos em IS', 'Bloqueio por subparcela com data de colheita, aviso ao registar colheita dentro do IS e verificação por lote'],
+      ['Dose e número de aplicações', 'Avisos de dosagem e concentração', 'Avisos de dose máxima por ha e de máximo de aplicações por campanha'],
+      ['Clima', 'Estação meteorológica, modelos de risco, horas de frio, graus-dia (Pro)', 'Previsão de 7 dias do Open-Meteo, janelas de pulverização, geada, horas de frio e graus-dia acumulados. Sem sensores próprios'],
+      ['Rega e fertirrega', 'Controlo remoto de programadores, sondas, balanço hídrico (Pro)', 'Registo de rega e necessidade prevista por subparcela (ET0 × Kc − chuva). Sem ligação a programadores nem sondas'],
+      ['Mapas e satélite', 'Mapa de parcelas, NDVI a 2,5 m, importação IFAP', 'Não tem'],
+      ['Mão de obra e máquinas', 'Equipas, presenças, Kiosk, Fruitrack, Tratores com GPS', 'Equipa e máquinas com custo/hora, horas por atividade e alertas de manutenção. Sem picagem nem GPS'],
+      ['Tarefas e planeamento', 'Recomendações e ordens de trabalho', 'Tarefas com responsável, recorrência automática e criação a partir de alertas'],
+      ['Rastreabilidade', 'Lotes de colheita', 'Lote → colheitas → tratamentos com verificação do IS → vendas e clientes'],
+      ['Inteligência artificial', 'Modelos preditivos de pragas e geada (Pro)', 'Assistente que conhece os seus números e pesquisa na web (avisos agrícolas, previsão)'],
+      ['Aplicação móvel e utilizadores', 'Apps Android e iOS; permissões por utilizador', 'Aplicação web instalável no telemóvel (PWA), funciona sem rede no campo; um utilizador por dispositivo, com sincronização'],
+      ['Onde ficam os dados', 'Servidores do Wisecrop', 'No seu dispositivo e num repositório GitHub privado seu, com histórico de cada alteração'],
+      ['Outras receitas e orçamento', 'Não', 'Subsídios e outras receitas; produção e preço previstos por subparcela, comparados com o real (ideia do LiteFarm)'],
+      ['Exportação financeira', 'Relatórios por e-mail', 'CSV de entradas e saídas de dinheiro, rentabilidade, inventário e caderno de campo'],
+      ['Preço', 'Gratuito com limites; planos de 30 a 150 €/mês', 'Sem mensalidade; código aberto alojado no GitHub'],
+    ];
+    return { t: 'Comparação com o Wisecrop', s: 'Com base na exploração do Wisecrop com a sua conta e no site oficial (planos e novidades de 2025-2026)',
+      h: '<div class="card"><p class="mut" style="margin-top:0">Também foram estudados os sistemas livres do GitHub farmOS (registos e ativos, funcionamento offline), LiteFarm (lucro por cultura, receitas e despesas personalizadas), Ekylibre e Tania.</p><div class="scroll"><table class="stack cmp"><thead><tr><th>Área</th><th>Wisecrop</th><th>AgroGestor</th></tr></thead><tbody>' + linhas.map((l) => '<tr><td><b>' + esc(l[0]) + '</b></td><td>' + esc(l[1]) + '</td><td>' + esc(l[2]) + '</td></tr>').join('') + '</tbody></table></div><p class="mut" style="font-size:14px">O Wisecrop continua melhor em sensores, satélite, mapas, apps de campo e integração com programadores de rega. O AgroGestor ganha nas contas: liga as vendas às subparcelas, amortiza investimentos e dispara alertas a partir dos registos.</p></div>' };
+  };
+
+  // ---------- eventos ----------
+  document.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-act]'); if (!b) return;
+    const act = b.dataset.act, id = b.dataset.id;
+    if (act === 'fechar') { $('#dlg').close(); return; }
+    if (act === 'new-atv') { abrirAtv({ tipo: b.dataset.tipo, data: hoje(), subs: [], prods: [], trab: [], maq: [] }); return; }
+    if (act === 'edit-atv') { const a = ST.data.atv.get(id); if (a) abrirAtv(a); return; }
+    if (act === 'dup-atv') { const a = ST.data.atv.get(id); if (a) abrirAtv({ ...JSON.parse(JSON.stringify(a)), id: undefined, data: hoje(), fonte: undefined }); return; }
+    if (act === 'add-ln') { addLn(b.dataset.l); return; }
+    if (act === 'rm-ln') { b.closest('.ln').remove(); atualizaCalc(); return; }
+    if (act === 'grp') { const g = b.dataset.g; $('#subsel').querySelectorAll('input').forEach((e) => { if (g === '*' || e.dataset.grupo === g) e.checked = true; }); atualizaCalc(); return; }
+    if (act === 'del-atv') { $('#dlg').close(); await apagar('atv', edit.id); return; }
+    if (act === 'del-gen') { $('#dlg').close(); await apagar(edit._col, edit.id); return; }
+    if (act === 'ftipo') { fTipo = b.dataset.v; render(); return; }
+    if (act === 'new') { const col = b.dataset.col; abrirForm(col, col === 'compra' || col === 'custo' || col === 'venda' || col === 'inv' ? { data: hoje() } : col === 'tarefa' ? { data: hoje() } : {}); return; }
+    if (act === 'edit') { const o = ST.data[b.dataset.col].get(id); if (o) abrirForm(b.dataset.col, o); return; }
+    if (act === 't-feita') { const t = ST.data.tarefa.get(id); if (!t) return; await gravar('tarefa', { ...t, estado: 'feita', feita_em: hoje() }); if (N(t.recorrencia) > 0) await gravar('tarefa', { ...t, id: undefined, estado: 'aberta', feita_em: '', data: C.addDays(t.data || hoje(), N(t.recorrencia)) }); toast('Tarefa feita.' + (N(t.recorrencia) ? ' A próxima ficou marcada.' : '')); return; }
+    if (act === 'al-tarefa') { abrirForm('tarefa', { titulo: b.dataset.t, data: hoje() }); return; }
+    if (act === 'manut') { const m = ST.data.maq.get(id); if (!m) return; const usadas = N(m.horas_base) + L('atv').reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0); await gravar('maq', { ...m, ultima_manut_h: Math.round(usadas) }); toast('Manutenção registada às ' + Math.round(usadas) + ' h.'); return; }
+    if (act === 'meteo') { await pedirMeteo(b); return; }
+    if (act === 'exemplo') { const ex = C.exemplo(hoje()); let n = 0; for (const [k, arr] of Object.entries(ex)) for (const o of arr) { await gravar(k, o); n++; } campSel = null; toast(n + ' registos de exemplo carregados.'); location.hash = '#painel'; render(); return; }
+    if (act === 'apagar-exemplo') { let n = 0; for (const c of COLS) for (const o of L(c)) if (o.fonte === 'Exemplo') { ST.data[c].delete(o.id); if (ST.db) { try { await ST.db.doc(c + '/' + o.id).delete(); } catch (e) {} } else { ST.tomb[c] = ST.tomb[c] || {}; ST.tomb[c][o.id] = new Date().toISOString(); } n++; } if (!ST.db) { ls.set('tomb', ST.tomb); guardarLocal(); autoSync(); } toast(n + ' registos de exemplo apagados.'); render(); return; }
+    if (act === 'gh-sync') { await sincronizar(false); return; }
+    if (act === 'importar') { await correrImport(); return; }
+    if (act === 'gh-off') { const g = ls.get('gh') || {}; delete g.token; ls.set('gh', g); toast('Token apagado deste navegador.'); render(); return; }
+    if (act === 'avisos') { await pedirAvisos(b); return; }
+    if (act === 'exp') { await exportar(b.dataset.x); return; }
+    if (act === 'copiar') { try { await navigator.clipboard.writeText($('#exptxt').value); toast('Copiado.'); } catch (e) { $('#exptxt').select(); toast('Selecione e copie o texto.'); } return; }
+  });
+  document.addEventListener('change', async (ev) => {
+    const e = ev.target;
+    if (e.id === 'camp') { campSel = Number(e.value); ls.set('camp', campSel); render(); return; }
+    if (e.id === 'fsub') { fSub = e.value; render(); return; }
+    if (e.id === 'lote') { loteSel = e.value; render(); return; }
+    if (e.id === 'reparticao' || e.id === 'invest_modo') { const g = ST.data.cfg.get('geral') || {}; await gravar('cfg', { ...g, id: 'geral', [e.id]: e.value }); return; }
+    if (e.dataset && e.dataset.auto) { const g = ST.data.cfg.get('geral') || {}; await gravar('cfg', { ...g, id: 'geral', auto: { ...(g.auto || {}), [e.dataset.auto]: e.checked } }); return; }
+    if (e.id === 'impfile') { await importar(e.files[0]); return; }
+    if (e.closest && e.closest('#fatv')) atualizaCalc();
+  });
+  document.addEventListener('input', (ev) => {
+    const e = ev.target;
+    if (e.id === 'ftxt') { fTxt = e.value; clearTimeout(document.ft); document.ft = setTimeout(() => { const pos = e.selectionStart; render(); const n = $('#ftxt'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 300); return; }
+    if (e.closest && e.closest('#fatv')) atualizaCalc();
+  });
+  document.addEventListener('submit', async (ev) => {
+    const f = ev.target; ev.preventDefault();
+    if (f.id === 'fatv') { const o = lerForm(); if (!o.data) { toast('Indique a data.'); return; } const { _col, ...rest } = o; $('#dlg').close(); await gravar('atv', rest); toast('Registo guardado.'); return; }
+    if (f.id === 'fgen') {
+      const o = { ...edit }; const col = o._col; delete o._col;
+      f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value; });
+      f.querySelectorAll('.subsel[data-name]').forEach((box) => { o[box.dataset.name] = [...box.querySelectorAll('input:checked')].map((x) => x.value); });
+      if (col === 'tarefa' && !o.estado) o.estado = 'aberta';
+      $('#dlg').close(); await gravar(col, o); toast('Guardado.'); return;
+    }
+    if (f.id === 'fcfg') { const g = ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? Number(e.value) : e.value.trim(); }); if (!/^\d{2}-\d{2}$/.test(o.camp_inicio)) { toast('Início da campanha no formato MM-DD, por exemplo 10-01.'); return; } await gravar('cfg', o); toast('Definições guardadas.'); return; }
+    if (f.id === 'fchat') { await perguntar(); return; }
+    if (f.id === 'fgh') { const old = ls.get('gh') || {}; const g = { ...old }; ['owner', 'repo', 'branch', 'path'].forEach((k) => { g[k] = f.elements[k].value.trim(); }); if (f.elements.token.value.trim()) g.token = f.elements.token.value.trim(); g.auto = f.elements.auto.checked; if (!g.branch) g.branch = 'main'; if (!g.path) g.path = 'agrogestor-dados.json'; ls.set('gh', g); await sincronizar(false); render(); return; }
+  });
+
+  // ---------- assistente, previsão e avisos ----------
+  async function amostra() { try { return window.claude && window.claude.use ? await window.claude.use('sample') : null; } catch (e) { return null; } }
+  async function perguntar() {
+    const q = ($('#pergunta').value || '').trim(); if (!q) return;
+    const web = $('#websearch') && $('#websearch').checked;
+    const sample = await amostra();
+    if (!sample) { toast('O assistente não está disponível nesta vista.'); return; }
+    chat.push({ r: 'u', t: q }); const resp = { r: 'a', t: 'A pensar…' }; chat.push(resp); render();
+    const hist = chat.slice(0, -1).map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t }));
+    hist[hist.length - 1] = { role: 'user', content: 'És um técnico agrícola português experiente em pomóideas, prunóideas e vinha. Responde em português de Portugal, de forma prática e curta. Baseia-te nestes dados da exploração quando forem relevantes; não inventes números.\n\nDADOS:\n' + resumo() + '\n\nPERGUNTA: ' + q };
+    try {
+      const r = await sample(hist, { webSearch: !!web, onText: ({ text }) => { resp.t = text; const box = $('#chatbox'); if (box && box.lastElementChild) box.lastElementChild.textContent = text; } });
+      resp.t = r.text; resp.src = r.sources || [];
+    } catch (e) { resp.t = e && e.code === 'rate_limited' ? 'Limite de pedidos atingido. Tente daqui a pouco.' : 'Não foi possível obter resposta (' + ((e && e.code) || 'erro') + ').'; }
+    render();
+  }
+  async function meteoOpen(c, h) {
+    const j = async (u) => { const r = await fetch(u); if (!r.ok) throw { code: 'http_' + r.status }; return r.json(); };
+    let lat = N(c.lat), lon = N(c.lon), local = c.localidade;
+    if (!lat || !lon) {
+      const nome = String(c.localidade || '').split(',')[0].trim();
+      const g = await j('https://geocoding-api.open-meteo.com/v1/search?count=5&language=pt&format=json&name=' + encodeURIComponent(nome));
+      const r0 = (g.results || []).find((x) => x.country_code === 'PT') || (g.results || [])[0];
+      if (!r0) throw { code: 'localidade_nao_encontrada' };
+      lat = r0.latitude; lon = r0.longitude; local = r0.name + (r0.admin1 ? ', ' + r0.admin1 : '');
+    }
+    const f = await j('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,relative_humidity_2m_mean,et0_fao_evapotranspiration&hourly=temperature_2m&past_days=92&forecast_days=7&timezone=Europe%2FLisbon');
+    const D = f.daily || {};
+    const todos = (D.time || []).map((t, i) => ({ data: t, tmin: D.temperature_2m_min[i], tmax: D.temperature_2m_max[i], chuva_mm: D.precipitation_sum[i], vento_kmh: D.wind_speed_10m_max[i], humidade: D.relative_humidity_2m_mean ? D.relative_humidity_2m_mean[i] : null, et0: D.et0_fao_evapotranspiration ? D.et0_fao_evapotranspiration[i] : null }));
+    const yc = C.camp(h, c);
+    const desde = (md) => { const a = yc + '-' + md, b = (yc + 1) + '-' + md; return b <= h ? b : a; };
+    const fd = desde(c.frio_inicio || '11-01'), gdd = desde(c.gd_inicio || '03-01');
+    const ontem = C.addDays(h, -1);
+    let horasFrio = 0, gdv = 0, cobre = '';
+    const H = f.hourly || {};
+    (H.time || []).forEach((t, i) => { const d = t.slice(0, 10); if (d >= fd && d <= ontem && H.temperature_2m[i] != null && H.temperature_2m[i] <= 7.2) horasFrio++; });
+    todos.forEach((d) => { if (d.data >= gdd && d.data <= ontem && d.tmax != null) gdv += Math.max(0, (d.tmax + d.tmin) / 2 - 10); });
+    const ini = (D.time || [])[0] || h;
+    if (fd < ini || gdd < ini) {
+      try {
+        const arcIni = fd < gdd ? fd : gdd, arcFim = C.addDays(ini, -1);
+        if (arcIni <= arcFim) {
+          const a = await j('https://archive-api.open-meteo.com/v1/archive?latitude=' + lat + '&longitude=' + lon + '&start_date=' + arcIni + '&end_date=' + arcFim + '&daily=temperature_2m_max,temperature_2m_min&hourly=temperature_2m&timezone=Europe%2FLisbon');
+          (a.hourly && a.hourly.time || []).forEach((t, i) => { const d = t.slice(0, 10); if (d >= fd && a.hourly.temperature_2m[i] != null && a.hourly.temperature_2m[i] <= 7.2) horasFrio++; });
+          (a.daily && a.daily.time || []).forEach((t, i) => { if (t >= gdd && a.daily.temperature_2m_max[i] != null) gdv += Math.max(0, (a.daily.temperature_2m_max[i] + a.daily.temperature_2m_min[i]) / 2 - 10); });
+        }
+      } catch (e) { cobre = 'parcial'; }
+    }
+    return { dias: todos.filter((d) => d.data >= h), fonte: 'https://open-meteo.com/', local, lat, lon, obtido: new Date().toISOString(), localidade: c.localidade, frio: { desde: fd, horas: horasFrio }, gd: { desde: gdd, valor: Math.round(gdv) }, cobertura: cobre };
+  }
+  async function pedirMeteo(b) {
+    const c = cfg(), h = hoje();
+    b.disabled = true; b.textContent = 'A obter a previsão…';
+    try {
+      let m = null;
+      try { m = await meteoOpen(c, h); } catch (e) { if (!CLAUDE) throw e; }
+      if (!m) {
+        const sample = await amostra(); if (!sample) throw { code: 'sem_servico' };
+        const v = await sample.json('Pesquisa na web a previsão meteorológica diária para ' + c.localidade + ' para os 7 dias a partir de ' + h + ' (de preferência IPMA). Responde só com JSON: {"fonte":"URL https da fonte","dias":[{"data":"AAAA-MM-DD","tmin":número °C,"tmax":número °C,"chuva_mm":número,"vento_kmh":número,"humidade":número %}]}', { webSearch: true });
+        if (!v || !Array.isArray(v.dias) || !v.dias.length) throw { code: 'sem_dados' };
+        m = { dias: v.dias.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d.data))).map((d) => ({ data: String(d.data), tmin: N(d.tmin), tmax: N(d.tmax), chuva_mm: N(d.chuva_mm), vento_kmh: N(d.vento_kmh), humidade: N(d.humidade) })), fonte: String(v.fonte || ''), obtido: new Date().toISOString(), localidade: c.localidade };
+      }
+      await gravar('cfg', { id: 'meteo', ...m });
+      toast('Previsão atualizada.');
+    } catch (e) { toast('Não foi possível obter a previsão (' + ((e && e.code) || 'sem ligação') + ').'); }
+    b.disabled = false; b.textContent = 'Atualizar previsão';
+  }
+  async function pedirAvisos(b) {
+    const sample = await amostra(); if (!sample) { toast('A pesquisa não está disponível nesta vista.'); return; }
+    const culturas = [...new Set(L('sub').map((s) => s.cultura).filter(Boolean))].join(', ');
+    b.disabled = true; b.textContent = 'A pesquisar…';
+    try {
+      const r = await sample('Pesquisa os avisos agrícolas mais recentes (estações de avisos da DRAP ou DGAV) para a região de ' + cfg().localidade + ' e para estas culturas: ' + culturas + '. Resume em português de Portugal, em pontos curtos: o aviso, a cultura, a data e o que recomenda fazer. Indica a data de cada aviso.', { webSearch: true });
+      const box = $('#avisosbox'); if (box) { box.replaceChildren(); const h3 = document.createElement('h3'); h3.textContent = 'Avisos agrícolas'; h3.style.marginTop = '16px'; const p = document.createElement('div'); p.className = 'msg a'; p.textContent = r.text; box.append(h3, p); (r.sources || []).filter((s) => String(s.url).startsWith('https://')).forEach((s) => { const a = document.createElement('a'); a.href = s.url; a.textContent = s.title || s.url; a.style.display = 'block'; a.style.fontSize = '13px'; box.appendChild(a); }); }
+    } catch (e) { toast('Não foi possível obter os avisos (' + ((e && e.code) || 'erro') + ').'); }
+    b.disabled = false; b.textContent = 'Avisos agrícolas da região';
+  }
+
+  // ---------- exportar e importar ----------
+  const csv = (rows) => rows.map((r) => r.map((v) => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n');
+  async function exportar(x) {
+    const c = cfg(), y = campanhaAtual(), Sx = S(), ix = C.index(Sx), st = C.stock(Sx);
+    let nome = '', txt = '';
+    const n2 = (v) => String(Math.round(N(v) * 100) / 100).replace('.', ',');
+    if (x === 'caderno') { nome = 'caderno-de-campo-' + C.label(y).replace('/', '-') + '.csv'; const rows = [['Data', 'Tipo', 'Subparcelas', 'Área (ha)', 'Produto', 'Substância ativa', 'Quantidade', 'Unidade', 'Dose/ha', 'Calda (L)', 'IS (dias)', 'Alvo', 'Operadores', 'Máquinas', 'Temp. (°C)', 'Vento (km/h)']]; Sx.atv.filter((a) => (a.prods || []).length && C.inCamp(a.data, y, c)).sort((a, b) => a.data.localeCompare(b.data)).forEach((a) => { const ar = C.areaSubs(a.subs, ix); (a.prods || []).forEach((l) => { const p = ix.prod[l.p] || {}; rows.push([a.data, C.TIPOS[a.tipo], (a.subs || []).map((s) => (ix.sub[s] || {}).nome).join(' + '), n2(ar), p.nome, p.substancia || '', n2(l.q), p.unidade || '', ar ? n2(l.q / ar) : '', a.calda || '', p.is_dias || '', a.alvo || '', (a.trab || []).map((t) => (ix.trab[t.t] || {}).nome).join(' + '), (a.maq || []).map((m) => (ix.maq[m.m] || {}).nome).join(' + '), a.temp || '', a.vento || '']); }); }); txt = csv(rows); }
+    if (x === 'atividades') { nome = 'atividades-' + C.label(y).replace('/', '-') + '.csv'; const rows = [['Data', 'Tipo', 'Operação', 'Subparcelas', 'Produtos', 'Horas mão de obra', 'Horas máquinas', 'Custo (€)', 'kg colhidos', 'Lote', 'Notas']]; Sx.atv.filter((a) => C.inCamp(a.data, y, c)).sort((a, b) => a.data.localeCompare(b.data)).forEach((a) => rows.push([a.data, C.TIPOS[a.tipo], a.operacao || '', (a.subs || []).map((s) => (ix.sub[s] || {}).nome).join(' + '), (a.prods || []).map((l) => (ix.prod[l.p] || {}).nome + ' ' + l.q).join(' + '), n2((a.trab || []).reduce((t, l) => t + N(l.h), 0)), n2((a.maq || []).reduce((t, l) => t + N(l.h), 0)), n2(C.custoAtv(a, ix, st, c).total), a.kg || '', a.lote || '', a.notas || ''])); txt = csv(rows); }
+    if (x === 'rentab') { nome = 'rentabilidade-' + C.label(y).replace('/', '-') + '.csv'; const r = C.rentab(Sx, y, c); const rows = [['Subparcela', 'Cultura', 'Área (ha)', 'kg', 'Receita (€)', 'Produtos', 'Mão de obra', 'Equipamentos', 'Serviços', 'Infraestrutura', 'Outros', 'Amortizações', 'Gerais repartidos', 'Despesa (€)', 'Resultado (€)', 'Resultado/ha', 'Custo €/kg']]; r.rows.forEach((s) => rows.push([s.nome, s.cultura, n2(s.area), Math.round(s.kg), n2(s.receita), n2(s.pr), n2(s.mo), n2(s.eq), n2(s.sv), n2(s.inf), n2(s.out), n2(s.am), n2(s.rep), n2(s.despesa), n2(s.resultado), n2(s.res_ha), s.kg ? String(Math.round(s.custo_kg * 1000) / 1000).replace('.', ',') : ''])); rows.push(['Custos gerais não repartidos', '', '', '', '', '', '', '', '', '', '', '', '', r.modo === 'nao' ? n2(r.geralTot) : '0']); rows.push(['Exploração', '', n2(r.area), '', n2(r.receitaVendas), '', '', '', '', '', '', '', '', n2(r.despesaTotal), n2(r.resultado), n2(r.res_ha)]); txt = csv(rows); }
+    if (x === 'stock') { nome = 'inventario.csv'; const rows = [['Produto', 'Tipo', 'Unidade', 'Entradas', 'Gasto', 'Stock', 'Preço médio (€)', 'Valor (€)']]; Object.values(st).forEach((r) => rows.push([r.p.nome, r.p.tipo || '', r.p.unidade || '', n2(r.ent), n2(r.sai), n2(r.stock), n2(r.pm), n2(r.valor)])); txt = csv(rows); }
+    if (x === 'transacoes') { nome = 'transacoes-' + C.label(y).replace('/', '-') + '.csv'; const rows = [['Data', 'Tipo', 'Categoria', 'Descrição', 'Subparcelas', 'Entrada (€)', 'Saída (€)']]; const sn = (ids) => (ids || []).map((s) => (ix.sub[s] || {}).nome).join(' + ');
+      Sx.venda.filter((v) => C.inCamp(v.data, y, c)).forEach((v) => rows.push([v.data, 'Venda', v.fruta || '', (v.doc || '') + ' ' + (v.cliente || ''), v.sub ? sn([v.sub]) : '', n2(v.valor), '']));
+      Sx.receita.filter((v) => C.inCamp(v.data, y, c)).forEach((v) => rows.push([v.data, 'Outra receita', v.tipo || '', v.desc || '', sn(v.subs), n2(v.valor), '']));
+      Sx.compra.filter((v) => C.inCamp(v.data, y, c)).forEach((v) => rows.push([v.data, 'Compra', (ix.prod[v.prod] || {}).tipo || '', ((ix.prod[v.prod] || {}).nome || '') + ' ' + (v.fornecedor || ''), '', '', n2(v.valor)]));
+      Sx.custo.filter((v) => C.inCamp(v.data, y, c)).forEach((v) => rows.push([v.data, 'Custo', v.cat || '', v.desc || '', sn(v.subs), '', n2(v.valor)]));
+      Sx.inv.filter((v) => C.inCamp(v.data, y, c)).forEach((v) => rows.push([v.data, 'Investimento', v.cat || '', v.desc || '', sn(v.subs), '', n2(v.valor)]));
+      Sx.atv.filter((a) => C.inCamp(a.data, y, c) && N(a.servico)).forEach((a) => rows.push([a.data, 'Serviço contratado', C.TIPOS[a.tipo], a.operacao || '', sn(a.subs), '', n2(a.servico)]));
+      rows.splice(1, rows.length - 1, ...rows.slice(1).sort((p, q) => String(p[0]).localeCompare(q[0]))); txt = csv(rows); }
+    if (x === 'backup') { nome = 'agrogestor-copia-' + hoje() + '.json'; const o = { versao: 1, criado: new Date().toISOString(), dados: {} }; COLS.forEach((k) => { o.dados[k] = L(k); }); txt = JSON.stringify(o); }
+    const conteudo = (nome.endsWith('.csv') ? '\ufeff' : '') + txt;
+    if (!CLAUDE) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([conteudo], { type: nome.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'application/json' })); a.download = nome; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('Ficheiro ' + nome + ' descarregado.'); return; }
+    let dl = null; try { dl = await window.claude.use('downloads'); } catch (e) { dl = null; }
+    if (dl) { try { await dl.save({ filename: nome, data: conteudo }); toast('Ficheiro ' + nome + ' pronto.'); return; } catch (e) {} }
+    const t = $('#exptxt'); t.hidden = false; t.value = txt; $('#expcopy').hidden = false; toast('Copie o texto e cole num ficheiro ' + nome + '.');
+  }
+  async function importar(file) {
+    if (!file) return;
+    let W; try { W = JSON.parse(await file.text()); } catch (e) { ST.imp = { msg: 'O ficheiro não é JSON válido.' }; render(); return; }
+    let lotes = null;
+    if (W && W.versao && W.dados) lotes = W.dados;
+    else if (W && W.subparcelas && W.custos && W.colheitas) lotes = C.fromWisecrop(W);
+    if (!lotes) { ST.imp = { msg: 'Não reconheço este ficheiro: esperava a extração do Wisecrop ou uma cópia de segurança do AgroGestor.' }; render(); return; }
+    const total = Object.entries(lotes).reduce((t, [k, a]) => t + (COLS.includes(k) && Array.isArray(a) ? a.length : 0), 0);
+    ST.imp = { lotes, total, n: 0, estado: 'pronto', msg: 'Encontrei ' + total + ' registos: ' + Object.entries(lotes).filter(([k, a]) => COLS.includes(k) && Array.isArray(a) && a.length).map(([k, a]) => a.length + ' ' + k).join(', ') + '. Os registos com o mesmo identificador são substituídos.' };
+    render();
+  }
+  async function correrImport() {
+    const I = ST.imp; if (!I || I.estado !== 'pronto') return;
+    I.estado = 'a importar'; render();
+    for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { await gravar(k, o); I.n++; if (ST.db) await new Promise((r) => setTimeout(r, 40)); } }
+    I.estado = 'feito'; campSel = null; render(); toast('Importação concluída: ' + I.n + ' registos.');
+  }
+  iniciar();
+}
