@@ -469,7 +469,7 @@
   // ---------- relatórios e dados ----------
   RENDER.dados = () => ({ t: 'Relatórios e dados', s: 'Exportar o caderno de campo e os relatórios, fazer cópia de segurança e importar do Wisecrop',
     h: '<div class="grid2"><section class="card"><h2>Exportar</h2><p class="mut">Ficheiros CSV abrem no Excel. A campanha é a escolhida nos outros ecrãs.</p><div class="row"><button class="b" data-act="exp" data-x="caderno">Caderno de campo (tratamentos)</button><button class="b" data-act="exp" data-x="atividades">Todas as atividades</button><button class="b" data-act="exp" data-x="rentab">Rentabilidade por subparcela</button><button class="b" data-act="exp" data-x="stock">Inventário</button><button class="b" data-act="exp" data-x="transacoes">Entradas e saídas de dinheiro</button><button class="b p" data-act="exp" data-x="backup">Cópia de segurança (JSON)</button></div><textarea id="exptxt" hidden readonly style="margin-top:10px;min-height:160px"></textarea><button class="b s" id="expcopy" hidden data-act="copiar">Copiar</button></section>'
-      + '<section class="card"><h2>Importar</h2><p class="mut">Aceita o ficheiro JSON criado pelo comando «relatório de custos Wisecrop» (subparcelas, custos, colheitas e vendas) ou uma cópia de segurança do AgroDR. Os registos importados do Wisecrop substituem os da mesma origem, sem duplicar.</p><input type="file" id="impfile" accept=".json,application/json"><div id="impinfo" style="margin-top:10px">' + (ST.imp ? '<p>' + esc(ST.imp.msg) + '</p>' + (ST.imp.estado === 'pronto' ? '<button class="b p" data-act="importar">Importar ' + ST.imp.total + ' registos</button>' : ST.imp.estado === 'a importar' ? '<button class="b p" disabled>A importar… ' + ST.imp.n + ' de ' + ST.imp.total + '</button>' : ST.imp.estado === 'feito' ? '<button class="b" disabled>Importação concluída: ' + ST.imp.n + ' registos</button>' : '') : '') + '</div></section></div>'
+      + '<section class="card"><h2>Importar</h2><p class="mut">Aceita o ficheiro JSON criado pelo comando «relatório de custos Wisecrop» (subparcelas, custos, colheitas e vendas) ou uma cópia de segurança do AgroDR. Os registos importados do Wisecrop substituem os da mesma origem, sem duplicar.</p><input type="file" id="impfile" accept=".json,.gz,application/json,application/gzip"><div id="impinfo" style="margin-top:10px">' + (ST.imp ? '<p>' + esc(ST.imp.msg) + '</p>' + (ST.imp.estado === 'pronto' ? '<button class="b p" data-act="importar">Importar ' + ST.imp.total + ' registos</button>' : ST.imp.estado === 'a importar' ? '<button class="b p" disabled>A importar… ' + ST.imp.n + ' de ' + ST.imp.total + '</button>' : ST.imp.estado === 'feito' ? '<button class="b" disabled>Importação concluída: ' + ST.imp.n + ' registos</button>' : '') : '') + '</div></section></div>'
       + '<section class="card"><h2>Dados de exemplo</h2><p class="mut">Uma exploração inventada (4 subparcelas, tratamentos, colheitas e vendas) para experimentar o sistema. Os registos ficam marcados como exemplo e podem ser apagados de uma vez.</p><div class="row"><button class="b" data-act="exemplo">Carregar dados de exemplo</button><button class="b d" data-act="apagar-exemplo">Apagar dados de exemplo</button></div></section>' });
 
   // ---------- definições ----------
@@ -682,9 +682,15 @@
     if (dl) { try { await dl.save({ filename: nome, data: conteudo }); toast('Ficheiro ' + nome + ' pronto.'); return; } catch (e) {} }
     const t = $('#exptxt'); t.hidden = false; t.value = txt; $('#expcopy').hidden = false; toast('Copie o texto e cole num ficheiro ' + nome + '.');
   }
+  // Aceita JSON simples ou comprimido com gzip (.json.gz), para extrações grandes do Wisecrop.
+  async function lerTexto(file) {
+    const cab = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+    if (cab[0] === 0x1f && cab[1] === 0x8b && typeof DecompressionStream !== 'undefined') return new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    return file.text();
+  }
   async function importar(file) {
     if (!file) return;
-    let W; try { W = JSON.parse(await file.text()); } catch (e) { ST.imp = { msg: 'O ficheiro não é JSON válido.' }; render(); return; }
+    let W; try { W = JSON.parse(await lerTexto(file)); } catch (e) { ST.imp = { msg: 'O ficheiro não é JSON válido.' }; render(); return; }
     importarObj(W);
   }
   function importarObj(W) {

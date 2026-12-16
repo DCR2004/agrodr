@@ -2,7 +2,8 @@
 // Uso: node tests/e2e.mjs [url]   — sem url, serve a pasta do repositório num servidor local.
 import { chromium } from 'playwright';
 import http from 'node:http';
-import { readFile, mkdir, access } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { extname, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -143,7 +144,10 @@ try {
   ok(/caderno-de-campo/.test(dl.suggestedFilename()), 'exporta o caderno de campo em CSV (' + dl.suggestedFilename() + ')');
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Entradas e saídas de dinheiro' }).click()]);
   ok(/transacoes/.test(dl2.suggestedFilename()), 'exporta as entradas e saídas de dinheiro');
-  await page.setInputFiles('#impfile', join(raiz, 'tests', 'fixtures', 'wisecrop-exemplo.json'));
+  // A extração vai comprimida (.json.gz), como as extrações grandes do Wisecrop.
+  const gz = join(out, 'wisecrop-exemplo.json.gz');
+  await writeFile(gz, gzipSync(await readFile(join(raiz, 'tests', 'fixtures', 'wisecrop-exemplo.json'))));
+  await page.setInputFiles('#impfile', gz);
   await page.getByRole('button', { name: /Importar \d+ registos/ }).click();
   await page.getByRole('button', { name: /Importação concluída/ }).waitFor({ timeout: 15000 });
   await ir('#exploracao');
