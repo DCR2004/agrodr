@@ -27,6 +27,13 @@ if (!base) {
 }
 const erros = [];
 let falhas = 0, passos = 0;
+async function escolherProduto(dlg, texto, i) {
+  const campo = dlg.locator('.lp .lp-busca').nth(i || 0);
+  const v = (await dlg.page().locator('#lp-dl option').evaluateAll((os) => os.map((o) => o.value))).find((x) => x === texto || x.startsWith(texto));
+  await campo.fill(v || texto);
+  await campo.dispatchEvent('change');
+  await dlg.page().waitForTimeout(300);
+}
 const ok = (cond, msg) => { passos++; if (cond) console.log('  ✓ ' + msg); else { falhas++; console.log('  ✗ ' + msg); } };
 
 const browser = await chromium.launch();
@@ -64,11 +71,12 @@ try {
   const dlg = page.locator('#dlg');
   await dlg.locator('#subsel label', { hasText: 'Pomar Sul' }).locator('input').check();
   await dlg.getByRole('button', { name: '+ Produto' }).click();
-  await dlg.locator('.ln select').first().selectOption('ex-p2');
-  await dlg.locator('.ln input').first().fill('1');
+  await escolherProduto(dlg, 'Inseticida X');
+  await dlg.locator('.lp .lp-q').first().fill('1');
   await page.waitForTimeout(200);
   ok((await dlg.locator('#warnbox').innerText()).includes('acima do máximo'), 'avisa dose acima do máximo ao escrever');
-  await dlg.locator('.ln input').first().fill('0.3');
+  await dlg.locator('.lp .lp-q').first().fill('0.3');
+  ok((await dlg.locator('.lp .lp-dose').first().inputValue()) !== '', 'a dosagem por hectare acompanha a quantidade');
   await dlg.locator('input[name="vento"]').fill('6');
   await page.waitForTimeout(200);
   ok(!(await dlg.locator('#warnbox').innerText()).includes('acima do máximo'), 'o aviso desaparece com a dose certa');
@@ -86,7 +94,7 @@ try {
   ok((await page.locator('#vsub').innerText()).includes('usos autorizados'), 'o catálogo SIFITO carrega');
   await page.fill('#sif-q', '2382');
   await page.waitForTimeout(500);
-  ok((await page.locator('tbody tr').count()) === 1, 'procura um produto pelo n.º de autorização');
+  ok((await page.locator('#view tbody tr').count()) === 1, 'procura um produto pelo n.º de autorização');
   await page.getByRole('button', { name: 'Usos' }).first().click();
   await page.waitForSelector('#sif-det table', { timeout: 10000 });
   ok((await page.locator('#sif-det tbody tr').count()) > 3, 'mostra os usos autorizados do produto');
@@ -99,14 +107,30 @@ try {
   await page.getByRole('button', { name: '+ Pulverização' }).click();
   await dlg.locator('#subsel label', { hasText: 'Pomar Sul' }).locator('input').check();
   await dlg.getByRole('button', { name: '+ Produto' }).click();
-  const opc = await dlg.locator('.ln select').first().locator('option').allInnerTexts();
-  const nomeSif = opc.find((o) => o.trim() && !/exemplo|Gasóleo/i.test(o));
-  await dlg.locator('.ln select').first().selectOption({ label: nomeSif });
-  await dlg.locator('.ln input').first().fill('1');
+  await escolherProduto(dlg, (await page.locator('#lp-dl option').evaluateAll((os) => os.map((o) => o.value + '|' + o.label))).find((v) => /2382/.test(v) && /Os meus produtos/.test(v)).split('|')[0]);
+  await dlg.locator('.lp .lp-q').first().fill('1');
   await page.waitForTimeout(1500);
   const avisos = await dlg.locator('#warnbox').innerText();
   ok(/Ameixeira: Dose de 1,25 L\/ha acima da maior autorizada/.test(avisos), 'verifica a dose contra o SIFITO para a cultura da subparcela');
   ok((await dlg.locator('#calcbox').innerText()).includes('(SIFITO)'), 'mostra os alvos autorizados nessa cultura');
+  // Como no Wisecrop: um produto escolhido diretamente do catálogo SIFITO mostra o titular, o n.º AV/APV e os usos autorizados.
+  await dlg.getByRole('button', { name: '+ Produto' }).click();
+  const outro = (await page.locator('#lp-dl option').evaluateAll((os) => os.map((o) => o.value + '|' + o.label))).find((v) => /SIFITO/.test(v) && /FENFEN/.test(v));
+  ok(!!outro, 'a lista de produtos inclui o catálogo SIFITO completo');
+  await escolherProduto(dlg, outro.split('|')[0], 1);
+  await page.waitForSelector('#lprods .lp:nth-child(2) .lp-usos', { timeout: 10000 });
+  const lp2 = dlg.locator('#lprods .lp').nth(1);
+  ok((await lp2.locator('.lp-t').first().innerText()).includes('AV'), 'mostra titular, n.º de autorização e data limite');
+  ok((await lp2.locator('.lp-usos tbody tr').count()) >= 1 && (await lp2.locator('.lp-usos a[data-c="mot"]').count()) > 3, 'mostra os usos autorizados na cultura da subparcela, com os motivos juntos como no Wisecrop');
+  await lp2.locator('.lp-usos a[data-c="mot"]').first().click();
+  ok((await lp2.locator('.lp-mot').inputValue()) !== '', 'tocar num motivo preenche o motivo');
+  const conc = lp2.locator('.lp-usos a[data-c="conc"], .lp-usos a[data-c="dose"]').first();
+  if (await conc.count()) { await conc.click(); ok(Number(await lp2.locator('.lp-q').inputValue()) > 0 || Number(await lp2.locator('.lp-dose').inputValue()) > 0, 'tocar numa dose recomendada preenche a dosagem'); }
+  await lp2.locator('.lp-dose').fill('999');
+  await page.waitForTimeout(200);
+  ok(await lp2.locator('.lp-dose').evaluate((e) => e.classList.contains('lp-fora')), 'a dosagem fora do recomendado fica a laranja');
+  await lp2.scrollIntoViewIfNeeded();
+  await dlg.screenshot({ path: join(out, '4b-pulverizacao-produto.png') });
   await dlg.getByRole('button', { name: 'Cancelar' }).click();
 
   // Relatórios em PDF, Excel e CSV.

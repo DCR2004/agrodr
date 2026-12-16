@@ -43,7 +43,7 @@
   const valido = (p, h) => !p.lu || p.lu >= h;
   const unProd = (us) => { const c = {}; us.forEach((u) => { const d = SF.dose(u.dose) || SF.dose(u.concentracao); if (d) { const x = /^m?l$/i.test(d.un) ? 'L' : /^k?g$/i.test(d.un) ? 'kg' : d.un; c[x] = (c[x] || 0) + 1; } }); return Object.entries(c).sort((a, b) => b[1] - a[1]).map((x) => x[0])[0] || 'L'; };
 
-  async function sifAdicionar(k) {
+  async function sifAdicionar(k, silencioso) {
     const p = SIF.idx && SIF.idx.get(k); if (!p) return;
     let U; try { U = await sifUsos(k); } catch (e) { toast('Não consegui ler os usos de ' + p.n + '.'); return; }
     const cs = cultExp().flatMap(SF.compat).map(SF.norm);
@@ -52,9 +52,12 @@
     const doses = base.map((u) => SF.dose(u.dose)).filter((d) => d && d.base === 'ha').map((d) => SF.conv(d.max, d.un, un)).filter((v) => v != null);
     const ex = L('prod').find((x) => x.sifito_k === k) || {};
     const o = { ...ex, nome: ex.nome || p.n, tipo: 'Fitossanitário', unidade: ex.unidade || un, substancia: p.sa, num_aut: p.t + ' ' + p.num, titular: p.tit, formulacao: [p.f, p.teor].filter(Boolean).join(' · '), func: p.func || '', validade_aut: p.lu, is_dias: Math.max(0, ...base.map((u) => N(u.is_dias))) || '', dose_max_ha: doses.length ? Math.round(Math.max(...doses) * 1000) / 1000 : '', max_apl: Math.max(0, ...base.map((u) => N(u.max_n))) || '', sifito_k: k, sifito_em: SIF.meta ? SIF.meta.atualizado.slice(0, 10) : '' };
-    await gravar('prod', o);
-    toast((ex.id ? 'Ficha de ' : '') + p.n + (ex.id ? ' atualizada com o SIFITO.' : ' adicionado aos seus produtos, com IS, dose máxima e n.º de aplicações das suas culturas.'));
+    const id = await gravar('prod', o);
+    if (!silencioso) toast((ex.id ? 'Ficha de ' : '') + p.n + (ex.id ? ' atualizada com o SIFITO.' : ' adicionado aos seus produtos, com IS, dose máxima e n.º de aplicações das suas culturas.'));
+    return id;
   }
+  // Usados pelo formulário de pulverização (agrodr-prod.js).
+  Object.assign(AG, { sifAdicionar, sifUsos, sifCarregar, sifUnidade: unProd, cultSub: (s) => cultSub(s) });
 
   RENDER.sifito = () => {
     if (SIF.estado === 'por carregar') sifCarregar();
@@ -125,7 +128,7 @@
     if (SIF.estado === 'por carregar') sifCarregar();
     const h = hoje(), c = cfg(), ix = { sub: Object.fromEntries(L('sub').map((s) => [s.id, s])) };
     (o.prods || []).forEach((l) => {
-      const p = AG.ST.data.prod.get(l.p); if (!p) return;
+      const p = AG.ST.data.prod.get(l.p) || (AG.prodVirtual && AG.prodVirtual(l.p)); if (!p) return;
       if (p.validade_aut && p.validade_aut < (o.data || h)) w.push(p.nome + ': a autorização de utilização terminou a ' + p.validade_aut.split('-').reverse().join('/') + '.');
       if (!p.sifito_k || SIF.estado !== 'pronto') return;
       const U = SIF.usos[p.sifito_k];
@@ -133,7 +136,7 @@
       const porCult = {}; (o.subs || []).forEach((s) => { const cu = cultSub(ix.sub[s]); if (cu) (porCult[cu] = porCult[cu] || []).push(s); });
       Object.entries(porCult).forEach(([cu, subs]) => {
         const nAnt = Math.max(0, ...subs.map((s) => L('atv').filter((a) => a.id !== o.id && C.inCamp(a.data, C.camp(o.data || h, c), c) && (a.subs || []).includes(s) && (a.prods || []).some((x) => x.p === l.p)).length));
-        const r = SF.verificar(U.usos, cu, { ha: area > 0 ? N(l.q) / area : 0, hl: N(o.calda) > 0 ? N(l.q) / (N(o.calda) / 100) : 0, un: p.unidade }, nAnt + 1, o.data || h, o.tipo === 'pulverizacao' ? o.alvo : '');
+        const r = SF.verificar(U.usos, cu, { ha: area > 0 ? N(l.q) / area : 0, hl: N(o.calda) > 0 ? N(l.q) / (N(o.calda) / 100) : 0, un: p.unidade }, nAnt + 1, o.data || h, o.tipo === 'pulverizacao' ? (l.mot || o.alvo) : '');
         r.av.forEach((x) => w.push(p.nome + ' em ' + cu + ': ' + x));
         if (r.alvos.length) txt += '<br><span class="mut">' + esc(p.nome) + ' em ' + esc(cu) + ' (SIFITO): ' + esc(r.alvos.slice(0, 8).join(', ')) + (r.alvos.length > 8 ? '… (' + r.alvos.length + ' alvos)' : '') + (r.is && !N(p.is_dias) ? ' · IS ' + r.is + ' dias' : '') + '</span>';
       });

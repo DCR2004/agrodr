@@ -201,6 +201,23 @@ dialog footer{padding:12px 20px;background:var(--g);display:flex;gap:8px;justify
 .warnbox{background:light-dark(#fdecea,#3a1512);border:1px solid var(--bad);border-radius:10px;padding:10px 12px;font-size:14px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#14211a;color:#fff;border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center;z-index:50;box-shadow:0 8px 30px rgba(0,0,0,.3)}
 [hidden]{display:none!important}
+.ln.lp{display:block;border:1px solid #dfe5e1;border-radius:10px;padding:10px 12px;background:#fff}
+.lp-g{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 12px}
+.lp-g label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:#5b6b62}
+.lp-w3{grid-column:span 3}.lp-w2{grid-column:span 2}
+.lp-u{display:flex;align-items:center;gap:6px}.lp-u input{flex:1;min-width:0}.lp-u i{font-style:normal;color:#5b6b62;font-size:13px;white-space:nowrap;min-width:52px}
+.lp-fora{background:#ffd8a8!important;border-color:#f08c00!important}
+.lp-info{margin-top:8px}.lp-info:empty{display:none}
+.lp-t{font-size:12.5px;border-collapse:collapse;width:100%}.lp-t th{font-weight:600;color:#5b6b62;text-align:left;padding:4px 6px;border-bottom:1px solid #e4e9e6;white-space:nowrap}
+.lp-t td{padding:5px 6px;border-bottom:1px solid #f0f3f1;vertical-align:top}.lp-t td.n{text-align:right;white-space:nowrap}.lp-t td.c{text-align:center}
+.lp-usos tr[data-act]{cursor:pointer}.lp-usos tr.sel{background:#e9f6ee}.lp-usos tr.lp-off{opacity:.6}
+.lp-lnk{color:#2f8f55;text-decoration:underline dotted;cursor:pointer}
+.lp-det{min-width:150px;color:#44524a}.lp-alvos{min-width:180px}.lp-notas{min-width:220px;color:#44524a}
+.lp-exp{background:#ff922b;color:#fff;border-radius:4px;padding:1px 5px}.lp-quase{background:#fff3bf;border-radius:4px;padding:1px 5px}
+.lp-zero{color:#c92a2a}.lp-mal{color:#c92a2a}.lp-perigo{margin:6px 0 0;font-size:12.5px}
+.lp-fim{display:flex;justify-content:flex-end;margin-top:6px}
+@media (max-width:700px){.lp-g{grid-template-columns:1fr 1fr}.lp-w3{grid-column:span 2}.lp-w2{grid-column:span 1}}
+
 .toast button{background:none;border:1px solid #fff;color:#fff;border-radius:8px;min-height:36px;padding:0 10px;cursor:pointer}
 </style>
 <div id="toast" class="toast" hidden></div>
@@ -216,5 +233,6 @@ dialog footer{padding:12px 20px;background:var(--g);display:flex;gap:8px;justify
 <script src="app.js"></script>
 <script src="modulos.js"></script>
 <script src="agrodr.js"></script>
+<script src="agrodr-prod.js"></script>
 </body>
 </html>

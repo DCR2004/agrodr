@@ -280,6 +280,7 @@
   }
   function addLn(k, l) {
     const box = $('#l' + k); if (!box) return;
+    if (k === 'prods' && window.AGDR && AGDR.addProd) return AGDR.addProd(box, l, edit);
     const src = k === 'prods' ? L('prod') : k === 'trab' ? L('trab') : L('maq');
     const key = k === 'prods' ? 'p' : k === 'trab' ? 't' : 'm', qk = k === 'prods' ? 'q' : 'h';
     const st = C.stock(S());
@@ -291,13 +292,13 @@
     const fm = $('#fatv'); const o = { ...edit };
     fm.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value; });
     o.subs = [...fm.querySelectorAll('#subsel input:checked')].map((e) => e.value);
-    ['prods', 'trab', 'maq'].forEach((k) => { const key = k === 'prods' ? 'p' : k === 'trab' ? 't' : 'm', qk = k === 'prods' ? 'q' : 'h'; o[k] = [...fm.querySelectorAll('.ln[data-k="' + k + '"]')].map((r) => ({ [key]: r.children[0].value, [qk]: Number(r.children[1].value) || 0 })).filter((x) => x[key]); });
+    ['prods', 'trab', 'maq'].forEach((k) => { const key = k === 'prods' ? 'p' : k === 'trab' ? 't' : 'm', qk = k === 'prods' ? 'q' : 'h'; o[k] = [...fm.querySelectorAll('.ln[data-k="' + k + '"]')].map((r) => (r.classList.contains('lp') && window.AGDR && AGDR.lerProd ? AGDR.lerProd(r) : { [key]: r.children[0].value, [qk]: Number(r.children[1].value) || 0 })).filter((x) => x[key]); });
     return o;
   }
   function atualizaCalc() {
     const fm = $('#fatv'); if (!fm) return;
     const o = lerForm(), Sx = S(), ix = C.index(Sx), st = C.stock(Sx), c = cfg();
-    const k = C.custoAtv(o, ix, st, c), area = C.areaSubs(o.subs, ix);
+    const k = C.custoAtv(o, ix, st, c), area = N(o.area_trab) > 0 ? N(o.area_trab) : C.areaSubs(o.subs, ix);
     let txt = 'Área: <b>' + fmt3.format(area) + ' ha</b> · Custo calculado: <b>' + eur2(k.total) + '</b> (produtos ' + eur2(k.pr) + ', mão de obra ' + eur2(k.mo) + ', máquinas ' + eur2(k.eq) + ', serviço ' + eur2(k.sv) + ')';
     const w = [];
     (o.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (!p) return; const dose = area > 0 ? l.q / area : 0; txt += '<br>' + esc(p.nome) + ': ' + fmt3.format(dose) + ' ' + esc(p.unidade || '') + '/ha' + (o.calda && area ? ' · calda ' + fmt0.format(o.calda / area) + ' L/ha' : '') + (N(p.is_dias) ? ' · IS ' + p.is_dias + ' dias (colher a partir de ' + C.addDays(o.data || hoje(), N(p.is_dias)) + ')' : ''); if (N(p.dose_max_ha) && dose > N(p.dose_max_ha) * 1.001) w.push('Dose de ' + p.nome + ' acima do máximo (' + p.dose_max_ha + ' ' + (p.unidade || '') + '/ha).'); const s = st[l.p]; const prev = edit.id ? ((L('atv').find((x) => x.id === edit.id) || {}).prods || []).filter((x) => x.p === l.p).reduce((t, x) => t + N(x.q), 0) : 0; if (s && s.stock + prev - l.q < -0.0001) w.push('Stock insuficiente de ' + p.nome + ': há ' + fmt3.format(s.stock + prev) + ' ' + (p.unidade || '') + '.'); });
@@ -566,7 +567,7 @@
   document.addEventListener('submit', async (ev) => {
     const f = ev.target; ev.preventDefault();
     if (AG.ON.submit[f.id]) { await AG.ON.submit[f.id](f, ev); return; }
-    if (f.id === 'fatv') { const o = lerForm(); if (!o.data) { toast('Indique a data.'); return; } const { _col, ...rest } = o; $('#dlg').close(); await gravar('atv', rest); toast('Registo guardado.'); return; }
+    if (f.id === 'fatv') { const o = lerForm(); if (!o.data) { toast('Indique a data.'); return; } const { _col, ...rest } = o; if (AG.antesGravarAtv) { try { await AG.antesGravarAtv(rest); } catch (e) { toast('Não consegui preparar os produtos: ' + (e.message || e)); return; } } $('#dlg').close(); await gravar('atv', rest); toast('Registo guardado.'); return; }
     if (f.id === 'fgen') {
       const o = { ...edit }; const col = o._col; delete o._col;
       f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value; });
@@ -706,6 +707,8 @@
   async function correrImport() {
     const I = ST.imp; if (!I || I.estado !== 'pronto') return;
     I.estado = 'a importar'; render();
+    // Importar outra vez não perde as cópias dos anexos já guardadas neste dispositivo ou na base de dados.
+    (I.lotes.anexo || []).forEach((o) => { const ex = ST.data.anexo && ST.data.anexo.get(o.id); if (ex) ['idb', 'sb', 'tamanho', 'mime'].forEach((k) => { if (ex[k] != null && ex[k] !== '' && (k === 'idb' || k === 'sb' || o[k] == null || o[k] === '')) o[k] = ex[k]; }); });
     if (I.apagar) for (const [k, ids] of Object.entries(I.apagar)) for (const id of ids || []) { if (ST.db) await apagar(k, id); else if (ST.data[k] && ST.data[k].has(id)) { ST.data[k].delete(id); ST.tomb[k] = ST.tomb[k] || {}; ST.tomb[k][id] = new Date().toISOString(); HOOK.gravou.forEach((f) => { try { f(k, id, true); } catch (e) {} }); } }
     if (!ST.db) {
       // Em lote: grava tudo de uma vez neste dispositivo e marca para a base de dados.
