@@ -33,6 +33,7 @@
       registar: (email, senha) => auth('signup', { email, password: senha }),
       sair: () => { sess = null; guarda.gravar(null); },
       rpc: (nome, args) => rest('rpc/' + nome, { method: 'POST', body: args || {} }),
+      rest: (caminho, o) => rest(caminho, o),
       // Cria a conta de outra pessoa (administrador) sem mudar a sessão de quem está ligado.
       criarConta: async (email, senha) => { const r = await F(url + '/auth/v1/signup', { method: 'POST', headers: { apikey: chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha }) }); if (!r.ok) throw await erro(r); const j = await r.json(); return (j.user && j.user.id) || j.id; },
       recuperar: async (email) => { const r = await F(url + '/auth/v1/recover', { method: 'POST', headers: { apikey: chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) }); if (!r.ok) throw await erro(r); },

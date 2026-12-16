@@ -151,6 +151,19 @@ try {
   await ir('#rega');
   ok((await page.locator('td', { hasText: 'Setor 1' }).count()) >= 1, 'mostra os setores de rega');
   ok((await page.locator('h2', { hasText: 'Água por subparcela' }).count()) === 1, 'mostra a água aplicada por subparcela');
+  ok((await page.locator('.box', { hasText: 'Sistemas de rega ligados' }).count()) === 1, 'o menu Rega mostra os sistemas de rega ligados (RegaDR, Agrónic)');
+  // Histórico de rega exportado de outro programador (ex.: Agrónic/VEGGA), em CSV espanhol.
+  const csv = join(out, 'historico-agronic.csv');
+  await writeFile(csv, 'Fecha;Hora inicio;Sector;Duración (min);Volumen (m3)\n15/12/2026;06:00;Setor 1 – Pomar;45;6,2\n15/12/2026;06:45;Setor 2 – Vinha;30;2,4\n16/12/2026;06:00;Setor 9;20;1\n');
+  const antes = await page.evaluate(() => AG.L('atv').filter((a) => a.tipo === 'rega').length);
+  await page.setInputFiles('#rega-csv', csv);
+  await page.waitForSelector('[data-act="rega-csv-importar"]');
+  ok((await page.locator('[data-act="rega-csv-importar"]').innerText()).includes('3 regas'), 'reconhece as colunas do CSV (data, hora, setor, duração, volume)');
+  await page.locator('[data-act="rega-csv-importar"]').click();
+  await page.waitForTimeout(500);
+  const regas = await page.evaluate(() => AG.L('atv').filter((a) => a.tipo === 'rega' && a.fonte === 'Importação de rega'));
+  ok(regas.length === 3 && regas.some((a) => a.setor === 'ex-r-s1' && a.horas_rega === 0.75 && a.m3 === 6.2), 'importa o histórico de rega no setor certo, sem duplicados');
+  ok((await page.evaluate(() => AG.L('atv').filter((a) => a.tipo === 'rega').length)) === antes + 3, 'cada rega importada entra no caderno de campo');
   await ir('#fitossanidade');
   ok((await page.locator('h2', { hasText: 'Pode colher hoje?' }).count()) === 1, 'mostra o ecrã de fitossanidade');
   await ir('#entidades');

@@ -328,3 +328,180 @@ revoke all on function public.reclamar_admin(), public.ha_admin(), public.exigir
 grant execute on function public.reclamar_admin(), public.ha_admin(), public.exigir_admin(), public.admin_utilizadores(), public.admin_exploracoes(),
   public.admin_definir_admin(uuid, boolean), public.admin_membro(uuid, uuid, text), public.admin_confirmar(uuid),
   public.admin_apagar_utilizador(uuid), public.admin_apagar_exploracao(uuid) to authenticated;
+
+-- =====================================================================================
+-- Sistemas de rega ligados (RegaDR, Agrónic…)
+-- Segurança:
+--  * o sistema de rega nunca recebe ligações da internet: é o agente no Raspberry que
+--    contacta esta base de dados (só saída, HTTPS) com um código próprio (token);
+--  * o token só existe no Raspberry: aqui guarda-se apenas o seu resumo SHA-256;
+--  * um token só lê e escreve o estado e os eventos do próprio sistema de rega, e só lê os
+--    comandos que lhe foram enviados — nunca vê registos, utilizadores ou outras explorações;
+--  * cada comando vai assinado (ECDSA P-256) por uma chave que nunca sai do dispositivo de
+--    quem o envia; o Raspberry só aceita assinaturas de chaves autorizadas nele próprio,
+--    por isso nem quem controlasse esta base de dados conseguiria mandar regar;
+--  * só o dono da exploração envia comandos, e só parar, repor automático ou iniciar um
+--    programa que já existe; o resto (configuração, senhas, setores) não sai do local.
+-- =====================================================================================
+create table if not exists public.rega_dispositivos (
+  id uuid primary key default gen_random_uuid(),
+  exploracao uuid not null references public.exploracoes (id) on delete cascade,
+  nome text not null check (length(nome) between 1 and 80),
+  tipo text not null default 'regadr' check (tipo in ('regadr', 'agronic', 'outro')),
+  token_hash text not null unique,
+  comandos boolean not null default false,
+  chaves jsonb not null default '[]'::jsonb,
+  estado jsonb,
+  estado_em timestamptz,
+  versao text,
+  criado_por uuid default auth.uid(),
+  criado_em timestamptz not null default now()
+);
+create index if not exists rega_dispositivos_exp on public.rega_dispositivos (exploracao);
+
+create table if not exists public.rega_eventos (
+  id bigserial primary key,
+  dispositivo uuid not null references public.rega_dispositivos (id) on delete cascade,
+  exploracao uuid not null references public.exploracoes (id) on delete cascade,
+  chave text not null check (length(chave) between 1 and 120),
+  tipo text not null check (tipo in ('rega', 'alarme', 'modo')),
+  dados jsonb not null,
+  quando timestamptz not null,
+  recebido timestamptz not null default now(),
+  unique (dispositivo, chave)
+);
+create index if not exists rega_eventos_exp on public.rega_eventos (exploracao, id);
+
+create table if not exists public.rega_comandos (
+  id uuid primary key default gen_random_uuid(),
+  dispositivo uuid not null references public.rega_dispositivos (id) on delete cascade,
+  exploracao uuid not null references public.exploracoes (id) on delete cascade,
+  pedido jsonb not null,
+  assinatura text not null check (length(assinatura) between 40 and 200),
+  chave text not null check (length(chave) between 8 and 80),
+  criado_por uuid not null default auth.uid(),
+  criado_em timestamptz not null default now(),
+  estado text not null default 'pendente' check (estado in ('pendente', 'entregue', 'executado', 'recusado', 'expirado')),
+  resultado text,
+  atualizado timestamptz
+);
+create index if not exists rega_comandos_disp on public.rega_comandos (dispositivo, estado);
+
+alter table public.rega_dispositivos enable row level security;
+alter table public.rega_eventos enable row level security;
+alter table public.rega_comandos enable row level security;
+-- nada se escreve diretamente nestas tabelas: só pelas funções abaixo
+revoke all on public.rega_dispositivos, public.rega_eventos, public.rega_comandos from public, anon, authenticated;
+revoke all on sequence public.rega_eventos_id_seq from public, anon, authenticated;
+-- o resumo do token nem sequer se lê
+grant select (id, exploracao, nome, tipo, comandos, chaves, estado, estado_em, versao, criado_em) on public.rega_dispositivos to authenticated;
+grant select on public.rega_eventos, public.rega_comandos to authenticated;
+drop policy if exists rd_ler on public.rega_dispositivos;
+create policy rd_ler on public.rega_dispositivos for select to authenticated using (public.e_membro(exploracao));
+drop policy if exists re_ler on public.rega_eventos;
+create policy re_ler on public.rega_eventos for select to authenticated using (public.e_membro(exploracao));
+drop policy if exists rc_ler on public.rega_comandos;
+create policy rc_ler on public.rega_comandos for select to authenticated using (public.e_membro(exploracao));
+
+create or replace function public.rega_token_novo() returns text language sql volatile set search_path = public, extensions as $$
+  select 'rdr_' || rtrim(translate(encode(gen_random_bytes(32), 'base64'), '+/', '-_'), '=');
+$$;
+create or replace function public.rega_resumo(t text) returns text language sql immutable set search_path = public, extensions as $$
+  select encode(digest(coalesce(t, ''), 'sha256'), 'hex');
+$$;
+revoke all on function public.rega_token_novo(), public.rega_resumo(text) from public, anon, authenticated;
+
+-- Dono da exploração: liga um sistema de rega. Devolve o token UMA vez (só fica o resumo).
+create or replace function public.rega_criar_dispositivo(p_exp uuid, p_nome text, p_tipo text default 'regadr')
+returns jsonb language plpgsql volatile security definer set search_path = public, extensions as $$
+declare t text := public.rega_token_novo(); d uuid;
+begin
+  if auth.uid() is null or not public.e_dono(p_exp) then raise exception 'Só o dono da exploração liga sistemas de rega.'; end if;
+  if p_tipo not in ('regadr', 'agronic', 'outro') then raise exception 'Tipo inválido.'; end if;
+  if (select count(*) from public.rega_dispositivos where exploracao = p_exp) >= 20 then raise exception 'Máximo de 20 sistemas de rega por exploração.'; end if;
+  insert into public.rega_dispositivos (exploracao, nome, tipo, token_hash) values (p_exp, left(trim(p_nome), 80), p_tipo, public.rega_resumo(t)) returning id into d;
+  return jsonb_build_object('id', d, 'token', t);
+end $$;
+
+-- Dono: novo token (o anterior deixa de funcionar logo) — por exemplo depois de trocar o Raspberry.
+create or replace function public.rega_renovar_token(p_disp uuid)
+returns jsonb language plpgsql volatile security definer set search_path = public, extensions as $$
+declare t text := public.rega_token_novo(); e uuid;
+begin
+  select exploracao into e from public.rega_dispositivos where id = p_disp;
+  if e is null or not public.e_dono(e) then raise exception 'Sem permissão.'; end if;
+  update public.rega_dispositivos set token_hash = public.rega_resumo(t), comandos = false where id = p_disp;
+  update public.rega_comandos set estado = 'expirado', atualizado = now() where dispositivo = p_disp and estado in ('pendente', 'entregue');
+  return jsonb_build_object('id', p_disp, 'token', t);
+end $$;
+
+create or replace function public.rega_apagar_dispositivo(p_disp uuid)
+returns text language plpgsql volatile security definer set search_path = public as $$
+declare e uuid;
+begin
+  select exploracao into e from public.rega_dispositivos where id = p_disp;
+  if e is null or not public.e_dono(e) then raise exception 'Sem permissão.'; end if;
+  delete from public.rega_dispositivos where id = p_disp;
+  return 'Sistema de rega desligado do AgroDR.';
+end $$;
+
+-- Dono: envia um comando assinado. Só três ações; o Raspberry volta a verificar tudo.
+create or replace function public.rega_enviar_comando(p_disp uuid, p_pedido jsonb, p_assinatura text, p_chave text)
+returns uuid language plpgsql volatile security definer set search_path = public as $$
+declare e uuid; c uuid; n int;
+begin
+  select exploracao into e from public.rega_dispositivos where id = p_disp;
+  if e is null or auth.uid() is null or not public.e_dono(e) then raise exception 'Só o dono da exploração envia comandos ao sistema de rega.'; end if;
+  if jsonb_typeof(p_pedido) <> 'object' or octet_length(p_pedido::text) > 600 then raise exception 'Pedido inválido.'; end if;
+  if p_pedido->>'acao' not in ('parar', 'automatico', 'programa') then raise exception 'Ação não permitida.'; end if;
+  if (p_pedido->>'d') is distinct from p_disp::text then raise exception 'O pedido não é para este sistema de rega.'; end if;
+  if p_pedido->>'acao' = 'programa' and coalesce(length(p_pedido->>'programa'), 0) not between 1 and 80 then raise exception 'Programa inválido.'; end if;
+  select count(*) into n from public.rega_comandos where dispositivo = p_disp and criado_em > now() - interval '1 minute';
+  if n >= 6 then raise exception 'Demasiados comandos seguidos: espere um minuto.'; end if;
+  insert into public.rega_comandos (dispositivo, exploracao, pedido, assinatura, chave) values (p_disp, e, p_pedido, p_assinatura, p_chave) returning id into c;
+  return c;
+end $$;
+
+-- Agente do sistema de rega (função pública, protegida pelo token).
+-- Envia o estado e os eventos, devolve os resultados dos comandos e recebe os comandos pendentes.
+create or replace function public.rega_sincronizar(p_token text, p_estado jsonb default null, p_eventos jsonb default '[]'::jsonb,
+  p_resultados jsonb default '[]'::jsonb, p_versao text default null, p_comandos boolean default false, p_chaves jsonb default '[]'::jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = public, extensions as $$
+declare d public.rega_dispositivos%rowtype; ev jsonb; r jsonb; saida jsonb;
+begin
+  if p_token is null or length(p_token) < 20 or length(p_token) > 100 then raise exception 'Token inválido.'; end if;
+  select * into d from public.rega_dispositivos where token_hash = public.rega_resumo(p_token);
+  if d.id is null then raise exception 'Sistema de rega desconhecido ou desligado do AgroDR.'; end if;
+  if p_estado is not null and (jsonb_typeof(p_estado) <> 'object' or octet_length(p_estado::text) > 65536) then raise exception 'Estado demasiado grande.'; end if;
+  if jsonb_typeof(coalesce(p_eventos, '[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(p_eventos, '[]'::jsonb)) > 300 then raise exception 'Eventos a mais.'; end if;
+  if jsonb_typeof(coalesce(p_resultados, '[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(p_resultados, '[]'::jsonb)) > 50 then raise exception 'Resultados a mais.'; end if;
+  if jsonb_typeof(coalesce(p_chaves, '[]'::jsonb)) <> 'array' or octet_length(coalesce(p_chaves, '[]'::jsonb)::text) > 4000 then raise exception 'Chaves inválidas.'; end if;
+  update public.rega_dispositivos set
+    estado = case when p_estado is not null then p_estado else estado end,
+    estado_em = now(), versao = left(p_versao, 40), comandos = coalesce(p_comandos, false), chaves = coalesce(p_chaves, '[]'::jsonb)
+  where id = d.id;
+  for ev in select * from jsonb_array_elements(coalesce(p_eventos, '[]'::jsonb)) loop
+    continue when jsonb_typeof(ev) <> 'object' or (ev->>'tipo') not in ('rega', 'alarme', 'modo') or coalesce(length(ev->>'chave'), 0) not between 1 and 120
+      or jsonb_typeof(ev->'dados') <> 'object' or octet_length((ev->'dados')::text) > 4000;
+    insert into public.rega_eventos (dispositivo, exploracao, chave, tipo, dados, quando)
+    values (d.id, d.exploracao, ev->>'chave', ev->>'tipo', ev->'dados', coalesce((ev->>'quando')::timestamptz, now()))
+    on conflict (dispositivo, chave) do nothing;
+  end loop;
+  for r in select * from jsonb_array_elements(coalesce(p_resultados, '[]'::jsonb)) loop
+    continue when jsonb_typeof(r) <> 'object' or (r->>'estado') not in ('executado', 'recusado') or public.uuid_ou_nulo(r->>'id') is null;
+    update public.rega_comandos set estado = r->>'estado', resultado = left(r->>'resultado', 300), atualizado = now()
+    where id = public.uuid_ou_nulo(r->>'id') and dispositivo = d.id and estado in ('pendente', 'entregue');
+  end loop;
+  update public.rega_comandos set estado = 'expirado', atualizado = now() where dispositivo = d.id and estado = 'pendente' and criado_em < now() - interval '10 minutes';
+  with p as (
+    update public.rega_comandos set estado = 'entregue', atualizado = now()
+    where dispositivo = d.id and estado = 'pendente' returning id, pedido, assinatura, chave, criado_em)
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'pedido', pedido, 'assinatura', assinatura, 'chave', chave, 'criado_em', criado_em) order by criado_em), '[]'::jsonb) into saida from p;
+  return jsonb_build_object('ok', true, 'dispositivo', d.id, 'agora', (extract(epoch from now()) * 1000)::bigint, 'comandos', saida);
+end $$;
+
+revoke all on function public.rega_criar_dispositivo(uuid, text, text), public.rega_renovar_token(uuid), public.rega_apagar_dispositivo(uuid),
+  public.rega_enviar_comando(uuid, jsonb, text, text), public.rega_sincronizar(text, jsonb, jsonb, jsonb, text, boolean, jsonb) from public, anon, authenticated;
+grant execute on function public.rega_criar_dispositivo(uuid, text, text), public.rega_renovar_token(uuid), public.rega_apagar_dispositivo(uuid),
+  public.rega_enviar_comando(uuid, jsonb, text, text) to authenticated;
+grant execute on function public.rega_sincronizar(text, jsonb, jsonb, jsonb, text, boolean, jsonb) to anon, authenticated;
