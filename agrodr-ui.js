@@ -1,0 +1,88 @@
+// AgroDR — moldura da aplicação: ícones, menu lateral por secções, barra superior e menu «Novo registo».
+(function () {
+  const AGDR = (window.AGDR = window.AGDR || {});
+  // Ícones de traço (24×24). Desenhados para o AgroDR.
+  const P = {
+    inicio: 'M3 11 12 4l9 7M5 10v10h5v-6h4v6h5V10',
+    clima: 'M7 18h10a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 7 9.5 4.25 4.25 0 0 0 7 18zM8 21l1-2M12 21l1-2M16 21l1-2',
+    rega: 'M12 21v-8M12 13c-3-2-6-2-8-1M12 13c3-2 6-2 8-1M12 13c-1-3-1-6 0-9M12 13c1-3 3-5 6-6M12 13c-1-3-3-5-6-6M4 4l.01 0M20 4l.01 0M2 8l.01 0M22 8l.01 0',
+    fertilizacao: 'M7 3h10l2 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8zM5 8h14M9 16c0-3 2-5 6-5-0 4-2 6-6 5zM9 16l3-3',
+    fitossanidade: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM12 9v6M9 12h6',
+    atividades: 'M9 4h6v3H9zM7 5H5v16h14V5h-2M8 11h8M8 15h8M8 19h5',
+    custos: 'M15.5 7.5A5 5 0 1 0 15.5 16.5M6 10.5h7M6 13.5h7M18 4l2 2-2 2M20 6h-3',
+    maodeobra: 'M6 9h12M8 9a4 4 0 0 0 8 0M7 9c0-3 2-5 5-5s5 2 5 5M4 21c1-4 4-6 8-6s7 2 8 6',
+    relatorios: 'M6 3h9l4 4v14H6zM14 3v5h5M9 17v-3M12 17v-6M15 17v-4',
+    definicoes: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9.7 3.6V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1.3z',
+    ficheiros: 'M20 11.5 12.5 19a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7L10.2 16.7a1.7 1.7 0 0 1-2.4-2.4L14.5 7.6',
+    sino: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
+    livro: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h7M8 11h7',
+    assistente: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5',
+    mapa: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
+    observacao: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21M7 10.5h7M10.5 7v7',
+    operacao: 'M3 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0zM15 18a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM6 14V8h6l2 4h5v6M9 17h6M12 8V5h3',
+    pulverizacao: 'M9 9h6v12H9zM12 9V6M10 6h4M14 6h3l2-2M17 9l3 2M17 7l4 0M12 13v5M10 15.5h4',
+    biologico: 'M12 7a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0v-4a3 3 0 0 0-3-3zM9 11H5M15 11h4M9 15H6l-2 2M15 15h3l2 2M10 7 8 4M14 7l2-3M12 10v7',
+    analise: 'M9 3h6M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4A1.5 1.5 0 0 0 19 19l-5-10V3M7.5 14h9',
+    colheita: 'M3 9h18l-2 11H5zM7 9V6M12 9V5M17 9V6M7 13h10M8 16.5h8',
+    plano_fert: 'M5 4h14v17H5zM9 2v4M15 2v4M5 9h14M9 15c0-2 1.5-3.5 4-3.5 0 2.5-1.5 4-4 3.5z',
+    tanque: 'M6 5h12v13a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3zM6 10h12M10 14h4M12 2v3',
+    contador: 'M12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 13l4-4M7 13h1M16 13h1M12 8v1',
+    parcela: 'M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10',
+    zona: 'M4 4h16v16H4zM4 12h16M12 4v16',
+    mais: 'M12 5v14M5 12h14',
+    seta: 'M9 6l6 6-6 6',
+    menu: 'M4 6h16M4 12h16M4 18h16',
+    recomendacao: 'M5 4h10l4 4v12H5zM14 4v5h5M8 13l2 2 5-5',
+    sair: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+  };
+  AGDR.ICON = (k, s, cls) => '<svg class="ic ' + (cls || '') + '" width="' + (s || 22) + '" height="' + (s || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (P[k] || P.atividades) + '"/></svg>';
+  AGDR.LOGO = '<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#fff"/><path d="M9 22c0-8 5-13 14-13-0 9-5 14-14 13z" fill="#37a864"/><path d="M9 22l8-8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M7 25h18" stroke="#2b7a4b" stroke-width="2" stroke-linecap="round"/></svg>';
+  AGDR.TIPO_ICON = { observacao: 'observacao', operacao: 'operacao', rega: 'rega', fertilizacao: 'fertilizacao', biologico: 'biologico', pulverizacao: 'pulverizacao', analise: 'analise', colheita: 'colheita', plano_fert: 'plano_fert', tanque: 'tanque', contador: 'contador' };
+
+  // Menu lateral: secções e páginas. Uma página só aparece se existir na aplicação.
+  AGDR.MENU = [
+    ['inicio', 'Início', ['painel']],
+    ['clima', 'Clima', ['clima']],
+    ['rega', 'Rega', ['rega']],
+    ['fertilizacao', 'Fertilização', ['fertilizacao']],
+    ['fitossanidade', 'Fitossanidade', ['fitossanidade', 'recomendacoes', 'sifito']],
+    ['atividades', 'Atividades de Campo', ['atividades', 'tarefas', 'rastreio']],
+    ['custos', 'Custos', ['rentabilidade', 'custos', 'vendas', 'stock', 'documentos']],
+    ['maodeobra', 'Mão de Obra', ['maodeobra', 'recursos']],
+    ['relatorios', 'Relatórios', ['relatorios']],
+    ['ficheiros', 'Ficheiros', ['ficheiros']],
+    ['definicoes', 'Definições', ['exploracao', 'entidades', 'alertascfg', 'definicoes', 'admin', 'wisecrop', 'dados', 'comparacao']],
+    ['assistente', 'Assistente', ['assistente']],
+  ];
+  AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Documentos', maodeobra: 'Horas e presenças', recursos: 'Equipa e máquinas', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos e conta', wisecrop: 'Dados do Wisecrop', dados: 'Importar e cópias', comparacao: 'Comparação com o Wisecrop', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
+  const aberto = () => { try { return JSON.parse(localStorage.getItem('ag:menu_aberto')) || {}; } catch (e) { return {}; } };
+  AGDR.navs = (VIEWS, v, nAl) => {
+    const existe = new Set(VIEWS.map((x) => x[0]));
+    const nome = (k) => AGDR.NOMES[k] || (VIEWS.find((x) => x[0] === k) || [k, k])[1];
+    const ab = aberto();
+    const html = AGDR.MENU.map(([ic, t, ks]) => {
+      const vis = ks.filter((k) => existe.has(k)); if (!vis.length) return '';
+      const ativo = vis.includes(v), exp = ativo || ab[ic];
+      const sub = vis.length > 1 ? '<div class="subm"' + (exp ? '' : ' hidden') + '>' + vis.map((k) => '<a href="#' + k + '" class="' + (k === v ? 'on' : '') + '">' + nome(k) + '</a>').join('') + '</div>' : '';
+      return '<div class="sec' + (ativo ? ' on' : '') + '"><a href="#' + vis[0] + '" class="top-l" data-sec="' + ic + '"' + (vis.length > 1 ? ' data-expand="1"' : '') + '>' + AGDR.ICON(ic) + '<span>' + t + '</span>' + (vis.length > 1 ? '<svg class="chev' + (exp ? ' rot' : '') + '" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>' : '') + '</a>' + sub + '</div>';
+    }).join('');
+    const nl = document.getElementById('navlinks'); if (nl) nl.innerHTML = html;
+    const sec = AGDR.MENU.find((m) => m[2].includes(v));
+    const se = document.getElementById('secname'); if (se) se.innerHTML = AGDR.ICON(sec ? sec[0] : 'inicio', 20) + '<span>' + (sec ? sec[1] : 'Início') + '</span>';
+    const b = document.getElementById('bellcnt'); if (b) { b.textContent = nAl ? String(nAl) : ''; b.hidden = !nAl; }
+    const mob = document.getElementById('mobnav'); if (mob) mob.innerHTML = '';
+    document.body.classList.remove('menu-aberto');
+    if (AGDR.after) { try { AGDR.after(v); } catch (e) { console.error(e); } }
+  };
+  document.addEventListener('click', (ev) => {
+    const a = ev.target.closest('a.top-l[data-expand]');
+    if (a) { const ab = aberto(); const s = a.dataset.sec; const sub = a.parentElement.querySelector('.subm'); if (sub && !sub.hidden && a.parentElement.classList.contains('on')) { ev.preventDefault(); sub.hidden = true; ab[s] = false; a.querySelector('.chev').classList.remove('rot'); } else { ab[s] = true; } try { localStorage.setItem('ag:menu_aberto', JSON.stringify(ab)); } catch (e) {} }
+    if (ev.target.closest('.dropmenu [data-act]')) document.querySelectorAll('.dropmenu').forEach((m) => { m.hidden = true; });
+    const t = ev.target.closest('[data-ui]'); if (!t) { if (!ev.target.closest('.novo')) document.querySelectorAll('.dropmenu').forEach((m) => { m.hidden = true; }); return; }
+    const k = t.dataset.ui;
+    if (k === 'menu') { document.body.classList.toggle('menu-aberto'); }
+    if (k === 'novo') { const m = document.getElementById('menunovo'); m.hidden = !m.hidden; }
+    if (k === 'recolher') { document.body.classList.toggle('recolhido'); try { localStorage.setItem('ag:recolhido', document.body.classList.contains('recolhido') ? '1' : ''); } catch (e) {} }
+  });
+  try { if (localStorage.getItem('ag:recolhido')) document.body.classList.add('recolhido'); } catch (e) {}
+})();

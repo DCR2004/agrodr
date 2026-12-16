@@ -1,15 +1,24 @@
 {
-  "name": "AgroGestor",
-  "short_name": "AgroGestor",
-  "description": "Gestão agrícola: caderno de campo, custos, stock, vendas e rentabilidade por subparcela.",
+  "name": "AgroDR",
+  "short_name": "AgroDR",
+  "description": "AgroDR: gestão agrícola completa — caderno de campo, SIFITO, custos, rega, fitossanidade, anexos e relatórios.",
   "lang": "pt-PT",
   "start_url": "./#painel",
   "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#1d4a32",
+  "theme_color": "#37a864",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }

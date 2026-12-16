@@ -1,8 +1,21 @@
-# AgroGestor
+# AgroDR
 
 Sistema de gestão agrícola para pomares, vinha e viveiros, em português. Funciona no navegador e no telemóvel, mesmo sem rede no campo.
 
-**Abrir a aplicação:** https://dcr2004.github.io/agrogestor/
+**Abrir a aplicação:** https://dcr2004.github.io/agrodr/
+
+## Novidades da versão 3 (AgroDR)
+
+- **Aspeto novo:** barra de aplicações, menu lateral por secções (Clima, Rega, Fertilização, Fitossanidade, Atividades, Custos, Mão de Obra, Definições) e botões «Nova Recomendação» e «Novo registo».
+- **Painel:** estado de produção por cultura, mapa das parcelas, previsão de 7 dias, atividades aplicadas, tratamentos e intervalos de segurança, custos por subparcela, inventário, condições de pulverização hora a hora, notificações e análises.
+- **Novas funções:** recomendações técnicas que se aplicam com um clique, alertas configuráveis, anexos em todos os registos, presenças, planos de fertilização, documentos, parcelas e zonas homogéneas com mapa.
+- **Novos tipos de registo:** plano de fertilização, tanque de fertirrega e leitura de contador. Os registos têm também hora de início, data de fim, n.º de recomendação, responsável e «incluir no relatório».
+- **Importação completa do Wisecrop:** todas as configurações e registos desde o primeiro, com todos os campos e etiquetas, documentos, custos e anexos.
+- **Administração:** a base de dados guarda os utilizadores e, dentro de cada exploração, todos os registos. O administrador pode:
+  - criar utilizadores e confirmá-los;
+  - dar e retirar acessos e o papel de administrador;
+  - pedir a redefinição da palavra-passe;
+  - ver, editar e apagar qualquer registo de qualquer exploração.
 
 ## O que faz
 

@@ -1,6 +1,6 @@
 // AgroGestor — interface
 {
-  const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'setor', 'ent', 'cfg'];
+  const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'setor', 'ent', 'parc', 'zona', 'rec', 'regra', 'anexo', 'presenca', 'doc', 'wcx', 'cfg'];
   const HOOK = { gravou: [], iniciou: [] };
   const CLAUDE = !!(window.claude && window.claude.use);
   const ST = { db: null, mode: 'loading', data: {}, ok: new Set(), erro: '', undo: null, tomb: {} };
@@ -25,6 +25,13 @@
   const meteo = () => ST.data.cfg.get('meteo') || null;
   const ls = { get(k) { try { return JSON.parse(localStorage.getItem('ag:' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('ag:' + k, JSON.stringify(v)); } catch (e) {} } };
   let campSel = ls.get('camp');
+  // Registos locais em IndexedDB (sem o limite de 5 MB do localStorage).
+  const IDB = { db: null,
+    abrir() { if (this.db) return this.db; this.db = new Promise((ok, falha) => { try { const r = indexedDB.open('agrodr', 2); r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv'); if (!d.objectStoreNames.contains('ficheiros')) d.createObjectStore('ficheiros'); }; r.onsuccess = () => ok(r.result); r.onerror = () => falha(r.error); } catch (e) { falha(e); } }); return this.db; },
+    async get(k, loja) { const d = await this.abrir(); return new Promise((ok, falha) => { const t = d.transaction(loja || 'kv').objectStore(loja || 'kv').get(k); t.onsuccess = () => ok(t.result); t.onerror = () => falha(t.error); }); },
+    async set(k, v, loja) { const d = await this.abrir(); return new Promise((ok, falha) => { const tx = d.transaction(loja || 'kv', 'readwrite'); tx.objectStore(loja || 'kv').put(v, k); tx.oncomplete = () => ok(); tx.onerror = () => falha(tx.error); }); },
+    async del(k, loja) { const d = await this.abrir(); return new Promise((ok) => { const tx = d.transaction(loja || 'kv', 'readwrite'); tx.objectStore(loja || 'kv').delete(k); tx.oncomplete = () => ok(); tx.onerror = () => ok(); }); },
+  };
 
   // ---------- armazenamento ----------
   async function iniciar() {
@@ -48,8 +55,13 @@
         return;
       }
     }
+    let saved = null;
+    try { saved = await IDB.get('local'); } catch (e) { saved = null; }
+    let migrar = false;
+    if (!saved) { saved = ls.get('local') || {}; migrar = Object.keys(saved).length > 0; }
     ST.mode = 'local';
-    const saved = ls.get('local') || {};
+    if (migrar) setTimeout(() => guardarLocal(), 500);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && tGuardar) { clearTimeout(tGuardar); tGuardar = null; const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); IDB.set('local', o).catch(() => {}); } });
     COLS.forEach((c) => { ST.data[c] = new Map(Object.entries(saved[c] || {})); });
     ST.tomb = ls.get('tomb') || {};
     render();
@@ -57,7 +69,8 @@
     if (g && g.token && g.auto) sincronizar(true);
     if (!CLAUDE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  function guardarLocal() { const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); ls.set('local', o); }
+  let tGuardar = null;
+  function guardarLocal() { clearTimeout(tGuardar); tGuardar = setTimeout(() => { const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); IDB.set('local', o).then(() => { try { localStorage.removeItem('ag:local'); } catch (e) {} }, () => ls.set('local', o)); }, 150); }
   // ---------- sincronização com um repositório GitHub ----------
   const b64e = (str) => { const by = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000)); return btoa(bin); };
   const b64d = (b) => new TextDecoder().decode(Uint8Array.from(atob(String(b).replace(/\s/g, '')), (c) => c.charCodeAt(0)));
@@ -129,7 +142,7 @@
 
   // ---------- navegação ----------
   const VIEWS = [
-    ['g', 'Dia a dia'], ['painel', 'Painel'], ['atividades', 'Caderno de campo'], ['tarefas', 'Tarefas'], ['alertas', 'Alertas'], ['clima', 'Clima e tratamentos'],
+    ['g', 'Dia a dia'], ['painel', 'Painel'], ['atividades', 'Caderno de campo'], ['tarefas', 'Tarefas'], ['alertas', 'Notificações'], ['clima', 'Clima e tratamentos'],
     ['g', 'Gestão'], ['rentabilidade', 'Custos e rentabilidade'], ['vendas', 'Vendas'], ['stock', 'Stock de produtos'], ['custos', 'Outros custos e investimentos'],
     ['g', 'Exploração'], ['exploracao', 'Subparcelas'], ['recursos', 'Equipa e máquinas'], ['rastreio', 'Rastreabilidade'],
     ['g', 'Ferramentas'], ['assistente', 'Assistente'], ['dados', 'Relatórios e dados'], ['definicoes', 'Automatismos e definições'], ['comparacao', 'Comparação com o Wisecrop'],
@@ -165,7 +178,7 @@
   function render() {
     const c = cfg(), h = hoje();
     const al = ST.mode === 'loading' ? [] : C.alertas(S(), c, h, meteo());
-    navs(al.filter((a) => a.n !== 'info').length);
+    { const nAl = al.filter((a) => a.n !== 'info').length; if (window.AGDR && AGDR.navs) AGDR.navs(VIEWS, vista(), nAl); else navs(nAl); }
     const b = $('#banner');
     const gh = ls.get('gh') || {}, gs = ls.get('ghstat');
     const bd = ls.get('sb_sess') && (ls.get('sb_conf') || {}).exp;
@@ -227,14 +240,14 @@
     return {
       t: 'Caderno de campo', s: rows.length + ' registos na campanha ' + C.label(y) + ' · custo calculado ' + eur(tot), ctl: campSelect(),
       h: '<div class="card"><div class="row" style="margin-bottom:10px">' + Object.entries(C.TIPOS).map(([k, t]) => '<button class="b s" data-act="new-atv" data-tipo="' + k + '">+ ' + t + '</button>').join('') + '</div>'
-        + '<div class="row"><div class="chips"><button class="chip ' + (!fTipo ? 'on' : '') + '" data-act="ftipo" data-v="">Todos</button>' + Object.entries(C.TIPOS).map(([k, t]) => '<button class="chip ' + (fTipo === k ? 'on' : '') + '" data-act="ftipo" data-v="' + k + '">' + t + '</button>').join('') + '</div></div>'
+        + (window.AGDR ? '<div class="itabs" style="margin:12px -18px 0;border-top:1px solid #eee"><button class="' + (!fTipo ? 'on' : '') + '" data-act="ftipo" data-v="">' + AGDR.ICON('atividades', 30) + '<span>Todos</span><span class="n">' + L('atv').filter((a) => C.inCamp(a.data, y, c)).length + '</span></button>' + Object.entries(C.TIPOS).map(([k, t]) => '<button class="' + (fTipo === k ? 'on' : '') + '" data-act="ftipo" data-v="' + k + '">' + AGDR.ICON(AGDR.TIPO_ICON[k], 30) + '<span>' + t + '</span><span class="n">' + L('atv').filter((a) => a.tipo === k && C.inCamp(a.data, y, c)).length + '</span></button>').join('') + '</div>' : '<div class="row"><div class="chips"><button class="chip ' + (!fTipo ? 'on' : '') + '" data-act="ftipo" data-v="">Todos</button>' + Object.entries(C.TIPOS).map(([k, t]) => '<button class="chip ' + (fTipo === k ? 'on' : '') + '" data-act="ftipo" data-v="' + k + '">' + t + '</button>').join('') + '</div></div>')
         + '<div class="row" style="margin-top:10px"><select id="fsub" style="max-width:320px"><option value="">Todas as subparcelas</option>' + L('sub').sort((a, b) => a.nome.localeCompare(b.nome)).map((s) => '<option value="' + esc(s.id) + '"' + (s.id === fSub ? ' selected' : '') + '>' + esc(s.nome) + '</option>').join('') + '</select><input id="ftxt" type="search" placeholder="Procurar produto, operação, lote…" value="' + esc(fTxt) + '" style="max-width:320px"></div></div>'
         + '<div class="card">' + atvTabela(rows, true) + '</div>',
     };
   };
 
   // ---------- formulário de atividade ----------
-  const OPS = { pulverizacao: ['Pulverização', 'Tratamento de inverno', 'Herbicida'], fertilizacao: ['Fertilização do solo', 'Fertirrega', 'Adubação foliar'], operacao: ['Poda', 'Monda', 'Limpezas', 'Manutenção de campo', 'Frezar', 'Triturar', 'Plantação', 'Enxertia', 'Ripar', 'Instalação de armadilhas'], colheita: ['Colheita'], rega: ['Rega'], observacao: ['Observação', 'Contagem de armadilhas', 'Estado fenológico'], analise: ['Análise de solo', 'Análise de água', 'Análise foliar', 'Resíduos em fruto'], biologico: ['Largada de auxiliares', 'Confusão sexual'] };
+  const OPS = { plano_fert: ['Plano de fertilização'], tanque: ['Preparação do tanque de fertirrega'], contador: ['Leitura de contador'], pulverizacao: ['Pulverização', 'Tratamento de inverno', 'Herbicida'], fertilizacao: ['Fertilização do solo', 'Fertirrega', 'Adubação foliar'], operacao: ['Poda', 'Monda', 'Limpezas', 'Manutenção de campo', 'Frezar', 'Triturar', 'Plantação', 'Enxertia', 'Ripar', 'Instalação de armadilhas'], colheita: ['Colheita'], rega: ['Rega'], observacao: ['Observação', 'Contagem de armadilhas', 'Estado fenológico'], analise: ['Análise de solo', 'Análise de água', 'Análise foliar', 'Resíduos em fruto'], biologico: ['Largada de auxiliares', 'Confusão sexual'] };
   const FENO = ['A – Repouso', 'B – Gomo inchado', 'C – Ponta verde', 'D – Botões visíveis', 'E – Botões separados', 'F – Início da floração', 'F2 – Plena floração', 'G – Queda das pétalas', 'H – Queda da última pétala', 'I – Vingamento', 'J – Crescimento do fruto', 'Maturação', 'Colheita', 'Pós-colheita', 'Queda da folha'];
   let edit = null;
   function abrirAtv(a) {
@@ -248,7 +261,7 @@
     let h = '<form method="dialog" id="fatv"><header><h2 id="dlgt">' + esc(C.TIPOS[T]) + '</h2><button type="button" class="b s" data-act="fechar">Fechar</button></header><div class="body">';
     h += f('Data', inp('data', 'date', 'required')) + f('Operação', '<input name="operacao" list="ops" value="' + esc(edit.operacao || OPS[T][0]) + '"><datalist id="ops">' + OPS[T].map((o) => '<option value="' + esc(o) + '">').join('') + '</datalist>');
     h += '<div class="full"><div class="row" style="justify-content:space-between"><span class="mut" style="font-size:14px">Subparcelas</span><span class="chips">' + grupos.map((g) => '<button type="button" class="chip" data-act="grp" data-g="' + esc(g) + '">' + esc(g) + '</button>').join('') + '<button type="button" class="chip" data-act="grp" data-g="*">Todas</button></span></div><div class="subsel" id="subsel">' + subs.map((s) => '<label><input type="checkbox" value="' + esc(s.id) + '"' + (sel.has(s.id) ? ' checked' : '') + ' data-grupo="' + esc(s.grupo || '') + '">' + esc(s.nome) + ' <span class="mut">' + fmt3.format(N(s.area_ha)) + ' ha</span></label>').join('') + '</div></div>';
-    if (['pulverizacao', 'fertilizacao', 'biologico', 'rega'].includes(T)) h += '<div class="full"><span class="mut" style="font-size:14px">Produtos (quantidade total gasta)</span><div class="lines" id="lprods"></div><button type="button" class="b s" data-act="add-ln" data-l="prods" style="margin-top:6px">+ Produto</button></div>';
+    if (['pulverizacao', 'fertilizacao', 'biologico', 'rega', 'plano_fert', 'tanque'].includes(T)) h += '<div class="full"><span class="mut" style="font-size:14px">Produtos (quantidade total gasta)</span><div class="lines" id="lprods"></div><button type="button" class="b s" data-act="add-ln" data-l="prods" style="margin-top:6px">+ Produto</button></div>';
     if (T === 'pulverizacao') h += f('Volume de calda (L)', inp('calda', 'number', 'step="any" min="0"')) + f('Alvo (praga ou doença)', inp('alvo')) + f('Temperatura (°C)', inp('temp', 'number', 'step="any"')) + f('Vento (km/h)', inp('vento', 'number', 'step="any" min="0"')) + f('Humidade (%)', inp('hum', 'number', 'step="any" min="0" max="100"'));
     if (T === 'colheita') h += f('Fruta', '<input name="fruta" list="frutas" value="' + esc(edit.fruta || '') + '" required><datalist id="frutas">' + [...new Set(L('atv').map((x) => x.fruta).concat(L('venda').map((x) => x.fruta)).filter(Boolean))].map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist>') + f('Quilos colhidos', inp('kg', 'number', 'step="any" min="0" required')) + f('Lote', inp('lote', 'text', 'placeholder="ex.: Pêra (Rochas-2026)"')) + f('Embalagens', inp('embalagens')) + f('Brix (º)', inp('brix', 'number', 'step="any"')) + f('Desperdício (kg)', inp('desperdicio', 'number', 'step="any" min="0"'));
     if (T === 'rega') h += f('Setor de rega', '<select name="setor"><option value=""></option>' + L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome))).map((x) => '<option value="' + esc(x.id) + '"' + (edit.setor === x.id ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select>') + f('Duração (h)', inp('horas_rega', 'number', 'step="any" min="0"')) + f('Volume de água (m³) – vazio: horas × caudal do setor', inp('m3', 'number', 'step="any" min="0"')) + f('Leitura do contador (m³)', inp('contador', 'number', 'step="any" min="0"'));
@@ -671,20 +684,30 @@
   async function importar(file) {
     if (!file) return;
     let W; try { W = JSON.parse(await file.text()); } catch (e) { ST.imp = { msg: 'O ficheiro não é JSON válido.' }; render(); return; }
-    let lotes = null;
+    importarObj(W);
+  }
+  function importarObj(W) {
+    let lotes = null, apagarIds = null;
     if (W && W.versao && W.dados) lotes = W.dados;
+    else if (window.WCI && WCI.e(W)) { const r = WCI.converter(W, S()); lotes = r.lotes; apagarIds = r.apagar; }
     else if (W && W.subparcelas && W.custos && W.colheitas) lotes = C.fromWisecrop(W);
     if (!lotes) { ST.imp = { msg: 'Não reconheço este ficheiro: esperava a extração do Wisecrop ou uma cópia de segurança do AgroGestor.' }; render(); return; }
     const total = Object.entries(lotes).reduce((t, [k, a]) => t + (COLS.includes(k) && Array.isArray(a) ? a.length : 0), 0);
-    ST.imp = { lotes, total, n: 0, estado: 'pronto', msg: 'Encontrei ' + total + ' registos: ' + Object.entries(lotes).filter(([k, a]) => COLS.includes(k) && Array.isArray(a) && a.length).map(([k, a]) => a.length + ' ' + k).join(', ') + '. Os registos com o mesmo identificador são substituídos.' };
+    ST.imp = { lotes, apagar: apagarIds, total, n: 0, estado: 'pronto', msg: (apagarIds ? 'Extração completa do Wisecrop. ' : '') + 'Encontrei ' + total + ' registos: ' + Object.entries(lotes).filter(([k, a]) => COLS.includes(k) && Array.isArray(a) && a.length).map(([k, a]) => a.length + ' ' + k).join(', ') + '. Os registos com o mesmo identificador são substituídos.' };
     render();
   }
   async function correrImport() {
     const I = ST.imp; if (!I || I.estado !== 'pronto') return;
     I.estado = 'a importar'; render();
-    for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { await gravar(k, o); I.n++; if (ST.db) await new Promise((r) => setTimeout(r, 40)); } }
+    if (I.apagar) for (const [k, ids] of Object.entries(I.apagar)) for (const id of ids || []) { if (ST.db) await apagar(k, id); else if (ST.data[k] && ST.data[k].has(id)) { ST.data[k].delete(id); ST.tomb[k] = ST.tomb[k] || {}; ST.tomb[k][id] = new Date().toISOString(); HOOK.gravou.forEach((f) => { try { f(k, id, true); } catch (e) {} }); } }
+    if (!ST.db) {
+      // Em lote: grava tudo de uma vez neste dispositivo e marca para a base de dados.
+      const agora = new Date().toISOString();
+      for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { const id = o.id || uid(); ST.data[k].set(id, { ...JSON.parse(JSON.stringify({ ...o, id: undefined })), id, atualizado: agora }); if (ST.tomb[k]) delete ST.tomb[k][id]; HOOK.gravou.forEach((f) => { try { f(k, id); } catch (e) {} }); I.n++; } if (I.n % 500 < arr.length) { render(); await new Promise((r) => setTimeout(r, 0)); } }
+      ls.set('tomb', ST.tomb); guardarLocal(); autoSync();
+    } else for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { await gravar(k, o); I.n++; await new Promise((r) => setTimeout(r, 40)); } }
     I.estado = 'feito'; campSel = null; render(); toast('Importação concluída: ' + I.n + ' registos.');
   }
-  const AG = (window.AG = { ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
+  const AG = (window.AG = { importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
   iniciar();
 }

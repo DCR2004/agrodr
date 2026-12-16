@@ -32,10 +32,29 @@
       entrar: (email, senha) => auth('token?grant_type=password', { email, password: senha }),
       registar: (email, senha) => auth('signup', { email, password: senha }),
       sair: () => { sess = null; guarda.gravar(null); },
+      rpc: (nome, args) => rest('rpc/' + nome, { method: 'POST', body: args || {} }),
+      // Cria a conta de outra pessoa (administrador) sem mudar a sessão de quem está ligado.
+      criarConta: async (email, senha) => { const r = await F(url + '/auth/v1/signup', { method: 'POST', headers: { apikey: chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha }) }); if (!r.ok) throw await erro(r); const j = await r.json(); return (j.user && j.user.id) || j.id; },
+      recuperar: async (email) => { const r = await F(url + '/auth/v1/recover', { method: 'POST', headers: { apikey: chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) }); if (!r.ok) throw await erro(r); },
       exploracoes: () => rest('exploracoes?select=id,nome,criado_em&order=criado_em.asc'),
       criarExploracao: async (nome) => (await rest('exploracoes', { method: 'POST', body: { nome }, headers: { Prefer: 'return=representation' } }))[0],
       membros: (exp) => rest('membros?select=user_id,papel,email&exploracao_id=eq.' + encodeURIComponent(exp)),
       convidar: (exp, email, papel) => rest('rpc/convidar', { method: 'POST', body: { exp, email_convidado: email, papel_convidado: papel || 'editor' } }),
+      // Ficheiros (Supabase Storage, contentor privado «anexos», pasta = id da exploração).
+      enviarFicheiro: async (caminho, blob, tipo) => {
+        const r = await F(url + '/storage/v1/object/anexos/' + caminho.split('/').map(encodeURIComponent).join('/'), { method: 'POST', headers: { apikey: chave, Authorization: 'Bearer ' + (await token()), 'Content-Type': tipo || blob.type || 'application/octet-stream', 'x-upsert': 'true' }, body: blob });
+        if (!r.ok) throw await erro(r);
+        return caminho;
+      },
+      obterFicheiro: async (caminho) => {
+        const r = await F(url + '/storage/v1/object/authenticated/anexos/' + caminho.split('/').map(encodeURIComponent).join('/'), { headers: { apikey: chave, Authorization: 'Bearer ' + (await token()) } });
+        if (!r.ok) throw await erro(r);
+        return r.blob();
+      },
+      apagarFicheiro: async (caminho) => {
+        const r = await F(url + '/storage/v1/object/anexos', { method: 'DELETE', headers: { apikey: chave, Authorization: 'Bearer ' + (await token()), 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [caminho] }) });
+        if (!r.ok) throw await erro(r);
+      },
       // Registos alterados no servidor depois de «desde» (ISO), por páginas de 1000.
       puxar: async (exp, desde) => {
         const out = []; let off = 0;

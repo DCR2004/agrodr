@@ -5,7 +5,7 @@ C.day = (s) => Date.parse(String(s || '').slice(0, 10) + 'T00:00:00Z');
 C.iso = (t) => new Date(t).toISOString().slice(0, 10);
 C.addDays = (s, n) => C.iso(C.day(s) + n * 864e5);
 C.CATS = ['Produtos', 'Mão de obra', 'Equipamentos', 'Serviços', 'Infraestrutura', 'Outros', 'Amortizações'];
-C.TIPOS = { pulverizacao: 'Pulverização', fertilizacao: 'Fertilização', operacao: 'Operação cultural', colheita: 'Colheita', rega: 'Rega', observacao: 'Observação', analise: 'Análise', biologico: 'Controlo biológico' };
+C.TIPOS = { observacao: 'Observação', operacao: 'Operação cultural', rega: 'Rega/Fertirrega', tanque: 'Tanque de fertirrega', contador: 'Leitura de contador', fertilizacao: 'Fertilização', plano_fert: 'Plano de fertilização', biologico: 'Controlo biológico', pulverizacao: 'Pulverização', analise: 'Análise', colheita: 'Colheita' };
 C.camp = (date, cfg) => { const s = (cfg && cfg.camp_inicio) || '10-01'; const y = +String(date).slice(0, 4); return String(date).slice(5, 10) >= s ? y : y - 1; };
 C.range = (y0, cfg) => { const s = (cfg && cfg.camp_inicio) || '10-01'; return [y0 + '-' + s, (y0 + 1) + '-' + s]; };
 C.inCamp = (date, y0, cfg) => { if (!date) return false; const [a, b] = C.range(y0, cfg); return date >= a && date < b; };
@@ -31,6 +31,8 @@ C.pesos = (ids, ix) => {
   return v.map((s) => [s, A > 0 ? C.N(ix.sub[s].area_ha) / A : 1 / v.length]);
 };
 C.custoAtv = (a, ix, st, cfg) => {
+  // Registos importados do Wisecrop: o custo vem dos itens de custo importados (evita contar duas vezes).
+  if (a.wc_custos) return { mo: 0, eq: 0, pr: 0, sv: 0, total: 0 };
   const ch = C.N(cfg && cfg.custo_hora);
   const mo = (a.trab || []).reduce((t, l) => t + C.N(l.h) * (ix.trab[l.t] && ix.trab[l.t].custo_hora != null && ix.trab[l.t].custo_hora !== '' ? C.N(ix.trab[l.t].custo_hora) : ch), 0);
   const eq = (a.maq || []).reduce((t, l) => t + C.N(l.h) * C.N(ix.maq[l.m] && ix.maq[l.m].custo_hora), 0);

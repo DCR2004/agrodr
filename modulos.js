@@ -15,7 +15,7 @@
   // ---------- catálogo SIFITO ----------
   const SIF = { meta: null, produtos: null, culturas: null, idx: null, usos: {}, erro: '', estado: 'por carregar', q: ls.get('sif_q') || '', cult: ls.get('sif_cult') || '', func: '', validos: true, sel: '', pag: 0 };
   AG.SIF = SIF;
-  const sifBase = () => { const c = cfg(); if (c.sifito_url) return String(c.sifito_url).replace(/\/?$/, '/'); if (CONF.sifito_url) return CONF.sifito_url; if (/^https?:$/.test(location.protocol) && !AG.CLAUDE) return new URL('dados/sifito/', location.href).href; return 'https://dcr2004.github.io/agrogestor/dados/sifito/'; };
+  const sifBase = () => { const c = cfg(); if (c.sifito_url) return String(c.sifito_url).replace(/\/?$/, '/'); if (CONF.sifito_url) return CONF.sifito_url; if (/^https?:$/.test(location.protocol) && !AG.CLAUDE) return new URL('dados/sifito/', location.href).href; return 'https://dcr2004.github.io/agrodr/dados/sifito/'; };
   async function sifCarregar() {
     if (SIF.estado === 'a carregar' || SIF.estado === 'pronto') return;
     SIF.estado = 'a carregar';
@@ -185,6 +185,7 @@
     REL_ST.gerando = ''; render();
   }
   AG.gerarFicheiro = gerarFicheiro;
+  AG.descarregar = descarregar;
   const fmtCel = (v, f) => { const t = REL.fmt(v, f); return f === 'eur' && typeof v === 'number' ? '<span class="' + (v < -0.005 ? 'neg' : '') + '">' + esc(t) + '</span>' : esc(t); };
   const relHtml = (rp) => (rp.kpis.length ? '<div class="kpis">' + rp.kpis.map((k) => kpi(esc(k[0]), esc(REL.kpiTxt(k)), '', typeof k[1] === 'number' && k[2] === 'eur' ? (k[1] < -0.5 ? 'neg' : '') : '')).join('') + '</div>' : '')
     + (rp.avisos || []).map((a) => '<div class="warnbox" style="margin-bottom:12px">' + esc(a) + '</div>').join('')
@@ -192,6 +193,8 @@
       if (s.tipo === 'grafico') return s.itens.length ? '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + AG.barrasDiv(s.itens.filter((x) => Number.isFinite(x[1])), (x) => x[1], (v) => (v > 0.5 && s.un.startsWith('€') ? '+' : '') + fmt0.format(v) + ' ' + s.un, (x) => x[0]) + '</section>' : '';
       return '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + (s.nota ? '<p class="mut" style="margin-top:0">' + esc(s.nota) + '</p>' : '') + (s.rows.length ? '<div class="scroll"><table class="stack"><thead><tr>' + s.cols.map((c) => '<th' + (c.f !== 'txt' && c.f !== 'data' ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + s.rows.slice(0, 500).map((r) => '<tr>' + r.map((v, i) => '<td class="' + (s.cols[i].f === 'data' ? 'd' : s.cols[i].f !== 'txt' ? 'n' : '') + '">' + fmtCel(v, s.cols[i].f) + '</td>').join('') + '</tr>').join('') + (s.tot ? '<tr class="tot">' + s.tot.map((v, i) => '<td class="' + (s.cols[i].f !== 'txt' && s.cols[i].f !== 'data' ? 'n' : '') + '"><b>' + fmtCel(v, s.cols[i].f) + '</b></td>').join('') + '</tr>' : '') + '</tbody></table></div>' + (s.rows.length > 500 ? '<p class="mut">Mostro 500 de ' + s.rows.length + ' linhas; o ficheiro tem todas.</p>' : '') : '<p class="mut">Sem registos.</p>') + '</section>';
     }).join('');
+  AG.relHtml = (rp) => relHtml(rp);
+  AG.relGerar = (id) => relAtual(id);
   const botoes = (id) => ['pdf', 'xlsx', 'csv'].map((f) => '<button class="b s' + (f === 'pdf' ? ' p' : '') + '" data-act="rel-fich" data-id="' + id + '" data-f="' + f + '"' + (REL_ST.gerando === id + f ? ' disabled' : '') + '>' + (REL_ST.gerando === id + f ? 'A gerar…' : { pdf: 'PDF', xlsx: 'Excel', csv: 'CSV' }[f]) + '</button>').join('') + (navigator.canShare ? '<button class="b s" data-act="rel-part" data-id="' + id + '">Partilhar PDF</button>' : '');
   RENDER.relatorios = () => {
     const id = REL.LISTA.some((x) => x[0] === REL_ST.id) ? REL_ST.id : 'rentabilidade';
@@ -289,6 +292,7 @@
     return ok;
   }
   AG.bdSync = bdSync;
+  AG.bdCli = cli; AG.bdConf = bdConf;
   async function bdExps() { const k = cli(); if (!k || !k.sessao) return; try { BD.exps = await k.exploracoes(); const c = bdConf(); if (c.exp) BD.membros = await k.membros(c.exp); } catch (e) { BD.erro = e.message; BD.exps = []; } render(); }
   function cardBD() {
     if (AG.ST.db) return '';
