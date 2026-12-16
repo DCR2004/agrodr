@@ -276,6 +276,7 @@
     ['prods', 'trab', 'maq'].forEach((k) => (edit[k] || []).forEach((l) => addLn(k, l)));
     if (!(edit.trab || []).length && T !== 'analise' && T !== 'observacao' && edit.id == null) {}
     d.showModal();
+    if (window.AGDR && AGDR.depoisAtv) { try { AGDR.depoisAtv(d, edit); } catch (e) { console.error(e); } }
     atualizaCalc();
   }
   function addLn(k, l) {

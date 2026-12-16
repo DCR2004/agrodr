@@ -70,6 +70,8 @@ try {
   await page.getByRole('button', { name: '+ Pulverização' }).click();
   const dlg = page.locator('#dlg');
   await dlg.locator('#subsel label', { hasText: 'Pomar Sul' }).locator('input').check();
+  ok((await dlg.locator('.abas [data-aba]').allInnerTexts()).join('|').replace(/\n/g, '').includes('Produtos'), 'o formulário tem separadores como o Wisecrop (Produtos, Mão de obra, Equipamentos, Serviços, Anexos)');
+  await dlg.locator('.abas [data-aba="produtos"]').click();
   await dlg.getByRole('button', { name: '+ Produto' }).click();
   await escolherProduto(dlg, 'Inseticida X');
   await dlg.locator('.lp .lp-q').first().fill('1');
@@ -77,11 +79,28 @@ try {
   ok((await dlg.locator('#warnbox').innerText()).includes('acima do máximo'), 'avisa dose acima do máximo ao escrever');
   await dlg.locator('.lp .lp-q').first().fill('0.3');
   ok((await dlg.locator('.lp .lp-dose').first().inputValue()) !== '', 'a dosagem por hectare acompanha a quantidade');
+  await dlg.locator('.abas [data-aba="registo"]').click();
   await dlg.locator('input[name="vento"]').fill('6');
+  await dlg.locator('.abas [data-aba="serv"]').click();
+  await dlg.locator('[data-act="le-add"][data-le="serv"]').click();
+  await dlg.locator('.le[data-le="serv"] .le-l input[data-c="nome"]').first().fill('Pulverização com atomizador');
+  await dlg.locator('.le[data-le="serv"] .le-l input[data-c="custo"]').first().fill('50');
+  await dlg.locator('.le[data-le="serv"] .le-l input[data-c="iva"]').first().fill('23');
+  await dlg.locator('.abas [data-aba="equip"]').click();
+  await dlg.locator('input[name="cal_bicos"]').fill('10');
+  await dlg.locator('input[name="cal_debito"]').fill('1.2');
+  await dlg.locator('input[name="cal_largura"]').fill('4');
+  await dlg.locator('input[name="cal_vel"]').fill('6');
+  await page.waitForTimeout(150);
+  ok((await dlg.locator('#cal-res').innerText()).includes('300 L/ha'), 'a calibração do pulverizador calcula o volume de calda (10 bicos × 1,2 L/min, 4 m, 6 km/h → 300 L/ha)');
+  await dlg.locator('.abas [data-aba="registo"]').click();
   await page.waitForTimeout(200);
   ok(!(await dlg.locator('#warnbox').innerText()).includes('acima do máximo'), 'o aviso desaparece com a dose certa');
   ok((await dlg.locator('#calcbox').innerText()).includes('IS 14 dias'), 'mostra o intervalo de segurança e a data de colheita');
-  await dlg.getByRole('button', { name: 'Guardar' }).click();
+  await dlg.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await page.waitForTimeout(300);
+  const ultPulv = await page.evaluate(() => AG.L('atv').filter((a) => a.tipo === 'pulverizacao').sort((x, y) => String(y.atualizado).localeCompare(String(x.atualizado)))[0]);
+  ok(ultPulv && ultPulv.servico === 50 && (ultPulv.serv || []).length === 1 && ultPulv.cal_bicos === 10, 'grava as linhas de serviços (custo s/ IVA no custo) e a calibração');
   await ir('#stock');
   ok(/1[,.]2\s*L/.test(await page.locator('tr', { hasText: 'Inseticida X' }).first().innerText()), 'o stock desceu com a aplicação (1,5 → 1,2 L)');
 
@@ -106,6 +125,7 @@ try {
   await ir('#atividades');
   await page.getByRole('button', { name: '+ Pulverização' }).click();
   await dlg.locator('#subsel label', { hasText: 'Pomar Sul' }).locator('input').check();
+  await dlg.locator('.abas [data-aba="produtos"]').click();
   await dlg.getByRole('button', { name: '+ Produto' }).click();
   await escolherProduto(dlg, (await page.locator('#lp-dl option').evaluateAll((os) => os.map((o) => o.value + '|' + o.label))).find((v) => /2382/.test(v) && /Os meus produtos/.test(v)).split('|')[0]);
   await dlg.locator('.lp .lp-q').first().fill('1');
@@ -131,6 +151,32 @@ try {
   ok(await lp2.locator('.lp-dose').evaluate((e) => e.classList.contains('lp-fora')), 'a dosagem fora do recomendado fica a laranja');
   await lp2.scrollIntoViewIfNeeded();
   await dlg.screenshot({ path: join(out, '4b-pulverizacao-produto.png') });
+  await dlg.getByRole('button', { name: 'Cancelar' }).click();
+  // Observação com os separadores Planta e Pragas, doenças e auxiliares (como no Wisecrop).
+  await page.getByRole('button', { name: '+ Observação' }).click();
+  const abasObs = (await dlg.locator('.abas [data-aba]').evaluateAll((bs) => bs.map((b) => b.dataset.aba))).join(',');
+  ok(abasObs === 'registo,planta,pragas,mao,equip,local,anexos', 'a observação tem os separadores Planta, Pragas, Mão de obra, Equipamentos, Localização e Anexos');
+  await dlg.locator('#subsel label', { hasText: 'Pomar Sul' }).locator('input').check();
+  await dlg.locator('.abas [data-aba="planta"]').click();
+  await dlg.locator('input[name="estado_pct"]').fill('60');
+  await dlg.locator('select[name="carencia"]').selectOption('Boro (B)');
+  await dlg.locator('.abas [data-aba="pragas"]').click();
+  await dlg.locator('[data-act="le-add"][data-le="pragas"]').click();
+  await dlg.locator('.le[data-le="pragas"] input[data-c="nome"]').first().fill('Psila-da-pereira');
+  await dlg.locator('.le[data-le="pragas"] select[data-c="nivel"]').first().selectOption('2 – médio');
+  await dlg.locator('.abas [data-aba="local"]').click();
+  await dlg.locator('input[name="geo_lat"]').fill('39.4012');
+  await dlg.locator('input[name="geo_lon"]').fill('-9.1345');
+  await dlg.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await page.waitForTimeout(300);
+  const obs = await page.evaluate(() => AG.L('atv').filter((a) => a.tipo === 'observacao').sort((x, y) => String(y.atualizado).localeCompare(String(x.atualizado)))[0]);
+  ok(obs && obs.carencia === 'Boro (B)' && obs.estado_pct === 60 && obs.pragas && obs.pragas[0].nome === 'Psila-da-pereira' && obs.geo_lat === 39.4012, 'grava a planta, as pragas por linha e a localização da observação');
+  // Análise: os parâmetros mudam com o tipo (solo, água, foliar, seiva, resíduos, fruto).
+  await page.getByRole('button', { name: '+ Análise' }).click();
+  ok((await dlg.locator('input[name="an_ph_h2o"]').count()) === 1, 'a análise de solo tem os parâmetros do Wisecrop (pH, MO, P₂O₅, K₂O, CTC…)');
+  await dlg.locator('select[name="tipo_analise"]').selectOption('Água');
+  await page.waitForTimeout(150);
+  ok((await dlg.locator('input[name="an_sodium_adsorption_ratio"]').count()) === 1 && (await dlg.locator('input[name="an_ph_h2o"]').count()) === 0, 'a análise de água mostra os seus parâmetros (SAR, bicarbonatos…)');
   await dlg.getByRole('button', { name: 'Cancelar' }).click();
 
   // Relatórios em PDF, Excel e CSV.
