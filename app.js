@@ -1,4 +1,4 @@
-// AgroGestor — interface
+// AgroDR — interface
 {
   const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'setor', 'ent', 'parc', 'zona', 'rec', 'regra', 'anexo', 'presenca', 'doc', 'wcx', 'cfg'];
   const HOOK = { gravou: [], iniciou: [] };
@@ -103,7 +103,7 @@
         if (r.status === 200) { const j = await r.json(); sha = j.sha; let txt = j.content && j.encoding === 'base64' ? b64d(j.content) : ''; if (!txt && j.size) { const rr = await ghApi(g, 'GET', null, true); txt = await rr.text(); } if (txt) juntar(JSON.parse(txt)); }
         else if (r.status !== 404) { msg = r.status === 401 ? 'token inválido ou expirado' : r.status === 403 ? 'o token não tem permissão de escrita neste repositório' : 'erro ' + r.status; break; }
         const dados = {}; COLS.forEach((c) => { dados[c] = L(c); });
-        const body = { message: 'AgroGestor: sincronização ' + new Date().toISOString().slice(0, 16).replace('T', ' '), content: b64e(JSON.stringify({ versao: 1, app: 'AgroGestor', atualizado: new Date().toISOString(), dados, tomb: ST.tomb }, null, 1)), branch: g.branch || 'main', ...(sha ? { sha } : {}) };
+        const body = { message: 'AgroDR: sincronização ' + new Date().toISOString().slice(0, 16).replace('T', ' '), content: b64e(JSON.stringify({ versao: 1, app: 'AgroDR', atualizado: new Date().toISOString(), dados, tomb: ST.tomb }, null, 1)), branch: g.branch || 'main', ...(sha ? { sha } : {}) };
         const w = await ghApi(g, 'PUT', body);
         if (w.status === 200 || w.status === 201) ok = true; else if (w.status === 409 || w.status === 422) msg = 'conflito, a tentar de novo'; else { msg = 'erro ' + w.status + ' ao gravar'; break; }
       }
@@ -182,7 +182,7 @@
     const b = $('#banner');
     const gh = ls.get('gh') || {}, gs = ls.get('ghstat');
     const bd = ls.get('sb_sess') && (ls.get('sb_conf') || {}).exp;
-    b.innerHTML = ST.mode === 'local' && bd ? '' : ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Os registos ficam guardados só neste dispositivo. Para os guardar na base de dados e os ter no telemóvel e no computador, crie a sua conta em <a href="#basedados" data-act="ir-bd">Automatismos e definições › Base de dados</a>.</div>')
+    b.innerHTML = ST.mode === 'local' && bd ? '' : ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Os registos ficam guardados só neste dispositivo. Para os guardar na base de dados e os ter no telemóvel e no computador, crie a sua conta em <a href="#basedados" data-act="ir-bd">Definições › Automatismos e conta</a>.</div>')
       : ST.mode === 'lento' ? '<div class="banner">A base de dados ainda não respondeu. Os dados podem estar incompletos.</div>'
       : ST.mode === 'erro' ? '<div class="banner">Perdeu-se a ligação à base de dados (' + esc(ST.erro) + '). Recarregue a página mais tarde.</div>' : '';
     const v = vista();
@@ -201,7 +201,7 @@
     const atv = L('atv').sort((a, b) => String(b.data).localeCompare(a.data)).slice(0, 8);
     const tar = L('tarefa').filter((t) => t.estado !== 'feita').sort((a, b) => String(a.data).localeCompare(b.data)).slice(0, 6);
     const m = meteo(), jan = C.janelas(m, c).filter((d) => d.data >= h).slice(0, 7);
-    if (!L('sub').length) return { t: 'Bem-vindo ao AgroGestor', s: 'A exploração ainda não tem subparcelas.', h: vazio('Comece pela exploração', 'Crie as subparcelas em «Subparcelas» ou importe os dados do Wisecrop em «Relatórios e dados».') + '<p class="row"><a class="b p" href="#exploracao" style="display:inline-flex;align-items:center">Criar subparcelas</a> <a class="b" href="#dados" style="display:inline-flex;align-items:center">Importar do Wisecrop</a> <button class="b" data-act="exemplo">Experimentar com dados de exemplo</button></p>' };
+    if (!L('sub').length) return { t: 'Bem-vindo ao AgroDR', s: 'A exploração ainda não tem subparcelas.', h: vazio('Comece pela exploração', 'Crie as subparcelas em «Subparcelas» ou importe os dados do Wisecrop em «Definições › Importar e cópias».') + '<p class="row"><a class="b p" href="#exploracao" style="display:inline-flex;align-items:center">Criar subparcelas</a> <a class="b" href="#dados" style="display:inline-flex;align-items:center">Importar do Wisecrop</a> <button class="b" data-act="exemplo">Experimentar com dados de exemplo</button></p>' };
     const best = r.culturas.filter((x) => x.receita > 0)[0];
     return {
       t: 'Painel da exploração', s: 'Campanha ' + C.label(y) + ' · ' + fmt2.format(r.area) + ' ha em ' + L('sub').length + ' subparcelas', ctl: campSelect(),
@@ -469,7 +469,7 @@
   // ---------- relatórios e dados ----------
   RENDER.dados = () => ({ t: 'Relatórios e dados', s: 'Exportar o caderno de campo e os relatórios, fazer cópia de segurança e importar do Wisecrop',
     h: '<div class="grid2"><section class="card"><h2>Exportar</h2><p class="mut">Ficheiros CSV abrem no Excel. A campanha é a escolhida nos outros ecrãs.</p><div class="row"><button class="b" data-act="exp" data-x="caderno">Caderno de campo (tratamentos)</button><button class="b" data-act="exp" data-x="atividades">Todas as atividades</button><button class="b" data-act="exp" data-x="rentab">Rentabilidade por subparcela</button><button class="b" data-act="exp" data-x="stock">Inventário</button><button class="b" data-act="exp" data-x="transacoes">Entradas e saídas de dinheiro</button><button class="b p" data-act="exp" data-x="backup">Cópia de segurança (JSON)</button></div><textarea id="exptxt" hidden readonly style="margin-top:10px;min-height:160px"></textarea><button class="b s" id="expcopy" hidden data-act="copiar">Copiar</button></section>'
-      + '<section class="card"><h2>Importar</h2><p class="mut">Aceita o ficheiro JSON criado pelo comando «relatório de custos Wisecrop» (subparcelas, custos, colheitas e vendas) ou uma cópia de segurança do AgroGestor. Os registos importados do Wisecrop substituem os da mesma origem, sem duplicar.</p><input type="file" id="impfile" accept=".json,application/json"><div id="impinfo" style="margin-top:10px">' + (ST.imp ? '<p>' + esc(ST.imp.msg) + '</p>' + (ST.imp.estado === 'pronto' ? '<button class="b p" data-act="importar">Importar ' + ST.imp.total + ' registos</button>' : ST.imp.estado === 'a importar' ? '<button class="b p" disabled>A importar… ' + ST.imp.n + ' de ' + ST.imp.total + '</button>' : ST.imp.estado === 'feito' ? '<button class="b" disabled>Importação concluída: ' + ST.imp.n + ' registos</button>' : '') : '') + '</div></section></div>'
+      + '<section class="card"><h2>Importar</h2><p class="mut">Aceita o ficheiro JSON criado pelo comando «relatório de custos Wisecrop» (subparcelas, custos, colheitas e vendas) ou uma cópia de segurança do AgroDR. Os registos importados do Wisecrop substituem os da mesma origem, sem duplicar.</p><input type="file" id="impfile" accept=".json,application/json"><div id="impinfo" style="margin-top:10px">' + (ST.imp ? '<p>' + esc(ST.imp.msg) + '</p>' + (ST.imp.estado === 'pronto' ? '<button class="b p" data-act="importar">Importar ' + ST.imp.total + ' registos</button>' : ST.imp.estado === 'a importar' ? '<button class="b p" disabled>A importar… ' + ST.imp.n + ' de ' + ST.imp.total + '</button>' : ST.imp.estado === 'feito' ? '<button class="b" disabled>Importação concluída: ' + ST.imp.n + ' registos</button>' : '') : '') + '</div></section></div>'
       + '<section class="card"><h2>Dados de exemplo</h2><p class="mut">Uma exploração inventada (4 subparcelas, tratamentos, colheitas e vendas) para experimentar o sistema. Os registos ficam marcados como exemplo e podem ser apagados de uma vez.</p><div class="row"><button class="b" data-act="exemplo">Carregar dados de exemplo</button><button class="b d" data-act="apagar-exemplo">Apagar dados de exemplo</button></div></section>' });
 
   // ---------- definições ----------
@@ -513,7 +513,7 @@
       ['Preço', 'Gratuito com limites; planos de 30 a 150 €/mês', 'Sem mensalidade; código aberto alojado no GitHub'],
     ];
     return { t: 'Comparação com o Wisecrop', s: 'Com base na exploração do Wisecrop com a sua conta e no site oficial (planos e novidades de 2025-2026)',
-      h: '<div class="card"><p class="mut" style="margin-top:0">Também foram estudados os sistemas livres do GitHub farmOS (registos e ativos, funcionamento offline), LiteFarm (lucro por cultura, receitas e despesas personalizadas), Ekylibre e Tania.</p><div class="scroll"><table class="stack cmp"><thead><tr><th>Área</th><th>Wisecrop</th><th>AgroGestor</th></tr></thead><tbody>' + linhas.map((l) => '<tr><td><b>' + esc(l[0]) + '</b></td><td>' + esc(l[1]) + '</td><td>' + esc(l[2]) + '</td></tr>').join('') + '</tbody></table></div><p class="mut" style="font-size:14px">O Wisecrop continua melhor em sensores, satélite, mapas, apps de campo e integração com programadores de rega. O AgroGestor ganha nas contas: liga as vendas às subparcelas, amortiza investimentos e dispara alertas a partir dos registos.</p></div>' };
+      h: '<div class="card"><p class="mut" style="margin-top:0">Também foram estudados os sistemas livres do GitHub farmOS (registos e ativos, funcionamento offline), LiteFarm (lucro por cultura, receitas e despesas personalizadas), Ekylibre e Tania.</p><div class="scroll"><table class="stack cmp"><thead><tr><th>Área</th><th>Wisecrop</th><th>AgroDR</th></tr></thead><tbody>' + linhas.map((l) => '<tr><td><b>' + esc(l[0]) + '</b></td><td>' + esc(l[1]) + '</td><td>' + esc(l[2]) + '</td></tr>').join('') + '</tbody></table></div><p class="mut" style="font-size:14px">O Wisecrop continua melhor em sensores, satélite, mapas, apps de campo e integração com programadores de rega. O AgroDR ganha nas contas: liga as vendas às subparcelas, amortiza investimentos e dispara alertas a partir dos registos.</p></div>' };
   };
 
   // ---------- eventos ----------
@@ -692,7 +692,7 @@
     if (W && W.versao && W.dados) lotes = W.dados;
     else if (window.WCI && WCI.e(W)) { const r = WCI.converter(W, S()); lotes = r.lotes; apagarIds = r.apagar; }
     else if (W && W.subparcelas && W.custos && W.colheitas) lotes = C.fromWisecrop(W);
-    if (!lotes) { ST.imp = { msg: 'Não reconheço este ficheiro: esperava a extração do Wisecrop ou uma cópia de segurança do AgroGestor.' }; render(); return; }
+    if (!lotes) { ST.imp = { msg: 'Não reconheço este ficheiro: esperava a extração do Wisecrop ou uma cópia de segurança do AgroDR.' }; render(); return; }
     const total = Object.entries(lotes).reduce((t, [k, a]) => t + (COLS.includes(k) && Array.isArray(a) ? a.length : 0), 0);
     ST.imp = { lotes, apagar: apagarIds, total, n: 0, estado: 'pronto', msg: (apagarIds ? 'Extração completa do Wisecrop. ' : '') + 'Encontrei ' + total + ' registos: ' + Object.entries(lotes).filter(([k, a]) => COLS.includes(k) && Array.isArray(a) && a.length).map(([k, a]) => a.length + ' ' + k).join(', ') + '. Os registos com o mesmo identificador são substituídos.' };
     render();

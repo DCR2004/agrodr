@@ -372,7 +372,7 @@
     });
     if (rp.assinatura !== undefined && rp.id === 'caderno') { if (y + 22 > H - M) { doc.addPage(); y = M + 4; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text('Responsável: ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text('Assinatura: ______________________________', M + (W - 2 * M) / 2, y + 8); }
     const n = doc.internal.getNumberOfPages();
-    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa('AgroGestor · ' + rp.titulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data') + ' ' + rp.gerado.slice(11, 16)), M, H - 6); doc.text('Página ' + i + ' de ' + n, W - M, H - 6, { align: 'right' }); }
+    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa('AgroDR · ' + rp.titulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data') + ' ' + rp.gerado.slice(11, 16)), M, H - 6); doc.text('Página ' + i + ' de ' + n, W - M, H - 6, { align: 'right' }); }
     return doc;
   };
 
