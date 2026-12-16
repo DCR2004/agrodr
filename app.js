@@ -270,6 +270,7 @@
     h += '<div class="full"><span class="mut" style="font-size:14px">Mão de obra (horas)</span><div class="lines" id="ltrab"></div><button type="button" class="b s" data-act="add-ln" data-l="trab" style="margin-top:6px">+ Trabalhador</button></div>';
     h += '<div class="full"><span class="mut" style="font-size:14px">Máquinas e alfaias (horas)</span><div class="lines" id="lmaq"></div><button type="button" class="b s" data-act="add-ln" data-l="maq" style="margin-top:6px">+ Máquina</button></div>';
     h += f('Serviço contratado (€)', inp('servico', 'number', 'step="any" min="0"')) + f('Notas', '<textarea name="notas">' + esc(edit.notas || '') + '</textarea>', true);
+    h += (window.AGDR && AGDR.extraAtv ? AGDR.extraAtv(edit) : '');
     h += '<div class="full calc" id="calcbox"></div><div class="full" id="warnbox"></div></div><footer>' + (edit.id ? '<button type="button" class="b d" data-act="del-atv">Apagar</button>' : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Guardar</button></footer></form>';
     d.innerHTML = h;
     ['prods', 'trab', 'maq'].forEach((k) => (edit[k] || []).forEach((l) => addLn(k, l)));
@@ -674,7 +675,7 @@
       Sx.inv.filter((v) => C.inCamp(v.data, y, c)).forEach((v) => rows.push([v.data, 'Investimento', v.cat || '', v.desc || '', sn(v.subs), '', n2(v.valor)]));
       Sx.atv.filter((a) => C.inCamp(a.data, y, c) && N(a.servico)).forEach((a) => rows.push([a.data, 'Serviço contratado', C.TIPOS[a.tipo], a.operacao || '', sn(a.subs), '', n2(a.servico)]));
       rows.splice(1, rows.length - 1, ...rows.slice(1).sort((p, q) => String(p[0]).localeCompare(q[0]))); txt = csv(rows); }
-    if (x === 'backup') { nome = 'agrogestor-copia-' + hoje() + '.json'; const o = { versao: 1, criado: new Date().toISOString(), dados: {} }; COLS.forEach((k) => { o.dados[k] = L(k); }); txt = JSON.stringify(o); }
+    if (x === 'backup') { nome = 'agrodr-copia-' + hoje() + '.json'; const o = { versao: 1, criado: new Date().toISOString(), dados: {} }; COLS.forEach((k) => { o.dados[k] = L(k); }); txt = JSON.stringify(o); }
     const conteudo = (nome.endsWith('.csv') ? '\ufeff' : '') + txt;
     if (!CLAUDE) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([conteudo], { type: nome.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'application/json' })); a.download = nome; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('Ficheiro ' + nome + ' descarregado.'); return; }
     let dl = null; try { dl = await window.claude.use('downloads'); } catch (e) { dl = null; }

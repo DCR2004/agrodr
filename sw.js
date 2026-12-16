@@ -1,5 +1,5 @@
 // AgroGestor — funciona sem rede: guarda a aplicação em cache e usa a rede quando há.
-const VERSAO = 'agrodr-v4';
+const VERSAO = 'agrodr-v5';
 const FICHEIROS = ['./', './index.html', './config.js', './agrodr-ui.js', './agrodr.js', './agrodr-wc.js', './vendor/leaflet/leaflet.css', './calc.js', './sifito-core.js', './xlsx-lite.js', './relatorios.js', './db-supabase.js', './app.js', './modulos.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(FICHEIROS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSAO).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
