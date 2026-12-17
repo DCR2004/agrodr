@@ -126,6 +126,7 @@ main{padding:18px max(2vw,14px) 64px;width:100%;max-width:1400px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
 .card{background:#fff;border-radius:2px;padding:16px 18px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .card h2,.card h3{margin-bottom:10px}
+#view .card h3{margin-top:22px}#view .card .chips+h3,#view .card>h3:first-child{margin-top:4px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid #d9ded9;border-radius:3px;padding:4px 12px;font-size:13px;background:#fff;cursor:pointer;min-height:32px;color:#666}.chip:hover{border-color:var(--g);color:var(--g)}.chip.on{background:var(--g);color:#fff;border-color:var(--g)}
 .al{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.al:last-child{border:0}
@@ -263,6 +264,14 @@ dialog:has(#fdoc){width:min(1220px,98vw)}dialog:has(#fprod){width:min(900px,96vw
 .adm-acoes{display:flex;flex-wrap:wrap;gap:8px}.adm-novo{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;padding:4px 0}
 .banner.apoio{background:#e7f1ff;border-left-color:#1c7ed6;color:#103c6b}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.5px}
 
+/* gráficos, mapa e Gantt */
+.graf{width:100%;height:auto;display:block;margin:4px 0}.graf-leg{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#5b6b62;margin:2px 0 12px}.graf-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.graf-leg i.tf-l{border:2px solid #2f6b48;background:#fff;border-radius:50%}
+#view label.lbl{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}
+.pt{display:inline-block;width:9px;height:9px;border-radius:50%;margin:1px}.pt.tf{background:#fff;border:2px solid #2f6b48;width:7px;height:7px}
+table.gantt{border-collapse:collapse;width:100%;min-width:900px}table.gantt th,table.gantt td{border:1px solid #e3e9e5;padding:4px 6px;font-size:13px;vertical-align:top}table.gantt th{background:#f3f6f4;font-weight:600;color:#4c5b52}table.gantt td:first-child{min-width:170px;background:#fbfcfb}
+.ap-mapa{height:460px;border-radius:8px;border:1px solid #dfe5e1}
+
 .toast button{background:none;border:1px solid #fff;color:#fff;border-radius:8px;min-height:36px;padding:0 10px;cursor:pointer}
 </style>
 <div id="toast" class="toast" hidden></div>
@@ -276,6 +285,7 @@ dialog:has(#fdoc){width:min(1220px,98vw)}dialog:has(#fprod){width:min(900px,96vw
 <script src="db-supabase.js"></script>
 <script src="agrodr-wc.js"></script>
 <script src="agrodr-fatura.js"></script>
+<script src="agrodr-modelos.js"></script>
 <script src="app.js"></script>
 <script src="modulos.js"></script>
 <script src="agrodr.js"></script>
@@ -286,5 +296,6 @@ dialog:has(#fdoc){width:min(1220px,98vw)}dialog:has(#fprod){width:min(900px,96vw
 <script src="agrodr-docs.js"></script>
 <script src="agrodr-contas.js"></script>
 <script src="agrodr-admin.js"></script>
+<script src="agrodr-mais.js"></script>
 </body>
 </html>

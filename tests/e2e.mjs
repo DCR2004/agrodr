@@ -311,6 +311,74 @@ try {
   ok(fot.cod === 'FT A2026/77' && fot.ps.some((p) => /Cobre 50/.test(p)) && fot.ps.some((p) => /Inseticida X/.test(p)), 'lê a fotografia da fatura (QR e OCR em ' + Math.round((Date.now() - t0) / 1000) + ' s): ' + fot.ps.join(' | '));
   await page.locator('#fdoc').getByRole('button', { name: 'Cancelar' }).click();
 
+  // ---------- menus que faltavam do Wisecrop: bioclimáticos, balanço hídrico, NDVI, armadilhas, painel/mapa/Gantt, distribuição de custos, performance ----------
+  {
+    const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'pt-PT', timezoneId: 'Europe/Lisbon' });
+    const hojeISO = new Date().toISOString().slice(0, 10);
+    const dia = (n) => new Date(Date.parse(hojeISO + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+    const tempo = () => {
+      const H = { time: [], temperature_2m: [], relative_humidity_2m: [], precipitation: [], wind_speed_10m: [], vapour_pressure_deficit: [], et0_fao_evapotranspiration: [], leaf_wetness_probability: [] }, D = { time: [], temperature_2m_max: [], temperature_2m_min: [], temperature_2m_mean: [], precipitation_sum: [], et0_fao_evapotranspiration: [], wind_speed_10m_max: [] };
+      for (let k = -92; k < 7; k++) {
+        const d = dia(k), ts = [];
+        for (let h = 0; h < 24; h++) {
+          let t = 15 + 7 * Math.sin(((h - 9) / 24) * 2 * Math.PI), rh = 70, pr = 0;
+          if (k === -12 && h < 14) { t = 12; rh = 96; }
+          if (k === -7 && h >= 6 && h < 18) { pr = 1; rh = 92; }
+          if (k <= -40 && k >= -60) t -= 9;
+          H.time.push(d + 'T' + String(h).padStart(2, '0') + ':00'); H.temperature_2m.push(Math.round(t * 10) / 10); H.relative_humidity_2m.push(rh); H.precipitation.push(pr); H.wind_speed_10m.push(8); H.vapour_pressure_deficit.push(0.8); H.et0_fao_evapotranspiration.push(h > 7 && h < 19 ? 0.3 : 0); H.leaf_wetness_probability.push(rh >= 90 ? 80 : 5); ts.push(t);
+        }
+        D.time.push(d); D.temperature_2m_max.push(Math.max(...ts)); D.temperature_2m_min.push(Math.min(...ts)); D.temperature_2m_mean.push(ts.reduce((a, b) => a + b, 0) / 24); D.precipitation_sum.push(k === -7 ? 12 : 0); D.et0_fao_evapotranspiration.push(3.3); D.wind_speed_10m_max.push(12);
+      }
+      return { hourly: H, daily: D };
+    };
+    await ctx3.route(/https:\/\/(api|archive-api)\.open-meteo\.com\/.*/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(/archive-api/.test(route.request().url()) ? { hourly: { time: [] }, daily: { time: [] } } : tempo()) }));
+    const p4 = await ctx3.newPage(); p4.on('pageerror', (e) => erros.push('erro na página (menus novos): ' + e.message));
+    await p4.goto(base); await p4.waitForSelector('#vtitle');
+    await p4.getByRole('button', { name: 'Experimentar com dados de exemplo' }).click(); await p4.waitForTimeout(800);
+    await p4.evaluate(async () => { const g = AG.ST.data.cfg.get('geral') || { id: 'geral' }; await AG.gravar('cfg', { ...g, id: 'geral', lat: 39.3, lon: -9.04 }); const d0 = C.addDays(C.range(AG.campanhaAtual(), AG.cfg())[0], 220); await AG.gravar('atv', { tipo: 'observacao', data: d0, subs: [AG.L('sub')[0].id], armadilhas: [{ armadilha: 'Delta 1', tipo: 'Leitura', praga: 'Bichado', leitura: 7 }, { armadilha: 'Delta 2', tipo: 'Leitura', praga: 'Bichado', leitura: 2 }] }); });
+    const irp = async (h2) => { await p4.evaluate((x) => { location.hash = x; }, h2); await p4.waitForTimeout(700); };
+    await irp('#bioclima'); await p4.waitForSelector('svg.graf', { timeout: 10000 });
+    ok((await p4.locator('svg.graf').count()) >= 4, 'Clima › Bioclimáticos: monitorização com temperatura, chuva/ET0, humidade/folha molhada e vento/VPD');
+    ok((await p4.locator('#navlinks, nav, body').first().innerText()).includes('Bioclimáticos e riscos'), 'o submenu novo aparece no menu Clima');
+    await p4.getByRole('button', { name: 'Frio e graus-dia' }).click(); await p4.waitForTimeout(300);
+    const frio = await p4.locator('#view .kpis').innerText();
+    ok(/Horas de frio/.test(frio) && /Unidades de frio/.test(frio) && /Graus-dia/.test(frio), 'horas de frio, unidades de Utah e calculadora de graus-dia');
+    await p4.getByRole('button', { name: 'Riscos de doenças e pragas' }).click(); await p4.waitForTimeout(300);
+    const risco = await p4.locator('#view').innerText();
+    ok(/infeção moderada|infeção grave|ligeira|moderada|grave/.test(risco) && /14/.test(risco), 'pedrado: deteta o período de molhamento de 14 h pela tabela de Mills');
+    ok(/regra dos três 10/i.test(risco) && /12 mm/.test(risco), 'míldio: deteta o dia com 12 mm e mais de 10 °C');
+    ok(/Gubler-Thomas/.test(risco) && /Bichado/.test(risco) && /°C-dia/.test(risco), 'oídio (índice de Gubler-Thomas) e bichado pelos graus-dia desde o biofix (1.ª captura)');
+    await p4.screenshot({ path: join(out, '11-bioclimaticos.png'), fullPage: true });
+    await irp('#balanco');
+    const bal = await p4.locator('#view').innerText();
+    ok(/Défice hoje/.test(bal) && /Sugestão de rega/.test(bal) && (await p4.locator('#view table tbody tr').count()) >= 3, 'Rega › Balanço hídrico por subparcela (FAO-56)');
+    await irp('#ndvi');
+    ok((await p4.locator('#view a[href*="browser.dataspace.copernicus.eu"], #topctl a[href*="browser.dataspace.copernicus.eu"]').count()) >= 1, 'Fertilização › NDVI liga ao Copernicus Browser');
+    await irp('#armadilhas');
+    const arm = await p4.locator('#view').innerText();
+    ok(/Delta 1/.test(arm) && /Bichado/.test(arm) && (await p4.locator('#view svg.graf').count()) === 1, 'Fitossanidade › Armadilhas: capturas por armadilha e semana');
+    await irp('#atvpainel');
+    ok(/Atividades por mês/.test(await p4.locator('#view').innerText()), 'Atividades › Painel');
+    await p4.getByRole('button', { name: 'Gantt' }).click(); await p4.waitForTimeout(300);
+    ok((await p4.locator('table.gantt tbody tr').count()) >= 3 && (await p4.locator('table.gantt .pt').count()) >= 3, 'Atividades › Gantt por subparcela e mês');
+    await p4.getByRole('button', { name: 'Mapa' }).click(); await p4.waitForTimeout(500);
+    ok((await p4.locator('#ap-mapa').count()) === 1, 'Atividades › Mapa');
+    await irp('#distcustos');
+    ok(/Custos aplicados/.test(await p4.locator('#view').innerText()), 'Custos › Distribuição de custos');
+    await p4.getByRole('button', { name: 'Trabalhador' }).click(); await p4.waitForTimeout(300);
+    ok(/Trabalhador A/.test(await p4.locator('#view').innerText()), 'distribuição por trabalhador');
+    await p4.getByRole('button', { name: 'Tipo de produto' }).click(); await p4.waitForTimeout(300);
+    ok(/Fitossanitário/.test(await p4.locator('#view').innerText()), 'distribuição por tipo de produto');
+    await irp('#performance');
+    ok(/Fruta colhida/.test(await p4.locator('#view').innerText()), 'Mão de Obra › Performance na colheita');
+    await p4.getByRole('button', { name: 'Receção de fruta' }).click(); await p4.waitForTimeout(300);
+    ok((await p4.locator('#view tbody tr').count()) >= 1, 'receção de fruta');
+    await p4.screenshot({ path: join(out, '12-performance.png'), fullPage: true });
+    await p4.setViewportSize({ width: 390, height: 844 });
+    for (const h2 of ['#bioclima', '#balanco', '#armadilhas', '#atvpainel', '#distcustos', '#performance', '#ndvi']) { await irp(h2); const w = await p4.evaluate(() => document.documentElement.scrollWidth); ok(w <= 391, 'sem deslocação lateral no telemóvel em ' + h2 + ' (' + w + ' px)'); }
+    await ctx3.close();
+  }
+
   // ---------- contas, administração e modo de apoio (Supabase simulado) ----------
   {
     const EXP = '0f0e0d0c-0b0a-4999-8888-777766665555';
