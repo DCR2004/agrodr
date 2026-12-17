@@ -251,6 +251,8 @@ create or replace function public.exigir_admin() returns void language plpgsql s
 begin if not public.e_admin() then raise exception 'Só um administrador pode fazer isto.'; end if; end $$;
 
 -- Utilizadores e os seus dados de acesso (as palavras-passe ficam cifradas pelo Supabase Auth e nunca são lidas).
+-- (versão completa, com o perfil, mais abaixo)
+drop function if exists public.admin_utilizadores();
 create or replace function public.admin_utilizadores()
 returns table (id uuid, email text, criado_em timestamptz, ultimo_acesso timestamptz, confirmado boolean, admin boolean, exploracoes jsonb)
 language plpgsql stable security definer set search_path = public as $$
@@ -505,3 +507,381 @@ revoke all on function public.rega_criar_dispositivo(uuid, text, text), public.r
 grant execute on function public.rega_criar_dispositivo(uuid, text, text), public.rega_renovar_token(uuid), public.rega_apagar_dispositivo(uuid),
   public.rega_enviar_comando(uuid, jsonb, text, text) to authenticated;
 grant execute on function public.rega_sincronizar(text, jsonb, jsonb, jsonb, text, boolean, jsonb) to anon, authenticated;
+
+-- =====================================================================================
+-- Utilizadores: dados pessoais e da empresa, auditoria e administração (como no Wisecrop)
+--  * as palavras-passe ficam só no Supabase Auth, cifradas (bcrypt); ninguém as lê;
+--  * cada utilizador vê e altera só o seu perfil; o administrador vê e ajuda todos;
+--  * as colunas de controlo (ativo, trocar_senha, e-mail) só mudam por funções do servidor;
+--  * tudo o que o administrador faz fica registado na auditoria, que o dono da exploração
+--    também pode consultar (sabe quando o apoio entrou nos seus dados).
+-- =====================================================================================
+create table if not exists public.perfis (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  email text,
+  nome text, apelido text, telefone text, data_nascimento date, pais text default 'Portugal', localidade text, profissao text, sobre text,
+  empresa text, empresa_nif text, nifap text, n_aplicador text, ggn text, morada text, codigo_postal text, empresa_localidade text,
+  empresa_telefone text, empresa_email text, site text, categoria text,
+  idioma text default 'pt-PT', unid_temp text default '°C', unid_vento text default 'km/h',
+  avisos_email boolean not null default true, recomendacoes_email boolean not null default true, convites_email boolean not null default true, novidades_email boolean not null default false,
+  aceitou_termos_em timestamptz,
+  ativo boolean not null default true,
+  trocar_senha boolean not null default false,
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+
+-- Valida os campos (tamanhos, NIF e e-mail) e marca a hora da alteração.
+create or replace function public.perfil_antes()
+returns trigger language plpgsql set search_path = public as $$
+declare k text; v text;
+begin
+  for k, v in select key, value from jsonb_each_text(to_jsonb(new)) loop
+    if v is not null and length(v) > (case when k = 'sobre' then 2000 else 200 end) then raise exception 'O campo % é demasiado longo.', k; end if;
+  end loop;
+  if coalesce(new.empresa_nif, '') <> '' and new.empresa_nif !~ '^[A-Z]{0,2}[0-9A-Z]{8,12}$' then raise exception 'NIF inválido.'; end if;
+  if coalesce(new.empresa_email, '') <> '' and new.empresa_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'E-mail da empresa inválido.'; end if;
+  new.atualizado_em := now();
+  return new;
+end $$;
+drop trigger if exists perfil_antes on public.perfis;
+create trigger perfil_antes before insert or update on public.perfis for each row execute function public.perfil_antes();
+
+-- Cada conta nova recebe o seu perfil (com o nome e o telefone dados ao criar a conta).
+create or replace function public.utilizador_criado()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.perfis (user_id, email, nome, apelido, telefone, aceitou_termos_em)
+  values (new.id, new.email, left(nullif(new.raw_user_meta_data->>'nome', ''), 120), left(nullif(new.raw_user_meta_data->>'apelido', ''), 120),
+          left(nullif(new.raw_user_meta_data->>'telefone', ''), 40), case when new.raw_user_meta_data ? 'termos' then now() end)
+  on conflict (user_id) do nothing;
+  return new;
+end $$;
+create or replace function public.utilizador_mudou()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.email is distinct from old.email then update public.perfis set email = new.email where user_id = new.id; update public.membros set email = new.email where user_id = new.id; end if;
+  return new;
+end $$;
+drop trigger if exists ag_utilizador_criado on auth.users;
+create trigger ag_utilizador_criado after insert on auth.users for each row execute function public.utilizador_criado();
+drop trigger if exists ag_utilizador_mudou on auth.users;
+create trigger ag_utilizador_mudou after update of email on auth.users for each row execute function public.utilizador_mudou();
+insert into public.perfis (user_id, email) select id, email from auth.users on conflict (user_id) do nothing;
+
+alter table public.perfis enable row level security;
+drop policy if exists perfil_ler on public.perfis;
+create policy perfil_ler on public.perfis for select to authenticated using (user_id = auth.uid() or public.e_admin());
+drop policy if exists perfil_mudar on public.perfis;
+create policy perfil_mudar on public.perfis for update to authenticated using (user_id = auth.uid() or public.e_admin()) with check (user_id = auth.uid() or public.e_admin());
+revoke all on public.perfis from anon, authenticated;
+grant select on public.perfis to authenticated;
+grant update (nome, apelido, telefone, data_nascimento, pais, localidade, profissao, sobre, empresa, empresa_nif, nifap, n_aplicador, ggn, morada,
+  codigo_postal, empresa_localidade, empresa_telefone, empresa_email, site, categoria, idioma, unid_temp, unid_vento, avisos_email,
+  recomendacoes_email, convites_email, novidades_email, aceitou_termos_em) on public.perfis to authenticated;
+
+-- Conta suspensa pelo administrador: deixa de ver ou gravar dados (mesmo com a sessão ainda aberta).
+create or replace function public.conta_ativa()
+returns boolean language sql stable security definer set search_path = public as $$
+  select not exists (select 1 from public.perfis p where p.user_id = auth.uid() and not p.ativo);
+$$;
+create or replace function public.e_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.conta_ativa() and exists (select 1 from public.admins a where a.user_id = auth.uid());
+$$;
+create or replace function public.e_membro(exp uuid, escrita boolean default false)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.conta_ativa() and (public.e_admin() or exists (select 1 from public.membros m where m.exploracao_id = exp and m.user_id = auth.uid()
+                 and (not escrita or m.papel in ('dono', 'editor'))));
+$$;
+create or replace function public.e_dono(exp uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.conta_ativa() and (public.e_admin() or exists (select 1 from public.membros m where m.exploracao_id = exp and m.user_id = auth.uid() and m.papel = 'dono'));
+$$;
+grant execute on function public.conta_ativa() to authenticated;
+drop policy if exists exp_ler on public.exploracoes;
+create policy exp_ler on public.exploracoes for select to authenticated using (public.conta_ativa() and (public.e_membro(id) or criado_por = auth.uid()));
+drop policy if exists exp_criar on public.exploracoes;
+create policy exp_criar on public.exploracoes for insert to authenticated with check (public.conta_ativa() and criado_por = auth.uid());
+
+-- ---------- Auditoria ----------
+create table if not exists public.auditoria (
+  id bigint generated always as identity primary key,
+  em timestamptz not null default now(),
+  quem uuid default auth.uid(),
+  quem_email text,
+  acao text not null,
+  alvo_user uuid,
+  alvo_exp uuid,
+  detalhe jsonb not null default '{}'::jsonb
+);
+create index if not exists auditoria_em on public.auditoria (em desc);
+alter table public.auditoria enable row level security;
+drop policy if exists aud_ler on public.auditoria;
+create policy aud_ler on public.auditoria for select to authenticated using (
+  public.e_admin() or alvo_user = auth.uid() or quem = auth.uid()
+  or (alvo_exp is not null and exists (select 1 from public.membros m where m.exploracao_id = alvo_exp and m.user_id = auth.uid() and m.papel = 'dono')));
+revoke all on public.auditoria from anon, authenticated;
+grant select on public.auditoria to authenticated;
+create or replace function public.auditar(p_acao text, p_user uuid default null, p_exp uuid default null, p_det jsonb default '{}'::jsonb)
+returns void language sql security definer set search_path = public as $$
+  insert into public.auditoria (quem, quem_email, acao, alvo_user, alvo_exp, detalhe)
+  values (auth.uid(), (select email from auth.users where id = auth.uid()), left(p_acao, 60), p_user, p_exp, coalesce(p_det, '{}'::jsonb));
+$$;
+revoke all on function public.auditar(text, uuid, uuid, jsonb) from public, anon, authenticated;
+
+-- Termina as sessões abertas de uma conta (o Supabase deixa de renovar o acesso).
+create or replace function public.terminar_sessoes(alvo uuid)
+returns void language plpgsql security definer set search_path = public, auth as $$
+begin
+  begin delete from auth.refresh_tokens where user_id = alvo::text; exception when undefined_table or undefined_column then null; end;
+  begin delete from auth.sessions where user_id = alvo; exception when undefined_table or undefined_column then null; end;
+end $$;
+revoke all on function public.terminar_sessoes(uuid) from public, anon, authenticated;
+
+-- Antes de apagar uma conta, as explorações que ela criou passam para outro dono (não se perdem).
+create or replace function public.passar_exploracoes(alvo uuid)
+returns void language sql security definer set search_path = public as $$
+  update public.exploracoes e set criado_por = m.user_id
+  from (select distinct on (exploracao_id) exploracao_id, user_id from public.membros where papel = 'dono' and user_id <> alvo order by exploracao_id, criado_em) m
+  where e.criado_por = alvo and m.exploracao_id = e.id;
+$$;
+revoke all on function public.passar_exploracoes(uuid) from public, anon, authenticated;
+
+-- ---------- O próprio utilizador ----------
+create or replace function public.meu_perfil()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p public.perfis;
+begin
+  if auth.uid() is null then raise exception 'Entre primeiro na sua conta.'; end if;
+  insert into public.perfis (user_id, email) values (auth.uid(), (select email from auth.users where id = auth.uid())) on conflict (user_id) do nothing;
+  select * into p from public.perfis where user_id = auth.uid();
+  return to_jsonb(p) || jsonb_build_object('admin', public.e_admin(),
+    'exploracoes', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'nome', e.nome, 'papel', m.papel) order by e.nome)
+                             from public.membros m join public.exploracoes e on e.id = m.exploracao_id where m.user_id = auth.uid()), '[]'::jsonb));
+end $$;
+create or replace function public.senha_trocada()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.perfis set trocar_senha = false where user_id = auth.uid();
+  perform public.auditar('senha alterada pelo próprio', auth.uid());
+end $$;
+create or replace function public.apagar_minha_conta(confirmacao text)
+returns text language plpgsql security definer set search_path = public, auth as $$
+declare eu uuid := auth.uid(); mail text;
+begin
+  if eu is null then raise exception 'Entre primeiro na sua conta.'; end if;
+  select email into mail from auth.users where id = eu;
+  if lower(coalesce(confirmacao, '')) <> lower(mail) then raise exception 'Escreva o seu e-mail para confirmar.'; end if;
+  if exists (select 1 from public.admins where user_id = eu) and (select count(*) from public.admins) <= 1 then raise exception 'É o único administrador: nomeie outro antes de apagar a conta.'; end if;
+  perform public.passar_exploracoes(eu);
+  perform public.auditar('conta apagada pelo próprio', eu, null, jsonb_build_object('email', mail));
+  delete from auth.users where id = eu;
+  return 'Conta apagada.';
+end $$;
+-- Pessoas com acesso a uma exploração (com nome e telefone), para o dono gerir a equipa.
+create or replace function public.equipa(exp uuid)
+returns table (user_id uuid, email text, papel text, nome text, telefone text, profissao text, desde timestamptz, ultimo_acesso timestamptz)
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not public.e_membro(exp) then raise exception 'Sem acesso a esta exploração.'; end if;
+  return query select m.user_id, coalesce(u.email::text, m.email), m.papel, trim(coalesce(p.nome, '') || ' ' || coalesce(p.apelido, '')), p.telefone, p.profissao, m.criado_em, u.last_sign_in_at
+    from public.membros m left join auth.users u on u.id = m.user_id left join public.perfis p on p.user_id = m.user_id
+    where m.exploracao_id = exp order by m.papel, 4;
+end $$;
+-- O dono muda o papel de alguém da equipa ou retira-lhe o acesso (fica sempre um dono).
+create or replace function public.equipa_papel(exp uuid, alvo uuid, papel_novo text)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  if not public.e_dono(exp) then raise exception 'Só o dono da exploração pode mudar a equipa.'; end if;
+  if coalesce(papel_novo, '') <> '' and papel_novo not in ('dono', 'editor', 'leitor') then raise exception 'Papel inválido.'; end if;
+  if (coalesce(papel_novo, '') <> 'dono') and exists (select 1 from public.membros where exploracao_id = exp and user_id = alvo and papel = 'dono')
+     and (select count(*) from public.membros where exploracao_id = exp and papel = 'dono') <= 1 then raise exception 'A exploração tem de ficar com pelo menos um dono.'; end if;
+  if coalesce(papel_novo, '') = '' then delete from public.membros where exploracao_id = exp and user_id = alvo;
+  else update public.membros set papel = papel_novo where exploracao_id = exp and user_id = alvo; end if;
+  perform public.auditar(case when coalesce(papel_novo, '') = '' then 'acesso retirado' else 'papel alterado' end, alvo, exp, jsonb_build_object('papel', papel_novo));
+  return case when coalesce(papel_novo, '') = '' then 'Acesso retirado.' else 'Papel alterado.' end;
+end $$;
+
+-- ---------- Administrador ----------
+drop function if exists public.admin_utilizadores();
+create or replace function public.admin_utilizadores()
+returns table (id uuid, email text, criado_em timestamptz, ultimo_acesso timestamptz, confirmado boolean, admin boolean, suspenso boolean, trocar_senha boolean, perfil jsonb, exploracoes jsonb)
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  perform public.exigir_admin();
+  return query
+    select u.id, u.email::text, u.created_at, u.last_sign_in_at, u.email_confirmed_at is not null,
+           exists (select 1 from public.admins a where a.user_id = u.id),
+           coalesce(not p.ativo, false) or coalesce(u.banned_until > now(), false),
+           coalesce(p.trocar_senha, false),
+           coalesce(to_jsonb(p) - 'user_id', '{}'::jsonb),
+           coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'nome', e.nome, 'papel', m.papel) order by e.nome)
+                     from public.membros m join public.exploracoes e on e.id = m.exploracao_id where m.user_id = u.id), '[]'::jsonb)
+    from auth.users u left join public.perfis p on p.user_id = u.id order by u.created_at;
+end $$;
+
+-- O administrador corrige os dados pessoais de um utilizador (só os campos do perfil).
+create or replace function public.admin_perfil(alvo uuid, dados jsonb)
+returns text language plpgsql security definer set search_path = public as $$
+declare campos text[] := array['nome', 'apelido', 'telefone', 'data_nascimento', 'pais', 'localidade', 'profissao', 'sobre', 'empresa', 'empresa_nif', 'nifap', 'n_aplicador', 'ggn', 'morada',
+  'codigo_postal', 'empresa_localidade', 'empresa_telefone', 'empresa_email', 'site', 'categoria', 'idioma', 'unid_temp', 'unid_vento'];
+  atual jsonb; novo jsonb;
+begin
+  perform public.exigir_admin();
+  if jsonb_typeof(dados) <> 'object' then raise exception 'Dados inválidos.'; end if;
+  insert into public.perfis (user_id, email) values (alvo, (select email from auth.users where id = alvo)) on conflict (user_id) do nothing;
+  select to_jsonb(p) into atual from public.perfis p where p.user_id = alvo;
+  novo := atual || (select coalesce(jsonb_object_agg(key, case when value = '""'::jsonb then 'null'::jsonb else value end), '{}'::jsonb) from jsonb_each(dados) where key = any(campos));
+  update public.perfis p set (nome, apelido, telefone, data_nascimento, pais, localidade, profissao, sobre, empresa, empresa_nif, nifap, n_aplicador, ggn, morada,
+      codigo_postal, empresa_localidade, empresa_telefone, empresa_email, site, categoria, idioma, unid_temp, unid_vento)
+    = (select r.nome, r.apelido, r.telefone, r.data_nascimento, r.pais, r.localidade, r.profissao, r.sobre, r.empresa, r.empresa_nif, r.nifap, r.n_aplicador, r.ggn, r.morada,
+      r.codigo_postal, r.empresa_localidade, r.empresa_telefone, r.empresa_email, r.site, r.categoria, r.idioma, r.unid_temp, r.unid_vento from jsonb_populate_record(null::public.perfis, novo) r)
+  where p.user_id = alvo;
+  perform public.auditar('perfil alterado pelo administrador', alvo, null, jsonb_build_object('campos', (select jsonb_agg(key) from jsonb_each(dados) where key = any(campos))));
+  return 'Dados do utilizador guardados.';
+end $$;
+
+-- Suspender ou reativar uma conta: deixa de entrar e perde o acesso aos dados de imediato.
+create or replace function public.admin_suspender(alvo uuid, sim boolean)
+returns text language plpgsql security definer set search_path = public, auth as $$
+begin
+  perform public.exigir_admin();
+  if alvo = auth.uid() then raise exception 'Não pode suspender a sua própria conta.'; end if;
+  insert into public.perfis (user_id, email) values (alvo, (select email from auth.users where id = alvo)) on conflict (user_id) do nothing;
+  update public.perfis set ativo = not sim where user_id = alvo;
+  update auth.users set banned_until = case when sim then 'infinity'::timestamptz else null end where id = alvo;
+  if sim then perform public.terminar_sessoes(alvo); end if;
+  perform public.auditar(case when sim then 'conta suspensa' else 'conta reativada' end, alvo);
+  return case when sim then 'Conta suspensa: a pessoa já não entra nem vê dados.' else 'Conta reativada.' end;
+end $$;
+
+-- Palavra-passe temporária (quando a pessoa não recebe o e-mail): fica cifrada e obriga a mudá-la ao entrar.
+create or replace function public.admin_senha_temporaria(alvo uuid, senha text)
+returns text language plpgsql security definer set search_path = public, auth, extensions as $$
+begin
+  perform public.exigir_admin();
+  if length(coalesce(senha, '')) < 10 or senha !~ '[A-Za-z]' or senha !~ '[0-9]' then raise exception 'A palavra-passe temporária precisa de pelo menos 10 caracteres, com letras e algarismos.'; end if;
+  update auth.users set encrypted_password = crypt(senha, gen_salt('bf', 10)), updated_at = now() where id = alvo;
+  if not found then raise exception 'Utilizador não encontrado.'; end if;
+  insert into public.perfis (user_id, email) values (alvo, (select email from auth.users where id = alvo)) on conflict (user_id) do nothing;
+  update public.perfis set trocar_senha = true where user_id = alvo;
+  perform public.terminar_sessoes(alvo);
+  perform public.auditar('palavra-passe temporária definida', alvo);
+  return 'Palavra-passe temporária definida. A pessoa vai ter de a mudar quando entrar.';
+end $$;
+
+create or replace function public.admin_terminar_sessoes(alvo uuid)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  perform public.exigir_admin();
+  perform public.terminar_sessoes(alvo);
+  perform public.auditar('sessões terminadas', alvo);
+  return 'Sessões terminadas: a pessoa tem de entrar de novo em todos os dispositivos.';
+end $$;
+
+-- Entrar numa exploração para ajudar (modo de apoio): fica registado e o dono vê-o na auditoria.
+create or replace function public.registar_apoio(exp uuid)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  perform public.exigir_admin();
+  if not exists (select 1 from public.exploracoes where id = exp) then raise exception 'Exploração não encontrada.'; end if;
+  perform public.auditar('modo de apoio', null, exp, jsonb_build_object('exploracao', (select nome from public.exploracoes where id = exp)));
+  return 'Modo de apoio registado.';
+end $$;
+
+create or replace function public.admin_auditoria(limite integer default 200)
+returns table (em timestamptz, quem text, acao text, alvo text, exploracao text, detalhe jsonb)
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  perform public.exigir_admin();
+  return query select a.em, coalesce(a.quem_email, 'sistema'), a.acao, (select u.email::text from auth.users u where u.id = a.alvo_user),
+    (select e.nome from public.exploracoes e where e.id = a.alvo_exp), a.detalhe
+    from public.auditoria a order by a.em desc limit greatest(1, least(coalesce(limite, 200), 2000));
+end $$;
+
+-- Estado do sistema: contas, explorações, registos, anexos e tamanho da base de dados.
+create or replace function public.admin_sistema()
+returns jsonb language plpgsql stable security definer set search_path = public, auth as $$
+declare anx jsonb := '{}'::jsonb;
+begin
+  perform public.exigir_admin();
+  begin select jsonb_build_object('ficheiros', count(*), 'bytes', coalesce(sum((metadata->>'size')::bigint), 0)) into anx from storage.objects where bucket_id = 'anexos';
+  exception when others then anx := '{}'::jsonb; end;
+  return jsonb_build_object(
+    'utilizadores', (select count(*) from auth.users),
+    'confirmados', (select count(*) from auth.users where email_confirmed_at is not null),
+    'ativos_30d', (select count(*) from auth.users where last_sign_in_at > now() - interval '30 days'),
+    'suspensos', (select count(*) from public.perfis where not ativo),
+    'admins', (select count(*) from public.admins),
+    'exploracoes', (select count(*) from public.exploracoes),
+    'registos', (select count(*) from public.registos where not apagado),
+    'registos_7d', (select count(*) from public.registos where atualizado > now() - interval '7 days'),
+    'apagados', (select count(*) from public.registos where apagado),
+    'por_colecao', (select coalesce(jsonb_object_agg(colecao, n), '{}'::jsonb) from (select colecao, count(*) n from public.registos where not apagado group by colecao) x),
+    'anexos', anx,
+    'rega_dispositivos', (select count(*) from public.rega_dispositivos),
+    'tamanho_bd', pg_database_size(current_database()),
+    'versao_pg', current_setting('server_version'),
+    'agora', now());
+end $$;
+
+-- As funções antigas do administrador passam a ficar registadas na auditoria.
+create or replace function public.admin_definir_admin(alvo uuid, sim boolean)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  perform public.exigir_admin();
+  if sim then insert into public.admins (user_id) values (alvo) on conflict do nothing; perform public.auditar('administrador acrescentado', alvo); return 'Administrador acrescentado.'; end if;
+  if (select count(*) from public.admins) <= 1 then raise exception 'Tem de ficar pelo menos um administrador.'; end if;
+  delete from public.admins where user_id = alvo; perform public.auditar('administrador retirado', alvo); return 'Administrador retirado.';
+end $$;
+create or replace function public.admin_membro(exp uuid, alvo uuid, papel_novo text)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  perform public.exigir_admin();
+  if papel_novo is null or papel_novo = '' then delete from public.membros where exploracao_id = exp and user_id = alvo; perform public.auditar('acesso retirado pelo administrador', alvo, exp); return 'Acesso retirado.'; end if;
+  if papel_novo not in ('dono', 'editor', 'leitor') then raise exception 'Papel inválido.'; end if;
+  insert into public.membros (exploracao_id, user_id, email, papel) values (exp, alvo, (select email from auth.users where id = alvo), papel_novo)
+  on conflict (exploracao_id, user_id) do update set papel = excluded.papel;
+  perform public.auditar('acesso dado pelo administrador', alvo, exp, jsonb_build_object('papel', papel_novo));
+  return 'Acesso atualizado.';
+end $$;
+create or replace function public.admin_confirmar(alvo uuid)
+returns text language plpgsql security definer set search_path = public, auth as $$
+begin
+  perform public.exigir_admin();
+  update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id = alvo;
+  perform public.auditar('conta confirmada pelo administrador', alvo);
+  return 'Conta confirmada.';
+end $$;
+create or replace function public.admin_apagar_utilizador(alvo uuid)
+returns text language plpgsql security definer set search_path = public, auth as $$
+declare mail text;
+begin
+  perform public.exigir_admin();
+  if alvo = auth.uid() then raise exception 'Não pode apagar a sua própria conta.'; end if;
+  select email into mail from auth.users where id = alvo;
+  perform public.passar_exploracoes(alvo);
+  perform public.auditar('conta apagada pelo administrador', alvo, null, jsonb_build_object('email', mail));
+  delete from auth.users where id = alvo;
+  return 'Utilizador apagado. As explorações partilhadas passaram para outro dono.';
+end $$;
+create or replace function public.admin_apagar_exploracao(exp uuid)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  perform public.exigir_admin();
+  perform public.auditar('exploração apagada pelo administrador', null, null, jsonb_build_object('exploracao', (select nome from public.exploracoes where id = exp), 'id', exp));
+  delete from public.exploracoes where id = exp;
+  return 'Exploração apagada com todos os registos.';
+end $$;
+
+revoke all on function public.meu_perfil(), public.senha_trocada(), public.apagar_minha_conta(text), public.equipa(uuid), public.equipa_papel(uuid, uuid, text),
+  public.admin_utilizadores(), public.admin_perfil(uuid, jsonb), public.admin_suspender(uuid, boolean), public.admin_senha_temporaria(uuid, text),
+  public.admin_terminar_sessoes(uuid), public.registar_apoio(uuid), public.admin_auditoria(integer), public.admin_sistema(),
+  public.admin_definir_admin(uuid, boolean), public.admin_membro(uuid, uuid, text), public.admin_confirmar(uuid), public.admin_apagar_utilizador(uuid),
+  public.admin_apagar_exploracao(uuid) from public, anon;
+grant execute on function public.meu_perfil(), public.senha_trocada(), public.apagar_minha_conta(text), public.equipa(uuid), public.equipa_papel(uuid, uuid, text),
+  public.admin_utilizadores(), public.admin_perfil(uuid, jsonb), public.admin_suspender(uuid, boolean), public.admin_senha_temporaria(uuid, text),
+  public.admin_terminar_sessoes(uuid), public.registar_apoio(uuid), public.admin_auditoria(integer), public.admin_sistema(),
+  public.admin_definir_admin(uuid, boolean), public.admin_membro(uuid, uuid, text), public.admin_confirmar(uuid), public.admin_apagar_utilizador(uuid),
+  public.admin_apagar_exploracao(uuid) to authenticated;

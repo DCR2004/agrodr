@@ -311,6 +311,98 @@ try {
   ok(fot.cod === 'FT A2026/77' && fot.ps.some((p) => /Cobre 50/.test(p)) && fot.ps.some((p) => /Inseticida X/.test(p)), 'lê a fotografia da fatura (QR e OCR em ' + Math.round((Date.now() - t0) / 1000) + ' s): ' + fot.ps.join(' | '));
   await page.locator('#fdoc').getByRole('button', { name: 'Cancelar' }).click();
 
+  // ---------- contas, administração e modo de apoio (Supabase simulado) ----------
+  {
+    const EXP = '0f0e0d0c-0b0a-4999-8888-777766665555';
+    const chamadas = [];
+    let perfil = { email: 'ana@x.pt', nome: '', apelido: '', admin: true, trocar_senha: false, exploracoes: [{ id: EXP, nome: 'Quinta Teste', papel: 'dono' }] };
+    const users = [
+      { id: 'u-1', email: 'ana@x.pt', criado_em: '2026-12-01T10:00:00Z', ultimo_acesso: '2026-12-17T09:00:00Z', confirmado: true, admin: true, suspenso: false, trocar_senha: false, perfil: { nome: 'Ana', apelido: 'Silva' }, exploracoes: [{ id: EXP, nome: 'Quinta Teste', papel: 'dono' }] },
+      { id: 'u-2', email: 'rui@x.pt', criado_em: '2026-12-02T10:00:00Z', ultimo_acesso: null, confirmado: false, admin: false, suspenso: false, trocar_senha: false, perfil: { nome: 'Rui', telefone: '912345678', empresa: 'Quinta do Rui', empresa_nif: '501964843' }, exploracoes: [] },
+    ];
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'pt-PT' });
+    await ctx2.route('https://ierdewnspoxfmbzdhzxc.supabase.co/**', async (route) => {
+      const rq = route.request(), u = new URL(rq.url()), pth = u.pathname + u.search; let corpo = null; try { corpo = rq.postDataJSON(); } catch (e) {}
+      chamadas.push({ m: rq.method(), p: pth, corpo });
+      const j = (x, st) => route.fulfill({ status: st || 200, contentType: 'application/json', body: JSON.stringify(x) });
+      const sess = { access_token: 'tok', refresh_token: 'ref', expires_in: 3600, user: { id: 'u-1', email: 'ana@x.pt' } };
+      if (/\/auth\/v1\/(signup|token)/.test(pth)) return j(sess);
+      if (/\/auth\/v1\/user/.test(pth)) return j({ id: 'u-1', email: 'ana@x.pt' });
+      if (/\/auth\/v1\/recover/.test(pth)) return j({});
+      const rpc = /\/rest\/v1\/rpc\/(\w+)/.exec(pth);
+      if (rpc) {
+        const n = rpc[1];
+        if (n === 'meu_perfil') return j(perfil);
+        if (n === 'e_admin' || n === 'ha_admin') return j(true);
+        if (n === 'admin_utilizadores') return j(users);
+        if (n === 'admin_exploracoes') return j([{ id: EXP, nome: 'Quinta Teste', criado_em: '2026-12-01T10:00:00Z', dono: 'ana@x.pt', membros: 1, registos: 3, ultima_alteracao: '2026-12-17T09:00:00Z' }]);
+        if (n === 'admin_sistema') return j({ utilizadores: 2, confirmados: 1, ativos_30d: 1, suspensos: 0, admins: 1, exploracoes: 1, registos: 3, registos_7d: 3, apagados: 0, por_colecao: { sub: 2, atv: 1 }, anexos: { ficheiros: 1, bytes: 204800 }, rega_dispositivos: 0, tamanho_bd: 12582912, versao_pg: '17.4', agora: '2026-12-17T10:00:00Z' });
+        if (n === 'admin_auditoria') return j([{ em: '2026-12-17T09:30:00Z', quem: 'ana@x.pt', acao: 'modo de apoio', alvo: null, exploracao: 'Quinta Teste', detalhe: {} }]);
+        if (n === 'equipa') return j([{ user_id: 'u-1', email: 'ana@x.pt', papel: 'dono', nome: 'Ana Silva', telefone: '', profissao: 'Produtor', ultimo_acesso: '2026-12-17T09:00:00Z' }]);
+        return j('Feito.');
+      }
+      if (/\/rest\/v1\/perfis/.test(pth) && rq.method() === 'PATCH') { perfil = { ...perfil, ...corpo }; return j([perfil]); }
+      let doApoio = false; try { doApoio = /apoio=/.test(rq.frame().url()); } catch (e) {}
+      if (/\/rest\/v1\/registos\?select=/.test(pth) && !doApoio) return j([]);
+      if (/\/rest\/v1\/registos\?select=/.test(pth)) return j([{ colecao: 'sub', id: 'apoio-s1', dados: { nome: 'Parcela do Rui', area_ha: 2 }, atualizado: '2026-12-17T08:00:00Z', apagado: false, servidor_em: '2026-12-17T08:00:00Z' }]);
+      if (/\/rest\/v1\/registos/.test(pth)) return route.fulfill({ status: 201, body: '' });
+      if (/\/rest\/v1\/exploracoes/.test(pth)) return j([{ id: EXP, nome: 'Quinta Teste', criado_em: '2026-12-01T10:00:00Z' }]);
+      return j([]);
+    });
+    const p2 = await ctx2.newPage();
+    p2.on('pageerror', (e) => erros.push('erro na página (contas): ' + e.message));
+    p2.on('dialog', (d) => d.accept());
+    await p2.goto(base + '#conta'); await p2.waitForSelector('#vtitle');
+    ok((await p2.locator('#fcentrar').count()) === 1, 'a página da conta mostra entrar, criar conta e recuperar a palavra-passe');
+    await p2.getByRole('button', { name: 'Criar conta' }).first().click();
+    const fc = p2.locator('#fccriar');
+    await fc.locator('[name="nome"]').fill('Ana'); await fc.locator('[name="apelido"]').fill('Silva'); await fc.locator('[name="email"]').fill('ana@x.pt'); await fc.locator('[name="telefone"]').fill('912000000');
+    await fc.locator('[name="senha"]').fill('abc'); await fc.locator('[name="senha"]').dispatchEvent('input');
+    ok(/Fraca/.test(await fc.locator('.pw-m').innerText()), 'mede a força da palavra-passe');
+    await fc.locator('[name="senha"]').fill('Pomar-Rocha-2026'); await fc.locator('[name="senha2"]').fill('Pomar-Rocha-2026'); await fc.locator('[name="termos"]').check();
+    await fc.getByRole('button', { name: 'Criar conta' }).click();
+    await p2.waitForSelector('.conta-cab', { timeout: 10000 });
+    const reg = chamadas.find((c) => /signup/.test(c.p));
+    ok(reg && reg.corpo.data && reg.corpo.data.nome === 'Ana' && reg.corpo.data.termos === true && reg.corpo.password === 'Pomar-Rocha-2026', 'cria a conta com os dados pessoais e a aceitação dos termos');
+    ok((await p2.locator('.itabs button').count()) === 6, 'a conta tem Perfil, Empresa, Segurança, Preferências, Equipa e Histórico');
+    await p2.locator('.itabs button', { hasText: 'A minha empresa' }).click();
+    await p2.locator('#fcempresa [name="empresa"]').fill('Quinta da Ana'); await p2.locator('#fcempresa [name="empresa_nif"]').fill('501964844');
+    await p2.locator('#fcempresa').getByRole('button', { name: 'Guardar' }).click(); await p2.waitForTimeout(300);
+    ok(!chamadas.some((c) => c.m === 'PATCH'), 'recusa um NIF com o dígito de controlo errado');
+    await p2.locator('#fcempresa [name="empresa_nif"]').fill('501964843');
+    await p2.locator('#fcempresa').getByRole('button', { name: 'Guardar' }).click(); await p2.waitForTimeout(400);
+    const pt = chamadas.find((c) => c.m === 'PATCH' && /perfis\?user_id=eq\.u-1/.test(c.p));
+    ok(pt && pt.corpo.empresa === 'Quinta da Ana' && pt.corpo.empresa_nif === '501964843' && !('ativo' in pt.corpo), 'guarda os dados da empresa no perfil (sem campos de controlo)');
+    await p2.locator('.itabs button', { hasText: 'Equipa' }).click(); await p2.waitForTimeout(300);
+    await p2.locator('#bd-exp').selectOption(EXP); await p2.waitForTimeout(800);
+    ok(/Ana Silva/.test(await p2.locator('#view').innerText()), 'mostra a equipa da exploração');
+    await p2.screenshot({ path: join(out, '8-conta.png') });
+    // administração
+    await p2.evaluate(() => { location.hash = '#admin'; }); await p2.waitForTimeout(800);
+    ok((await p2.locator('#view tbody tr', { hasText: 'rui@x.pt' }).count()) === 1 && /Quinta do Rui/.test(await p2.locator('#view').innerText()), 'o administrador vê os utilizadores com os dados pessoais');
+    await p2.locator('#view tr', { hasText: 'rui@x.pt' }).getByRole('button', { name: 'Ficha' }).click();
+    await p2.locator('#fadmuser .abas [data-aba="seguranca"]').click();
+    const bt = p2.locator('#fadmuser').getByRole('button', { name: 'Dar uma palavra-passe temporária' });
+    await bt.click(); await p2.locator('#fadmuser').getByRole('button', { name: /Confirmar: gerar/ }).click(); await p2.waitForTimeout(600);
+    const st = chamadas.find((c) => /admin_senha_temporaria/.test(c.p));
+    ok(st && st.corpo.alvo === 'u-2' && st.corpo.senha.length >= 14 && /Palavra-passe temporária/.test(await p2.locator('#fadmuser').innerText()), 'dá uma palavra-passe temporária forte e mostra-a uma vez');
+    await p2.screenshot({ path: join(out, '9-admin-ficha.png') });
+    await p2.locator('#fadmuser').getByRole('button', { name: 'Fechar' }).first().click();
+    await p2.getByRole('button', { name: /Auditoria/ }).click(); await p2.waitForTimeout(400);
+    ok(/modo de apoio/.test(await p2.locator('#view').innerText()), 'mostra a auditoria');
+    // modo de apoio: dados à parte dos deste dispositivo
+    const local0 = await p2.evaluate(() => AG.L('sub').length);
+    const p3 = await ctx2.newPage(); p3.on('pageerror', (e) => erros.push('erro na página (apoio): ' + e.message));
+    await p3.goto(base + '?apoio=' + EXP + '#exploracao'); await p3.waitForSelector('#vtitle'); await p3.waitForTimeout(2500);
+    ok(/Modo de apoio/.test(await p3.locator('#banner').innerText()) && chamadas.some((c) => /registar_apoio/.test(c.p)), 'modo de apoio com aviso e registo na auditoria');
+    ok((await p3.locator('td', { hasText: 'Parcela do Rui' }).count()) === 1, 'o modo de apoio mostra os dados da exploração do utilizador');
+    await p3.screenshot({ path: join(out, '10-apoio.png') });
+    await p3.close();
+    await p2.reload(); await p2.waitForSelector('#vtitle'); await p2.waitForTimeout(500);
+    ok((await p2.evaluate(() => AG.L('sub').length)) === local0 && !(await p2.evaluate(() => AG.L('sub').some((x) => x.id === 'apoio-s1'))), 'os dados do apoio não se misturam com os deste dispositivo');
+    await ctx2.close();
+  }
+
   await ir('#definicoes');
   ok((await page.locator('#github').count()) === 1, 'mostra a sincronização com o GitHub');
   await ir('#comparacao');

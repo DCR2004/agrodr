@@ -8,3 +8,9 @@ create table if not exists auth.users (id uuid primary key, email text, email_co
 create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant usage on schema auth to anon, authenticated;
 grant usage on schema public to anon, authenticated;
+alter table auth.users add column if not exists raw_user_meta_data jsonb default '{}'::jsonb;
+alter table auth.users add column if not exists banned_until timestamptz;
+alter table auth.users add column if not exists encrypted_password text;
+alter table auth.users add column if not exists updated_at timestamptz;
+create table if not exists auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid);
+create table if not exists auth.refresh_tokens (id bigserial primary key, user_id varchar(255), token text);

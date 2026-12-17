@@ -269,7 +269,7 @@
 
   // Base de dados PostgreSQL (Supabase).
   const BD = { conf: null, cli: null, exps: null, membros: null, estado: '', erro: '', sujos: new Set(ls.get('sb_sujos') || []), a: false };
-  const bdConf = () => { const l = ls.get('sb_conf') || {}; const sb = CONF.supabase || {}; return { url: l.url || sb.url || '', chave: l.chave || sb.chave || '', exp: l.exp || '' }; };
+  const bdConf = () => { const l = ls.get('sb_conf') || {}; const sb = CONF.supabase || {}; return { url: l.url || sb.url || '', chave: l.chave || sb.chave || '', exp: AG.APOIO ? AG.APOIO.exp : l.exp || '' }; };
   const cli = () => { const c = bdConf(); if (!c.url || !c.chave) return null; if (!BD.cli || BD.cli._u !== c.url + c.chave) { BD.cli = SB.criar({ url: c.url, chave: c.chave, guarda: { ler: () => ls.get('sb_sess'), gravar: (s) => ls.set('sb_sess', s) } }); BD.cli._u = c.url + c.chave; } return BD.cli; };
   const guardaSujos = () => ls.set('sb_sujos', [...BD.sujos]);
   AG.HOOK.gravou.push((col, id) => { if (AG.ST.db) return; BD.sujos.add(col + '|' + id); guardaSujos(); const c = bdConf(); if (c.exp && ls.get('sb_sess')) { clearTimeout(BD.t); BD.t = setTimeout(() => bdSync(true), 3000); } });
@@ -307,6 +307,7 @@
     if (!s) return h + '<form id="fbdentrar" class="grid2" style="gap:12px">' + f('email', 'E-mail', 'email') + f('senha', 'Palavra-passe', 'password') + '<div class="row"><button class="b p" type="submit" name="acao" value="entrar">Entrar</button><button class="b" type="submit" name="acao" value="registar">Criar conta</button></div></form>' + (BD.erro ? '<p class="neg">' + esc(BD.erro) + '</p>' : '') + '</section>';
     if (BD.exps == null) { BD.exps = []; bdExps(); }
     h += '<p style="font-size:14px">Ligado como <b>' + esc((s.user && s.user.email) || '') + '</b> <button class="b s" data-act="bd-sair">Sair</button></p>';
+    if (AG.APOIO) return h + '<p style="font-size:14px">Modo de apoio: ligado como <b>' + esc((s.user && s.user.email) || '') + '</b> à exploração do utilizador. As alterações vão diretamente para a conta dele.</p><div class="row"><button class="b p" data-act="bd-sync">Sincronizar agora</button></div></section>';
     h += '<div class="row" style="align-items:flex-end;gap:10px"><label style="flex:1;min-width:220px">Exploração<select id="bd-exp"><option value="">— escolher —</option>' + (BD.exps || []).map((x) => '<option value="' + esc(x.id) + '"' + (x.id === c.exp ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select></label><form id="fbdnova" class="row" style="gap:6px"><input name="nome" placeholder="Nova exploração" style="max-width:220px"><button class="b" type="submit">Criar</button></form></div>';
     if (c.exp) {
       h += '<div class="row" style="margin-top:12px"><button class="b p" data-act="bd-sync"' + (BD.a ? ' disabled' : '') + '>' + (BD.a ? 'A sincronizar…' : 'Sincronizar agora') + '</button><span class="mut" style="font-size:14px">' + (BD.sujos.size ? BD.sujos.size + ' alterações por enviar · ' : '') + (st ? 'última: ' + esc(String(st.at).slice(0, 16).replace('T', ' ')) + (st.ok ? ' (' + st.rec + ' recebidos, ' + st.env + ' enviados)' : ' · falhou: ' + esc(st.msg)) : '') + '</span></div>';
@@ -322,10 +323,11 @@
     catch (e) { BD.erro = /invalid login/i.test(e.message) ? 'E-mail ou palavra-passe errados.' : /not confirmed/i.test(e.message) ? 'Confirme primeiro o e-mail.' : e.message; }
     render();
   };
-  AG.ON.submit.fbdnova = async (f) => { const nome = f.elements.nome.value.trim(); if (!nome) return; try { const x = await cli().criarExploracao(nome); const c = ls.get('sb_conf') || {}; ls.set('sb_conf', { ...c, url: bdConf().url, chave: bdConf().chave, exp: x.id }); AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, id) => BD.sujos.add(col + '|' + id))); guardaSujos(); BD.exps = null; toast('Exploração criada. A enviar os registos deste dispositivo…'); await bdSync(false); } catch (e) { BD.erro = e.message; render(); } };
+  AG.ON.submit.fbdnova = async (f) => { const nome = f.elements.nome.value.trim(); if (!nome || AG.APOIO) return; try { const x = await cli().criarExploracao(nome); const c = ls.get('sb_conf') || {}; ls.set('sb_conf', { ...c, url: bdConf().url, chave: bdConf().chave, exp: x.id }); AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, id) => BD.sujos.add(col + '|' + id))); guardaSujos(); BD.exps = null; toast('Exploração criada. A enviar os registos deste dispositivo…'); await bdSync(false); } catch (e) { BD.erro = e.message; render(); } };
   AG.ON.submit.fbdconv = async (f) => { const c = bdConf(); try { const r = await cli().convidar(c.exp, f.elements.email.value.trim(), f.elements.papel.value); toast(String(r || 'Feito.')); BD.membros = await cli().membros(c.exp); } catch (e) { toast('Não foi possível convidar: ' + e.message); } render(); };
   AG.ON.change.push(async (e) => {
     if (e.id !== 'bd-exp') return false;
+    if (AG.APOIO) return true;
     const conf = ls.get('sb_conf') || {}; const c = bdConf();
     ls.set('sb_conf', { ...conf, url: c.url, chave: c.chave, exp: e.value });
     if (e.value) { AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, id) => BD.sujos.add(col + '|' + id))); guardaSujos(); BD.membros = null; await bdSync(false); bdExps(); }

@@ -98,7 +98,7 @@ main{padding:18px max(2vw,14px) 64px;width:100%;max-width:1400px}
   <button class="hamb" data-ui="menu" aria-label="Abrir o menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <a class="brand" href="#painel" id="brand"><span id="brandlogo"></span><span>Agro<b>DR</b></span></a>
   <nav class="apps" id="apps" aria-label="Aplicações"></nav>
-  <div class="tb-r"><a class="bell" href="#alertas" title="Notificações" id="bell"><span id="bellic"></span><span class="cnt" id="bellcnt" hidden></span></a><a class="avatar" href="#definicoes" id="avatar" title="Conta e base de dados">DR</a></div>
+  <div class="tb-r"><a class="bell" href="#alertas" title="Notificações" id="bell"><span id="bellic"></span><span class="cnt" id="bellcnt" hidden></span></a><a class="avatar" href="#conta" id="avatar" title="A minha conta">DR</a></div>
 </header>
 <div class="subbar">
   <div class="secname" id="secname"></div>
@@ -254,6 +254,15 @@ dialog label.chk{flex-direction:row;align-items:center;gap:8px;color:inherit}.ch
 dialog:has(#fdoc){width:min(1220px,98vw)}dialog:has(#fprod){width:min(900px,96vw)}
 @media (max-width:700px){.dl-cab{display:none}.dl-l,.dl-tab.serv .dl-l{grid-template-columns:1fr 1fr;min-width:0}.dl-l>input:first-child,.dl-l>select:first-child{grid-column:span 2}.dl-l button{grid-column:span 2}.dl-tab{overflow:visible}}
 
+/* contas e administração */
+.conta-f label,#fcperfil label,#fcempresa label,#fcpref label,#fcsenha label,#fcemail label,#fcapagar label,#fcconvidar label,.adm-novo label,#view .conta-f label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}
+#view label.chk{flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink);font-size:14px}#view label.chk input{width:auto;min-height:0;margin-top:3px}
+.conta-f{max-width:640px}.conta-f .grid2{gap:12px}
+.conta-cab{display:flex;align-items:center;gap:14px;padding:16px 18px;border-bottom:1px solid #e3e9e5;flex-wrap:wrap}.avatar.g{width:46px;height:46px;background:var(--g);color:#fff;border:0;font-size:16px;cursor:default}
+.pw-m{display:flex;align-items:center;gap:4px;margin:4px 0 6px;grid-column:1/-1}.pw-m i{flex:0 0 46px;height:6px;border-radius:3px;background:#e3e9e5}.pw-m i.on.n1{background:#e8590c}.pw-m i.on.n2{background:#f59f00}.pw-m i.on.n3{background:#74b816}.pw-m i.on.n4{background:#2f9e44}.pw-m span{font-size:12px;margin-left:6px}
+.adm-acoes{display:flex;flex-wrap:wrap;gap:8px}.adm-novo{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;padding:4px 0}
+.banner.apoio{background:#e7f1ff;border-left-color:#1c7ed6;color:#103c6b}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.5px}
+
 .toast button{background:none;border:1px solid #fff;color:#fff;border-radius:8px;min-height:36px;padding:0 10px;cursor:pointer}
 </style>
 <div id="toast" class="toast" hidden></div>
@@ -275,5 +284,7 @@ dialog:has(#fdoc){width:min(1220px,98vw)}dialog:has(#fprod){width:min(900px,96vw
 <script src="agrodr-form.js"></script>
 <script src="agrodr-cat.js"></script>
 <script src="agrodr-docs.js"></script>
+<script src="agrodr-contas.js"></script>
+<script src="agrodr-admin.js"></script>
 </body>
 </html>

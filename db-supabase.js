@@ -16,6 +16,8 @@
       return j;
     }
     async function token() {
+      // Outra janela do AgroDR pode já ter renovado a sessão (o Supabase só aceita cada renovação uma vez).
+      const g = guarda.ler(); if (g && g.access_token && (!sess || (g.expires_at || 0) > (sess.expires_at || 0))) sess = g;
       if (!sess) throw Object.assign(new Error('sem sessão'), { status: 401 });
       if (sess.expires_at - agora() < 60) { try { await auth('token?grant_type=refresh_token', { refresh_token: sess.refresh_token }); } catch (e) { sess = null; guarda.gravar(null); throw Object.assign(new Error('a sessão expirou, entre de novo'), { status: 401 }); } }
       return sess.access_token;
@@ -30,13 +32,36 @@
     return {
       get sessao() { return sess; },
       entrar: (email, senha) => auth('token?grant_type=password', { email, password: senha }),
-      registar: (email, senha) => auth('signup', { email, password: senha }),
+      // Criar conta com os dados pessoais (ficam no perfil) e a aceitação dos termos.
+      registar: (email, senha, dados) => auth('signup', { email, password: senha, ...(dados ? { data: dados } : {}) }),
       sair: () => { sess = null; guarda.gravar(null); },
+      // Sessão vinda da ligação do e-mail (confirmação ou recuperação da palavra-passe): #access_token=…&refresh_token=…&type=…
+      sessaoDaLigacao: async (hash) => {
+        const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+        const at = q.get('access_token'), rt = q.get('refresh_token');
+        if (!at || !rt) return null;
+        const r = await F(url + '/auth/v1/user', { headers: { apikey: chave, Authorization: 'Bearer ' + at } });
+        if (!r.ok) throw await erro(r);
+        const u = await r.json();
+        sess = { access_token: at, refresh_token: rt, expires_at: Number(q.get('expires_at')) || agora() + (Number(q.get('expires_in')) || 3600), user: { id: u.id, email: u.email } }; guarda.gravar(sess);
+        return { tipo: q.get('type') || '', user: sess.user };
+      },
+      // Alterar a palavra-passe ou o e-mail da própria conta (o e-mail novo tem de ser confirmado).
+      atualizarConta: async (campos) => {
+        const r = await F(url + '/auth/v1/user', { method: 'PUT', headers: { apikey: chave, Authorization: 'Bearer ' + (await token()), 'Content-Type': 'application/json' }, body: JSON.stringify(campos) });
+        if (!r.ok) throw await erro(r);
+        const u = await r.json(); if (sess && u && u.email && !campos.email) { sess.user = { id: u.id, email: u.email }; guarda.gravar(sess); }
+        return u;
+      },
+      // Terminar a sessão em todos os dispositivos.
+      sairTodos: async () => { try { await F(url + '/auth/v1/logout?scope=global', { method: 'POST', headers: { apikey: chave, Authorization: 'Bearer ' + (await token()) } }); } finally { sess = null; guarda.gravar(null); } },
+      perfil: () => rest('rpc/meu_perfil', { method: 'POST', body: {} }),
+      guardarPerfil: async (dados) => { const id = sess && sess.user && sess.user.id; if (!id) throw new Error('sem sessão'); return rest('perfis?user_id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: dados, headers: { Prefer: 'return=representation' } }); },
       rpc: (nome, args) => rest('rpc/' + nome, { method: 'POST', body: args || {} }),
       rest: (caminho, o) => rest(caminho, o),
       // Cria a conta de outra pessoa (administrador) sem mudar a sessão de quem está ligado.
-      criarConta: async (email, senha) => { const r = await F(url + '/auth/v1/signup', { method: 'POST', headers: { apikey: chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha }) }); if (!r.ok) throw await erro(r); const j = await r.json(); return (j.user && j.user.id) || j.id; },
-      recuperar: async (email) => { const r = await F(url + '/auth/v1/recover', { method: 'POST', headers: { apikey: chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) }); if (!r.ok) throw await erro(r); },
+      criarConta: async (email, senha, dados) => { const r = await F(url + '/auth/v1/signup', { method: 'POST', headers: { apikey: chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha, ...(dados ? { data: dados } : {}) }) }); if (!r.ok) throw await erro(r); const j = await r.json(); return (j.user && j.user.id) || j.id; },
+      recuperar: async (email, voltar) => { const r = await F(url + '/auth/v1/recover' + (voltar ? '?redirect_to=' + encodeURIComponent(voltar) : ''), { method: 'POST', headers: { apikey: chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) }); if (!r.ok) throw await erro(r); },
       exploracoes: () => rest('exploracoes?select=id,nome,criado_em&order=criado_em.asc'),
       criarExploracao: async (nome) => (await rest('exploracoes', { method: 'POST', body: { nome }, headers: { Prefer: 'return=representation' } }))[0],
       membros: (exp) => rest('membros?select=user_id,papel,email&exploracao_id=eq.' + encodeURIComponent(exp)),

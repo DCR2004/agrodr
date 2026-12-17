@@ -59,10 +59,10 @@
     ['maodeobra', 'Mão de Obra', ['maodeobra', 'recursos']],
     ['relatorios', 'Relatórios', ['relatorios']],
     ['ficheiros', 'Ficheiros', ['ficheiros']],
-    ['definicoes', 'Definições', ['exploracao', 'entidades', 'alertascfg', 'definicoes', 'admin', 'wisecrop', 'dados', 'comparacao']],
+    ['definicoes', 'Definições', ['conta', 'exploracao', 'entidades', 'alertascfg', 'definicoes', 'admin', 'wisecrop', 'dados', 'comparacao']],
     ['assistente', 'Assistente', ['assistente']],
   ];
-  AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Horas e presenças', recursos: 'Equipa e máquinas', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos e conta', wisecrop: 'Dados do Wisecrop', dados: 'Importar e cópias', comparacao: 'Comparação com o Wisecrop', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
+  AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', conta: 'A minha conta', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Horas e presenças', recursos: 'Equipa e máquinas', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos e conta', wisecrop: 'Dados do Wisecrop', dados: 'Importar e cópias', comparacao: 'Comparação com o Wisecrop', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
   const aberto = () => { try { return JSON.parse(localStorage.getItem('ag:menu_aberto')) || {}; } catch (e) { return {}; } };
   AGDR.navs = (VIEWS, v, nAl) => {
     const existe = new Set(VIEWS.map((x) => x[0]));

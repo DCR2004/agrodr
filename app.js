@@ -23,7 +23,13 @@
   const DEF = { camp_inicio: '10-01', custo_hora: 7.5, janela_dias: 10, reparticao: 'nao', invest_modo: 'amortizar', localidade: 'Lisboa, Portugal', vento_max: 15, temp_max: 28, geada: 1, validade_dias: 30, manut_aviso_h: 10, frio_inicio: '11-01', gd_inicio: '03-01', lat: '', lon: '', auto: {} };
   const cfg = () => ({ ...DEF, ...(ST.data.cfg.get('geral') || {}), auto: { ...((ST.data.cfg.get('geral') || {}).auto || {}) } });
   const meteo = () => ST.data.cfg.get('meteo') || null;
-  const ls = { get(k) { try { return JSON.parse(localStorage.getItem('ag:' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('ag:' + k, JSON.stringify(v)); } catch (e) {} } };
+  // Modo de apoio (administrador): ?apoio=<id da exploração>. Os dados dessa exploração ficam numa cópia à parte,
+  // sem tocar nos registos deste dispositivo, e cada alteração vai direta para a conta do utilizador.
+  const APOIO = (() => { const m = /[?&]apoio=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:&|$)/i.exec(location.search); return m ? { exp: m[1].toLowerCase() } : null; })();
+  const ISOLADO = /^(tomb|sb_sujos|sb_stat|sb_desde_.*|gh|ghstat|local|camp)$/;
+  const lsK = (k) => 'ag:' + (APOIO && ISOLADO.test(k) ? 'apoio_' + APOIO.exp + '_' + k : k);
+  const ls = { get(k) { try { return JSON.parse(localStorage.getItem(lsK(k))); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(lsK(k), JSON.stringify(v)); } catch (e) {} } };
+  const IDB_LOCAL = APOIO ? 'apoio:' + APOIO.exp : 'local';
   let campSel = ls.get('camp');
   // Registos locais em IndexedDB (sem o limite de 5 MB do localStorage).
   const IDB = { db: null,
@@ -56,12 +62,12 @@
       }
     }
     let saved = null;
-    try { saved = await IDB.get('local'); } catch (e) { saved = null; }
+    try { saved = await IDB.get(IDB_LOCAL); } catch (e) { saved = null; }
     let migrar = false;
     if (!saved) { saved = ls.get('local') || {}; migrar = Object.keys(saved).length > 0; }
     ST.mode = 'local';
     if (migrar) setTimeout(() => guardarLocal(), 500);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && tGuardar) { clearTimeout(tGuardar); tGuardar = null; const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); IDB.set('local', o).catch(() => {}); } });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && tGuardar) { clearTimeout(tGuardar); tGuardar = null; const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); IDB.set(IDB_LOCAL, o).catch(() => {}); } });
     COLS.forEach((c) => { ST.data[c] = new Map(Object.entries(saved[c] || {})); });
     ST.tomb = ls.get('tomb') || {};
     render();
@@ -70,7 +76,7 @@
     if (!CLAUDE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   let tGuardar = null;
-  function guardarLocal() { clearTimeout(tGuardar); tGuardar = setTimeout(() => { const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); IDB.set('local', o).then(() => { try { localStorage.removeItem('ag:local'); } catch (e) {} }, () => ls.set('local', o)); }, 150); }
+  function guardarLocal() { clearTimeout(tGuardar); tGuardar = setTimeout(() => { const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); IDB.set(IDB_LOCAL, o).then(() => { try { localStorage.removeItem(lsK('local')); } catch (e) {} }, () => ls.set('local', o)); }, 150); }
   // ---------- sincronização com um repositório GitHub ----------
   const b64e = (str) => { const by = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000)); return btoa(bin); };
   const b64d = (b) => new TextDecoder().decode(Uint8Array.from(atob(String(b).replace(/\s/g, '')), (c) => c.charCodeAt(0)));
@@ -182,7 +188,7 @@
     const b = $('#banner');
     const gh = ls.get('gh') || {}, gs = ls.get('ghstat');
     const bd = ls.get('sb_sess') && (ls.get('sb_conf') || {}).exp;
-    b.innerHTML = ST.mode === 'local' && bd ? '' : ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Os registos ficam guardados só neste dispositivo. Para os guardar na base de dados e os ter no telemóvel e no computador, crie a sua conta em <a href="#basedados" data-act="ir-bd">Definições › Automatismos e conta</a>.</div>')
+    b.innerHTML = APOIO ? '<div class="banner apoio"><b>Modo de apoio</b> · está a ver e a editar a exploração «' + esc(APOIO.nome || 'do utilizador') + '»' + (APOIO.dono ? ' de ' + esc(APOIO.dono) : '') + '. As alterações gravam-se diretamente na conta do utilizador e ficam registadas. <a href="' + esc(location.pathname) + '#admin" data-act="apoio-sair">Sair do modo de apoio</a></div>' + (APOIO.erro ? '<div class="banner">' + esc(APOIO.erro) + '</div>' : '') : ST.mode === 'local' && bd ? '' : ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Os registos ficam guardados só neste dispositivo. Para os guardar na base de dados e os ter no telemóvel e no computador, crie a sua conta em <a href="#basedados" data-act="ir-bd">Definições › Automatismos e conta</a>.</div>')
       : ST.mode === 'lento' ? '<div class="banner">A base de dados ainda não respondeu. Os dados podem estar incompletos.</div>'
       : ST.mode === 'erro' ? '<div class="banner">Perdeu-se a ligação à base de dados (' + esc(ST.erro) + '). Recarregue a página mais tarde.</div>' : '';
     const v = vista();
@@ -720,6 +726,6 @@
     } else for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { await gravar(k, o); I.n++; await new Promise((r) => setTimeout(r, 40)); } }
     I.estado = 'feito'; campSel = null; render(); toast('Importação concluída: ' + I.n + ' registos.');
   }
-  const AG = (window.AG = { importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
+  const AG = (window.AG = { APOIO, importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
   iniciar();
 }
