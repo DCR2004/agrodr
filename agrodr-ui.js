@@ -34,6 +34,13 @@
     menu: 'M4 6h16M4 12h16M4 18h16',
     recomendacao: 'M5 4h10l4 4v12H5zM14 4v5h5M8 13l2 2 5-5',
     sair: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+    catalogos: 'M4 4h5v16H4zM9 4h4v16H9zM14.6 5.3l3.9-1.1 3.9 15.4-3.9 1.1zM6 8h1M11 8h0M6 16h1',
+    armadilha: 'M3 18 12 5l9 13zM7.5 18 12 11.5l4.5 6.5M12 5V2.5M9 21h6',
+    planta: 'M12 21v-9M12 12c0-4 3-7 8-7 0 5-3 7-8 7zM12 14.5c0-3-2.5-5.5-7-5.5 0 4 2.5 5.5 7 5.5zM8 21h8',
+    semente: 'M12 3c4 3 6 7 6 10a6 6 0 0 1-12 0c0-3 2-7 6-10zM12 9v10M12 13l-2.5-2M12 16l2.5-2',
+    caixa: 'M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9M7.5 5.2l9 4.6',
+    fatura: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3.5',
+    ler: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 12h10M9 8.5h6M9 15.5h6',
   };
   AGDR.ICON = (k, s, cls) => '<svg class="ic ' + (cls || '') + '" width="' + (s || 22) + '" height="' + (s || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (P[k] || P.atividades) + '"/></svg>';
   AGDR.LOGO = '<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#fff"/><path d="M9 22c0-8 5-13 14-13-0 9-5 14-14 13z" fill="#37a864"/><path d="M9 22l8-8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M7 25h18" stroke="#2b7a4b" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -45,16 +52,17 @@
     ['clima', 'Clima', ['clima']],
     ['rega', 'Rega', ['rega']],
     ['fertilizacao', 'Fertilização', ['fertilizacao']],
-    ['fitossanidade', 'Fitossanidade', ['fitossanidade', 'recomendacoes', 'sifito']],
+    ['fitossanidade', 'Fitossanidade', ['fitossanidade', 'recomendacoes']],
     ['atividades', 'Atividades de Campo', ['atividades', 'tarefas', 'rastreio']],
-    ['custos', 'Custos', ['rentabilidade', 'custos', 'vendas', 'stock', 'documentos']],
+    ['custos', 'Custos', ['rentabilidade', 'custos', 'documentos', 'vendas', 'stock']],
+    ['catalogos', 'Catálogos', ['catalogos', 'sifito']],
     ['maodeobra', 'Mão de Obra', ['maodeobra', 'recursos']],
     ['relatorios', 'Relatórios', ['relatorios']],
     ['ficheiros', 'Ficheiros', ['ficheiros']],
     ['definicoes', 'Definições', ['exploracao', 'entidades', 'alertascfg', 'definicoes', 'admin', 'wisecrop', 'dados', 'comparacao']],
     ['assistente', 'Assistente', ['assistente']],
   ];
-  AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Documentos', maodeobra: 'Horas e presenças', recursos: 'Equipa e máquinas', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos e conta', wisecrop: 'Dados do Wisecrop', dados: 'Importar e cópias', comparacao: 'Comparação com o Wisecrop', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
+  AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Horas e presenças', recursos: 'Equipa e máquinas', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos e conta', wisecrop: 'Dados do Wisecrop', dados: 'Importar e cópias', comparacao: 'Comparação com o Wisecrop', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
   const aberto = () => { try { return JSON.parse(localStorage.getItem('ag:menu_aberto')) || {}; } catch (e) { return {}; } };
   AGDR.navs = (VIEWS, v, nAl) => {
     const existe = new Set(VIEWS.map((x) => x[0]));

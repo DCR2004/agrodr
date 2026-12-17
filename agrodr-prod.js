@@ -167,6 +167,14 @@
   const recalcTodas = () => document.querySelectorAll('#lprods .lp').forEach((r) => recalc(r));
 
   // laranja quando a dose ou a concentração saem do autorizado (como no Wisecrop)
+  // doses recomendadas da ficha do catálogo (fertilizantes, auxiliares…), na unidade do produto
+  function limCatalogo(P) {
+    const u = P.unidade || '';
+    const fH = { 'kg/ha>kg': 1, 'g/ha>kg': 0.001, 'g/ha>g': 1, 'kg/ha>g': 1000, 'L/ha>L': 1, 'mL/ha>L': 0.001, 'mL/ha>mL': 1, 'L/ha>mL': 1000, 'un/ha>un': 1 }[(P.dose_un || '') + '>' + u];
+    const fC = { 'kg/100L>kg': 1, 'g/100L>kg': 0.001, 'g/100L>g': 1, 'L/100L>L': 1, 'mL/100L>L': 0.001, 'mL/100L>mL': 1, 'g/L>kg': 0.1, 'g/L>g': 100, 'mL/L>L': 0.1, 'mL/L>mL': 100 }[(P.conc_un || '') + '>' + u];
+    const fx = (a, b, f) => { const x = N(a), y = N(b); if (!f || (!x && !y)) return null; return [(x || y) * f, (y || x) * f]; };
+    return { ha: fx(P.dose_min, P.dose_max, fH), hl: fx(P.conc_min, P.conc_max, fC) };
+  }
   function marcar(row, cx) {
     cx = cx || ctx(); if (!cx) return;
     const P = prodDe(row.querySelector('.lp-p').value);
@@ -175,10 +183,11 @@
     if (!P) return;
     const st = C.stock(AG.S())[P.id];
     if (st && N(qEl.value) > st.stock + 1e-9 && !(AG.edit || {}).id) { qEl.classList.add('lp-fora'); qEl.title = 'Mais do que o stock (' + nf(st.stock) + ' ' + (P.unidade || '') + ').'; }
-    const R = usosPara(P, cx); if (!R || !R.lista.length) return;
+    const fora = (el, r) => { const v = N(el.value); if (!el.value || !r || !v) return; if (v < r[0] * 0.999 || v > r[1] * 1.001) { el.classList.add('lp-fora'); el.title = 'Fora do recomendado (' + nf(r[0]) + (r[1] !== r[0] ? ' a ' + nf(r[1]) : '') + ').'; } };
+    const R = usosPara(P, cx);
+    if (!R || !R.lista.length) { const lc = limCatalogo(P); fora(dEl, lc.ha); fora(cEl, lc.hl); return; }
     const sel = R.lista.filter((u) => chaveUso(u) === row.dataset.uso);
     const lim = limites(sel.length ? sel : R.lista, P.unidade);
-    const fora = (el, r) => { const v = N(el.value); if (!el.value || !r || !v) return; if (v < r[0] * 0.999 || v > r[1] * 1.001) { el.classList.add('lp-fora'); el.title = 'Fora do recomendado (' + nf(r[0]) + (r[1] !== r[0] ? ' a ' + nf(r[1]) : '') + ').'; } };
     fora(dEl, lim.ha); fora(cEl, lim.hl);
   }
 

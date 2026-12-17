@@ -9,7 +9,7 @@ import { extname, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
-const tipos = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const tipos = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.mjs': 'text/javascript', '.pdf': 'application/pdf', '.gz': 'application/gzip', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.css': 'text/css' };
 let servidor, base = process.argv[2];
 const out = join(raiz, 'tests', 'out');
 await mkdir(out, { recursive: true });
@@ -241,13 +241,83 @@ try {
   await ir('#exploracao');
   ok((await page.locator('td', { hasText: 'Pereiras B' }).count()) === 1, 'os dados ficam guardados depois de recarregar');
 
+  // ---------- catálogos ----------
+  await ir('#catalogos');
+  ok((await page.locator('.itabs button').count()) === 7, 'catálogos com os 7 separadores do Wisecrop');
+  ok((await page.locator('#view tr', { hasText: 'Cobre 50' }).count()) === 1, 'fitossanitários do catálogo próprio');
+  await page.locator('.itabs button', { hasText: 'Fertilizantes' }).click();
+  await page.waitForTimeout(200);
+  await page.getByRole('button', { name: 'Novo fertilizante' }).click();
+  const fp = page.locator('#fprod');
+  await fp.locator('[name="nome"]').fill('Adubo teste 20-10-10');
+  await fp.locator('[name="subtipo"]').fill('NPK');
+  await fp.locator('.abas [data-aba="comp"]').click();
+  await fp.locator('[name="n"]').fill('20'); await fp.locator('[name="p2o5"]').fill('10'); await fp.locator('[name="k2o"]').fill('10');
+  await fp.locator('.abas [data-aba="doses"]').click();
+  await fp.locator('[name="dose_min"]').fill('100'); await fp.locator('[name="dose_max"]').fill('200'); await fp.locator('[name="dose_un"]').selectOption('kg/ha');
+  await fp.getByRole('button', { name: 'Guardar' }).click();
+  await page.waitForTimeout(400);
+  const linhaAdubo = await page.locator('#view tr', { hasText: 'Adubo teste' }).first().innerText();
+  ok(/20/.test(linhaAdubo) && /100 - 200 kg\/ha/.test(linhaAdubo), 'ficha do fertilizante com composição e doses (' + linhaAdubo.replace(/\s+/g, ' ') + ')');
+  await page.locator('.itabs button', { hasText: 'Fitossanitários' }).click();
+  await page.getByRole('button', { name: 'Todo o catálogo SIFITO' }).click();
+  await page.waitForTimeout(500);
+  ok((await page.locator('#view tbody tr').count()) > 3, 'o separador dos fitossanitários mostra o catálogo SIFITO');
+  await page.screenshot({ path: join(out, '5-catalogos.png'), fullPage: true });
+
+  // ---------- fatura de compra com vários produtos, lida do PDF ----------
+  await ir('#documentos');
+  await page.getByRole('button', { name: '+ Compra' }).click();
+  const fd = page.locator('#fdoc');
+  await fd.locator('#fat-file').setInputFiles(join(raiz, 'tests', 'fixtures', 'fatura-exemplo.pdf'));
+  await page.waitForFunction(() => document.querySelectorAll('#fdoc .dl-l.lida').length >= 3, null, { timeout: 30000 });
+  const vv = async (k) => fd.locator('[name="' + k + '"]').inputValue();
+  ok((await vv('codigo')) === 'FT A2026/77' && (await vv('nif')) === '501964843' && (await vv('data')) === '2026-12-05' && (await vv('atcud')) === 'ABCD1234-77', 'lê o código QR: número, NIF, data e ATCUD');
+  ok(/AGRO EXEMPLO/.test(await vv('entidade')) && (await vv('data_venc')) === '2027-01-04', 'lê o fornecedor e o vencimento do texto');
+  const prodsLidos = await fd.locator('.dl-l[data-t="linhas"] [data-k="produto"]').evaluateAll((xs) => xs.map((x) => x.value));
+  ok(prodsLidos.length === 2 && /Cobre 50/.test(prodsLidos[0]) && /Inseticida X/.test(prodsLidos[1]), 'reconhece os produtos do catálogo (' + prodsLidos.join(' | ') + ')');
+  ok((await fd.locator('.dl-l[data-t="linhas"]').first().locator('[data-k="lote"]').inputValue()) === 'CB2611', 'lê o lote');
+  ok((await fd.locator('.dl-l[data-t="servicos"] [data-k="desc"]').inputValue()) === 'Portes de envio', 'separa os serviços (portes)');
+  ok(/Confere com a fatura/.test(await fd.locator('#doc-tot').innerText()), 'o total confere com o código QR');
+  ok(/fatura-exemplo\.pdf/.test(await fd.locator('.aba-p[data-aba="anx"]').innerText()), 'a fatura fica para anexar');
+  await page.screenshot({ path: join(out, '6-fatura-produtos.png') });
+  await fd.locator('.abas [data-aba="doc"]').click();
+  await page.screenshot({ path: join(out, '6-fatura-documento.png') });
+  const stock0 = await page.evaluate(() => C.stock(AG.S())['ex-p1'].stock);
+  await fd.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await page.waitForTimeout(1200);
+  const r = await page.evaluate((s0) => { const d = AG.L('doc').find((x) => x.codigo === 'FT A2026/77'); const cs = AG.L('compra').filter((c) => c.doc_id === d.id); return { cs: cs.length, stock: C.stock(AG.S())['ex-p1'].stock - s0, custo: AG.L('custo').filter((c) => c.doc_id === d.id).map((c) => c.valor), anx: AGDR.ANX.de('doc', d.id).length, ent: AG.L('ent').some((e) => e.nif === '501964843'), alias: (AG.S().prod.find((p) => p.id === 'ex-p1').nomes_fat || []).join('|'), id: d.id }; }, stock0);
+  ok(r.cs === 2 && r.stock === 50, 'cria as compras do documento e o stock sobe (2 sacos de 25 kg = ' + r.stock + ' kg)');
+  ok(r.custo.join() === '10' && r.anx === 1 && r.ent, 'cria o custo dos portes, o fornecedor e anexa a fatura');
+  ok(/Cobre 50 - saco 25 kg/.test(r.alias), 'aprende o nome do produto usado pelo fornecedor');
+  await page.evaluate(() => { const s = document.querySelector('#topctl select'); if (s) { const o = [...s.options].find((x) => x.textContent === "2026/2027"); if (o) { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); } } });
+  await page.waitForTimeout(300);
+  ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 1, 'documento na lista da campanha');
+  await page.screenshot({ path: join(out, '7-documentos.png') });
+  await page.evaluate((id) => AGDR.abrirDoc(AG.ST.data.doc.get(id)), r.id);
+  await page.locator('#fdoc').getByRole('button', { name: 'Apagar' }).click();
+  await page.waitForTimeout(800);
+  ok(await page.evaluate((id) => !AG.L('compra').some((c) => c.doc_id === id) && !AG.ST.data.doc.get(id), r.id), 'apagar o documento apaga as compras que criou');
+  await page.getByRole('button', { name: 'Desfazer' }).click();
+  await page.waitForTimeout(800);
+  ok(await page.evaluate((id) => AG.L('compra').filter((c) => c.doc_id === id).length === 2, r.id), '«Desfazer» repõe o documento e as compras');
+
+  // a mesma fatura em fotografia: código QR e OCR no dispositivo
+  await page.getByRole('button', { name: '+ Compra' }).click();
+  const t0 = Date.now();
+  await page.locator('#fdoc #fat-file').setInputFiles(join(raiz, 'tests', 'fixtures', 'fatura-exemplo.png'));
+  await page.waitForFunction(() => document.querySelectorAll('#fdoc .dl-l.lida').length >= 2 || /Não consegui/.test((document.querySelector('#fat-est') || {}).textContent || ''), null, { timeout: 180000 });
+  const fot = await page.evaluate(() => ({ cod: document.querySelector('#fdoc [name="codigo"]').value, ps: [...document.querySelectorAll('#fdoc .dl-l[data-t="linhas"] [data-k="produto"]')].map((x) => x.value) }));
+  ok(fot.cod === 'FT A2026/77' && fot.ps.some((p) => /Cobre 50/.test(p)) && fot.ps.some((p) => /Inseticida X/.test(p)), 'lê a fotografia da fatura (QR e OCR em ' + Math.round((Date.now() - t0) / 1000) + ' s): ' + fot.ps.join(' | '));
+  await page.locator('#fdoc').getByRole('button', { name: 'Cancelar' }).click();
+
   await ir('#definicoes');
   ok((await page.locator('#github').count()) === 1, 'mostra a sincronização com o GitHub');
   await ir('#comparacao');
   ok((await page.locator('table.cmp tbody tr').count()) >= 18, 'mostra a comparação com o Wisecrop');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const h of ['#painel', '#rentabilidade', '#atividades', '#stock', '#sifito', '#relatorios', '#rega', '#fitossanidade']) {
+  for (const h of ['#painel', '#rentabilidade', '#atividades', '#stock', '#sifito', '#relatorios', '#rega', '#fitossanidade', '#catalogos', '#documentos']) {
     await ir(h);
     const w = await page.evaluate(() => document.documentElement.scrollWidth);
     ok(w <= 391, 'sem deslocação lateral no telemóvel em ' + h + ' (' + w + ' px)');

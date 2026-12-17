@@ -21,6 +21,14 @@ C.stock = (S) => {
   (S.prod || []).forEach((p) => { const si = C.N(p.stock_inicial); m[p.id] = { p, ent: si, val: si * C.N(p.preco_ref), sai: 0 }; });
   (S.compra || []).forEach((c) => { const r = m[c.prod]; if (r) { r.ent += C.N(c.q); r.val += C.N(c.valor); } });
   (S.atv || []).forEach((a) => (a.prods || []).forEach((l) => { const r = m[l.p]; if (r) r.sai += C.N(l.q); }));
+  // documentos do AgroDR: as compras já entram acima; transferências, acertos e saídas (venda, revenda, desperdício…) entram aqui
+  (S.doc || []).forEach((d) => {
+    if (!d.ger) return;
+    const ent = d.mov === 'Entrada', tm = d.tipo_mov || (ent ? 'Compra' : 'Venda');
+    if (ent && /^(Compra|Nota de crédito)$/.test(tm)) return;
+    const entra = ent || /^Nota de crédito$/.test(tm);
+    (d.linhas || []).forEach((l) => { const r = m[l.p]; if (!r) return; const q = C.N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade); if (entra) { r.ent += q; r.val += ent ? C.N(l.valor) : 0; } else r.sai += q; });
+  });
   Object.values(m).forEach((r) => { r.stock = r.ent - r.sai; r.pm = r.ent > 0 && r.val > 0 ? r.val / r.ent : C.N(r.p.preco_ref); r.valor = Math.max(0, r.stock) * r.pm; });
   return m;
 };

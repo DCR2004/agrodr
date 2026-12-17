@@ -1,0 +1,2 @@
+tesseract.js 5.1.1 e tesseract.js-core 5.1.1 (Apache-2.0) — https://github.com/naptha/tesseract.js
+por.traineddata (tessdata_best int, Apache-2.0) — https://github.com/naptha/tessdata (@tesseract.js-data/por 1.0.0, 4.0.0_best_int)

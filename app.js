@@ -124,13 +124,13 @@
     agendar();
     return id;
   }
-  async function apagar(col, id) {
+  async function apagar(col, id, silencioso) {
     const old = ST.data[col].get(id);
     ST.data[col].delete(id);
     if (ST.db) { try { await ST.db.doc(col + '/' + id).delete(); } catch (e) { toast('Não foi possível apagar.'); } } else { ST.tomb[col] = ST.tomb[col] || {}; ST.tomb[col][id] = new Date().toISOString(); ls.set('tomb', ST.tomb); guardarLocal(); autoSync(); }
     HOOK.gravou.forEach((f) => { try { f(col, id, true); } catch (e) {} });
     agendar();
-    if (old) toast('Registo apagado.', 'Desfazer', () => gravar(col, old));
+    if (old && !silencioso) toast('Registo apagado.', 'Desfazer', () => gravar(col, old));
   }
   let tmr = null;
   function agendar() { if (tmr) return; tmr = requestAnimationFrame(() => { tmr = null; const ae = document.activeElement; if (ae && $('#view').contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) { ae.addEventListener('blur', agendar, { once: true }); return; } render(); }); }
@@ -699,6 +699,7 @@
     let lotes = null, apagarIds = null;
     if (W && W.versao && W.dados) lotes = W.dados;
     else if (window.WCI && WCI.e(W)) { const r = WCI.converter(W, S()); lotes = r.lotes; apagarIds = r.apagar; }
+    else if (window.WCI && WCI.eCat && WCI.eCat(W)) { lotes = WCI.catalogo(W, S()).lotes; }
     else if (W && W.subparcelas && W.custos && W.colheitas) lotes = C.fromWisecrop(W);
     if (!lotes) { ST.imp = { msg: 'Não reconheço este ficheiro: esperava a extração do Wisecrop ou uma cópia de segurança do AgroDR.' }; render(); return; }
     const total = Object.entries(lotes).reduce((t, [k, a]) => t + (COLS.includes(k) && Array.isArray(a) ? a.length : 0), 0);

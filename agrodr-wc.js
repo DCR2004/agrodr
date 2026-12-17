@@ -163,5 +163,58 @@
     const resumo = Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.length]));
     return { lotes: out, apagar, resumo };
   };
+  // Catálogo próprio extraído do Wisecrop com as fichas completas: { criado, fito: [{wid, f, t}], outros: [{wid, tipo, f, t}] }.
+  // Junta-se às fichas que já existem (o mesmo id da importação completa ou o mesmo nome).
+  W.eCat = (X) => !!(X && X.criado && Array.isArray(X.fito) && Array.isArray(X.outros));
+  W.catalogo = (X, existentes) => {
+    const E = existentes || {};
+    const porId = new Map((E.prod || []).map((p) => [p.id, p])), porNome = new Map((E.prod || []).map((p) => [String(p.nome || '').trim().toLowerCase(), p]));
+    const slug = (k) => 'wc-prod-' + k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+    const t = (r, k) => { const v = r.t && r.t[k]; return v != null && v !== '' && !/^-+$/.test(String(v)) ? String(v) : ''; };
+    const f = (r, k) => (r.f || {})[k];
+    const num = (v) => (v === '' || v == null ? '' : N(v));
+    const ord = (a, b) => { const x = num(a), y = num(b); return x !== '' && y !== '' && x > y ? [y, x] : [x, y]; };
+    const out = []; let novos = 0;
+    const ficha = (r, extra) => {
+      const nome = String(f(r, 'name') || '').trim(); if (!nome) return;
+      const id = slug(nome), ex = porId.get(id) || porNome.get(nome.toLowerCase()) || null;
+      if (!ex) novos++;
+      const usos = [['pulverization_usage', 'pulverizacao'], ['fertilization_usage', 'fertilizacao'], ['biological_usage', 'biologico'], ['operations_usage', 'operacao'], ['harvest_usage', 'colheita']].filter(([k]) => f(r, k) === true).map((x) => x[1]);
+      const o = { ...(ex || { id, nome }) };
+      Object.assign(o, { titular: t(r, 'manufacturer') || o.titular || '', ref: f(r, 'ref') || o.ref || '', usos: usos.length ? usos : o.usos || [], catalogos: t(r, 'user_catalogs') ? t(r, 'user_catalogs').split(/,\s*/) : o.catalogos || [], notas: f(r, 'notes') || o.notas || '', wc_cat: r.wid, fonte: o.fonte || 'Wisecrop' });
+      if (num(f(r, 'density')) !== '' && num(f(r, 'density')) !== 1) o.densidade = num(f(r, 'density'));
+      [['authorization_date', 'data_aut'], ['deadline_for_marketing', 'limite_venda'], ['deadline_for_use', 'validade_aut']].forEach(([a, b]) => { if (f(r, a)) o[b] = d10(f(r, a)); });
+      extra(o, ex);
+      out.push(o);
+    };
+    (X.fito || []).forEach((r) => ficha(r, (o, ex) => {
+      o.tipo = 'Fitossanitário';
+      o.func = t(r, 'sub_type') || o.func || '';
+      const sa = Object.keys(r.t || {}).filter((k) => /^form-\d+-active_substance$/.test(k)).map((k) => t(r, k)).filter(Boolean).join(' + ');
+      if (sa && !(ex && ex.sifito_k && ex.substancia)) o.substancia = sa;
+      if (t(r, 'formulation_type') && !o.formulacao) o.formulacao = t(r, 'formulation_type');
+      if (f(r, 'prod_int') === true) o.prod_int = 'Sim'; if (f(r, 'prod_bio') === true) o.prod_bio = 'Sim';
+      if (!o.unidade) o.unidade = 'L';
+    }));
+    const NUT = { n: 'n', p: 'p2o5', k: 'k2o', ca: 'cao', mg: 'mgo', s: 'so3', b: 'b', fe: 'fe', zn: 'zn', cl: 'cl', mo: 'mo', mn: 'mn', cu: 'cu', na: 'na', si: 'si', co: 'co', al: 'al', aa: 'aa', organic_matter: 'mat_org', organic_carbon: 'c_org', humic_acid: 'ac_humicos', fulvic_acid: 'ac_fulvicos', alginic_acid: 'ac_alginico' };
+    (X.outros || []).forEach((r) => ficha(r, (o) => {
+      if (r.tipo === 'fertilizer') {
+        o.tipo = 'Fertilizante';
+        o.subtipo = t(r, 'sub_type') || o.subtipo || ''; o.tecnologia = t(r, 'sub_sub_type') || o.tecnologia || ''; o.forma = t(r, 'formulation') || o.forma || '';
+        Object.entries(NUT).forEach(([a, b]) => { const v = num(f(r, a)); if (v !== '') o[b] = v || ''; });
+        if (f(r, 'low_chlorine_level') === true) o.baixo_cloro = 'Sim';
+        const du = t(r, 'recommended_dosage_unit'), cu = t(r, 'recommended_concentration_unit');
+        const [d1, d2] = ord(f(r, 'recommended_dosage_min'), f(r, 'recommended_dosage_max')), [c1, c2] = ord(f(r, 'recommended_concentration_min'), f(r, 'recommended_concentration_max'));
+        Object.assign(o, { dose_min: d1 || '', dose_max: d2 || '', dose_un: du, conc_min: c1 || '', conc_max: c2 || '', conc_un: cu });
+        const fx = (a, b, u) => (a || b ? [a || b, b && a && b !== a ? b : ''].filter((x) => x !== '').map((x) => String(x).replace('.', ',')).join(' - ') + ' ' + u : '');
+        o.dose_rec = fx(d1, d2, du) || o.dose_rec || ''; o.conc_rec = fx(c1, c2, cu) || o.conc_rec || '';
+        if (!o.unidade) o.unidade = /^L/i.test(du) || /quido/i.test(o.forma) ? 'L' : 'kg';
+      } else {
+        if (!o.tipo || o.tipo === 'Fertilizante') o.tipo = /combust/i.test(t(r, 'sub_type')) ? 'Combustível' : /embal/i.test(t(r, 'sub_type')) ? 'Embalagem' : 'Outro';
+        o.subtipo = t(r, 'description') || o.subtipo || '';
+      }
+    }));
+    return { lotes: { prod: out }, novos };
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = W; else raiz.WCI = W;
 })(typeof window !== 'undefined' ? window : globalThis, typeof C !== 'undefined' ? C : undefined);
