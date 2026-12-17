@@ -23,10 +23,10 @@ C.limites = (p, S, hoje) => {
   return [de, ate];
 };
 // Períodos rápidos, como nos filtros de datas: hoje, ontem, semana, mês, ano, sempre…
-C.PERIODOS = [['tudo', 'Sempre (todos os registos)'], ['ano', 'Este ano'], ['ano_ant', 'Ano passado'], ['12m', 'Últimos 12 meses'], ['6m', 'Últimos 6 meses'], ['3m', 'Últimos 3 meses'], ['mes', 'Este mês'], ['30d', 'Últimos 30 dias'], ['7d', 'Última semana'], ['hoje', 'Hoje'], ['datas', 'Escolher as datas…']];
+C.PERIODOS = [['tudo', 'Sempre (todos os registos)'], ['ano', 'Este ano'], ['ano_ant', 'Ano passado'], ['12m', 'Últimos 12 meses'], ['6m', 'Últimos 6 meses'], ['3m', 'Últimos 3 meses'], ['mes', 'Este mês'], ['30d', 'Últimos 30 dias'], ['7d', 'Última semana'], ['ontem', 'Ontem'], ['hoje', 'Hoje'], ['datas', 'Escolher as datas…']];
 C.periodo = (tipo, hoje, de, ate) => {
   const y = +hoje.slice(0, 4), m = hoje.slice(0, 7);
-  const P = { tudo: ['', ''], ano: [y + '-01-01', ''], ano_ant: [(y - 1) + '-01-01', (y - 1) + '-12-31'], '12m': [C.addDays(hoje, -365), ''], '6m': [C.addDays(hoje, -182), ''], '3m': [C.addDays(hoje, -91), ''], mes: [m + '-01', ''], '30d': [C.addDays(hoje, -30), ''], '7d': [C.addDays(hoje, -7), ''], hoje: [hoje, hoje] };
+  const P = { tudo: ['', ''], ano: [y + '-01-01', ''], ano_ant: [(y - 1) + '-01-01', (y - 1) + '-12-31'], '12m': [C.addDays(hoje, -365), ''], '6m': [C.addDays(hoje, -182), ''], '3m': [C.addDays(hoje, -91), ''], mes: [m + '-01', ''], '30d': [C.addDays(hoje, -30), ''], '7d': [C.addDays(hoje, -7), ''], ontem: [C.addDays(hoje, -1), C.addDays(hoje, -1)], hoje: [hoje, hoje] };
   const r = tipo === 'datas' ? [de || '', ate || ''] : P[tipo] || P.tudo;
   return { tipo: P[tipo] || tipo === 'datas' ? tipo : 'tudo', de: r[0], ate: r[1], hoje };
 };

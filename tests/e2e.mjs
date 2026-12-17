@@ -479,6 +479,25 @@ try {
   await ir('#definicoes');
   ok((await page.locator('#github').count()) === 1, 'mostra a sincronização com o GitHub');
 
+  // Filtros de pesquisa nas listas
+  {
+    await ir('#atividades');
+    const linhas = async () => page.locator('#view table tbody tr').count();
+    const n0 = await linhas();
+    await page.locator('[data-act="f-abrir"][data-fch="atv"]').click(); await page.waitForTimeout(200);
+    const grupos = await page.locator('.fpainel .fgrp legend').allInnerTexts();
+    ok(['Parcela', 'Subparcela', 'Cultura', 'Trabalhador', 'Produto'].every((g) => grupos.some((x) => x.startsWith(g))), 'o caderno de campo tem filtros por parcela, subparcela, cultura, trabalhador, produto… (' + grupos.map((x) => x.replace(/\s*\d+$/, '')).join(', ') + ')');
+    await page.locator('.fpainel .fgrp', { hasText: 'Subparcela' }).locator('label', { hasText: 'Pomar Sul' }).locator('input').check(); await page.waitForTimeout(300);
+    const n1 = await linhas();
+    ok(n1 > 0 && n1 < n0 && (await page.locator('.fbar .chip', { hasText: 'Pomar Sul' }).count()) === 1, 'filtrar por subparcela reduz a lista (' + n0 + ' → ' + n1 + ') e mostra a etiqueta do filtro');
+    await page.locator('.ftxt[data-fch="atv"]').fill('zzz-nada-assim'); await page.waitForTimeout(500);
+    ok((await page.locator('#view table tbody tr').count()) === 0, 'a procura por texto filtra a lista');
+    await page.locator('[data-act="f-limpar"][data-fch="atv"]').click(); await page.waitForTimeout(300);
+    ok((await linhas()) === n0, '«Limpar filtros» repõe a lista');
+    await page.locator('[data-act="f-abrir"][data-fch="atv"]').click();
+    for (const [v, ch] of [['#vendas', 'venda'], ['#custos', 'custo'], ['#stock', 'stock'], ['#documentos', 'doc'], ['#tarefas', 'tarefa'], ['#exploracao', 'subs']]) { await ir(v); ok((await page.locator('.fbar [data-act="f-abrir"][data-fch="' + ch + '"]').count()) === 1, 'filtros também em ' + v); }
+  }
+
   // Todos os menus e submenus: abrem sem erros, com título, sem textos partidos e sem o nome de outro sistema.
   {
     const vistas = await page.evaluate(() => AG.VIEWS.filter((v) => v[0] !== 'g').map((v) => v[0]));

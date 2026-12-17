@@ -406,7 +406,9 @@
     const y = AG.campanhaAtual();
     const todos = L('doc').filter((d) => C.inCamp(d.data, y, c));
     const q = F.norm(FL.q);
-    const ds = todos.filter((d) => (!FL.mov || d.mov === FL.mov) && (!FL.pago || (FL.pago === 'nao' ? d.pago !== 'Sim' : d.pago === 'Sim')) && (!q || F.norm([d.codigo, d.entidade, d.nif, ...(d.linhas || []).map((l) => l.produto)].join(' ')).includes(q))).sort((a, b) => String(b.data).localeCompare(String(a.data)) || String(b.codigo).localeCompare(String(a.codigo)));
+    const DD = ['entidade', 'pago', 'prod'];
+    const ds0 = todos.filter((d) => (!FL.mov || d.mov === FL.mov) && (!FL.pago || (FL.pago === 'nao' ? d.pago !== 'Sim' : d.pago === 'Sim')) && (!q || F.norm([d.codigo, d.entidade, d.nif, ...(d.linhas || []).map((l) => l.produto)].join(' ')).includes(q))).sort((a, b) => String(b.data).localeCompare(String(a.data)) || String(b.codigo).localeCompare(String(a.codigo)));
+    const ds = window.AGF ? AGF.aplicar('doc', ds0, DD) : ds0;
     const soma = (xs, k) => xs.reduce((t, d) => t + (ehNC(d) ? -1 : 1) * Math.abs(N(d[k] != null && d[k] !== '' ? d[k] : d.valor)), 0);
     const ent = todos.filter((d) => d.mov === 'Entrada'), sai = todos.filter((d) => d.mov === 'Saída');
     const porPagar = ent.filter((d) => d.pago !== 'Sim'), porReceber = sai.filter((d) => d.pago !== 'Sim');
@@ -416,6 +418,7 @@
       ctl: AG.campSelect() + ' <label class="b" style="cursor:pointer">' + I('ler', 18) + 'Ler fatura<input type="file" id="doc-ler-f" accept="application/pdf,image/*" hidden></label> <button class="b" data-act="doc-novo" data-mov="Saída">+ Venda</button> <button class="b p" data-act="doc-novo" data-mov="Entrada">+ Compra</button>',
       h: '<div class="kpis">' + AG.kpi('Compras', eur2(soma(ent, 'valor')), 'sem IVA · ' + ent.length + ' documentos') + AG.kpi('Vendas', eur2(soma(sai, 'valor')), 'sem IVA · ' + sai.length + ' documentos') + AG.kpi('Por pagar', eur2(soma(porPagar, 'valor_iva')), porPagar.length + ' faturas de fornecedores') + AG.kpi('Por receber', eur2(soma(porReceber, 'valor_iva')), porReceber.length + ' faturas a clientes') + '</div>'
         + '<div class="card"><div class="row" style="margin-bottom:12px"><div class="chips">' + [['', 'Todos'], ['Entrada', 'Compras'], ['Saída', 'Vendas']].map(([v, t]) => '<button class="chip ' + (FL.mov === v ? 'on' : '') + '" data-act="doc-f" data-k="mov" data-v="' + v + '">' + t + '</button>').join('') + '</div><div class="chips">' + [['', 'Todos'], ['nao', 'Por pagar/receber'], ['sim', 'Pagos']].map(([v, t]) => '<button class="chip ' + (FL.pago === v ? 'on' : '') + '" data-act="doc-f" data-k="pago" data-v="' + v + '">' + t + '</button>').join('') + '</div><input id="doc-q" type="search" placeholder="Procurar por n.º, entidade, NIF ou produto" value="' + esc(FL.q) + '" style="flex:1;min-width:200px"></div>'
+        + (window.AGF ? AGF.barra('doc', ds0, DD, { semTexto: 1, total: ds.length + ' de ' + todos.length + ' documentos' }) : '')
         + (ds.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Documento</th><th>Entidade</th><th>Movimento</th><th>Produtos e serviços</th><th class="n">Base</th><th class="n">Total</th><th>Pagamento</th><th></th></tr></thead><tbody>' + ds.map(linha).join('') + '</tbody></table></div>'
           : AG.vazio('Sem documentos' + (FL.mov || FL.pago || FL.q ? ' com este filtro' : ' neste período'), 'Registe uma fatura de compra com vários produtos de uma vez, ou use «Ler fatura» para a preencher a partir do PDF ou de uma fotografia.')) + '</div>' };
   };

@@ -250,12 +250,13 @@
       return '<tr><td class="d">' + esc(a.data) + '</td><td>' + esc(C.TIPOS[a.tipo] || a.tipo) + '</td><td>' + subsTags(a.subs) + '</td><td>' + det + (a.notas ? '<div class="mut" style="font-size:13px">' + esc(a.notas) + '</div>' : '') + '</td><td class="n">' + (k.total ? eur2(k.total) : '—') + '</td>' + (acoes ? '<td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Editar</button> <button class="b s" data-act="dup-atv" data-id="' + esc(a.id) + '">Duplicar</button></td>' : '') + '</tr>';
     }).join('') + '</tbody></table></div>';
   }
+  const DATV = ['parcela', 'sub', 'zona', 'cultura', 'variedade', 'operacao', 'trab', 'maq', 'prod', 'sa', 'estado', 'resp', 'exportavel'];
   RENDER.atividades = (c) => {
     const y = campanhaAtual();
     let rows = L('atv').filter((a) => C.inCamp(a.data, y, c));
     if (fTipo) rows = rows.filter((a) => a.tipo === fTipo);
-    if (fSub) rows = rows.filter((a) => (a.subs || []).includes(fSub));
-    if (fTxt) { const q = fTxt.toLowerCase(); const ix = C.index(S()); rows = rows.filter((a) => JSON.stringify([a.operacao, a.notas, a.fruta, a.lote, (a.prods || []).map((l) => (ix.prod[l.p] || {}).nome)]).toLowerCase().includes(q)); }
+    const base = rows;
+    if (window.AGF) rows = AGF.aplicar('atv', rows, DATV);
     rows.sort((a, b) => String(b.data).localeCompare(a.data));
     const ix = C.index(S()), st = C.stock(S());
     const tot = rows.reduce((t, a) => t + C.custoAtv(a, ix, st, c).total, 0);
@@ -263,7 +264,7 @@
       t: 'Caderno de campo', s: rows.length + ' registos ' + C.label(y) + ' · custo calculado ' + eur(tot), ctl: campSelect(),
       h: '<div class="card"><div class="row" style="margin-bottom:10px">' + Object.entries(C.TIPOS).map(([k, t]) => '<button class="b s" data-act="new-atv" data-tipo="' + k + '">+ ' + t + '</button>').join('') + '</div>'
         + (window.AGDR ? '<div class="itabs" style="margin:12px -18px 0;border-top:1px solid #eee"><button class="' + (!fTipo ? 'on' : '') + '" data-act="ftipo" data-v="">' + AGDR.ICON('atividades', 30) + '<span>Todos</span><span class="n">' + L('atv').filter((a) => C.inCamp(a.data, y, c)).length + '</span></button>' + Object.entries(C.TIPOS).map(([k, t]) => '<button class="' + (fTipo === k ? 'on' : '') + '" data-act="ftipo" data-v="' + k + '">' + AGDR.ICON(AGDR.TIPO_ICON[k], 30) + '<span>' + t + '</span><span class="n">' + L('atv').filter((a) => a.tipo === k && C.inCamp(a.data, y, c)).length + '</span></button>').join('') + '</div>' : '<div class="row"><div class="chips"><button class="chip ' + (!fTipo ? 'on' : '') + '" data-act="ftipo" data-v="">Todos</button>' + Object.entries(C.TIPOS).map(([k, t]) => '<button class="chip ' + (fTipo === k ? 'on' : '') + '" data-act="ftipo" data-v="' + k + '">' + t + '</button>').join('') + '</div></div>')
-        + '<div class="row" style="margin-top:10px"><select id="fsub" style="max-width:320px"><option value="">Todas as subparcelas</option>' + L('sub').sort((a, b) => a.nome.localeCompare(b.nome)).map((s) => '<option value="' + esc(s.id) + '"' + (s.id === fSub ? ' selected' : '') + '>' + esc(s.nome) + '</option>').join('') + '</select><input id="ftxt" type="search" placeholder="Procurar produto, operação, lote…" value="' + esc(fTxt) + '" style="max-width:320px"></div></div>'
+        + '<div style="margin-top:12px">' + (window.AGF ? AGF.barra('atv', base, DATV, { ph: 'Procurar produto, operação, lote, notas, pessoa…', total: rows.length + ' de ' + base.length + ' registos' }) : '') + '</div></div>'
         + '<div class="card">' + atvTabela(rows, true) + '</div>',
     };
   };
@@ -335,12 +336,13 @@
 
   // ---------- tarefas ----------
   RENDER.tarefas = () => {
-    const ab = L('tarefa').filter((t) => t.estado !== 'feita').sort((a, b) => String(a.data).localeCompare(b.data));
-    const fe = L('tarefa').filter((t) => t.estado === 'feita').sort((a, b) => String(b.feita_em || '').localeCompare(a.feita_em || '')).slice(0, 15);
+    const tb = L('tarefa'), DT = ['parcela', 'sub', 'resp'], tf = window.AGF ? AGF.aplicar('tarefa', tb, DT) : tb;
+    const ab = tf.filter((t) => t.estado !== 'feita').sort((a, b) => String(a.data).localeCompare(b.data));
+    const fe = tf.filter((t) => t.estado === 'feita').sort((a, b) => String(b.feita_em || '').localeCompare(a.feita_em || '')).slice(0, 15);
     const lin = (t) => '<tr><td class="d">' + esc(t.data || '—') + '</td><td>' + esc(t.titulo) + (t.recorrencia ? ' <span class="tag">a cada ' + esc(t.recorrencia) + ' dias</span>' : '') + (t.notas ? '<div class="mut" style="font-size:13px">' + esc(t.notas) + '</div>' : '') + '</td><td>' + subsTags(t.subs) + '</td><td>' + esc(t.resp || '') + '</td><td class="n">' + (t.estado !== 'feita' ? '<button class="b s p" data-act="t-feita" data-id="' + esc(t.id) + '">Feita</button> ' : '') + '<button class="b s" data-act="edit" data-col="tarefa" data-id="' + esc(t.id) + '">Editar</button></td></tr>';
     const th = '<thead><tr><th>Data</th><th>Tarefa</th><th>Onde</th><th>Responsável</th><th></th></tr></thead>';
     return { t: 'Tarefas', s: ab.length + ' abertas · as recorrentes reaparecem sozinhas quando as marca como feitas', ctl: '<button class="b p" data-act="new" data-col="tarefa">+ Tarefa</button>',
-      h: '<div class="card">' + (ab.length ? '<div class="scroll"><table class="stack">' + th + '<tbody>' + ab.map(lin).join('') + '</tbody></table></div>' : vazio('Sem tarefas abertas', 'Crie tarefas aqui ou a partir dos alertas (por exemplo, comprar um produto em falta ou fazer a manutenção de uma máquina).')) + '</div>' + (fe.length ? '<div class="card"><h2>Feitas recentemente</h2><div class="scroll"><table class="stack">' + th + '<tbody>' + fe.map(lin).join('') + '</tbody></table></div></div>' : '') };
+      h: '<div class="card">' + (window.AGF ? AGF.barra('tarefa', tb, DT, { ph: 'Procurar tarefa, notas…' }) : '') + (ab.length ? '<div class="scroll"><table class="stack">' + th + '<tbody>' + ab.map(lin).join('') + '</tbody></table></div>' : vazio('Sem tarefas abertas', 'Crie tarefas aqui ou a partir dos alertas (por exemplo, comprar um produto em falta ou fazer a manutenção de uma máquina).')) + '</div>' + (fe.length ? '<div class="card"><h2>Feitas recentemente</h2><div class="scroll"><table class="stack">' + th + '<tbody>' + fe.map(lin).join('') + '</tbody></table></div></div>' : '') };
   };
 
   RENDER.alertas = (c, h, al) => {
@@ -428,28 +430,31 @@
   };
   RENDER.vendas = (c) => {
     const y = campanhaAtual();
-    const rows = L('venda').filter((v) => C.inCamp(v.data, y, c)).sort((a, b) => String(b.data).localeCompare(a.data));
+    const base = L('venda').filter((v) => C.inCamp(v.data, y, c)).sort((a, b) => String(b.data).localeCompare(a.data)), DV = ['parcela', 'sub', 'cultura', 'fruta', 'entidade', 'pago'];
+    const rows = window.AGF ? AGF.aplicar('venda', base, DV) : base;
     const F = {}; rows.forEach((v) => { const f = (F[v.fruta] = F[v.fruta] || { kg: 0, v: 0, n: 0, pend: 0 }); f.kg += N(v.kg); f.v += N(v.valor); f.n++; if (v.pago === 'Não') f.pend += N(v.valor); });
     return { t: 'Vendas', s: rows.length + ' vendas ' + C.label(y), ctl: campSelect() + ' <button class="b p" data-act="new" data-col="venda">+ Venda</button>',
-      h: '<div class="kpis">' + Object.entries(F).map(([f, x]) => kpi(esc(f), eur(x.v), fmt0.format(x.kg) + ' kg · ' + fmt3.format(x.kg ? x.v / x.kg : 0) + ' €/kg' + (x.pend ? ' · por receber ' + eur(x.pend) : ''))).join('') + '</div><div class="card">' + tabelaGen('venda', rows, [['data', 'Data'], ['doc', 'Documento'], ['cliente', 'Cliente'], ['fruta', 'Fruta'], [(o) => fmt0.format(N(o.kg)), 'kg', 1], [(o) => eur2(N(o.valor)), 'Valor', 1], [(o) => (N(o.kg) ? fmt3.format(N(o.valor) / N(o.kg)) : '—'), '€/kg', 1], ['lote', 'Lote']]) + '</div>'
+      h: '<div class="kpis">' + Object.entries(F).map(([f, x]) => kpi(esc(f), eur(x.v), fmt0.format(x.kg) + ' kg · ' + fmt3.format(x.kg ? x.v / x.kg : 0) + ' €/kg' + (x.pend ? ' · por receber ' + eur(x.pend) : ''))).join('') + '</div><div class="card">' + (window.AGF ? AGF.barra('venda', base, DV, { ph: 'Procurar cliente, documento, fruta, lote…', total: rows.length + ' de ' + base.length + ' vendas' }) : '') + tabelaGen('venda', rows, [['data', 'Data'], ['doc', 'Documento'], ['cliente', 'Cliente'], ['fruta', 'Fruta'], [(o) => fmt0.format(N(o.kg)), 'kg', 1], [(o) => eur2(N(o.valor)), 'Valor', 1], [(o) => (N(o.kg) ? fmt3.format(N(o.valor) / N(o.kg)) : '—'), '€/kg', 1], ['lote', 'Lote']]) + '</div>'
         + '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2>Outras receitas</h2><button class="b" data-act="new" data-col="receita">+ Outra receita</button></div><p class="mut" style="margin-top:0">Subsídios, serviços prestados a terceiros, indemnizações de seguros. Contam no resultado da exploração e, se indicar subparcelas, no resultado delas.</p>' + tabelaGen('receita', L('receita').filter((v) => C.inCamp(v.data, y, c)).sort((a, b) => String(b.data).localeCompare(a.data)), [['data', 'Data'], ['desc', 'Descrição'], ['tipo', 'Tipo'], [(o) => subsTags(o.subs), 'Subparcelas'], [(o) => eur2(N(o.valor)), 'Valor', 1]]) + '</div>' };
   };
   RENDER.stock = () => {
     const st = C.stock(S());
-    const rows = Object.values(st).sort((a, b) => a.p.nome.localeCompare(b.p.nome));
-    const compras = L('compra').sort((a, b) => String(b.data).localeCompare(a.data)).slice(0, 40);
+    const base = Object.values(st).sort((a, b) => a.p.nome.localeCompare(b.p.nome));
+    const rows = window.AGF ? AGF.aplicar('stock', base, ['tipoProd'], (r) => [r.p.nome, r.p.sa, r.p.tipo, r.p.titular].join(' ')) : base;
+    const cb = L('compra').sort((a, b) => String(b.data).localeCompare(a.data)), compras = (window.AGF ? AGF.aplicar('compra', cb, ['prod', 'entidade']) : cb).slice(0, 200);
     const tot = rows.reduce((t, r) => t + r.valor, 0);
     return { t: 'Stock de produtos', s: rows.length + ' produtos · valor em armazém ' + eur(tot) + ' · o stock desce sozinho com cada aplicação registada', ctl: '<button class="b p" data-act="new" data-col="compra">+ Compra</button> <button class="b" data-act="new" data-col="prod">+ Produto</button>',
-      h: '<div class="card"><h2>Inventário</h2>' + (rows.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Tipo</th><th>Substância ativa</th><th class="n">IS (dias)</th><th class="n">Entradas</th><th class="n">Gasto</th><th class="n">Stock</th><th class="n">Preço médio</th><th class="n">Valor</th><th></th></tr></thead><tbody>' + rows.map((r) => '<tr><td>' + esc(r.p.nome) + '</td><td>' + esc(r.p.tipo || '') + '</td><td>' + esc(r.p.substancia || '') + '</td><td class="n">' + esc(r.p.is_dias || '') + '</td><td class="n">' + fmt3.format(r.ent) + '</td><td class="n">' + fmt3.format(r.sai) + '</td><td class="n ' + (r.stock < 0 || (N(r.p.stock_min) && r.stock < N(r.p.stock_min)) ? 'neg' : '') + '">' + fmt3.format(r.stock) + ' ' + esc(r.p.unidade || '') + '</td><td class="n">' + (r.pm ? eur2(r.pm) : '—') + '</td><td class="n">' + eur(r.valor) + '</td><td class="n"><button class="b s" data-act="edit" data-col="prod" data-id="' + esc(r.p.id) + '">Editar</button></td></tr>').join('') + '</tbody></table></div>' : vazio('Sem produtos', 'Registe os produtos com o intervalo de segurança e a dose máxima para ativar os avisos automáticos.')) + '</div>'
-        + '<div class="card"><h2>Compras</h2>' + tabelaGen('compra', compras, [['data', 'Data'], [(o) => esc((ST.data.prod.get(o.prod) || {}).nome || '?'), 'Produto'], [(o) => fmt3.format(N(o.q)), 'Qtd.', 1], [(o) => eur2(N(o.valor)), 'Valor', 1], ['fornecedor', 'Fornecedor'], ['lote', 'Lote'], ['validade', 'Validade']]) + '</div>' };
+      h: '<div class="card"><h2>Inventário</h2>' + (window.AGF ? AGF.barra('stock', base, ['tipoProd'], { ph: 'Procurar produto, substância ativa, titular…', total: rows.length + ' de ' + base.length + ' produtos' }) : '') + (rows.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Tipo</th><th>Substância ativa</th><th class="n">IS (dias)</th><th class="n">Entradas</th><th class="n">Gasto</th><th class="n">Stock</th><th class="n">Preço médio</th><th class="n">Valor</th><th></th></tr></thead><tbody>' + rows.map((r) => '<tr><td>' + esc(r.p.nome) + '</td><td>' + esc(r.p.tipo || '') + '</td><td>' + esc(r.p.substancia || '') + '</td><td class="n">' + esc(r.p.is_dias || '') + '</td><td class="n">' + fmt3.format(r.ent) + '</td><td class="n">' + fmt3.format(r.sai) + '</td><td class="n ' + (r.stock < 0 || (N(r.p.stock_min) && r.stock < N(r.p.stock_min)) ? 'neg' : '') + '">' + fmt3.format(r.stock) + ' ' + esc(r.p.unidade || '') + '</td><td class="n">' + (r.pm ? eur2(r.pm) : '—') + '</td><td class="n">' + eur(r.valor) + '</td><td class="n"><button class="b s" data-act="edit" data-col="prod" data-id="' + esc(r.p.id) + '">Editar</button></td></tr>').join('') + '</tbody></table></div>' : vazio('Sem produtos', 'Registe os produtos com o intervalo de segurança e a dose máxima para ativar os avisos automáticos.')) + '</div>'
+        + '<div class="card"><h2>Compras</h2>' + (window.AGF ? AGF.barra('compra', cb, ['prod', 'entidade'], { ph: 'Procurar produto, fornecedor, lote…', total: compras.length + ' de ' + cb.length + ' compras' }) : '') + tabelaGen('compra', compras, [['data', 'Data'], [(o) => esc((ST.data.prod.get(o.prod) || {}).nome || '?'), 'Produto'], [(o) => fmt3.format(N(o.q)), 'Qtd.', 1], [(o) => eur2(N(o.valor)), 'Valor', 1], ['fornecedor', 'Fornecedor'], ['lote', 'Lote'], ['validade', 'Validade']]) + '</div>' };
   };
   RENDER.custos = (c) => {
     const y = campanhaAtual();
-    const cs = L('custo').filter((x) => C.inCamp(x.data, y, c)).sort((a, b) => String(b.data).localeCompare(a.data));
-    const inv = L('inv').sort((a, b) => String(b.data).localeCompare(a.data));
+    const cb = L('custo').filter((x) => C.inCamp(x.data, y, c)).sort((a, b) => String(b.data).localeCompare(a.data)), DC = ['cat', 'parcela', 'sub', 'cultura', 'entidade'];
+    const cs = window.AGF ? AGF.aplicar('custo', cb, DC) : cb;
+    const ib = L('inv').sort((a, b) => String(b.data).localeCompare(a.data)), inv = window.AGF ? AGF.aplicar('inv', ib, ['cat', 'sub']) : ib;
     return { t: 'Outros custos e investimentos', s: 'Custos que não vêm das atividades (rendas, seguros, eletricidade, custos importados) e amortizações', ctl: campSelect() + ' <button class="b p" data-act="new" data-col="custo">+ Custo</button> <button class="b" data-act="new" data-col="inv">+ Investimento</button>',
-      h: '<div class="card"><h2>Custos ' + C.label(y) + ': ' + eur(cs.reduce((t, x) => t + N(x.valor), 0)) + '</h2>' + tabelaGen('custo', cs, [['data', 'Data'], ['desc', 'Descrição'], ['cat', 'Categoria'], [(o) => subsTags(o.subs), 'Subparcelas'], [(o) => eur2(N(o.valor)), 'Valor', 1]]) + '</div>'
-        + '<div class="card"><h2>Investimentos e amortização</h2>' + tabelaGen('inv', inv, [['data', 'Compra'], ['desc', 'Descrição'], ['cat', 'Tipo'], [(o) => eur(N(o.valor)), 'Valor', 1], [(o) => esc(o.vida || '') + ' anos', 'Vida útil', 1], [(o) => eur(C.amortizacao(o, y, c)), 'Neste período', 1]]) + '</div>' };
+      h: '<div class="card"><h2>Custos ' + C.label(y) + ': ' + eur(cs.reduce((t, x) => t + N(x.valor), 0)) + '</h2>' + (window.AGF ? AGF.barra('custo', cb, DC, { ph: 'Procurar descrição, fornecedor…', total: cs.length + ' de ' + cb.length + ' custos' }) : '') + tabelaGen('custo', cs, [['data', 'Data'], ['desc', 'Descrição'], ['cat', 'Categoria'], [(o) => subsTags(o.subs), 'Subparcelas'], [(o) => eur2(N(o.valor)), 'Valor', 1]]) + '</div>'
+        + '<div class="card"><h2>Investimentos e amortização</h2>' + (window.AGF ? AGF.barra('inv', ib, ['cat', 'sub'], { ph: 'Procurar investimento…' }) : '') + tabelaGen('inv', inv, [['data', 'Compra'], ['desc', 'Descrição'], ['cat', 'Tipo'], [(o) => eur(N(o.valor)), 'Valor', 1], [(o) => esc(o.vida || '') + ' anos', 'Vida útil', 1], [(o) => eur(C.amortizacao(o, y, c)), 'Neste período', 1]]) + '</div>' };
   };
   RENDER.recursos = () => {
     const usadas = (m) => N(m.horas_base) + L('atv').reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0);
