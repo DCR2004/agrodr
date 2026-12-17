@@ -16,7 +16,14 @@
   M.horasFrio = (horas, desde, ate) => horas.filter((h) => dia(h.t) >= desde && (!ate || dia(h.t) <= ate) && h.temp != null && h.temp <= 7.2).length;
   // Utah: < 1,4 → 0; 1,5–2,4 → 0,5; 2,5–9,1 → 1; 9,2–12,4 → 0,5; 12,5–15,9 → 0; 16–18 → −0,5; > 18 → −1
   M.utah = (t) => (t == null ? 0 : t < 1.5 ? 0 : t < 2.5 ? 0.5 : t <= 9.1 ? 1 : t <= 12.4 ? 0.5 : t <= 15.9 ? 0 : t <= 18 ? -0.5 : -1);
-  M.unidadesFrio = (horas, desde, ate) => { let s = 0; horas.filter((h) => dia(h.t) >= desde && (!ate || dia(h.t) <= ate)).forEach((h) => { s += M.utah(h.temp); }); return Math.round(s * 10) / 10; };
+  // O frio começa a contar no dia a seguir ao máximo de unidades negativas acumuladas no outono (Richardson et al., 1974; NCSU):
+  // procura-se esse mínimo até 31 de dezembro e conta-se dali para a frente.
+  M.frioUtah = (horas, desde, ate, fimOutono) => {
+    const lim = fimOutono || String(desde).slice(0, 4) + '-12-31'; let s = 0, mn = 0, ini = desde;
+    horas.filter((h) => dia(h.t) >= desde && (!ate || dia(h.t) <= ate)).forEach((h) => { s += M.utah(h.temp); if (dia(h.t) <= lim && s < mn) { mn = s; ini = dia(h.t); } });
+    return { total: Math.round((s - mn) * 10) / 10, inicio: ini };
+  };
+  M.unidadesFrio = (horas, desde, ate, fimOutono) => M.frioUtah(horas, desde, ate, fimOutono).total;
   // graus-dia de um dia (média de máx. e mín., com teto superior), e acumulados
   M.gdDia = (tmax, tmin, base, teto) => { if (tmax == null || tmin == null) return 0; const mx = teto ? Math.min(tmax, teto) : tmax; return Math.max(0, (mx + tmin) / 2 - base); };
   M.grausDia = (dias, desde, base, teto, ate) => Math.round(dias.filter((d) => d.data >= desde && (!ate || d.data <= ate)).reduce((t, d) => t + M.gdDia(d.tmax, d.tmin, base, teto), 0) * 10) / 10;

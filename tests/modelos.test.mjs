@@ -10,6 +10,9 @@ test('horas de frio e unidades de Utah', () => {
   assert.equal(M.horasFrio(h, '2026-11-01'), 5);
   assert.equal(M.utah(1), 0); assert.equal(M.utah(2), 0.5); assert.equal(M.utah(6), 1); assert.equal(M.utah(10), 0.5); assert.equal(M.utah(14), 0); assert.equal(M.utah(17), -0.5); assert.equal(M.utah(20), -1);
   assert.equal(M.unidadesFrio(h, '2026-11-01'), 0 + 0 + 0.5 + 1 + 1 + 1 + 0.5 + 0 - 0.5 - 1);
+  // começa depois do máximo negativo do outono (Richardson): 3 horas quentes e depois 4 frias → 4, a contar de 2026-10-02
+  const q = [20, 20, 20, 6, 6, 6, 6].map((t, i) => ({ t: (i < 3 ? '2026-10-02' : '2026-11-03') + 'T0' + i + ':00', temp: t }));
+  assert.deepEqual(M.frioUtah(q, '2026-10-01'), { total: 4, inicio: '2026-10-02' });
 });
 
 test('graus-dia com teto e bichado desde o biofix', () => {
