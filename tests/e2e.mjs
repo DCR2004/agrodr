@@ -370,9 +370,10 @@ try {
     await p2.locator('#fcempresa').getByRole('button', { name: 'Guardar' }).click(); await p2.waitForTimeout(300);
     ok(!chamadas.some((c) => c.m === 'PATCH'), 'recusa um NIF com o dígito de controlo errado');
     await p2.locator('#fcempresa [name="empresa_nif"]').fill('501964843');
-    await p2.locator('#fcempresa').getByRole('button', { name: 'Guardar' }).click(); await p2.waitForTimeout(400);
+    await Promise.all([p2.waitForRequest((r) => r.method() === 'PATCH' && /perfis/.test(r.url()), { timeout: 10000 }).catch(() => null), p2.locator('#fcempresa').getByRole('button', { name: 'Guardar' }).click()]);
+    await p2.waitForTimeout(200);
     const pt = chamadas.find((c) => c.m === 'PATCH' && /perfis\?user_id=eq\.u-1/.test(c.p));
-    ok(pt && pt.corpo.empresa === 'Quinta da Ana' && pt.corpo.empresa_nif === '501964843' && !('ativo' in pt.corpo), 'guarda os dados da empresa no perfil (sem campos de controlo)');
+    ok(pt && pt.corpo.empresa === 'Quinta da Ana' && pt.corpo.empresa_nif === '501964843' && !('ativo' in pt.corpo), 'guarda os dados da empresa no perfil (sem campos de controlo)' + (pt && pt.corpo.empresa === 'Quinta da Ana' ? '' : ': ' + JSON.stringify(chamadas.filter((c) => c.m === 'PATCH').map((c) => c.corpo)).slice(0, 300)));
     await p2.locator('.itabs button', { hasText: 'Equipa' }).click(); await p2.waitForTimeout(300);
     await p2.locator('#bd-exp').selectOption(EXP); await p2.waitForTimeout(800);
     ok(/Ana Silva/.test(await p2.locator('#view').innerText()), 'mostra a equipa da exploração');
