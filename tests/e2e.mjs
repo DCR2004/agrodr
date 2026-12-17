@@ -313,7 +313,7 @@ try {
 
   // ---------- menus que faltavam do Wisecrop: bioclimáticos, balanço hídrico, NDVI, armadilhas, painel/mapa/Gantt, distribuição de custos, performance ----------
   {
-    const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'pt-PT', timezoneId: 'Europe/Lisbon' });
+    const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'pt-PT', timezoneId: 'Europe/Lisbon', serviceWorkers: 'block' }); // no site publicado o service worker escaparia às respostas simuladas
     const hojeISO = new Date().toISOString().slice(0, 10);
     const dia = (n) => new Date(Date.parse(hojeISO + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
     const tempo = () => {
@@ -388,7 +388,7 @@ try {
       { id: 'u-1', email: 'ana@x.pt', criado_em: '2026-12-01T10:00:00Z', ultimo_acesso: '2026-12-17T09:00:00Z', confirmado: true, admin: true, suspenso: false, trocar_senha: false, perfil: { nome: 'Ana', apelido: 'Silva' }, exploracoes: [{ id: EXP, nome: 'Quinta Teste', papel: 'dono' }] },
       { id: 'u-2', email: 'rui@x.pt', criado_em: '2026-12-02T10:00:00Z', ultimo_acesso: null, confirmado: false, admin: false, suspenso: false, trocar_senha: false, perfil: { nome: 'Rui', telefone: '912345678', empresa: 'Quinta do Rui', empresa_nif: '501964843' }, exploracoes: [] },
     ];
-    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'pt-PT' });
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'pt-PT', serviceWorkers: 'block' });
     await ctx2.route('https://ierdewnspoxfmbzdhzxc.supabase.co/**', async (route) => {
       const rq = route.request(), u = new URL(rq.url()), pth = u.pathname + u.search; let corpo = null; try { corpo = rq.postDataJSON(); } catch (e) {}
       chamadas.push({ m: rq.method(), p: pth, corpo });
@@ -421,6 +421,7 @@ try {
     p2.on('pageerror', (e) => erros.push('erro na página (contas): ' + e.message));
     p2.on('dialog', (d) => d.accept());
     await p2.goto(base + '#conta'); await p2.waitForSelector('#vtitle');
+    await p2.waitForSelector('#fcentrar', { timeout: 20000 }).catch(() => {});
     ok((await p2.locator('#fcentrar').count()) === 1, 'a página da conta mostra entrar, criar conta e recuperar a palavra-passe');
     await p2.getByRole('button', { name: 'Criar conta' }).first().click();
     const fc = p2.locator('#fccriar');
