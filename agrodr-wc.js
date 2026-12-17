@@ -1,4 +1,4 @@
-// AgroDR — converte a extração completa do Wisecrop (todas as configurações, registos desde o primeiro,
+// AgroDR — converte a extração completa do sistema anterior (todas as configurações, registos desde o primeiro,
 // documentos, custos, anexos) nos registos do AgroDR. Corre no navegador e no Node (testes).
 (function (raiz, Cg) {
   const C = Cg || (typeof require !== 'undefined' ? require('./calc.js') : null);
@@ -9,7 +9,7 @@
   const txt = (r, k) => { const t = r.t && r.t[k]; const v = t != null ? t : r.f && r.f[k]; return Array.isArray(v) ? v.join(', ') : v == null ? '' : String(v); };
   const semArea = (s) => String(s || '').replace(/\s*\([\d.,]+\s*ha\)\s*$/, '').trim();
   const RUIDO = /(TOTAL_FORMS|INITIAL_FORMS|MIN_NUM_FORMS|MAX_NUM_FORMS|DELETE|^initial-|temp_identifier|override_cost_mask|productlog_ptr|_ptr$|edit_dates_crops|confirm_|integrate_to_other_apps|ignore_product_usage_warnings|^csrf|reload_discussion)/;
-  // Campos com nome legível (etiquetas do próprio Wisecrop), para guardar «cada detalhe».
+  // Campos com nome legível (etiquetas do próprio sistema anterior), para guardar «cada detalhe».
   W.campos = (r, labels, linhasLab) => {
     const o = {};
     const add = (fs, ts, lab, pref) => Object.entries(fs || {}).forEach(([k, v]) => {
@@ -33,7 +33,7 @@
   // Devolve { lotes: {colecao: [registos]}, apagar: {colecao: [ids]}, resumo }.
   W.converter = (X, existentes) => {
     const E = existentes || {}, cfgG = (E.cfg || []).find((x) => x.id === 'geral') || {};
-    const cfgs = X.config || {}, lab = X.labels || {}, F = 'Wisecrop';
+    const cfgs = X.config || {}, lab = X.labels || {}, F = 'Importação';
     const out = { cfg: [], parc: [], sub: [], zona: [], setor: [], trab: [], maq: [], prod: [], atv: [], compra: [], venda: [], custo: [], inv: [], ent: [], rec: [], anexo: [], doc: [], wcx: [] };
     const oldSub = Object.fromEntries((E.sub || []).map((s) => [s.id, s]));
     // Unidade de produção
@@ -120,7 +120,7 @@
         else if (!saida && /purchase|compra/i.test(String(l.type || f.product_log_type || ''))) { const pid = usado(nome, un); if (pid) out.compra.push({ id: 'wc-compra-' + d.id + '-' + i, data: d10(l.date || f.date), prod: pid, q, valor: N(l.value), fornecedor: txt(d, 'entity'), doc: f.ref || '', lote: l.lot || '', validade: d10(l.expiration_date), pago: f.paid ? 'Sim' : 'Não', fonte: F }); }
       });
     });
-    // Itens de custo do Wisecrop (todas as datas), por subparcela
+    // Itens de custo do sistema anterior (todas as datas), por subparcela
     const subPorNome = {}; out.sub.forEach((s) => { subPorNome[s.nome] = s.id; });
     (L.custos || []).forEach((r) => {
       const tipo = cel(r, 2), cat = Object.keys(CAT).find((k) => tipo.endsWith(k)) || 'Outros';
@@ -141,9 +141,9 @@
     // Recomendações
     const aplicadas = new Set(out.atv.map((a) => a.rec_num).filter(Boolean));
     (L.recomendacoes || []).forEach((r) => { const num = (/(GR\w+)/.exec(cel(r, 4)) || [])[1] || ''; const tipo = (cel(r, 4).match(/Recomendação:\s*(.+?)\s+GR/) || [])[1] || ''; const dt = (/(\d{2})-(\d{2})-(\d{4})/.exec(cel(r, 7)) || []); const subsTxt = (/Prod\.:[^;]*?([^:]+)Recomendação:/.exec(r.txt || '') || [])[1] || ''; out.rec.push({ id: 'wc-rec-' + r.id, num, tipo: tipo.replace(/^Pulveriza.*/, 'Pulverização'), data: dt[3] ? dt[3] + '-' + dt[2] + '-' + dt[1] : '', tecnico: cel(r, 5), estado: aplicadas.has(num) ? 'Aplicada' : 'Pendente', notas: (r.txt || '').slice(0, 1500), subs: out.sub.filter((s) => subsTxt.includes(s.nome)).map((s) => s.id), fonte: F }); });
-    // Anexos: a lista de ficheiros do Wisecrop, ligados aos registos onde aparecem
-    (L.ficheiros || []).forEach((r) => { const u = r.a && r.a['share-url']; if (!u) return; const lig = anexoDe[u] || {}; const nm = (r.a['share-text'] || cel(r, 2).replace(/^-\s*/, '').replace(/\s*\([\d.,]+\s*[KMG]?B\)$/, '')).trim(); const tam = /\(([\d.,]+)\s*([KMG]?B)\)/.exec(cel(r, 2)); out.anexo.push({ id: 'wc-anexo-' + r.id, nome: nm, url_ext: u, mime: /\.(jpe?g)$/i.test(nm) ? 'image/jpeg' : /\.png$/i.test(nm) ? 'image/png' : /\.pdf$/i.test(nm) ? 'application/pdf' : '', tamanho: tam ? Math.round(N(tam[1]) * ({ B: 1, KB: 1024, MB: 1048576, GB: 1073741824 }[tam[2]] || 1)) : '', data: d10(cel(r, 6)), sec: lig.sec || cel(r, 4) || 'Geral', col: lig.col || '', rid: lig.rid || '', origem: 'Wisecrop', fonte: F }); });
-    Object.entries(anexoDe).forEach(([u, lig], i) => { if (!out.anexo.some((a) => a.url_ext === u)) out.anexo.push({ id: 'wc-anexo-x' + i, nome: decodeURIComponent(u.split('/').pop()), url_ext: u, data: '', sec: lig.sec, col: lig.col, rid: lig.rid, origem: 'Wisecrop', fonte: F }); });
+    // Anexos: a lista de ficheiros do sistema anterior, ligados aos registos onde aparecem
+    (L.ficheiros || []).forEach((r) => { const u = r.a && r.a['share-url']; if (!u) return; const lig = anexoDe[u] || {}; const nm = (r.a['share-text'] || cel(r, 2).replace(/^-\s*/, '').replace(/\s*\([\d.,]+\s*[KMG]?B\)$/, '')).trim(); const tam = /\(([\d.,]+)\s*([KMG]?B)\)/.exec(cel(r, 2)); out.anexo.push({ id: 'wc-anexo-' + r.id, nome: nm, url_ext: u, mime: /\.(jpe?g)$/i.test(nm) ? 'image/jpeg' : /\.png$/i.test(nm) ? 'image/png' : /\.pdf$/i.test(nm) ? 'application/pdf' : '', tamanho: tam ? Math.round(N(tam[1]) * ({ B: 1, KB: 1024, MB: 1048576, GB: 1073741824 }[tam[2]] || 1)) : '', data: d10(cel(r, 6)), sec: lig.sec || cel(r, 4) || 'Geral', col: lig.col || '', rid: lig.rid || '', origem: 'Importação', fonte: F }); });
+    Object.entries(anexoDe).forEach(([u, lig], i) => { if (!out.anexo.some((a) => a.url_ext === u)) out.anexo.push({ id: 'wc-anexo-x' + i, nome: decodeURIComponent(u.split('/').pop()), url_ext: u, data: '', sec: lig.sec, col: lig.col, rid: lig.rid, origem: 'Importação', fonte: F }); });
     // Listas guardadas em bruto (inventário, catálogo próprio, entidades, contactos)
     const bruto = (m, rs, nome) => (rs || []).forEach((r) => out.wcx.push({ id: 'wcx-' + m + '-' + r.id, model: m, wid: r.id, nome: nome(r), lista: r.c, campos: r.f ? W.campos(r, {}) : {}, fonte: F }));
     bruto('stock', L.stock, (r) => cel(r, 0)); bruto('catalogo', [...(L.catalogo_fertilizer || []), ...(L.catalogo_other || [])], (r) => cel(r, 1)); bruto('entidade', L.entities, (r) => cel(r, 1)); bruto('contacto', L.contactos, (r) => cel(r, 0)); bruto('alerta', L.alertas, (r) => cel(r, 1));
@@ -163,7 +163,7 @@
     const resumo = Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.length]));
     return { lotes: out, apagar, resumo };
   };
-  // Catálogo próprio extraído do Wisecrop com as fichas completas: { criado, fito: [{wid, f, t}], outros: [{wid, tipo, f, t}] }.
+  // Catálogo próprio extraído do sistema anterior com as fichas completas: { criado, fito: [{wid, f, t}], outros: [{wid, tipo, f, t}] }.
   // Junta-se às fichas que já existem (o mesmo id da importação completa ou o mesmo nome).
   W.eCat = (X) => !!(X && X.criado && Array.isArray(X.fito) && Array.isArray(X.outros));
   W.catalogo = (X, existentes) => {
@@ -181,7 +181,7 @@
       if (!ex) novos++;
       const usos = [['pulverization_usage', 'pulverizacao'], ['fertilization_usage', 'fertilizacao'], ['biological_usage', 'biologico'], ['operations_usage', 'operacao'], ['harvest_usage', 'colheita']].filter(([k]) => f(r, k) === true).map((x) => x[1]);
       const o = { ...(ex || { id, nome }) };
-      Object.assign(o, { titular: t(r, 'manufacturer') || o.titular || '', ref: f(r, 'ref') || o.ref || '', usos: usos.length ? usos : o.usos || [], catalogos: t(r, 'user_catalogs') ? t(r, 'user_catalogs').split(/,\s*/) : o.catalogos || [], notas: f(r, 'notes') || o.notas || '', wc_cat: r.wid, fonte: o.fonte || 'Wisecrop' });
+      Object.assign(o, { titular: t(r, 'manufacturer') || o.titular || '', ref: f(r, 'ref') || o.ref || '', usos: usos.length ? usos : o.usos || [], catalogos: t(r, 'user_catalogs') ? t(r, 'user_catalogs').split(/,\s*/) : o.catalogos || [], notas: f(r, 'notes') || o.notas || '', wc_cat: r.wid, fonte: o.fonte || 'Importação' });
       if (num(f(r, 'density')) !== '' && num(f(r, 'density')) !== 1) o.densidade = num(f(r, 'density'));
       [['authorization_date', 'data_aut'], ['deadline_for_marketing', 'limite_venda'], ['deadline_for_use', 'validade_aut']].forEach(([a, b]) => { if (f(r, a)) o[b] = d10(f(r, a)); });
       extra(o, ex);

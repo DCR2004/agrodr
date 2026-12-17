@@ -1,4 +1,4 @@
-// AgroDR — os menus do Wisecrop que faltavam:
+// AgroDR — os menus do sistema anterior que faltavam:
 //  Clima › Bioclimáticos e riscos (monitorização, horas e unidades de frio, graus-dia, bichado, pedrado, míldio, oídio, geada)
 //  Rega › Balanço hídrico (ET0, Kc, ETc, chuva efetiva, rega aplicada, défice e sugestão)
 //  Fertilização › Índice de vegetação (NDVI do Sentinel-2 por parcela, no Copernicus Browser)
@@ -60,7 +60,7 @@
       const o = { at: new Date().toISOString(), lat, lon,
         horas: (H.time || []).map((t, i) => ({ t, temp: H.temperature_2m[i], hum: H.relative_humidity_2m[i], chuva: H.precipitation[i], vento: H.wind_speed_10m[i], vpd: H.vapour_pressure_deficit ? H.vapour_pressure_deficit[i] : null, et0: H.et0_fao_evapotranspiration ? H.et0_fao_evapotranspiration[i] : null, folha: H.leaf_wetness_probability ? H.leaf_wetness_probability[i] : null })),
         dias: (D.time || []).map((t, i) => ({ data: t, tmax: D.temperature_2m_max[i], tmin: D.temperature_2m_min[i], tmed: D.temperature_2m_mean ? D.temperature_2m_mean[i] : (D.temperature_2m_max[i] + D.temperature_2m_min[i]) / 2, chuva: D.precipitation_sum[i], et0: D.et0_fao_evapotranspiration[i], vento: D.wind_speed_10m_max[i] })) };
-      // arquivo desde 1 de outubro do ano anterior (frio, graus-dia e balanço da campanha)
+      // arquivo desde 1 de outubro do ano anterior (frio, graus-dia e balanço do ano)
       const ini0 = (o.dias[0] || {}).data || hoje(), y = Number(hoje().slice(0, 4)), desde = (Number(hoje().slice(5, 7)) >= 10 ? y : y - 1) + '-10-01';
       if (desde < ini0) {
         try {
@@ -204,12 +204,12 @@
     const lim = N(ARM.limiar[pr]);
     const CORES = ['#2f6b48', '#d9b416', '#7a2e63', '#3b82a6', '#a15c00', '#8a9a8e', '#c06c84', '#5b4636'];
     const ult = arms.map((a) => { const l = sel.filter((x) => x.arm === a).pop(); return l; });
-    return { t: 'Armadilhas', s: 'Capturas por armadilha e praga na campanha ' + C.label(y) + ' · registe as leituras nas observações (separador Pragas)', ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="observacao">+ Observação</button>',
+    return { t: 'Armadilhas', s: 'Capturas por armadilha e praga ' + C.label(y) + ' · registe as leituras nas observações (separador Pragas)', ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="observacao">+ Observação</button>',
       h: xs.length ? '<div class="card"><div class="row" style="gap:10px;align-items:flex-end;margin-bottom:10px"><label class="lbl" style="min-width:220px">Praga<select id="arm-praga">' + pragas.map((p) => '<option' + (p === pr ? ' selected' : '') + '>' + esc(p) + '</option>').join('') + '</select></label><label class="lbl">Limiar de intervenção (capturas por armadilha e semana)<input id="arm-lim" type="number" value="' + (lim || '') + '" style="width:120px"></label></div>'
-        + '<div class="kpis">' + AG.kpi('Armadilhas', String(arms.length), pr) + AG.kpi('Capturas na campanha', nf(sel.reduce((t2, x) => t2 + x.n, 0), 0), sel.length + ' leituras') + AG.kpi('Última leitura', sel.length ? dt(sel[sel.length - 1].data) : '—', sel.length ? nf(sel[sel.length - 1].n, 0) + ' capturas' : '') + AG.kpi('Acima do limiar', lim ? String(ult.filter((l) => l && l.n >= lim).length) : '—', lim ? 'armadilhas na última leitura' : 'indique o limiar') + '</div>'
+        + '<div class="kpis">' + AG.kpi('Armadilhas', String(arms.length), pr) + AG.kpi('Capturas no período', nf(sel.reduce((t2, x) => t2 + x.n, 0), 0), sel.length + ' leituras') + AG.kpi('Última leitura', sel.length ? dt(sel[sel.length - 1].data) : '—', sel.length ? nf(sel[sel.length - 1].n, 0) + ' capturas' : '') + AG.kpi('Acima do limiar', lim ? String(ult.filter((l) => l && l.n >= lim).length) : '—', lim ? 'armadilhas na última leitura' : 'indique o limiar') + '</div>'
         + '<h3>Capturas por semana</h3>' + grafico(semanas, arms.slice(0, 8).map((a, i) => ({ nome: a, cor: CORES[i % CORES.length], v: semanas.map((w) => sel.filter((x) => x.arm === a && semana(x.data) === w).reduce((t2, x) => t2 + x.n, 0) || null) })), { linha: lim || null })
         + '<h3>Leituras</h3><div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Armadilha</th><th>Praga</th><th>Tipo</th><th>Subparcelas</th><th class="n">Capturas</th><th></th></tr></thead><tbody>' + xs.slice().reverse().slice(0, 300).map((x) => '<tr><td class="d">' + dt(x.data) + '</td><td>' + esc(x.arm) + '</td><td>' + esc(x.praga) + '</td><td>' + esc(x.tipo) + '</td><td>' + esc(x.subs) + '</td><td class="n">' + (lim && x.praga === pr && x.n >= lim ? '<b class="neg">' + nf(x.n, 0) + '</b>' : nf(x.n, 0)) + '</td><td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(x.id) + '">Abrir</button></td></tr>').join('') + '</tbody></table></div></div>'
-        : AG.vazio('Sem leituras de armadilhas nesta campanha', 'Numa observação, no separador Pragas, acrescente as armadilhas com a praga e as capturas. A primeira captura de bichado serve de biofix nos Bioclimáticos e riscos.') };
+        : AG.vazio('Sem leituras de armadilhas neste período', 'Numa observação, no separador Pragas, acrescente as armadilhas com a praga e as capturas. A primeira captura de bichado serve de biofix nos Bioclimáticos e riscos.') };
   };
   const semana = (d) => { const x = new Date(d + 'T12:00:00'); const j = new Date(x.getFullYear(), 0, 1); const w = Math.ceil(((x - j) / 864e5 + j.getDay() + 1) / 7); return x.getFullYear() + '-S' + String(w).padStart(2, '0'); };
   AG.ON.change.push((e) => { if (e.id === 'arm-praga') { ARM.praga = e.value; render(); return true; } if (e.id === 'arm-lim') { const pr = ($('#arm-praga') || {}).value; if (pr) { ARM.limiar[pr] = N(e.value); ls.set('arm_limiar', ARM.limiar); } render(); return true; } return false; });
@@ -227,19 +227,19 @@
     const abas = '<div class="chips" style="margin-bottom:12px">' + [['painel', 'Painel'], ['mapa', 'Mapa'], ['gantt', 'Gantt']].map(([v, tt]) => '<button class="chip ' + (AP.aba === v ? 'on' : '') + '" data-act="ap-aba" data-v="' + v + '">' + tt + '</button>').join('') + '<select id="ap-tipo" style="max-width:240px"><option value="">Todos os tipos</option>' + tipos.map((t2) => '<option value="' + t2 + '"' + (t2 === AP.tipo ? ' selected' : '') + '>' + esc(TIPOS[t2] || t2) + '</option>').join('') + '</select></div>';
     const CORT = { pulverizacao: '#7a2e63', fertilizacao: '#d9b416', rega: '#1c7ed6', colheita: '#e8590c', operacao: '#2f6b48', observacao: '#8a9a8e', analise: '#3b82a6', biologico: '#74b816' };
     let h = '';
-    const mes0 = Number(String(cfg.camp_inicio || '10-01').slice(0, 2)) || 10;
-    const meses = []; for (let i = 0; i < 12; i++) { const d = new Date(y, mes0 - 1 + i, 1); meses.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')); }
+    const [li, lf] = C.limites(y, S, hoje()), meses = [];
+    for (let d = li.slice(0, 7); d <= lf.slice(0, 7) && meses.length < 120;) { meses.push(d); let [yy, mm] = d.split('-').map(Number); mm++; if (mm > 12) { mm = 1; yy++; } d = yy + '-' + String(mm).padStart(2, '0'); }
     if (AP.aba === 'painel') {
       const custo = (a) => { const r = C.custoAtv(a, ix, st, cfg); if (r.total) return r.total; return L('custo').filter((x) => x.atv === a.id).reduce((t2, x) => t2 + N(x.valor), 0); };
       const horas = atvs.reduce((t2, a) => t2 + (a.trab || []).reduce((u, l) => u + N(l.h), 0), 0);
       const porTipo = {}; atvs.forEach((a) => { const p = (porTipo[a.tipo] = porTipo[a.tipo] || { n: 0, h: 0 }); p.n++; p.h += (a.trab || []).reduce((u, l) => u + N(l.h), 0); });
       const porOp = {}; atvs.forEach((a) => { const k = a.operacao || TIPOS[a.tipo] || a.tipo; porOp[k] = (porOp[k] || 0) + 1; });
-      h = '<div class="kpis">' + AG.kpi('Atividades', String(atvs.length), 'campanha ' + C.label(y)) + AG.kpi('Horas de trabalho', nf(horas, 0), 'registadas nas atividades') + AG.kpi('Tipos', String(Object.keys(porTipo).length)) + AG.kpi('Última atividade', atvs.length ? dt(atvs.map((a) => a.data).sort().pop()) : '—') + '</div>'
+      h = '<div class="kpis">' + AG.kpi('Atividades', String(atvs.length), C.label(y)) + AG.kpi('Horas de trabalho', nf(horas, 0), 'registadas nas atividades') + AG.kpi('Tipos', String(Object.keys(porTipo).length)) + AG.kpi('Última atividade', atvs.length ? dt(atvs.map((a) => a.data).sort().pop()) : '—') + '</div>'
         + '<h3>Atividades por mês</h3>' + grafico(meses.map((m) => m.slice(5) + '/' + m.slice(2, 4)), Object.keys(porTipo).map((t2) => ({ nome: TIPOS[t2] || t2, cor: CORT[t2] || '#5b4636', v: meses.map((m) => atvs.filter((a) => a.tipo === t2 && String(a.data).slice(0, 7) === m).length || null) })))
         + '<div class="grid2"><div><h3>Por tipo</h3><table class="stack"><tbody>' + Object.entries(porTipo).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => '<tr><td><i class="pt" style="background:' + (CORT[k] || '#5b4636') + '"></i> ' + esc(TIPOS[k] || k) + '</td><td class="n">' + v.n + '</td><td class="n">' + nf(v.h, 0) + ' h</td></tr>').join('') + '</tbody></table></div><div><h3>Operações mais frequentes</h3><table class="stack"><tbody>' + Object.entries(porOp).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => '<tr><td>' + esc(k) + '</td><td class="n">' + v + '</td></tr>').join('') + '</tbody></table></div></div>';
     } else if (AP.aba === 'mapa') {
-      h = '<div id="ap-mapa" class="ap-mapa"></div><p class="mut" style="font-size:13px">Cor de cada parcela: dias desde a última atividade ' + (AP.tipo ? 'deste tipo ' : '') + 'nas suas subparcelas até ' + (C.range(y, cfg)[1] <= hoje() ? 'ao fim da campanha' : 'hoje') + ' (verde: até 7 dias; amarelo: até 30; vermelho: mais de 30; cinzento: nenhuma na campanha).</p>';
-      const ref = [hoje(), addD(C.range(y, cfg)[1], -1)].sort()[0];
+      h = '<div id="ap-mapa" class="ap-mapa"></div><p class="mut" style="font-size:13px">Cor de cada parcela: dias desde a última atividade ' + (AP.tipo ? 'deste tipo ' : '') + 'nas suas subparcelas até ' + (y.ate && y.ate < hoje() ? dt(y.ate) : 'hoje') + ' (verde: até 7 dias; amarelo: até 30; vermelho: mais de 30; cinzento: nenhuma no período).</p>';
+      const ref = y.ate && y.ate < hoje() ? y.ate : hoje();
       setTimeout(() => desenharMapa(atvs, ref), 30);
     } else {
       const subs = S.sub.filter((x) => !x.arquivado).sort((a, b) => String(a.parcela).localeCompare(String(b.parcela), 'pt') || a.nome.localeCompare(b.nome, 'pt'));
@@ -248,7 +248,7 @@
         + subs.map((sb) => '<tr><td><b>' + esc(sb.nome) + '</b><br><span class="mut" style="font-size:11px">' + esc([sb.parcela, sb.cultura].filter(Boolean).join(' · ')) + '</span></td>' + meses.map((m) => { const xs = atvs.filter((a) => (a.subs || []).includes(sb.id) && String(a.data).slice(0, 7) === m); const tf = tarefas.filter((t2) => (t2.subs || []).includes(sb.id) && String(t2.data).slice(0, 7) === m); return '<td>' + xs.slice(0, 12).map((a) => '<i class="pt" style="background:' + (CORT[a.tipo] || '#5b4636') + '" title="' + esc(dt(a.data) + ' · ' + (a.operacao || TIPOS[a.tipo] || a.tipo)) + '"></i>').join('') + (xs.length > 12 ? '<small>+' + (xs.length - 12) + '</small>' : '') + tf.map((t2) => '<i class="pt tf" title="' + esc('Tarefa: ' + (t2.titulo || t2.desc || '') + ' · ' + dt(t2.data)) + '"></i>').join('') + '</td>'; }).join('') + '</tr>').join('')
         + '</tbody></table></div><div class="graf-leg">' + Object.entries(CORT).map(([k, cor]) => '<span><i style="background:' + cor + '"></i>' + esc(TIPOS[k] || k) + '</span>').join('') + '<span><i class="tf-l"></i>Tarefa planeada</span></div>';
     }
-    return { t: 'Painel, mapa e Gantt', s: 'Atividades de campo da campanha ' + C.label(y) + ' por tipo, mês, parcela e subparcela', ctl: AG.campSelect(), h: '<div class="card">' + abas + h + '</div>' };
+    return { t: 'Painel, mapa e Gantt', s: 'Atividades de campo ' + C.label(y) + ', por tipo, mês, parcela e subparcela', ctl: AG.campSelect(), h: '<div class="card">' + abas + h + '</div>' };
   };
   async function desenharMapa(atvs, ref) {
     const el = document.getElementById('ap-mapa'); if (!el) return;
@@ -263,7 +263,7 @@
       const xs = atvs.filter((a) => (a.subs || []).some((s) => subs.includes(s))).sort((a, b) => String(b.data).localeCompare(String(a.data)));
       const dias = xs.length ? Math.round((Date.parse(h) - Date.parse(xs[0].data)) / 864e5) : null;
       const cor = dias == null ? '#adb5bd' : dias <= 7 ? '#2f9e44' : dias <= 30 ? '#f59f00' : '#e03131';
-      window.L.polygon(r, { color: cor, weight: 2, fillOpacity: 0.35 }).addTo(grupo).bindPopup('<b>' + esc(p.nome) + '</b><br>' + (xs.length ? xs.length + ' atividades · última a ' + dt(xs[0].data) + ' (' + esc(xs[0].operacao || xs[0].tipo) + ')' : 'Sem atividades na campanha') + '<br>' + xs.slice(0, 6).map((a) => esc(dt(a.data) + ' · ' + (a.operacao || a.tipo))).join('<br>'));
+      window.L.polygon(r, { color: cor, weight: 2, fillOpacity: 0.35 }).addTo(grupo).bindPopup('<b>' + esc(p.nome) + '</b><br>' + (xs.length ? xs.length + ' atividades · última a ' + dt(xs[0].data) + ' (' + esc(xs[0].operacao || xs[0].tipo) + ')' : 'Sem atividades no período') + '<br>' + xs.slice(0, 6).map((a) => esc(dt(a.data) + ' · ' + (a.operacao || a.tipo))).join('<br>'));
     });
     const c = AG.cfg();
     if (grupo.getLayers().length) m.fitBounds(grupo.getBounds(), { padding: [10, 10] }); else m.setView([N(c.lat) || 39.5, N(c.lon) || -8.5], N(c.lat) ? 14 : 7);
@@ -274,7 +274,7 @@
 
   // ---------- Custos › Distribuição de custos ----------
   const DC = { aba: 'sub' };
-  // Todas as linhas de custo da campanha, com quem/o quê: custos registados (incluindo os importados do Wisecrop) e custos das atividades do AgroDR.
+  // Todas as linhas de custo do período, com quem/o quê: custos registados (incluindo os importados do sistema anterior) e custos das atividades do AgroDR.
   function linhasCusto(y, c) {
     const S = AG.S(), cfg = AG.cfg(), st = C.stock(S), out = [];
     const tr = Object.fromEntries(S.trab.map((x) => [x.id, x])), mq = Object.fromEntries(S.maq.map((x) => [x.id, x])), pd = Object.fromEntries(S.prod.map((x) => [x.id, x]));
@@ -307,7 +307,7 @@
     const compras = DC.aba === 'entidade' ? Object.entries(L('compra').filter((x) => C.inCamp(x.data, y, c)).reduce((g, x) => { const k = x.fornecedor || 'Sem fornecedor'; g[k] = (g[k] || 0) + N(x.valor); return g; }, {})).sort((a, b) => b[1] - a[1]) : [];
     const rows = agrupa(F[DC.aba]).filter((r) => Math.abs(r.v) >= 0.005 || r.h), soma = rows.reduce((t2, r) => t2 + r.v, 0);
     const temH = rows.some((r) => r.h);
-    return { t: 'Distribuição de custos', s: 'Custos aplicados na campanha ' + C.label(y) + ' por subparcela, entidade, trabalhador, equipamento, produto e operação', ctl: AG.campSelect(),
+    return { t: 'Distribuição de custos', s: 'Custos aplicados ' + C.label(y) + ', por subparcela, entidade, trabalhador, equipamento, produto e operação', ctl: AG.campSelect(),
       h: '<div class="kpis">' + AG.kpi('Custos aplicados', eur(total), ls2.length + ' parcelas de custo') + ['Produtos', 'Mão de obra', 'Equipamentos', 'Serviços'].map((k) => AG.kpi(k, eur(ls2.filter((x) => x.cat === k).reduce((t2, x) => t2 + x.valor, 0)))).join('') + '</div>'
         + '<div class="card"><div class="chips" style="margin-bottom:12px">' + abas.map(([v, tt]) => '<button class="chip ' + (DC.aba === v ? 'on' : '') + '" data-act="dc-aba" data-v="' + v + '">' + tt + '</button>').join('') + '</div>'
         + (rows.length ? AG.barrasDiv(rows.slice(0, 15), (r) => r.v, (v) => eur(v), (r) => r.k) + '<div class="scroll"><table class="stack"><thead><tr><th>' + esc(abas.find((a) => a[0] === DC.aba)[1]) + '</th>' + (temH ? '<th class="n">Horas</th>' : '') + '<th class="n">Custo</th><th class="n">%</th></tr></thead><tbody>' + rows.map((r) => '<tr><td>' + esc(r.k) + '</td>' + (temH ? '<td class="n">' + nf(r.h, 1) + '</td>' : '') + '<td class="n">' + eur(r.v) + '</td><td class="n">' + nf(soma ? (r.v / soma) * 100 : 0, 1) + ' %</td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Sem custos neste separador.</p>')
@@ -338,9 +338,9 @@
     } else {
       const porM = {}; S.atv.filter((a) => C.inCamp(a.data, y, c)).forEach((a) => (a.maq || []).forEach((l) => { const nm = (mq[l.m] || {}).nome || '?'; const o = (porM[nm] = porM[nm] || { h: 0, n: 0, custo: 0 }); o.h += N(l.h); o.n++; o.custo += N(l.h) * N((mq[l.m] || {}).custo_hora); }));
       const rows = Object.entries(porM).map(([k, o]) => ({ k, ...o })).sort((a, b) => b.h - a.h);
-      h = rows.length ? AG.barrasDiv(rows, (r) => r.h, (v) => nf(v, 0) + ' h', (r) => r.k) + '<table class="stack"><thead><tr><th>Máquina ou alfaia</th><th class="n">Atividades</th><th class="n">Horas</th><th class="n">Custo</th></tr></thead><tbody>' + rows.map((r) => '<tr><td>' + esc(r.k) + '</td><td class="n">' + r.n + '</td><td class="n">' + nf(r.h, 1) + '</td><td class="n">' + eur(r.custo) + '</td></tr>').join('') + '</tbody></table>' : '<p class="mut">Sem horas de máquinas na campanha.</p>';
+      h = rows.length ? AG.barrasDiv(rows, (r) => r.h, (v) => nf(v, 0) + ' h', (r) => r.k) + '<table class="stack"><thead><tr><th>Máquina ou alfaia</th><th class="n">Atividades</th><th class="n">Horas</th><th class="n">Custo</th></tr></thead><tbody>' + rows.map((r) => '<tr><td>' + esc(r.k) + '</td><td class="n">' + r.n + '</td><td class="n">' + nf(r.h, 1) + '</td><td class="n">' + eur(r.custo) + '</td></tr>').join('') + '</tbody></table>' : '<p class="mut">Sem horas de máquinas no período.</p>';
     }
-    return { t: 'Performance e receção de fruta', s: 'Rendimento das pessoas na colheita, fruta recebida e horas das máquinas na campanha ' + C.label(y), ctl: AG.campSelect(), h: '<div class="card"><div class="chips" style="margin-bottom:12px">' + abas.map(([v, tt]) => '<button class="chip ' + (PF.aba === v ? 'on' : '') + '" data-act="pf-aba" data-v="' + v + '">' + tt + '</button>').join('') + '</div>' + h + '</div>' };
+    return { t: 'Performance e receção de fruta', s: 'Rendimento das pessoas na colheita, fruta recebida e horas das máquinas ' + C.label(y), ctl: AG.campSelect(), h: '<div class="card"><div class="chips" style="margin-bottom:12px">' + abas.map(([v, tt]) => '<button class="chip ' + (PF.aba === v ? 'on' : '') + '" data-act="pf-aba" data-v="' + v + '">' + tt + '</button>').join('') + '</div>' + h + '</div>' };
   };
   AG.ACTS['pf-aba'] = (b) => { PF.aba = b.dataset.v; render(); };
 })(typeof C !== 'undefined' ? C : null);

@@ -1,4 +1,4 @@
-// AgroDR — contas de utilizador, como a «Minha conta» do Wisecrop (Perfil, A minha empresa, Configurações, Equipa):
+// AgroDR — contas de utilizador, «A minha conta» (Perfil, A minha empresa, Configurações, Equipa):
 //  · entrar, criar conta com os dados pessoais e a aceitação dos termos, recuperar a palavra-passe pelo e-mail;
 //  · perfil e dados da empresa (NIF, NIFAP, n.º de aplicador, GLOBALG.A.P.…), preferências e avisos;
 //  · segurança: mudar a palavra-passe (pede a atual), mudar o e-mail, sair de todos os dispositivos, apagar a conta;
@@ -24,7 +24,7 @@
   AGDR.CONTAS = { PROF, CATEG, PAISES };
 
   // ---------- palavra-passe ----------
-  const FRACAS = ['12345678', '123456789', 'password', 'palavrapasse', 'qwertyui', 'agrodr', 'wisecrop', '11111111', 'abcdefgh', 'portugal'];
+  const FRACAS = ['12345678', '123456789', 'password', 'palavrapasse', 'qwertyui', 'agrodr', '11111111', 'abcdefgh', 'portugal'];
   // Força da palavra-passe (0 a 4) e o que falta. Mínimo aceite: 8 caracteres com letras e algarismos.
   const forca = (p, email) => {
     p = String(p || ''); const f = [];

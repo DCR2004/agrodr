@@ -95,7 +95,7 @@ test('janelas de pulverização e necessidade de rega', () => {
 
 test('importação da extração do Wisecrop (ficheiro sintético)', () => {
   const W = JSON.parse(readFileSync(new URL('./fixtures/wisecrop-exemplo.json', import.meta.url)));
-  const L = C.fromWisecrop(W);
+  const L = C.fromRelatorio(W);
   assert.equal(L.sub.length, 3);
   const g = L.atv.find((a) => a.id === 'wc-colh-900');
   assert.equal(g.subs.length, 2); // colheita registada num grupo
@@ -106,4 +106,25 @@ test('importação da extração do Wisecrop (ficheiro sintético)', () => {
   const r = C.rentab(S, 2025, cfg);
   perto(r.receitaVendas, 1000 + 450);
   perto(r.despesaTotal, 300 + 200 + 50 + 3000 / 10);
+});
+
+test('datas escolhidas pelo operador em vez de campanhas', () => {
+  const h = '2026-12-17';
+  const tudo = C.periodo('tudo', h);
+  assert.equal(C.label(tudo), 'em todo o período');
+  assert.ok(C.inCamp('1999-05-01', tudo) && C.inCamp('2030-01-01', tudo));
+  const ano = C.periodo('ano', h);
+  assert.deepEqual([ano.de, ano.ate], ['2026-01-01', '']);
+  assert.ok(C.inCamp('2026-01-01', ano) && !C.inCamp('2025-12-31', ano));
+  const m = C.periodo('datas', h, '2026-03-01', '2026-03-31');
+  assert.equal(C.label(m), 'de 01-03-2026 a 31-03-2026');
+  assert.ok(C.inCamp('2026-03-31', m) && !C.inCamp('2026-04-01', m));
+  assert.deepEqual(C.range(m), ['2026-03-01', '2026-04-01']);
+  assert.deepEqual(C.limites(tudo, { atv: [{ data: '2024-02-03' }] }, h), ['2024-02-03', h]);
+  // amortização: a parte anual que cabe no período
+  const inv = { data: '2025-01-01', valor: 1000, vida: 10 };
+  assert.equal(C.amortizacao(inv, C.periodo('ano_ant', h)), 100);
+  perto(C.amortizacao({ ...inv, data: '2025-07-02' }, C.periodo('ano_ant', h)), 50.14); // 183 dias
+  assert.equal(C.amortizacao(inv, C.periodo('datas', h, '2010-01-01', '2010-12-31')), 0);
+  assert.equal(C.amortizacao(inv, C.periodo('datas', h, '2025-01-01', '2040-12-31')), 1000);
 });

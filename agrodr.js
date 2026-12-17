@@ -1,5 +1,5 @@
 // AgroDR — painel, recomendações, alertas configuráveis, anexos, mão de obra, fertilização,
-// unidade de produção (parcelas, subparcelas, zonas homogéneas e mapa), documentos e dados do Wisecrop.
+// unidade de produção (parcelas, subparcelas, zonas homogéneas e mapa), documentos e dados do sistema anterior.
 (function () {
   const AG = window.AG, AGDR = window.AGDR; if (!AG || !AGDR) return;
   const { esc, $, L, S, cfg, hoje, gravar, apagar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, kpi, vazio, ls, N, uid } = AG;
@@ -7,7 +7,7 @@
   const I = AGDR.ICON;
   const dt = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
   const ST = AG.ST;
-  ['recomendacoes', 'Recomendações', 'fertilizacao', 'Fertilização', 'maodeobra', 'Mão de obra', 'ficheiros', 'Anexos', 'alertascfg', 'Alertas', 'documentos', 'Documentos', 'wisecrop', 'Dados do Wisecrop'].forEach((x, i, a) => { if (i % 2 === 0 && !VIEWS.some((v) => v[0] === x)) VIEWS.push([x, a[i + 1]]); });
+  ['recomendacoes', 'Recomendações', 'fertilizacao', 'Fertilização', 'maodeobra', 'Mão de obra', 'ficheiros', 'Anexos', 'alertascfg', 'Alertas', 'documentos', 'Documentos', 'importados', 'Dados importados'].forEach((x, i, a) => { if (i % 2 === 0 && !VIEWS.some((v) => v[0] === x)) VIEWS.push([x, a[i + 1]]); });
   const box = (titulo, sub, corpo, o) => '<section class="box"' + (o && o.id ? ' id="' + o.id + '"' : '') + '><div class="bh"><div><h2>' + titulo + (o && o.link ? ' <a href="' + o.link + '" aria-label="Abrir">' + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M9 6l6 6-6 6"/></svg></a>' : '') + '</h2>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (o && o.r ? '<div class="r">' + o.r + '</div>' : '') + '</div><div class="bb"' + (o && o.pad === 0 ? ' style="padding:0"' : '') + '>' + corpo + '</div></section>';
   AGDR.box = box;
 
@@ -22,9 +22,9 @@
     rega: [['relatorios', 'Relatório', 'rega'], ['clima', 'Previsão']],
     fertilizacao: [['relatorios', 'Relatório', 'fertilizacao']],
     maodeobra: [['relatorios', 'Relatório', 'maodeobra'], ['recursos', 'Equipa e máquinas']],
-    exploracao: [['wisecrop', 'Dados do Wisecrop'], ['ficheiros', 'Anexos']],
+    exploracao: [['importados', 'Dados importados'], ['ficheiros', 'Anexos']],
   };
-  const TIC = { relatorios: 'relatorios', ficheiros: 'ficheiros', definicoes: 'definicoes', sifito: 'livro', recomendacoes: 'recomendacao', custos: 'custos', documentos: 'atividades', clima: 'clima', recursos: 'maodeobra', wisecrop: 'mapa' };
+  const TIC = { relatorios: 'relatorios', ficheiros: 'ficheiros', definicoes: 'definicoes', sifito: 'livro', recomendacoes: 'recomendacao', custos: 'custos', documentos: 'atividades', clima: 'clima', recursos: 'maodeobra', importados: 'mapa' };
   AGDR.after = (v) => {
     const c = cfg();
     const bl = $('#brandlogo'); if (bl && !bl.innerHTML) bl.innerHTML = AGDR.LOGO;
@@ -43,7 +43,7 @@
     parc: { t: 'Parcela', f: [['nome', 'Nome', 'text', 1], ['parcelario', 'N.º de parcelário (IFAP)'], ['area_ha', 'Área (ha)', 'number'], ['tipo_solo', 'Tipo de solo'], ['lat', 'Latitude', 'number'], ['lon', 'Longitude', 'number'], ['visivel', 'Visível', ['Sim', 'Não']], ['notas', 'Notas', 'textarea']] },
     zona: { t: 'Zona homogénea', f: [['nome', 'Nome', 'text', 1], ['subs', 'Subparcelas', 'subs'], ['cor', 'Cor', 'color'], ['visivel', 'Visível', ['Sim', 'Não']], ['notas', 'Notas', 'textarea']] },
     rec: { t: 'Recomendação', f: [['data', 'Data', 'date', 1], ['num', 'N.º de recomendação'], ['tipo', 'Atividade recomendada', TIPOS_TXT], ['subs', 'Subparcelas', 'subs'], ['produtos', 'Produtos e doses', 'textarea'], ['alvo', 'Alvo (praga, doença, objetivo)'], ['tecnico', 'Técnico'], ['validade', 'Aplicar até', 'date'], ['estado', 'Estado', ['Pendente', 'Aceite', 'Aplicada', 'Rejeitada']], ['notas', 'Notas', 'textarea']] },
-    regra: { t: 'Alerta', f: [['nome', 'Nome do alerta', 'text', 1], ['parametro', 'Parâmetro', ['Temperatura mínima prevista (°C)', 'Temperatura máxima prevista (°C)', 'Vento máximo previsto (km/h)', 'Chuva prevista num dia (mm)', 'Stock de um produto', 'Custos da campanha (€)', 'Dias sem observações numa subparcela', 'Dias sem atividades registadas', 'Água de rega na campanha (m³)'], 1], ['condicao', 'Condição', ['abaixo de', 'acima de'], 1], ['valor', 'Valor', 'number', 1], ['prod', 'Produto (para o stock)', 'ref:prod'], ['sub', 'Subparcela (opcional)', 'ref:sub'], ['nivel', 'Gravidade', ['Aviso', 'Grave', 'Informação']], ['mensagem', 'Mensagem'], ['ativo', 'Ativo', ['Sim', 'Não']]] },
+    regra: { t: 'Alerta', f: [['nome', 'Nome do alerta', 'text', 1], ['parametro', 'Parâmetro', ['Temperatura mínima prevista (°C)', 'Temperatura máxima prevista (°C)', 'Vento máximo previsto (km/h)', 'Chuva prevista num dia (mm)', 'Stock de um produto', 'Custos dos últimos 12 meses (€)', 'Dias sem observações numa subparcela', 'Dias sem atividades registadas', 'Água de rega nos últimos 12 meses (m³)'], 1], ['condicao', 'Condição', ['abaixo de', 'acima de'], 1], ['valor', 'Valor', 'number', 1], ['prod', 'Produto (para o stock)', 'ref:prod'], ['sub', 'Subparcela (opcional)', 'ref:sub'], ['nivel', 'Gravidade', ['Aviso', 'Grave', 'Informação']], ['mensagem', 'Mensagem'], ['ativo', 'Ativo', ['Sim', 'Não']]] },
     presenca: { t: 'Presença', f: [['data', 'Data', 'date', 1], ['trab', 'Trabalhador', 'ref:trab', 1], ['entrada', 'Entrada', 'time'], ['saida', 'Saída', 'time'], ['pausa_min', 'Pausa (min)', 'number'], ['justificacao', 'Justificação', ['', 'Falta justificada', 'Falta injustificada', 'Baixa médica', 'Férias', 'Formação']], ['subs', 'Subparcelas', 'subs'], ['notas', 'Notas', 'textarea']] },
   });
 
@@ -100,7 +100,7 @@
     if (!o || !o.wc || typeof o.wc !== 'object') return '';
     const ks = Object.entries(o.wc).filter(([k, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length));
     if (!ks.length) return '';
-    return '<details class="full"><summary class="mut" style="cursor:pointer;font-size:13px">Detalhes vindos do Wisecrop (' + ks.length + ' campos)</summary><div class="det" style="margin-top:8px">' + ks.map(([k, v]) => '<div><b>' + esc(k) + '</b>' + esc(Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Sim' : 'Não') : v) + '</div>').join('') + '</div></details>';
+    return '<details class="full"><summary class="mut" style="cursor:pointer;font-size:13px">Detalhes da importação (' + ks.length + ' campos)</summary><div class="det" style="margin-top:8px">' + ks.map(([k, v]) => '<div><b>' + esc(k) + '</b>' + esc(Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Sim' : 'Não') : v) + '</div>').join('') + '</div></details>';
   }
   AGDR.wcDetalhes = wcDetalhes;
 
@@ -135,10 +135,10 @@
       else if (/Vento/.test(P)) dias.filter((d) => bate(N(d.vento_kmh))).forEach((d) => msg(r.nome + ': vento até ' + fmt0.format(N(d.vento_kmh)) + ' km/h a ' + dt(d.data) + '.'));
       else if (/Chuva/.test(P)) dias.filter((d) => bate(N(d.chuva_mm))).forEach((d) => msg(r.nome + ': ' + fmt1.format(N(d.chuva_mm)) + ' mm de chuva a ' + dt(d.data) + '.'));
       else if (/Stock/.test(P)) { st = st || C.stock(Sx); const x = st[r.prod]; if (x && bate(x.stock)) msg(r.nome + ': ' + x.p.nome + ' com ' + fmt3.format(x.stock) + ' ' + (x.p.unidade || '') + '.'); }
-      else if (/Custos da campanha/.test(P)) { const y = C.camp(h, c); const t = C.rentab(Sx, y, c).despesaTotal; if (bate(t)) msg(r.nome + ': custos da campanha em ' + eur(t) + '.'); }
+      else if (/Custos d(a campanha|os últimos 12 meses)/.test(P)) { const y = C.periodo('12m', h); const t = C.rentab(Sx, y, c).despesaTotal; if (bate(t)) msg(r.nome + ': custos dos últimos 12 meses em ' + eur(t) + '.'); }
       else if (/Dias sem observações/.test(P)) { (r.sub ? [ix.sub[r.sub]].filter(Boolean) : Sx.sub || []).forEach((s) => { const ult = (Sx.atv || []).filter((a) => a.tipo === 'observacao' && (a.subs || []).includes(s.id)).map((a) => a.data).sort().pop(); const d = ult ? Math.round((C.day(h) - C.day(ult)) / 864e5) : 9999; if (bate(d)) msg(r.nome + ': ' + s.nome + (ult ? ' sem observações há ' + d + ' dias.' : ' nunca teve observações.')); }); }
       else if (/Dias sem atividades/.test(P)) { const ult = (Sx.atv || []).filter((a) => !r.sub || (a.subs || []).includes(r.sub)).map((a) => a.data).sort().pop(); const d = ult ? Math.round((C.day(h) - C.day(ult)) / 864e5) : 9999; if (bate(d)) msg(r.nome + ': último registo há ' + d + ' dias.'); }
-      else if (/Água de rega/.test(P)) { const y = C.camp(h, c); const m3 = (Sx.atv || []).filter((a) => a.tipo === 'rega' && C.inCamp(a.data, y, c) && (!r.sub || (a.subs || []).includes(r.sub))).reduce((t, a) => t + N(a.m3), 0); if (bate(m3)) msg(r.nome + ': ' + fmt0.format(m3) + ' m³ de rega na campanha.'); }
+      else if (/Água de rega/.test(P)) { const y = C.periodo('12m', h); const m3 = (Sx.atv || []).filter((a) => a.tipo === 'rega' && C.inCamp(a.data, y, c) && (!r.sub || (a.subs || []).includes(r.sub))).reduce((t, a) => t + N(a.m3), 0); if (bate(m3)) msg(r.nome + ': ' + fmt0.format(m3) + ' m³ de rega nos últimos 12 meses.'); }
     });
     // Recomendações pendentes fora do prazo.
     (Sx.rec || []).filter((r) => r.estado === 'Pendente' && r.validade && r.validade < h).forEach((r) => out.push({ n: 'aviso', a: 'Recomendações', t: 'Recomendação ' + (r.num || '') + ' (' + (r.tipo || '') + ') por aplicar desde ' + dt(r.validade) + '.' }));
@@ -195,9 +195,9 @@
         + '<div class="fc"><div class="now">' + I('clima', 54) + '<span class="t1">' + fmt1.format(d.tmax) + '°</span><span class="t2">/ ' + fmt1.format(d.tmin) + '°</span></div><div class="grid"><div>' + fmt0.format(hum) + ' <small>% humidade</small></div><div>' + fmt1.format(d.chuva) + ' <small>mm</small></div><div>' + fmt0.format(d.vento) + ' <small>km/h vento</small></div><div>' + fmt0.format(d.rajada) + ' <small>km/h rajada</small></div><div>' + folha + ' <small>h folha molhada</small></div><div>' + fmt0.format(N(d.cod)) + ' <small>código WMO</small></div></div></div><p class="mut" style="font-size:11px;margin:8px 0 0">Previsão: Open-Meteo.</p>';
     }
     // Atividades aplicadas
-    const desde = UI.periodo === 'camp' ? C.range(y, c)[0] : C.addDays(h, -N(UI.periodo));
+    const desde = UI.periodo === 'per' ? C.range(y, c)[0] : C.addDays(h, -N(UI.periodo));
     const atvP = L('atv').filter((a) => a.data >= desde && a.data <= h);
-    const sel = '<select id="dash-periodo" style="width:auto;min-height:30px;font-size:12px">' + [['7', 'Últimos 7 dias'], ['30', 'Último mês'], ['90', 'Últimos 3 meses'], ['365', 'Último ano'], ['camp', 'Campanha ' + C.label(y)]].map(([v, t]) => '<option value="' + v + '"' + (UI.periodo === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
+    const sel = '<select id="dash-periodo" style="width:auto;min-height:30px;font-size:12px">' + [['7', 'Últimos 7 dias'], ['30', 'Último mês'], ['90', 'Últimos 3 meses'], ['365', 'Último ano'], ['per', 'Datas escolhidas (' + C.label(y) + ')']].map(([v, t]) => '<option value="' + v + '"' + (UI.periodo === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
     const aplic = '<div class="alist">' + Object.entries(C.TIPOS).map(([k, t]) => '<a class="it" href="#atividades">' + I(AGDR.TIPO_ICON[k], 30) + '<b>' + t + '</b><span class="n">' + atvP.filter((a) => a.tipo === k).length + '</span><span class="go">›</span></a>').join('') + '</div>';
     // Tratamentos
     const emIS = {}; L('atv').filter((a) => (a.prods || []).length && a.data <= h).forEach((a) => (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (!p || !N(p.is_dias)) return; const fim = C.addDays(a.data, N(p.is_dias)); if (fim > h) (a.subs || []).forEach((s) => { if (!emIS[s] || emIS[s].fim < fim) emIS[s] = { fim, p: p.nome }; }); }));
@@ -209,7 +209,7 @@
     const trat = '<div class="itabs" style="margin:-12px -18px 12px">' + tt.map(([k, t, n]) => '<button class="' + (UI.trat === k ? 'on' : '') + '" data-act="dash-trat" data-v="' + k + '">' + I(k === 'apl' ? 'pulverizacao' : k === 'is' ? 'fitossanidade' : 'recomendacao', 26) + '<span>' + t + '</span><span class="n">' + n + '</span></button>').join('') + '</div>' + tratC;
     // Custos aplicados
     const subsC = r.rows.filter((x) => x.despesa > 0).sort((a, b) => b.despesa - a.despesa).slice(0, 8);
-    const custos = subsC.length ? AG.barrasDiv(subsC, (x) => x.despesa, (v) => fmt0.format(v) + ' €', (x) => x.nome) + '<p class="mut" style="margin:10px 0 0;font-size:12px">Despesa da campanha ' + C.label(y) + ': <b>' + eur(r.despesaTotal) + '</b> · resultado <b class="' + (r.resultado < 0 ? 'neg' : 'pos') + '">' + AG.eurS(r.resultado) + '</b></p>' : '<p class="mut">Sem custos nesta campanha.</p>';
+    const custos = subsC.length ? AG.barrasDiv(subsC, (x) => x.despesa, (v) => fmt0.format(v) + ' €', (x) => x.nome) + '<p class="mut" style="margin:10px 0 0;font-size:12px">Despesa ' + C.label(y) + ': <b>' + eur(r.despesaTotal) + '</b> · resultado <b class="' + (r.resultado < 0 ? 'neg' : 'pos') + '">' + AG.eurS(r.resultado) + '</b></p>' : '<p class="mut">Sem custos neste período.</p>';
     // Inventário
     const tiposP = {}; Object.values(st).forEach((x) => { if (x.stock > 0.0001) { const t = x.p.tipo || 'Outro'; (tiposP[t] = tiposP[t] || []).push(x); } });
     const tInv = UI.inv && tiposP[UI.inv] ? UI.inv : Object.keys(tiposP)[0];
@@ -233,7 +233,7 @@
     const hero = (base.h.match(/<section class="hero">[\s\S]*?<\/section>/) || [''])[0];
     const h1 = '<div class="dash">' + box('Estado de produção', 'Hoje · ' + fmt2.format(L('sub').reduce((t, s) => t + N(s.area_ha), 0)) + ' ha em ' + L('sub').length + ' subparcelas', estado, { link: '#exploracao' }) + box('Mapa', 'Parcelas e subparcelas', '<div id="mapa" class="map"></div>', { pad: 0, link: '#exploracao' }) + '</div>'
       + hero
-      + '<div class="dash">' + box('Previsão', 'Próximos 7 dias', prev, { link: '#clima' }) + box('Atividades aplicadas', 'Desde ' + dt(desde), aplic, { link: '#atividades', r: sel }) + box('Tratamentos', 'Intervalos de segurança e recomendações', trat, { link: '#fitossanidade' }) + box('Custos aplicados', 'Por subparcela · campanha ' + C.label(y), custos, { link: '#rentabilidade' }) + box('Inventário de produtos', 'Agora', inv, { link: '#stock' }) + box('Condições de pulverização', 'Próximos 7 dias, hora a hora', pulvC, { link: '#clima' }) + box('Notificações', al.length + ' alertas', alertas, { link: '#alertas' }) + box('Análises', 'Sempre', anal, { link: '#fertilizacao' }) + '</div>'
+      + '<div class="dash">' + box('Previsão', 'Próximos 7 dias', prev, { link: '#clima' }) + box('Atividades aplicadas', 'Desde ' + dt(desde), aplic, { link: '#atividades', r: sel }) + box('Tratamentos', 'Intervalos de segurança e recomendações', trat, { link: '#fitossanidade' }) + box('Custos aplicados', 'Por subparcela · ' + C.label(y), custos, { link: '#rentabilidade' }) + box('Inventário de produtos', 'Agora', inv, { link: '#stock' }) + box('Condições de pulverização', 'Próximos 7 dias, hora a hora', pulvC, { link: '#clima' }) + box('Notificações', al.length + ' alertas', alertas, { link: '#alertas' }) + box('Análises', 'Sempre', anal, { link: '#fertilizacao' }) + '</div>'
       + box('Últimas atividades de campo', '', ultH, { link: '#atividades' });
     return { t: base.t, s: base.s, ctl: base.ctl, h: h1, after: () => { if (base.after) base.after(); mapa('mapa'); } };
   };
@@ -287,7 +287,7 @@
       t = 'Unidade de produção'; s = c.nome_exploracao || '';
     } else if (EX.tab === 'parc') {
       const ps = L('parc').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
-      corpo = box('Parcelas', ps.length + ' parcelas · ' + fmt3.format(area(ps)) + ' ha', ps.length ? AG.tabelaGen('parc', ps, [['nome', 'Parcela'], ['parcelario', 'N.º parcelário'], [(o) => fmt3.format(N(o.area_ha)), 'Área (ha)', 1], [(o) => String(L('sub').filter((x) => x.parcela === o.nome).length), 'Subparcelas', 1], ['tipo_solo', 'Tipo de solo'], [(o) => (AGDR.coords(o.geo) ? '<span class="pos">desenhada</span>' : '—'), 'Mapa']]) : vazio('Sem parcelas', 'As parcelas agrupam subparcelas. Importe do Wisecrop ou crie uma nova.'));
+      corpo = box('Parcelas', ps.length + ' parcelas · ' + fmt3.format(area(ps)) + ' ha', ps.length ? AG.tabelaGen('parc', ps, [['nome', 'Parcela'], ['parcelario', 'N.º parcelário'], [(o) => fmt3.format(N(o.area_ha)), 'Área (ha)', 1], [(o) => String(L('sub').filter((x) => x.parcela === o.nome).length), 'Subparcelas', 1], ['tipo_solo', 'Tipo de solo'], [(o) => (AGDR.coords(o.geo) ? '<span class="pos">desenhada</span>' : '—'), 'Mapa']]) : vazio('Sem parcelas', 'As parcelas agrupam subparcelas. Importe os dados em Importar e cópias ou crie uma nova.'));
       t = 'Parcelas'; ctl = '<button class="b p" data-act="new" data-col="parc">' + I('mais', 18) + 'Parcela</button>';
     } else if (EX.tab === 'zona') {
       const zs = L('zona').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
@@ -296,7 +296,7 @@
     } else {
       const subs = L('sub').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
       const det = EX.det && ST.data.sub.get(EX.det);
-      corpo = box('Subparcelas', subs.length + ' subparcelas · ' + fmt2.format(area(subs)) + ' ha', subs.length ? AG.tabelaGen('sub', subs, [['nome', 'Subparcela'], ['parcela', 'Parcela'], [(o) => esc(o.cultura || '') + (o.variedade ? '<div class="mut" style="font-size:12px">' + esc(o.variedade) + '</div>' : ''), 'Cultura'], [(o) => fmt3.format(N(o.area_ha)), 'Área (ha)', 1], [(o) => fmt0.format(N(o.plantas)), 'Plantas', 1], ['ano', 'Plantação'], [(o) => (o.arquivado ? '<span class="mut">Arquivada</span>' : '<span class="pos">Ativa</span>'), 'Estado']], (o) => '<button class="b s" data-act="sub-det" data-id="' + esc(o.id) + '">Detalhes</button> ') : vazio('Sem subparcelas', 'Importe do Wisecrop em Importar e cópias ou crie a primeira.'))
+      corpo = box('Subparcelas', subs.length + ' subparcelas · ' + fmt2.format(area(subs)) + ' ha', subs.length ? AG.tabelaGen('sub', subs, [['nome', 'Subparcela'], ['parcela', 'Parcela'], [(o) => esc(o.cultura || '') + (o.variedade ? '<div class="mut" style="font-size:12px">' + esc(o.variedade) + '</div>' : ''), 'Cultura'], [(o) => fmt3.format(N(o.area_ha)), 'Área (ha)', 1], [(o) => fmt0.format(N(o.plantas)), 'Plantas', 1], ['ano', 'Plantação'], [(o) => (o.arquivado ? '<span class="mut">Arquivada</span>' : '<span class="pos">Ativa</span>'), 'Estado']], (o) => '<button class="b s" data-act="sub-det" data-id="' + esc(o.id) + '">Detalhes</button> ') : vazio('Sem subparcelas', 'Importe os dados em Importar e cópias ou crie a primeira.'))
         + (det ? box('Detalhes · ' + esc(det.nome), esc([det.parcela, det.cultura, det.variedade].filter(Boolean).join(' · ')), '<div class="det">' + SCH.sub.f.filter(([k]) => det[k] !== undefined && det[k] !== '').map(([k, l]) => '<div><b>' + esc(l) + '</b>' + esc(k === 'setor' ? ((ST.data.setor.get(det[k]) || {}).nome || det[k]) : det[k]) + '</div>').join('') + '</div>' + (AGDR.coords(det.geo) ? '<div id="mapadet" class="map" style="height:300px;margin-top:12px"></div>' : '') + wcDetalhes(det) + '<div style="margin-top:12px">' + ANX.lista('sub', det.id) + '</div><p><button class="b" data-act="edit" data-col="sub" data-id="' + esc(det.id) + '">Editar</button></p>', { id: 'subdet' }) : '');
       t = 'Subparcelas'; ctl = '<button class="b p" data-act="new" data-col="sub">' + I('mais', 18) + 'Subparcela</button>';
     }
@@ -310,7 +310,7 @@
     const y = AG.campanhaAtual(), c = cfg();
     const ps = L('presenca').filter((p) => C.inCamp(p.data, y, c)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const rp = AG.relGerar('maodeobra');
-    return { t: 'Mão de obra', s: 'Horas por trabalhador, operação e subparcela, e presenças · campanha ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new" data-col="presenca">' + I('mais', 18) + 'Presença</button>',
+    return { t: 'Mão de obra', s: 'Horas por trabalhador, operação e subparcela, e presenças · ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new" data-col="presenca">' + I('mais', 18) + 'Presença</button>',
       h: box('Presenças', ps.length + ' registos · ' + fmt1.format(ps.reduce((t, p) => t + horasPres(p), 0)) + ' h', ps.length ? AG.tabelaGen('presenca', ps.slice(0, 200), [['data', 'Data'], [(o) => esc((ST.data.trab.get(o.trab) || {}).nome || '?'), 'Trabalhador'], ['entrada', 'Entrada'], ['saida', 'Saída'], [(o) => fmt1.format(horasPres(o)), 'Horas', 1], ['justificacao', 'Justificação']]) : vazio('Sem presenças', 'Registe entradas e saídas da equipa; as horas das atividades contam sozinhas no custo.')) + AG.relHtml(rp) };
   };
   // ---------- fertilização ----------
@@ -318,9 +318,9 @@
     const y = AG.campanhaAtual(), c = cfg(); const rp = AG.relGerar('fertilizacao');
     const an = L('atv').filter((a) => a.tipo === 'analise').sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const pl = L('atv').filter((a) => a.tipo === 'plano_fert' && C.inCamp(a.data, y, c));
-    return { t: 'Fertilização', s: 'Nutrientes aplicados, planos de fertilização e análises · campanha ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="fertilizacao">' + I('mais', 18) + 'Fertilização</button> <button class="b" data-act="new-atv" data-tipo="analise">Análise</button>',
-      h: AG.relHtml(rp) + box('Planos de fertilização', pl.length + ' planos', pl.length ? '<table><tbody>' + pl.map((a) => '<tr><td class="d">' + dt(a.data) + '</td><td>' + AG.subsTags(a.subs) + '</td><td>' + esc(a.notas || '') + '</td><td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Ver</button></td></tr>').join('') + '</tbody></table>' : '<p class="mut">Sem planos nesta campanha.</p>')
-        + box('Análises', an.length + ' análises (todas as campanhas)', an.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Tipo</th><th>Subparcelas</th><th>Laboratório</th><th>Resultados</th><th></th></tr></thead><tbody>' + an.map((a) => '<tr><td class="d">' + dt(a.data) + '</td><td>' + esc(a.tipo_analise || a.operacao || '') + '</td><td>' + AG.subsTags(a.subs) + '</td><td>' + esc(a.lab || '') + '</td><td style="white-space:pre-wrap;max-width:360px">' + esc(a.resultados || '') + '</td><td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Ver</button></td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Sem análises.</p>') };
+    return { t: 'Fertilização', s: 'Nutrientes aplicados, planos de fertilização e análises · ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="fertilizacao">' + I('mais', 18) + 'Fertilização</button> <button class="b" data-act="new-atv" data-tipo="analise">Análise</button>',
+      h: AG.relHtml(rp) + box('Planos de fertilização', pl.length + ' planos', pl.length ? '<table><tbody>' + pl.map((a) => '<tr><td class="d">' + dt(a.data) + '</td><td>' + AG.subsTags(a.subs) + '</td><td>' + esc(a.notas || '') + '</td><td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Ver</button></td></tr>').join('') + '</tbody></table>' : '<p class="mut">Sem planos neste período.</p>')
+        + box('Análises', an.length + ' análises (todas as datas)', an.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Tipo</th><th>Subparcelas</th><th>Laboratório</th><th>Resultados</th><th></th></tr></thead><tbody>' + an.map((a) => '<tr><td class="d">' + dt(a.data) + '</td><td>' + esc(a.tipo_analise || a.operacao || '') + '</td><td>' + AG.subsTags(a.subs) + '</td><td>' + esc(a.lab || '') + '</td><td style="white-space:pre-wrap;max-width:360px">' + esc(a.resultados || '') + '</td><td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Ver</button></td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Sem análises.</p>') };
   };
   // ---------- documentos ----------
   RENDER.documentos = () => {
@@ -339,39 +339,39 @@
     const xs = L('anexo').filter((a) => !FIL.sec || (a.sec || SEC[a.col] || 'Geral') === FIL.sec).sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const secs = [...new Set(L('anexo').map((a) => a.sec || SEC[a.col] || 'Geral'))].sort();
     const ext = L('anexo').filter((a) => a.url_ext && !a.idb).length, k = AG.bdCli && AG.bdCli();
-    return { t: 'Anexos', s: L('anexo').length + ' ficheiros' + (ext ? ' · ' + ext + ' ainda só no Wisecrop' : ''), ctl: '<label class="b p" style="cursor:pointer">' + I('mais', 18) + 'Carregar ficheiro<input type="file" multiple data-anexo="" data-rid="" hidden></label>' + (ext ? ' <button class="b" data-act="anx-copiar">Copiar os ' + ext + ' anexos do Wisecrop</button>' : ''),
-      h: (ext ? '<div class="banner">Há ' + ext + ' anexos que ainda estão nos servidores do Wisecrop. «Copiar» guarda-os neste dispositivo' + (k && k.sessao ? ' e na base de dados' : ' (e na base de dados quando entrar na sua conta)') + '.</div>' : '')
-        + box('Ficheiros', 'Fotografias, faturas, análises e documentos anexados a registos e definições', '<div class="row" style="margin-bottom:12px"><select id="anx-sec" style="max-width:260px"><option value="">Todas as secções</option>' + secs.map((s) => '<option' + (s === FIL.sec ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></div>' + (xs.length ? '<div class="scroll"><table class="stack"><thead><tr><th></th><th>Ficheiro</th><th>Secção</th><th>Ligado a</th><th>Data</th><th>Onde está</th><th></th></tr></thead><tbody>' + xs.map((a) => '<tr><td style="width:56px">' + (/^image\//.test(a.mime || '') || /\.(jpe?g|png|gif|webp)$/i.test(a.nome || '') ? (a.url_ext ? '<img src="' + esc(a.url_ext) + '" alt="" loading="lazy" style="width:48px;height:36px;object-fit:cover;border-radius:3px">' : I('ficheiros', 26)) : I('ficheiros', 26)) + '</td><td><a href="#" data-act="anx-abrir" data-id="' + esc(a.id) + '">' + esc(a.nome || 'anexo') + '</a>' + (a.tamanho ? '<div class="mut" style="font-size:12px">' + fmt0.format(a.tamanho / 1024) + ' KB</div>' : '') + '</td><td>' + esc(a.sec || SEC[a.col] || 'Geral') + '</td><td>' + esc(ligacao(a)) + '</td><td class="d">' + dt(a.data) + '</td><td>' + [a.idb ? 'neste dispositivo' : '', a.sb ? 'base de dados' : '', a.url_ext && !a.idb ? 'Wisecrop' : ''].filter(Boolean).join(' · ') + '</td><td class="n"><button class="b s" data-act="anx-baixar" data-id="' + esc(a.id) + '">Descarregar</button> <button class="b s d" data-act="anx-apagar" data-id="' + esc(a.id) + '">Apagar</button></td></tr>').join('') + '</tbody></table></div>' : vazio('Sem anexos', 'Junte fotografias e documentos a cada registo, ou carregue-os aqui.')), { pad: xs.length ? 0 : undefined }) };
+    return { t: 'Anexos', s: L('anexo').length + ' ficheiros' + (ext ? ' · ' + ext + ' ainda só no servidor de origem' : ''), ctl: '<label class="b p" style="cursor:pointer">' + I('mais', 18) + 'Carregar ficheiro<input type="file" multiple data-anexo="" data-rid="" hidden></label>' + (ext ? ' <button class="b" data-act="anx-copiar">Copiar os ' + ext + ' anexos do servidor de origem</button>' : ''),
+      h: (ext ? '<div class="banner">Há ' + ext + ' anexos que ainda estão no servidor de origem. «Copiar» guarda-os neste dispositivo' + (k && k.sessao ? ' e na base de dados' : ' (e na base de dados quando entrar na sua conta)') + '.</div>' : '')
+        + box('Ficheiros', 'Fotografias, faturas, análises e documentos anexados a registos e definições', '<div class="row" style="margin-bottom:12px"><select id="anx-sec" style="max-width:260px"><option value="">Todas as secções</option>' + secs.map((s) => '<option' + (s === FIL.sec ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></div>' + (xs.length ? '<div class="scroll"><table class="stack"><thead><tr><th></th><th>Ficheiro</th><th>Secção</th><th>Ligado a</th><th>Data</th><th>Onde está</th><th></th></tr></thead><tbody>' + xs.map((a) => '<tr><td style="width:56px">' + (/^image\//.test(a.mime || '') || /\.(jpe?g|png|gif|webp)$/i.test(a.nome || '') ? (a.url_ext ? '<img src="' + esc(a.url_ext) + '" alt="" loading="lazy" style="width:48px;height:36px;object-fit:cover;border-radius:3px">' : I('ficheiros', 26)) : I('ficheiros', 26)) + '</td><td><a href="#" data-act="anx-abrir" data-id="' + esc(a.id) + '">' + esc(a.nome || 'anexo') + '</a>' + (a.tamanho ? '<div class="mut" style="font-size:12px">' + fmt0.format(a.tamanho / 1024) + ' KB</div>' : '') + '</td><td>' + esc(a.sec || SEC[a.col] || 'Geral') + '</td><td>' + esc(ligacao(a)) + '</td><td class="d">' + dt(a.data) + '</td><td>' + [a.idb ? 'neste dispositivo' : '', a.sb ? 'base de dados' : '', a.url_ext && !a.idb ? 'servidor de origem' : ''].filter(Boolean).join(' · ') + '</td><td class="n"><button class="b s" data-act="anx-baixar" data-id="' + esc(a.id) + '">Descarregar</button> <button class="b s d" data-act="anx-apagar" data-id="' + esc(a.id) + '">Apagar</button></td></tr>').join('') + '</tbody></table></div>' : vazio('Sem anexos', 'Junte fotografias e documentos a cada registo, ou carregue-os aqui.')), { pad: xs.length ? 0 : undefined }) };
   };
-  // ---------- dados do Wisecrop ----------
+  // ---------- dados do sistema anterior ----------
   const WC = { m: '', id: '' };
   AG.ACTS['wc-m'] = (b) => { WC.m = b.dataset.v; WC.id = ''; render(); };
   AG.ACTS['wc-id'] = (b) => { WC.id = b.dataset.id; render(); };
   const NOME_MOD = { farm: 'Unidade de produção', field: 'Parcelas', crop: 'Subparcelas', homo_area: 'Zonas homogéneas', sector: 'Setores de rega', tank: 'Tanques', counter: 'Contadores', irrigation_system: 'Sistemas de rega', water_source: 'Origens da água', worker: 'Trabalhadores', worker_group: 'Grupos de trabalhadores', operation: 'Operações', justification: 'Justificações', break_motive: 'Motivos de pausa', equipment: 'Maquinaria', implement: 'Alfaias', tool: 'Ferramentas', working_width: 'Larguras de trabalho', package_type: 'Tipos de embalagem', operation_parameter: 'Parâmetros de operação', operation_parameter_category: 'Grupos de parâmetros', operation_parameter_qualifier: 'Qualificadores', harvest_objective: 'Objetivos de colheita', worker_contract: 'Contratos de mão de obra', farmware_contract: 'Contratos de equipamentos', infrastructure: 'Infraestruturas', bioclimatic: 'Bioclimáticos', catalogo: 'Catálogo de produtos', entidade: 'Entidades', contacto: 'Contactos', alerta: 'Alertas configurados', stock: 'Inventário (stock)', movimento: 'Movimentos de produtos', custo: 'Itens de custo' };
   AGDR.NOME_MOD = NOME_MOD;
-  RENDER.wisecrop = () => {
+  RENDER.importados = () => {
     const xs = L('wcx'); const por = {}; xs.forEach((x) => (por[x.model] = por[x.model] || []).push(x));
     const m = WC.m && por[WC.m] ? WC.m : Object.keys(por)[0];
     const sel = WC.id && ST.data.wcx.get(WC.id);
     const lista = m ? por[m].sort((a, b) => String(a.nome).localeCompare(String(b.nome))) : [];
-    return { t: 'Dados do Wisecrop', s: xs.length ? xs.length + ' configurações e listas importadas, com todos os campos' : 'Ainda não importou os dados completos do Wisecrop',
+    return { t: 'Dados importados', s: xs.length ? xs.length + ' configurações e listas importadas, com todos os campos' : 'Ainda não importou os dados completos do sistema anterior',
       h: xs.length ? '<div class="card"><div class="chips">' + Object.entries(por).sort((a, b) => (NOME_MOD[a[0]] || a[0]).localeCompare(NOME_MOD[b[0]] || b[0])).map(([k, v]) => '<button class="chip ' + (k === m ? 'on' : '') + '" data-act="wc-m" data-v="' + esc(k) + '">' + esc(NOME_MOD[k] || k) + ' (' + v.length + ')</button>').join('') + '</div></div>'
-        + (sel ? box(esc(sel.nome || sel.wid), esc(NOME_MOD[sel.model] || sel.model) + ' · id Wisecrop ' + esc(sel.wid), wcDetalhes({ wc: sel.campos }).replace('<details class="full">', '<details open>') + (sel.lista ? '<p class="mut" style="font-size:12px">Linha da lista: ' + esc(sel.lista.filter(Boolean).join(' · ')) + '</p>' : '') + (sel.anexos && sel.anexos.length ? '<p>' + sel.anexos.length + ' anexos</p>' : '')) : '')
+        + (sel ? box(esc(sel.nome || sel.wid), esc(NOME_MOD[sel.model] || sel.model) + ' · id de origem ' + esc(sel.wid), wcDetalhes({ wc: sel.campos }).replace('<details class="full">', '<details open>') + (sel.lista ? '<p class="mut" style="font-size:12px">Linha da lista: ' + esc(sel.lista.filter(Boolean).join(' · ')) + '</p>' : '') + (sel.anexos && sel.anexos.length ? '<p>' + sel.anexos.length + ' anexos</p>' : '')) : '')
         + box(esc(NOME_MOD[m] || m), lista.length + ' registos', '<div class="scroll"><table><tbody>' + lista.slice(0, 600).map((x) => '<tr><td>' + esc(x.nome || x.wid) + '</td><td class="mut" style="font-size:12px">' + esc((x.lista || []).filter(Boolean).slice(1, 5).join(' · ').slice(0, 160)) + '</td><td class="n"><button class="b s" data-act="wc-id" data-id="' + esc(x.id) + '">Ver tudo</button></td></tr>').join('') + '</tbody></table></div>', { pad: 0 })
-        : vazio('Sem dados do Wisecrop', 'Em Importar e cópias, importe o ficheiro completo do Wisecrop (todas as configurações, registos desde o primeiro e anexos).') };
+        : vazio('Sem dados importados', 'Em Importar e cópias, importe a extração completa do sistema anterior (todas as configurações, registos desde o primeiro e anexos).') };
   };
 })();
 
-// ---------- importação vinda do separador do Wisecrop e administração da base de dados ----------
+// ---------- importação vinda do separador do sistema anterior e administração da base de dados ----------
 (function () {
   const AG = window.AG, AGDR = window.AGDR; if (!AG || !AGDR) return;
   const { esc, $, toast, RENDER, VIEWS, fmt0, vazio } = AG;
   const render = () => AG.render(), I = AGDR.ICON, box = AGDR.box;
   const dt = (d) => (d ? String(d).slice(0, 16).replace('T', ' ') : '—');
-  // Dados enviados pelo separador do Wisecrop (window.open + postMessage). Só se aceita essa origem e a importação pede confirmação.
+  // Dados enviados pelo separador do sistema anterior (window.open + postMessage). Só se aceita essa origem e a importação pede confirmação.
   window.addEventListener('message', (e) => {
     if (e.origin !== 'https://app.wisecrop.com' || !e.data || e.data.tipo !== 'agrodr-wisecrop') return;
-    AG.importarObj(e.data.dados); location.hash = 'dados'; toast('Dados do Wisecrop recebidos. Confirme a importação.');
+    AG.importarObj(e.data.dados); location.hash = 'dados'; toast('Dados recebidos. Confirme a importação.');
     try { e.source.postMessage({ tipo: 'agrodr-recebido' }, e.origin); } catch (x) {}
   });
   if (window.opener) { try { window.opener.postMessage({ tipo: 'agrodr-pronto' }, 'https://app.wisecrop.com'); } catch (e) {} }

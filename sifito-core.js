@@ -106,7 +106,7 @@
     if (q.ha && mHa && q.ha > mHa.v * 1.001) av.push('Dose de ' + fmt(q.ha) + ' ' + q.un + '/ha acima da maior autorizada nesta cultura (' + mHa.txt.replace('.', ',') + ').');
     if (q.hl && mHl && q.hl > mHl.v * 1.001) av.push('Concentração de ' + fmt(q.hl) + ' ' + q.un + '/hL acima da maior autorizada (' + mHl.txt.replace('.', ',') + ').');
     const maxN = Math.max(0, ...vivos.map((u) => N(u.max_n)));
-    if (nAplic && maxN && nAplic > maxN) av.push('Seria a ' + nAplic + '.ª aplicação nesta subparcela na campanha; o máximo autorizado é ' + maxN + '.');
+    if (nAplic && maxN && nAplic > maxN) av.push('Seria a ' + nAplic + '.ª aplicação nesta subparcela no ciclo cultural; o máximo autorizado é ' + maxN + '.');
     const alvos = [...new Set(vivos.map((u) => u.inimigo).filter(Boolean))];
     if (alvo && alvos.length && !alvos.some((x) => SF.norm(x).includes(SF.norm(alvo)) || SF.norm(alvo).includes(SF.norm(x)))) av.push('O alvo «' + alvo + '» não consta dos usos autorizados nesta cultura.');
     const is = Math.max(0, ...vivos.map((u) => N(u.is_dias)));

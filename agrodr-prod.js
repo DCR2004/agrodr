@@ -1,5 +1,5 @@
 // AgroDR — linhas de produtos nos registos (pulverização, fertilização, rega, controlo biológico…).
-// Como no Wisecrop: ao escolher um produto (os seus ou qualquer um do catálogo SIFITO) aparecem
+//: ao escolher um produto (os seus ou qualquer um do catálogo SIFITO) aparecem
 // o stock, o titular, o n.º de autorização, a data limite de utilização, as substâncias ativas,
 // a formulação, o modo de produção biológico e os usos autorizados nas culturas escolhidas
 // (motivo, IS, dose, concentração, volume de calda, n.º máximo de tratamentos e notas).
@@ -74,7 +74,7 @@
     const nc = new Set(cx.culturas.flatMap(SF.compat).map(SF.norm));
     return { U, lista: U.usos.filter((u) => nc.has(SF.norm(u.cultura))) };
   }
-  // Como no Wisecrop, os usos com as mesmas condições juntam-se numa linha com vários motivos.
+  //, os usos com as mesmas condições juntam-se numa linha com vários motivos.
   const chaveUso = (u) => [u.cultura, u.dose, u.concentracao, u.calda, u.is_ir, u.max_aplic, u.local, u.uso_menor ? 1 : 0, u.lim_util, u.epoca, u.tecnica, u.condicoes, u.sit].join('|');
   function grupos(lista) {
     const m = new Map();
@@ -166,7 +166,7 @@
   }
   const recalcTodas = () => document.querySelectorAll('#lprods .lp').forEach((r) => recalc(r));
 
-  // laranja quando a dose ou a concentração saem do autorizado (como no Wisecrop)
+  // laranja quando a dose ou a concentração saem do autorizado
   // doses recomendadas da ficha do catálogo (fertilizantes, auxiliares…), na unidade do produto
   function limCatalogo(P) {
     const u = P.unidade || '';
@@ -282,7 +282,7 @@
     const u = (mot && lista.find((x) => SF.norm(x.inimigo) === mot)) || (mot && lista.find((x) => SF.norm(x.inimigo).includes(mot) || mot.includes(SF.norm(x.inimigo)))) || null;
     row.dataset.uso = u ? chaveUso(u) : '';
   }
-  // composição dos adubos (como o Wisecrop): % e unidades fertilizantes da quantidade, por ha e por 100 L
+  // composição dos adubos: % e unidades fertilizantes da quantidade, por ha e por 100 L
   const NUTR = [['n', 'N'], ['p2o5', 'P₂O₅'], ['k2o', 'K₂O'], ['cao', 'CaO'], ['mgo', 'MgO'], ['so3', 'SO₃'], ['b', 'B'], ['fe', 'Fe'], ['zn', 'Zn'], ['mn', 'Mn'], ['cu', 'Cu'], ['mo', 'Mo'], ['mat_org', 'Mat. org.']];
   function composicao(P, row, cx) {
     const cols = NUTR.filter(([k]) => N(P[k]) > 0); if (!cols.length && !P.dose_rec && !P.conc_rec) return '';
@@ -384,7 +384,7 @@
     ultimo = ''; OPC = null;
   };
 
-  // ---------- meteorologia do momento da aplicação (botão «Usar meteo», como no Wisecrop) ----------
+  // ---------- meteorologia do momento da aplicação (botão «Usar meteo» ----------
   AG.ACTS['atv-meteo'] = async (b) => {
     const fm = $('#fatv'); if (!fm) return;
     const c = cfg(), m = AG.meteo && AG.meteo();

@@ -1,9 +1,9 @@
-// AgroDR — Catálogos de produtos, como no Wisecrop (Definições › Catálogos) e mais completos:
+// AgroDR — Catálogos de produtos (Definições › Catálogos) e mais completos:
 //  Fitossanitários (os seus e todo o catálogo SIFITO da DGAV), Fertilizantes, Auxiliares, Armadilhas,
 //  Plantas, Sementes e Outros. Ficha do produto com separadores: Produto · Autorização (SIFITO) ·
 //  Composição (todos os nutrientes, ácidos orgânicos, baixo teor de cloro) · Doses recomendadas ·
 //  Stock e preço (embalagem, últimas compras) · Nomes nas faturas (para a leitura automática) · Anexos.
-//  Importação do catálogo extraído do Wisecrop e de ficheiros CSV, exportação em CSV.
+//  Importação do catálogo extraído do sistema anterior e de ficheiros CSV, exportação em CSV.
 (function (C) {
   const AG = window.AG, AGDR = window.AGDR;
   if (!AG || !AGDR || !C) return;
@@ -83,7 +83,7 @@
     const cs = catalogos();
     const sif = cat.k === 'fito' && CT.sif;
     const tabela = xs.length ? '<div class="scroll"><table class="stack"><thead><tr>' + cols.map((c) => '<th' + (c[2] ? ' class="n"' : '') + '>' + c[0] + '</th>').join('') + '<th></th></tr></thead><tbody>' + xs.map((p) => '<tr>' + cols.map((c) => '<td' + (c[2] ? ' class="n"' : '') + '>' + (c[1] ? c[1](p) : stk(st, p)) + '</td>').join('') + '<td class="n">' + editar(p) + '</td></tr>').join('') + '</tbody></table></div>'
-      : AG.vazio('Sem ' + cat.t.toLowerCase() + (CT.q || CT.cat ? ' com este filtro' : ' no seu catálogo'), cat.k === 'fito' ? 'Escolha «Todo o catálogo SIFITO» para procurar os produtos autorizados em Portugal e adicioná-los com um clique.' : 'Crie a ficha com «+ Novo» ou importe a lista (CSV ou a extração do Wisecrop). As fichas também são criadas sozinhas quando lê uma fatura de compra.');
+      : AG.vazio('Sem ' + cat.t.toLowerCase() + (CT.q || CT.cat ? ' com este filtro' : ' no seu catálogo'), cat.k === 'fito' ? 'Escolha «Todo o catálogo SIFITO» para procurar os produtos autorizados em Portugal e adicioná-los com um clique.' : 'Crie a ficha com «+ Novo» ou importe a lista (CSV ou a extração do sistema anterior). As fichas também são criadas sozinhas quando lê uma fatura de compra.');
     return { t: 'Produtos e catálogos', s: ps.length + ' produtos nos seus catálogos' + (cs.length ? ' · catálogos: ' + cs.map(esc).join(', ') : '') + ' · a lista de fitofármacos vem do SIFITO (DGAV)',
       ctl: '<label class="b" style="cursor:pointer">' + I('relatorios', 18) + 'Importar<input type="file" id="cat-imp" accept=".csv,.txt,.json,.gz,text/csv,application/json" hidden></label> <button class="b" data-act="cat-exp">Exportar CSV</button> <button class="b p" data-act="cat-novo" data-c="' + cat.k + '">' + I('mais', 18) + 'Novo ' + esc(cat.um) + '</button>',
       h: '<div class="card" style="padding:0"><div class="itabs">' + CATS.map((c) => '<button class="' + (c.k === cat.k ? 'on' : '') + '" data-act="cat-tab" data-v="' + c.k + '">' + I(c.ic, 30) + '<span>' + c.t + '</span><span class="n">' + por[c.k].length + '</span></button>').join('') + '</div><div style="padding:14px 18px">'
@@ -141,7 +141,7 @@
           '<label class="full">Catálogos (separe por vírgulas)<input name="catalogos" list="cat-dl-cats" value="' + esc((p.catalogos || []).join(', ')) + '" placeholder="Principal"></label>',
           campo(p, ['notas', 'Notas', 'area'])]).join(''),
       aut: [tit('Autorização de venda'), campo(p, ['num_aut', 'N.º de autorização (AV / APV)']), campo(p, ['data_aut', 'Data da autorização', 'date']), campo(p, ['limite_venda', 'Data limite de venda', 'date']), campo(p, ['validade_aut', 'Data limite de utilização', 'date']),
-        tit('Composição e utilização'), campo(p, ['substancia', 'Substâncias ativas (e teor)']), campo(p, ['formulacao', 'Formulação', 'dl', { id: 'cat-dl-form' }]), campo(p, ['is_dias', 'Intervalo de segurança (dias)', 'num']), campo(p, ['dose_max_ha', 'Dose máxima por ha', 'num']), campo(p, ['max_apl', 'Máx. aplicações por campanha', 'num']), campo(p, ['prod_int', 'Permitido em produção integrada', 'chk']), campo(p, ['prod_bio', 'Permitido em modo de produção biológico (MPB)', 'chk']),
+        tit('Composição e utilização'), campo(p, ['substancia', 'Substâncias ativas (e teor)']), campo(p, ['formulacao', 'Formulação', 'dl', { id: 'cat-dl-form' }]), campo(p, ['is_dias', 'Intervalo de segurança (dias)', 'num']), campo(p, ['dose_max_ha', 'Dose máxima por ha', 'num']), campo(p, ['max_apl', 'Máx. aplicações por ciclo cultural', 'num']), campo(p, ['prod_int', 'Permitido em produção integrada', 'chk']), campo(p, ['prod_bio', 'Permitido em modo de produção biológico (MPB)', 'chk']),
         '<div class="full row">' + (p.sifito_k ? '<span class="pill ok">Ligado ao SIFITO' + (p.sifito_em ? ' · ' + esc(p.sifito_em.split('-').reverse().join('-')) : '') + '</span> <button type="button" class="b s" data-act="cat-sif-atual">Atualizar com o SIFITO</button>' : '<button type="button" class="b s" data-act="cat-sif-ligar">Procurar no SIFITO e ligar</button><span class="mut" style="font-size:13px">Liga a ficha ao catálogo oficial: autorização, IS, doses e usos autorizados das suas culturas.</span>') + '</div>'].join(''),
       comp: [tit('Composição (%)'), campo(p, ['forma', 'Formulação física', 'dl', { id: 'cat-dl-forma' }]), campo(p, ['densidade', 'Densidade (kg/L)', 'num'])]
         .concat(NUTR.map(([kk, t]) => campo(p, [kk, t + ' (%)', 'num'])), [tit('Matéria orgânica e ácidos (%)')], ORG.map(([kk, t]) => campo(p, [kk, t + ' (%)', 'num'])), [campo(p, ['baixo_cloro', 'Baixo teor de cloro', 'chk'])]).join(''),
@@ -224,7 +224,7 @@
     try { txt = /\.gz$/i.test(file.name) ? await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text() : await file.text(); } catch (e) { toast('Não consegui ler o ficheiro.'); return; }
     if (/^\s*[{[]/.test(txt)) {
       let X; try { X = JSON.parse(txt); } catch (e) { toast('O ficheiro JSON está danificado.'); return; }
-      if (window.WCI && WCI.eCat && WCI.eCat(X)) { const r = WCI.catalogo(X, AG.S()); for (const p of r.lotes.prod) await gravar('prod', p); toast(r.lotes.prod.length + ' fichas do catálogo do Wisecrop importadas (' + r.novos + ' novas, ' + (r.lotes.prod.length - r.novos) + ' atualizadas).'); render(); return; }
+      if (window.WCI && WCI.eCat && WCI.eCat(X)) { const r = WCI.catalogo(X, AG.S()); for (const p of r.lotes.prod) await gravar('prod', p); toast(r.lotes.prod.length + ' fichas do catálogo importadas (' + r.novos + ' novas, ' + (r.lotes.prod.length - r.novos) + ' atualizadas).'); render(); return; }
       if (AG.importarObj) { AG.importarObj(X); location.hash = '#dados'; return; }
     }
     const rows = lerCSV(txt.replace(/^﻿/, '')); if (rows.length < 2) { toast('O CSV não tem linhas.'); return; }

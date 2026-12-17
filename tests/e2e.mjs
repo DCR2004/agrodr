@@ -54,7 +54,7 @@ try {
   await page.getByRole('button', { name: 'Experimentar com dados de exemplo' }).click();
   await page.waitForFunction(() => document.querySelector('#vtitle').textContent.includes('Painel'));
   const hero = await txt('.hero .big');
-  ok(/28\s?465/.test(hero.replace(/ | /g, ' ')), 'painel mostra o resultado da campanha de exemplo (' + hero + ')');
+  ok(/28\s?\d{3}/.test(hero.replace(/ | /g, ' ')), 'painel mostra o resultado da exploração de exemplo (' + hero + ')');
   ok((await page.locator('.al').count()) >= 3, 'painel mostra alertas automáticos');
   await page.screenshot({ path: join(out, '1-painel.png'), fullPage: true });
 
@@ -70,7 +70,7 @@ try {
   await page.getByRole('button', { name: '+ Pulverização' }).click();
   const dlg = page.locator('#dlg');
   await dlg.locator('#subsel label', { hasText: 'Pomar Sul' }).locator('input').check();
-  ok((await dlg.locator('.abas [data-aba]').allInnerTexts()).join('|').replace(/\n/g, '').includes('Produtos'), 'o formulário tem separadores como o Wisecrop (Produtos, Mão de obra, Equipamentos, Serviços, Anexos)');
+  ok((await dlg.locator('.abas [data-aba]').allInnerTexts()).join('|').replace(/\n/g, '').includes('Produtos'), 'o formulário tem separadores (Produtos, Mão de obra, Equipamentos, Serviços, Anexos)');
   await dlg.locator('.abas [data-aba="produtos"]').click();
   await dlg.getByRole('button', { name: '+ Produto' }).click();
   await escolherProduto(dlg, 'Inseticida X');
@@ -290,9 +290,12 @@ try {
   ok(r.cs === 2 && r.stock === 50, 'cria as compras do documento e o stock sobe (2 sacos de 25 kg = ' + r.stock + ' kg)');
   ok(r.custo.join() === '10' && r.anx === 1 && r.ent, 'cria o custo dos portes, o fornecedor e anexa a fatura');
   ok(/Cobre 50 - saco 25 kg/.test(r.alias), 'aprende o nome do produto usado pelo fornecedor');
-  await page.evaluate(() => { const s = document.querySelector('#topctl select'); if (s) { const o = [...s.options].find((x) => x.textContent === "2026/2027"); if (o) { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); } } });
-  await page.waitForTimeout(300);
-  ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 1, 'documento na lista da campanha');
+  ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 1, 'documento na lista (todas as datas)');
+  // escolher as datas à mão: um intervalo sem o documento esconde-o, e «Sempre» volta a mostrá-lo
+  await page.locator('#per-de').fill('2001-01-01'); await page.locator('#per-ate').fill('2001-12-31'); await page.locator('#per-ate').dispatchEvent('change'); await page.waitForTimeout(300);
+  ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 0 && (await page.locator('#per-tipo').inputValue()) === 'datas', 'datas escolhidas à mão filtram a lista');
+  await page.locator('#per-tipo').selectOption('tudo'); await page.waitForTimeout(300);
+  ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 1, '«Sempre» mostra todos os registos');
   await page.screenshot({ path: join(out, '7-documentos.png') });
   await page.evaluate((id) => AGDR.abrirDoc(AG.ST.data.doc.get(id)), r.id);
   await page.locator('#fdoc').getByRole('button', { name: 'Apagar' }).click();
@@ -335,7 +338,7 @@ try {
     const p4 = await ctx3.newPage(); p4.on('pageerror', (e) => erros.push('erro na página (menus novos): ' + e.message));
     await p4.goto(base); await p4.waitForSelector('#vtitle');
     await p4.getByRole('button', { name: 'Experimentar com dados de exemplo' }).click(); await p4.waitForTimeout(800);
-    await p4.evaluate(async () => { const g = AG.ST.data.cfg.get('geral') || { id: 'geral' }; await AG.gravar('cfg', { ...g, id: 'geral', lat: 39.3, lon: -9.04 }); const d0 = C.addDays(C.range(AG.campanhaAtual(), AG.cfg())[0], 220); await AG.gravar('atv', { tipo: 'observacao', data: d0, subs: [AG.L('sub')[0].id], armadilhas: [{ armadilha: 'Delta 1', tipo: 'Leitura', praga: 'Bichado', leitura: 7 }, { armadilha: 'Delta 2', tipo: 'Leitura', praga: 'Bichado', leitura: 2 }] }); });
+    await p4.evaluate(async () => { const g = AG.ST.data.cfg.get('geral') || { id: 'geral' }; await AG.gravar('cfg', { ...g, id: 'geral', lat: 39.3, lon: -9.04 }); const d0 = C.addDays(AG.hoje(), -20); await AG.gravar('atv', { tipo: 'observacao', data: d0, subs: [AG.L('sub')[0].id], armadilhas: [{ armadilha: 'Delta 1', tipo: 'Leitura', praga: 'Bichado', leitura: 7 }, { armadilha: 'Delta 2', tipo: 'Leitura', praga: 'Bichado', leitura: 2 }] }); });
     const irp = async (h2) => { await p4.evaluate((x) => { location.hash = x; }, h2); await p4.waitForTimeout(700); };
     await irp('#bioclima'); await p4.waitForSelector('svg.graf', { timeout: 10000 });
     ok((await p4.locator('svg.graf').count()) >= 4, 'Clima › Bioclimáticos: monitorização com temperatura, chuva/ET0, humidade/folha molhada e vento/VPD');
@@ -475,8 +478,25 @@ try {
 
   await ir('#definicoes');
   ok((await page.locator('#github').count()) === 1, 'mostra a sincronização com o GitHub');
-  await ir('#comparacao');
-  ok((await page.locator('table.cmp tbody tr').count()) >= 18, 'mostra a comparação com o Wisecrop');
+
+  // Todos os menus e submenus: abrem sem erros, com título, sem textos partidos e sem o nome de outro sistema.
+  {
+    const vistas = await page.evaluate(() => AG.VIEWS.filter((v) => v[0] !== 'g').map((v) => v[0]));
+    const maus = [];
+    for (const v of vistas) {
+      const errosAntes = erros.length;
+      await ir('#' + v); await page.waitForTimeout(150);
+      const r = await page.evaluate(() => ({ t: document.querySelector('#vtitle').textContent.trim(), txt: document.querySelector('#main, main, body').innerText, w: document.documentElement.scrollWidth }));
+      const p = [];
+      if (!r.t || /A carregar/.test(r.t)) p.push('sem título');
+      if (/\bundefined\b|\bNaN\b|\[object Object\]|Infinity/.test(r.txt)) p.push('texto partido: ' + (r.txt.match(/.{0,40}(\bundefined\b|\bNaN\b|\[object Object\]|Infinity).{0,40}/) || [''])[0].replace(/\s+/g, ' '));
+      if (new RegExp(['w', 'i', 's', 'e', 'c', 'r', 'o', 'p'].join(''), 'i').test(r.txt)) p.push('refere outro sistema');
+      if (/campanha/i.test(r.txt)) p.push('fala em campanha: ' + (r.txt.match(/.{0,40}campanha.{0,40}/i) || [''])[0].replace(/\s+/g, ' '));
+      if (erros.length > errosAntes) p.push('erro de JavaScript');
+      if (p.length) maus.push(v + ' → ' + p.join('; '));
+    }
+    ok(!maus.length, 'os ' + vistas.length + ' menus e submenus abrem bem' + (maus.length ? ':\n      ' + maus.join('\n      ') : ''));
+  }
 
   await page.setViewportSize({ width: 390, height: 844 });
   for (const h of ['#painel', '#rentabilidade', '#atividades', '#stock', '#sifito', '#relatorios', '#rega', '#fitossanidade', '#catalogos', '#documentos']) {

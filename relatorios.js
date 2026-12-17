@@ -20,7 +20,7 @@
     ['caderno', 'Caderno de campo (tratamentos fitossanitários)', 'Registo obrigatório das aplicações: produto, n.º de autorização, substância ativa, dose, cultura, área, alvo, IS, aplicador e equipamento.'],
     ['rentabilidade', 'Lucros e prejuízos', 'Resultado por hectare, por cultura e por subparcela, com gráficos e o detalhe da despesa.'],
     ['custos', 'Custos de produção', 'Despesa por categoria e subparcela, custos gerais e amortizações.'],
-    ['atividades', 'Atividades de campo', 'Todas as atividades da campanha com horas, produtos e custo calculado.'],
+    ['atividades', 'Atividades de campo', 'Todas as atividades do período com horas, produtos e custo calculado.'],
     ['colheitas', 'Colheitas e produção', 'Quilos por subparcela e por hectare, lotes e qualidade.'],
     ['vendas', 'Vendas e receitas', 'Vendas por fruta e por cliente, outras receitas e valores por receber.'],
     ['stock', 'Inventário e movimentos', 'Stock atual, valor em armazém e movimentos de entrada e saída de produtos.'],
@@ -34,7 +34,7 @@
   R.gerar = (id, S, cfg, y, hoje, opc) => {
     const ix = C.index(S), st = C.stock(S), lbl = C.label(y), o = opc || {};
     const exp = (o.exploracao || (S.cfg || []).find((x) => x.id === 'geral') || {}).nome_exploracao || o.nomeExploracao || '';
-    const base = { id, titulo: (R.LISTA.find((x) => x[0] === id) || [])[1] || id, subtitulo: (exp ? exp + ' · ' : '') + 'Campanha ' + lbl + ' (' + C.range(y, cfg).map((d) => d.split('-').reverse().join('/')).join(' a ') + ')', gerado: o.agora || new Date().toISOString(), kpis: [], secoes: [] };
+    const base = { id, titulo: (R.LISTA.find((x) => x[0] === id) || [])[1] || id, subtitulo: (exp ? exp + ' · ' : '') + (C.ePer(y) ? C.titulo(y) : 'Campanha ' + lbl + ' (' + C.range(y, cfg).map((d) => d.split('-').reverse().join('/')).join(' a ') + ')'), gerado: o.agora || new Date().toISOString(), kpis: [], secoes: [] };
     const atvs = (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).sort(porData);
     const F = R.FAZ[id]; if (!F) throw new Error('Relatório desconhecido: ' + id);
     F(base, { S, cfg, y, hoje, ix, st, atvs, o });
@@ -101,9 +101,9 @@
     const cc = [T('Data', 'data'), T('Descrição'), T('Categoria'), T('Subparcelas'), T('Fornecedor'), T('Pago'), T('Valor', 'eur')];
     const rc = (S.custo || []).filter((c) => C.inCamp(c.data, y, cfg)).sort(porData).map((c) => [c.data, c.desc || '', c.cat || '', nomesSubs(c.subs, ix) || 'Geral', c.fornecedor || '', c.pago || '', r2(c.valor)]);
     rp.secoes.push({ titulo: 'Outros custos', cols: cc, rows: rc, tot: tot(cc, rc) });
-    const ci = [T('Compra', 'data'), T('Descrição'), T('Tipo'), T('Valor', 'eur'), T('Vida útil (anos)', 'n0', { semTotal: 1 }), T('Nesta campanha', 'eur')];
+    const ci = [T('Compra', 'data'), T('Descrição'), T('Tipo'), T('Valor', 'eur'), T('Vida útil (anos)', 'n0', { semTotal: 1 }), T('Neste período', 'eur')];
     const ri = (S.inv || []).sort(porData).map((i) => [i.data, i.desc || '', i.cat || '', r2(i.valor), N(i.vida) || '', r2(C.amortizacao(i, y, cfg))]);
-    rp.secoes.push({ titulo: 'Investimentos e amortização', cols: ci, rows: ri, tot: tot(ci, ri), nota: (cfg.invest_modo === 'total' ? 'O investimento entra todo na campanha da compra.' : 'Amortização em linha reta pela vida útil.') });
+    rp.secoes.push({ titulo: 'Investimentos e amortização', cols: ci, rows: ri, tot: tot(ci, ri), nota: (cfg.invest_modo === 'total' ? 'O investimento entra todo na data da compra.' : 'Amortização em linha reta pela vida útil.') });
     rp.orientacao = 'l';
   };
 
@@ -161,7 +161,7 @@
     (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg)).forEach((c) => rm.push([c.data, (ix.prod[c.prod] || {}).nome || '?', 'Entrada (compra)', c.fornecedor || '', r3(c.q), r2(c.valor), c.lote || '', c.doc || '']));
     (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).forEach((a) => (a.prods || []).forEach((l) => rm.push([a.data, (ix.prod[l.p] || {}).nome || '?', 'Saída (' + (C.TIPOS[a.tipo] || a.tipo).toLowerCase() + ')', nomesSubs(a.subs, ix) || 'Geral', -r3(l.q), st[l.p] ? -r2(N(l.q) * st[l.p].pm) : '', '', ''])));
     rm.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-    rp.secoes.push({ titulo: 'Movimentos de produtos na campanha', cols: cm, rows: rm });
+    rp.secoes.push({ titulo: 'Movimentos de produtos no período', cols: cm, rows: rm });
     rp.orientacao = 'l';
   };
   const cols0 = (cols, rows, quais) => tot(cols, rows, 'Total', quais);
@@ -196,7 +196,7 @@
       const p = ix.prod[l.p]; if (!p || (p.tipo !== 'Fitossanitário' && a.tipo !== 'pulverizacao')) return;
       (a.subs || []).forEach((s) => { const k = s + '|' + (p.substancia || p.nome); const g = (m[k] = m[k] || { s, sa: p.substancia || '(sem substância)', prods: new Set(), n: 0, ult: '', isAte: '', max: 0 }); g.prods.add(p.nome); g.n++; if (a.data > g.ult) g.ult = a.data; const fim = N(p.is_dias) ? C.addDays(a.data, N(p.is_dias)) : ''; if (fim > g.isAte) g.isAte = fim; g.max = Math.max(g.max, N(p.max_apl)); });
     }));
-    const cols = [T('Subparcela'), T('Substância ativa'), T('Produtos'), T('Aplicações', 'n0'), T('Máx. por campanha', 'n0', { semTotal: 1 }), T('Última', 'data'), T('IS termina', 'data'), T('Situação')];
+    const cols = [T('Subparcela'), T('Substância ativa'), T('Produtos'), T('Aplicações', 'n0'), T('Máx. por ciclo cultural', 'n0', { semTotal: 1 }), T('Última', 'data'), T('IS termina', 'data'), T('Situação')];
     const rows = Object.values(m).sort((a, b) => ((ix.sub[a.s] || {}).nome || '').localeCompare((ix.sub[b.s] || {}).nome || '') || a.sa.localeCompare(b.sa)).map((g) => [(ix.sub[g.s] || {}).nome || '?', g.sa, [...g.prods].join(', '), g.n, g.max || '', g.ult, g.isAte, (g.max && g.n > g.max ? 'Acima do máximo · ' : '') + (g.isAte && g.isAte > hoje ? 'Em intervalo de segurança' : 'Pode colher')]);
     const em = rows.filter((r) => r[6] && r[6] > hoje);
     rp.kpis = [['Substâncias ativas', String(new Set(rows.map((r) => r[1])).size)], ['Subparcelas em IS hoje', String(new Set(em.map((r) => r[0])).size)], ['Acima do máximo', String(rows.filter((r) => /Acima/.test(r[7])).length)]];
@@ -242,7 +242,7 @@
 
   R.FAZ.maquinas = (rp, { S, ix, atvs }) => {
     const usadasTotal = (m) => N(m.horas_base) + (S.atv || []).reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0);
-    const cols = [T('Máquina'), T('Tipo'), T('Horas na campanha', 'n1'), T('Custo na campanha', 'eur'), T('Contador total (h)', 'n0', { semTotal: 1 }), T('Próxima manutenção (h)', 'n0', { semTotal: 1 }), T('Faltam (h)', 'n0', { semTotal: 1 })];
+    const cols = [T('Máquina'), T('Tipo'), T('Horas no período', 'n1'), T('Custo no período', 'eur'), T('Contador total (h)', 'n0', { semTotal: 1 }), T('Próxima manutenção (h)', 'n0', { semTotal: 1 }), T('Faltam (h)', 'n0', { semTotal: 1 })];
     const rows = (S.maq || []).map((m) => { const h = atvs.reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0); const tot = usadasTotal(m); const prox = N(m.manut_cada_h) ? N(m.ultima_manut_h) + N(m.manut_cada_h) : ''; return [m.nome, m.tipo || '', r2(h), r2(h * N(m.custo_hora)), Math.round(tot), prox, prox !== '' ? Math.round(prox - tot) : '']; }).sort((a, b) => b[2] - a[2]);
     rp.kpis = [['Horas de máquina', soma(rows, 2), 'n1'], ['Custo', soma(rows, 3), 'eur']];
     rp.secoes.push({ titulo: 'Máquinas e alfaias', cols, rows, tot: tot(cols, rows) });

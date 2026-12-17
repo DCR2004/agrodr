@@ -7,9 +7,29 @@ C.addDays = (s, n) => C.iso(C.day(s) + n * 864e5);
 C.CATS = ['Produtos', 'Mão de obra', 'Equipamentos', 'Serviços', 'Infraestrutura', 'Outros', 'Amortizações'];
 C.TIPOS = { observacao: 'Observação', operacao: 'Operação cultural', rega: 'Rega/Fertirrega', tanque: 'Tanque de fertirrega', contador: 'Leitura de contador', fertilizacao: 'Fertilização', plano_fert: 'Plano de fertilização', biologico: 'Controlo biológico', pulverizacao: 'Pulverização', analise: 'Análise', colheita: 'Colheita' };
 C.camp = (date, cfg) => { const s = (cfg && cfg.camp_inicio) || '10-01'; const y = +String(date).slice(0, 4); return String(date).slice(5, 10) >= s ? y : y - 1; };
-C.range = (y0, cfg) => { const s = (cfg && cfg.camp_inicio) || '10-01'; return [y0 + '-' + s, (y0 + 1) + '-' + s]; };
-C.inCamp = (date, y0, cfg) => { if (!date) return false; const [a, b] = C.range(y0, cfg); return date >= a && date < b; };
-C.label = (y0) => y0 + '/' + (y0 + 1);
+// Período escolhido pelo operador: { de, ate } em AAAA-MM-DD (vazios = sem limite). As vistas recebem um período;
+// C.camp e o «ano agrícola» (camp_inicio) só servem os limites legais de aplicações por ciclo cultural.
+C.ePer = (y) => !!y && typeof y === 'object';
+C.range = (y0, cfg) => { if (C.ePer(y0)) return [y0.de || '0000-01-01', y0.ate ? C.addDays(y0.ate, 1) : '9999-12-31']; const s = (cfg && cfg.camp_inicio) || '10-01'; return [y0 + '-' + s, (y0 + 1) + '-' + s]; };
+C.inCamp = (date, y0, cfg) => { if (!date) return false; if (C.ePer(y0)) { const d = String(date).slice(0, 10); return (!y0.de || d >= y0.de) && (!y0.ate || d <= y0.ate); } const [a, b] = C.range(y0, cfg); return date >= a && date < b; };
+C.dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('-');
+C.label = (y0) => { if (!C.ePer(y0)) return y0 + '/' + (y0 + 1); if (!y0.de && !y0.ate) return 'em todo o período'; if (y0.de && y0.ate) return y0.de === y0.ate ? 'em ' + C.dmy(y0.de) : 'de ' + C.dmy(y0.de) + ' a ' + C.dmy(y0.ate); return y0.de ? 'desde ' + C.dmy(y0.de) : 'até ' + C.dmy(y0.ate); };
+C.ficheiro = (y0) => (!C.ePer(y0) ? y0 + '-' + (y0 + 1) : !y0.de && !y0.ate ? 'todos' : (y0.de || 'inicio') + '_a_' + (y0.ate || y0.hoje || 'hoje'));
+C.titulo = (y0) => { const t = C.label(y0); return t.charAt(0).toUpperCase() + t.slice(1); };
+// Limites efetivos de um período (sem limite: do primeiro registo até hoje).
+C.limites = (p, S, hoje) => {
+  let de = p && p.de, ate = (p && p.ate) || hoje;
+  if (!de) { de = hoje; ['atv', 'venda', 'custo', 'compra', 'inv', 'receita'].forEach((k) => ((S && S[k]) || []).forEach((o) => { if (o.data && String(o.data).slice(0, 10) < de) de = String(o.data).slice(0, 10); })); }
+  return [de, ate];
+};
+// Períodos rápidos, como nos filtros de datas: hoje, ontem, semana, mês, ano, sempre…
+C.PERIODOS = [['tudo', 'Sempre (todos os registos)'], ['ano', 'Este ano'], ['ano_ant', 'Ano passado'], ['12m', 'Últimos 12 meses'], ['6m', 'Últimos 6 meses'], ['3m', 'Últimos 3 meses'], ['mes', 'Este mês'], ['30d', 'Últimos 30 dias'], ['7d', 'Última semana'], ['hoje', 'Hoje'], ['datas', 'Escolher as datas…']];
+C.periodo = (tipo, hoje, de, ate) => {
+  const y = +hoje.slice(0, 4), m = hoje.slice(0, 7);
+  const P = { tudo: ['', ''], ano: [y + '-01-01', ''], ano_ant: [(y - 1) + '-01-01', (y - 1) + '-12-31'], '12m': [C.addDays(hoje, -365), ''], '6m': [C.addDays(hoje, -182), ''], '3m': [C.addDays(hoje, -91), ''], mes: [m + '-01', ''], '30d': [C.addDays(hoje, -30), ''], '7d': [C.addDays(hoje, -7), ''], hoje: [hoje, hoje] };
+  const r = tipo === 'datas' ? [de || '', ate || ''] : P[tipo] || P.tudo;
+  return { tipo: P[tipo] || tipo === 'datas' ? tipo : 'tudo', de: r[0], ate: r[1], hoje };
+};
 C.campanhas = (S, cfg, hoje) => {
   const set = new Set([C.camp(hoje, cfg)]);
   ['atv', 'venda', 'custo', 'compra', 'inv'].forEach((k) => (S[k] || []).forEach((o) => { if (o.data) set.add(C.camp(o.data, cfg)); }));
@@ -39,7 +59,7 @@ C.pesos = (ids, ix) => {
   return v.map((s) => [s, A > 0 ? C.N(ix.sub[s].area_ha) / A : 1 / v.length]);
 };
 C.custoAtv = (a, ix, st, cfg) => {
-  // Registos importados do Wisecrop: o custo vem dos itens de custo importados (evita contar duas vezes).
+  // Registos importados do sistema anterior: o custo vem dos itens de custo importados (evita contar duas vezes).
   if (a.wc_custos) return { mo: 0, eq: 0, pr: 0, sv: 0, total: 0 };
   const ch = C.N(cfg && cfg.custo_hora);
   const mo = (a.trab || []).reduce((t, l) => t + C.N(l.h) * (ix.trab[l.t] && ix.trab[l.t].custo_hora != null && ix.trab[l.t].custo_hora !== '' ? C.N(ix.trab[l.t].custo_hora) : ch), 0);
@@ -80,6 +100,15 @@ C.receitas = (S, y0, cfg, ix) => {
 };
 C.amortizacao = (inv, y0, cfg) => {
   const v = C.N(inv.valor), vida = Math.max(1, C.N(inv.vida) || 1), res = C.N(inv.residual);
+  if (C.ePer(y0)) {
+    // Num período: a parte da amortização anual que cabe nos dias do período (ou tudo na data da compra).
+    if (!inv.data) return 0;
+    if ((cfg && cfg.invest_modo) === 'total') return C.inCamp(inv.data, y0) ? v : 0;
+    const ini = String(inv.data).slice(0, 10), fim = C.addDays(ini, Math.round(vida * 365.25));
+    const a = y0.de && y0.de > ini ? y0.de : ini, f0 = C.addDays(y0.ate || y0.hoje || C.iso(Date.now()), 1), b = f0 < fim ? f0 : fim;
+    const dias = Math.max(0, (C.day(b) - C.day(a)) / 864e5);
+    return Math.round(Math.min(v - res, ((v - res) / vida) * (dias / 365)) * 100) / 100;
+  }
   const yi = C.camp(inv.data, cfg);
   if ((cfg && cfg.invest_modo) === 'total') return y0 === yi ? v : 0;
   return y0 >= yi && y0 < yi + vida ? (v - res) / vida : 0;
@@ -234,10 +263,10 @@ C.janelas = (meteo, cfg) => (meteo && Array.isArray(meteo.dias) ? meteo.dias : [
   if (C.N(d.tmax) > (C.N(cfg && cfg.temp_max) || 28)) motivos.push('calor');
   return { ...d, ok: !motivos.length, motivos, gd: Math.max(0, (C.N(d.tmax) + C.N(d.tmin)) / 2 - 10) };
 });
-C.fromWisecrop = (W) => {
+C.fromRelatorio = (W) => {
   const cult = (s) => { const n = s.nome || '', c = s.cultura || ''; if (/viveiro/i.test(n)) return 'Viveiros'; if (/^Ameixeira/.test(c)) return 'Ameixa'; if (/^Pereira Rocha/.test(c)) return 'Pêra Rocha'; if (/^Pereira Vit/.test(c)) return 'Pêra Vitória'; if (/^Pereira/.test(c)) return 'Pêra'; if (/^(Vinha|Videira)/.test(c)) return 'Uva'; return c.split(' ')[0] || 'Outra'; };
   const grupoDe = {}; (W.grupos || []).forEach((g) => (g.membros || []).forEach((m) => { grupoDe[m] = g.nome; }));
-  const sub = (W.subparcelas || []).map((s) => ({ id: 'wc-sub-' + s.id, nome: s.nome, parcela: s.parcela, cultura: cult(s), variedade: s.cultura, area_ha: s.area_ha, plantas: s.plantas || 0, grupo: grupoDe[s.nome] || '', fonte: 'Wisecrop' }));
+  const sub = (W.subparcelas || []).map((s) => ({ id: 'wc-sub-' + s.id, nome: s.nome, parcela: s.parcela, cultura: cult(s), variedade: s.cultura, area_ha: s.area_ha, plantas: s.plantas || 0, grupo: grupoDe[s.nome] || '', fonte: 'Importação' }));
   const porNome = {}; sub.forEach((s) => { porNome[s.nome] = s.id; });
   const membros = {}; (W.grupos || []).forEach((g) => { membros[g.nome] = (g.membros || []).map((m) => porNome[m]).filter(Boolean); });
   const ini = W.start || '';
@@ -247,19 +276,19 @@ C.fromWisecrop = (W) => {
     if (!v) return;
     const geral = c.id === 'not_defined' || c.id === 'deleted';
     if (geral && (k === 'Equipamentos' || k === 'Infraestrutura')) return;
-    custo.push({ id: 'wc-c-' + ini + '-' + c.id + '-' + (KC[k] || k).replace(/\W+/g, ''), data: ini, desc: 'Custos aplicados no Wisecrop (' + (KC[k] || k).toLowerCase() + ')', cat: KC[k] || 'Outros', valor: Math.round(v * 100) / 100, subs: geral ? [] : [porNome[c.nome]].filter(Boolean), fonte: 'Wisecrop' });
+    custo.push({ id: 'wc-c-' + ini + '-' + c.id + '-' + (KC[k] || k).replace(/\W+/g, ''), data: ini, desc: 'Custos aplicados importados (' + (KC[k] || k).toLowerCase() + ')', cat: KC[k] || 'Outros', valor: Math.round(v * 100) / 100, subs: geral ? [] : [porNome[c.nome]].filter(Boolean), fonte: 'Importação' });
   }));
-  const inv = (W.nao_alocados || []).filter((x) => x.aquisicao && (x.categoria === 'Equipamentos' || x.categoria === 'Infraestrutura') && x.valor).map((x, i) => ({ id: 'wc-inv-' + x.data + '-' + i, data: x.data, desc: x.descricao, cat: x.categoria === 'Equipamentos' ? 'Equipamento' : 'Infraestrutura', valor: x.valor, vida: x.categoria === 'Equipamentos' ? 10 : 20, residual: 0, subs: [], fonte: 'Wisecrop' }));
+  const inv = (W.nao_alocados || []).filter((x) => x.aquisicao && (x.categoria === 'Equipamentos' || x.categoria === 'Infraestrutura') && x.valor).map((x, i) => ({ id: 'wc-inv-' + x.data + '-' + i, data: x.data, desc: x.descricao, cat: x.categoria === 'Equipamentos' ? 'Equipamento' : 'Infraestrutura', valor: x.valor, vida: x.categoria === 'Equipamentos' ? 10 : 20, residual: 0, subs: [], fonte: 'Importação' }));
   const atv = (W.colheitas || []).map((h) => {
     const loc = (h.locais || [])[0] || ''; const g = loc.match(/^\[(.*)\]$/);
     const subs = g ? (membros[g[1]] || []) : [porNome[loc]].filter(Boolean);
     const fruta = String(h.produto || '').split(' (')[0];
-    return { id: 'wc-colh-' + h.id, tipo: 'colheita', data: h.data, subs, operacao: 'Colheita', fruta, lote: h.produto, kg: h.quantidade, embalagens: h.recipientes, fonte: 'Wisecrop' };
+    return { id: 'wc-colh-' + h.id, tipo: 'colheita', data: h.data, subs, operacao: 'Colheita', fruta, lote: h.produto, kg: h.quantidade, embalagens: h.recipientes, fonte: 'Importação' };
   });
   const frutas = new Set(atv.map((a) => a.fruta));
-  const venda = (W.linhas_saida || []).filter((l) => l.movimento === 'Venda' && frutas.has(l.produto)).map((l, i) => ({ id: 'wc-v-' + l.doc + '-' + i, data: l.data, doc: l.codigo, cliente: l.cliente, fruta: l.produto, kg: l.quantidade, valor: Math.round(l.valor * 100) / 100, fonte: 'Wisecrop' }));
+  const venda = (W.linhas_saida || []).filter((l) => l.movimento === 'Venda' && frutas.has(l.produto)).map((l, i) => ({ id: 'wc-v-' + l.doc + '-' + i, data: l.data, doc: l.codigo, cliente: l.cliente, fruta: l.produto, kg: l.quantidade, valor: Math.round(l.valor * 100) / 100, fonte: 'Importação' }));
   const vistos = {}; const prod = [];
-  (W.nao_alocados || []).forEach((x) => { if (!['Fitossanitário', 'Fertilizante', 'Combustível'].includes(x.tipo) || !x.descricao) return; const id = 'wc-p-' + x.descricao.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); if (vistos[id]) return; vistos[id] = 1; prod.push({ id, nome: x.descricao, tipo: x.tipo, unidade: x.tipo === 'Combustível' ? 'L' : '', fonte: 'Wisecrop' }); });
+  (W.nao_alocados || []).forEach((x) => { if (!['Fitossanitário', 'Fertilizante', 'Combustível'].includes(x.tipo) || !x.descricao) return; const id = 'wc-p-' + x.descricao.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); if (vistos[id]) return; vistos[id] = 1; prod.push({ id, nome: x.descricao, tipo: x.tipo, unidade: x.tipo === 'Combustível' ? 'L' : '', fonte: 'Importação' }); });
   return { sub, custo, inv, atv, venda, prod };
 };
 if (typeof module !== 'undefined') module.exports = C;

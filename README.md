@@ -10,7 +10,7 @@ Sistema de gestão agrícola para pomares, vinha e viveiros, em português. Func
 - **Painel:** estado de produção por cultura, mapa das parcelas, previsão de 7 dias, atividades aplicadas, tratamentos e intervalos de segurança, custos por subparcela, inventário, condições de pulverização hora a hora, notificações e análises.
 - **Novas funções:** recomendações técnicas que se aplicam com um clique, alertas configuráveis, anexos em todos os registos, presenças, planos de fertilização, documentos, parcelas e zonas homogéneas com mapa.
 - **Novos tipos de registo:** plano de fertilização, tanque de fertirrega e leitura de contador. Os registos têm também hora de início, data de fim, n.º de recomendação, responsável e «incluir no relatório».
-- **Importação completa do Wisecrop:** todas as configurações e registos desde o primeiro, com todos os campos e etiquetas, documentos, custos e anexos.
+- **Importação completa de outro sistema:** todas as configurações e registos desde o primeiro, com todos os campos e etiquetas, documentos, custos e anexos.
 - **Administração:** a base de dados guarda os utilizadores e, dentro de cada exploração, todos os registos. O administrador pode:
   - criar utilizadores e confirmá-los;
   - dar e retirar acessos e o papel de administrador;
@@ -75,7 +75,7 @@ Sistema de gestão agrícola para pomares, vinha e viveiros, em português. Func
   - vendas sem valor.
 - **Tarefas, rastreabilidade de lotes, clientes e fornecedores.**
 - **Clima** com o [Open-Meteo](https://open-meteo.com/): previsão de 7 dias, janelas de pulverização, horas de frio e graus-dia.
-- **Importação do Wisecrop** e cópia de segurança em JSON.
+- **Importação de dados de outro sistema** e cópia de segurança em JSON.
 
 ## Base de dados
 
@@ -127,7 +127,7 @@ Em alternativa, ou além da base de dados, os registos podem ser copiados para u
 Cada envio corre três verificações (ver *Actions*):
 
 1. Testes dos cálculos, dos relatórios (PDF, Excel, CSV), do SIFITO e da base de dados: `npm test`.
-2. Teste num navegador real com o Playwright: `npm run e2e`. Usa a exploração de exemplo, o catálogo SIFITO, os relatórios, a rega, o telemóvel e a importação do Wisecrop.
+2. Teste num navegador real com o Playwright: `npm run e2e`. Usa a exploração de exemplo, o catálogo SIFITO, os relatórios, a rega, o telemóvel e a importação de dados.
 3. O mesmo teste no site publicado no GitHub Pages.
 
 Bibliotecas incluídas em `vendor/`: [jsPDF](https://github.com/parallax/jsPDF) e [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable), ambas com licença MIT. O Excel é gerado sem bibliotecas externas.
