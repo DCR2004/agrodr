@@ -1,5 +1,7 @@
 # AgroDR — API de integração para sistemas de rega (RegaDR, Agrónic, SCADA e outros)
 
+> **RegaDR:** desde o painel 2026-12-18.2 o RegaDR usa a API 2, descrita em [REGADR.md](REGADR.md) (só gestão de programas e registo de regas e fertirregas). O resto deste documento vale para os outros sistemas.
+
 Esta é a forma única e simples de um sistema de rega enviar dados ao AgroDR e receber ordens dele.
 Serve para o RegaDR (interface SCADA de rega e fertirrega), para programadores Agrónic (Progrés / VEGGA)
 e para qualquer outro integrador.
@@ -123,9 +125,9 @@ e volte a enviá-los: a `chave` evita duplicados.
 `agrodr_ligacao.py` (Python 3, sem dependências) e `agrodr_ligacao.js` nesta pasta: leem o painel local do RegaDR,
 enviam estado e eventos e validam comandos assinados. Podem ser adaptados a qualquer outro sistema.
 
-Com o painel RegaDR 2026-12-18.1 ou mais recente:
-- cada rega por setor vem do próprio painel (`regasSetores` na base de dados do painel: tempo em que o setor esteve
-  mesmo aberto, sem as pausas, e o volume quando há sensor de caudal), e vai como evento `rega` com `m3`;
-- os comandos executam-se pela função do painel `window.regaDR.comandoRemoto({acao, programa})`, que aplica todas as
-  regras do RegaDR e devolve `{estado: 'executado' | 'recusado', resultado}`;
-- o modo «Desligado» do painel vai como `paragem` e a gravidade dos alarmes como `alta` (crítico), `media` (aviso) ou `info`.
+**RegaDR (painel 2026-12-18.2 ou mais recente, agente 2.0.0): ver [REGADR.md](REGADR.md) — API 2.** Com o RegaDR, o
+AgroDR só gere os programas de rega (criar, alterar, apagar: `programa_gravar`, `programa_apagar`) e regista as regas e as
+fertirregas (evento novo `fertirrega`, com litros estimados). Não pára a rega, não muda o modo nem inicia programas; já não
+recebe alarmes nem mudanças de modo. Os pedidos valem 7 dias (o RegaDR está quase sempre sem internet). As alterações
+necessárias no servidor (ações, tamanho do pedido, tipo de evento, resposta com os eventos aceites, prazo) estão na secção 3
+do REGADR.md.

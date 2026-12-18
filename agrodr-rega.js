@@ -1,8 +1,11 @@
 // AgroDR — sistemas de rega ligados (menu Rega).
 // RegaDR: ligação direta e segura pelo agente agrodr_ligacao.py no Raspberry (só saída, HTTPS).
-//   * estado ao vivo: modo, setores a regar, programas, alarmes pendentes;
+//   * estado ao vivo: modo, setores a regar, programas;
 //   * cada rega feita entra sozinha no caderno de campo (Rega/Fertirrega), no setor certo;
-//   * comandos (se ligados NO Raspberry): parar a rega, repor automático, iniciar um programa.
+//   * RegaDR com a API 2 (painel 2026-12-18.2+): o AgroDR só gere os programas de rega e regista as
+//     regas e as fertirregas — ver regadr-ligacao/REGADR.md (o editor de programas e as fertirregas
+//     no caderno de campo estão por fazer, segundo esse documento);
+//   * outros sistemas (se ligados NO Raspberry): parar a rega, repor automático, iniciar um programa.
 //     Cada comando é assinado neste dispositivo com uma chave ECDSA P-256 que não se pode copiar
 //     (fica guardada no navegador como chave não exportável); o Raspberry só aceita as chaves
 //     que lá foram autorizadas.
@@ -104,7 +107,10 @@
     ST.carregado = 0; setTimeout(() => carregar(true), 1500);
     let n = 0; const t = setInterval(() => { n++; carregar(true); const ult = (ST.cmds[disp.id] || [])[0]; if (n > 16 || (ult && ['executado', 'recusado', 'expirado'].includes(ult.estado))) clearInterval(t); }, 8000);
   }
-  const NOME_ACAO = { parar: 'Parar a rega agora', automatico: 'Repor o modo automático', programa: 'Iniciar o programa' };
+  const NOME_ACAO = { parar: 'Parar a rega agora', automatico: 'Repor o modo automático', programa: 'Iniciar o programa', programa_gravar: 'Gravar o programa', programa_apagar: 'Apagar o programa' };
+  // RegaDR com a API 2 (painel 2026-12-18.2+, agente 2.0.0): o AgroDR só gere os programas e regista as regas e
+  // as fertirregas; não pára a rega, não muda o modo nem inicia programas (ver regadr-ligacao/REGADR.md)
+  const soProgramas = (d) => d.tipo === 'regadr';
   AG.ACTS['rega-cmd'] = (b) => {
     const disp = (ST.disp || []).find((x) => x.id === b.dataset.d); if (!disp) return;
     const acao = b.dataset.a, prog = b.dataset.p || '';
@@ -121,7 +127,7 @@
     d.innerHTML = '<form method="dialog" id="frnovo"><header><h2>Ligar um sistema de rega</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body grid2">'
       + '<label class="full">Nome<input name="nome" required maxlength="80" value="RegaDR"></label>'
       + '<label class="full">Sistema<select name="tipo"><option value="regadr">RegaDR (Raspberry Pi) — ligação direta</option><option value="agronic">Agrónic (Progrés) — pacote de ligação para os programadores Agrónic</option><option value="outro">Outro sistema (integrador ou gateway próprio)</option></select></label>'
-      + '<label class="full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="cmd" checked style="width:auto"> Permitir que ESTE dispositivo envie comandos (parar, repor automático, iniciar programa). No Raspberry ainda terá de confirmar.</label>'
+      + '<label class="full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="cmd" checked style="width:auto"> Permitir que ESTE dispositivo envie comandos (RegaDR: gerir os programas de rega; outros sistemas: parar, repor automático, iniciar programa). No Raspberry ainda terá de confirmar.</label>'
       + '<p class="full mut" style="font-size:13px">Vai receber um código para instalar no Raspberry. O código só aparece uma vez: guarde-o até terminar a instalação.</p>'
       + '</div><footer><button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Criar a ligação</button></footer></form>';
     d.showModal();
@@ -274,13 +280,13 @@
     h += '<div class="rega-agora">' + (er.length ? '<b>A regar agora:</b> ' + er.map((x) => esc(x.setor) + (x.programa ? ' <span class="mut">(' + esc(x.programa) + ')</span>' : '') + (x.desde ? ' desde ' + esc(hhmm(x.desde)) : '') + (x.fim_previsto ? ' até ' + esc(hhmm(x.fim_previsto)) : '')).join(' · ') : d.estado_em ? 'Nenhum setor a regar.' : '') + '</div>';
     const al = e.alarmes || [];
     if (al.length) h += '<div class="warnbox" style="margin:8px 0"><b>' + al.length + ' alarme(s) pendente(s) no RegaDR</b><br>' + al.slice(0, 5).map((a) => esc(a.data + ' — ' + a.desc)).join('<br>') + (al.length > 5 ? '<br>…' : '') + '</div>';
-    if (podeCmd && !cfgM) h += '<div class="row" style="gap:8px;margin:8px 0"><button class="b d" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="parar">Parar a rega agora</button>' + (e.modo === 'manual' ? '<button class="b p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="automatico">Repor o modo automático</button>' : '') + '</div>' + (parado(e.modo) ? '<p class="mut" style="font-size:13px;margin:0 0 6px">O painel está desligado (manutenção): o modo automático só se repõe no local.</p>' : '');
+    if (podeCmd && !cfgM && !soProgramas(d)) h += '<div class="row" style="gap:8px;margin:8px 0"><button class="b d" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="parar">Parar a rega agora</button>' + (e.modo === 'manual' ? '<button class="b p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="automatico">Repor o modo automático</button>' : '') + '</div>' + (parado(e.modo) ? '<p class="mut" style="font-size:13px;margin:0 0 6px">O painel está desligado (manutenção): o modo automático só se repõe no local.</p>' : '');
     else if (cfgM && d.estado_em && dono) h += '<p class="mut" style="font-size:13px;margin:6px 0">' + (!d.comandos ? 'Comandos remotos desligados no Raspberry (para ligar: <code>sudo bash instalar_agrodr.sh --comandos sim</code>).' : 'Este dispositivo não está autorizado a enviar comandos. <a href="#" data-act="rega-autorizar">Autorizar este dispositivo</a>') + '</p>';
     if (!cfgM) h += '<p style="margin:6px 0"><button class="b s" data-act="rega-abrir" data-d="' + esc(d.id) + '">' + (aberto ? 'Esconder detalhes' : 'Programas e últimos comandos') + '</button></p>';
     if (aberto) {
-      const progs = (e.programas || []).filter((p) => (p.tipo || 'rega') === 'rega');
+      const progs = (e.programas || []).filter((p) => (p.tipo || 'rega') === 'rega').map((p) => (p.def ? { ...p, ...p.def, dur: N(p.def.duracao_min) >= 60 ? Math.floor(N(p.def.duracao_min) / 60) + ' h ' + (N(p.def.duracao_min) % 60) + ' min' : N(p.def.duracao_min) + ' min' } : p));
       const DS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
-      if (progs.length && !cfgM) h += '<div class="scroll"><table class="lp-t"><thead><tr><th>Programa</th><th>Hora</th><th>Dias</th><th>Setores</th><th>Duração</th><th></th></tr></thead><tbody>' + progs.map((p) => '<tr><td>' + esc(p.nome) + (p.ativo ? '' : ' <span class="tag">desativado</span>') + (p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now() ? ' <span class="tag">suspenso até ' + esc(new Date(p.suspenso_ate).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + '</span>' : '') + (N(p.repeticoes) > 1 ? ' <span class="tag">' + N(p.repeticoes) + ' regas</span>' : '') + '</td><td>' + esc(p.hora) + '</td><td>' + (p.dias || []).map((x, i) => (x ? DS[i] : '·')).join(' ') + '</td><td>' + esc((p.setores || []).join(', ')) + '</td><td>' + esc(p.dur || '') + '</td><td>' + (podeCmd && p.ativo && e.modo === 'automatico' && !(e.pausa && e.pausa.desde) && !(p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now()) ? '<button class="b s p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="programa" data-p="' + esc(p.nome) + '">Iniciar agora</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
+      if (progs.length && !cfgM) h += '<div class="scroll"><table class="lp-t"><thead><tr><th>Programa</th><th>Hora</th><th>Dias</th><th>Setores</th><th>Duração</th><th></th></tr></thead><tbody>' + progs.map((p) => '<tr><td>' + esc(p.nome) + (p.ativo ? '' : ' <span class="tag">desativado</span>') + (p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now() ? ' <span class="tag">suspenso até ' + esc(new Date(p.suspenso_ate).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + '</span>' : '') + (N(p.repeticoes) > 1 ? ' <span class="tag">' + N(p.repeticoes) + ' regas</span>' : '') + '</td><td>' + esc(p.hora) + '</td><td>' + (p.dias || []).map((x, i) => (x ? DS[i] : '·')).join(' ') + '</td><td>' + esc((p.setores || []).join(', ')) + '</td><td>' + esc(p.dur || '') + '</td><td>' + (podeCmd && !soProgramas(d) && p.ativo && e.modo === 'automatico' && !(e.pausa && e.pausa.desde) && !(p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now()) ? '<button class="b s p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="programa" data-p="' + esc(p.nome) + '">Iniciar agora</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
       const setR = e.setores || [];
       if (setR.length && cfgM) {
         const opts = L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
