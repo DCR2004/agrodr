@@ -15,7 +15,7 @@
 <style>
 :root{color-scheme:light;--g:#37a864;--g2:#2c8f53;--g3:#e7f5ec;--blue:#4f9fe8;--bg:#ffffff;--fundo:#eeeeee;--panel:#f6f7f6;--line:#e3e6e3;--ink:#444;--mut:#8a8f8b;--leaf:#37a864;--leaf2:#5cbf86;--pear:#f5b400;--ok:#2e9b57;--bad:#e0473a;--warn:#f39c12;--side:220px}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html{height:100%}body{min-height:100%}
 body{margin:0;background:var(--fundo);color:var(--ink);font:14px/1.5 "Open Sans","Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:inherit;line-height:1.2;margin:0;font-weight:400}
 h1{font-size:26px;color:var(--g);font-weight:400}h2{font-size:20px;color:var(--g)}h3{font-size:16px;color:#555;font-weight:600}
@@ -65,6 +65,7 @@ tr.tot td{border-top:2px solid var(--g);background:var(--g3)}
 .dropmenu button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:8px 16px;font-size:14px;color:#555;cursor:pointer;text-align:left}
 .dropmenu button:hover{background:var(--g3);color:var(--g)}
 .dropmenu .ic{color:#888}
+.pag-nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 18px;margin-top:10px;font-size:13px}.pag-nav select{width:auto;min-height:30px;display:inline-block;margin:0 4px}.pag-nav .pag-bt{display:flex;align-items:center;gap:8px}.pag-nav label{flex-direction:row;align-items:center;display:flex}
 td.ac{white-space:nowrap;width:1%}td.ac .kebab{display:inline-block;vertical-align:middle}td.ac .bdet{margin-left:4px;vertical-align:middle}.kebab{position:relative}.kebab .dropmenu{left:0;right:auto;top:30px;min-width:220px}.kebab .dropmenu button.neg{color:var(--bad)}.b.ic{min-width:30px;padding:2px 8px;font-size:18px;line-height:1}
 table.reg th.ord{cursor:pointer;user-select:none;white-space:nowrap}table.reg th.ord.on{color:var(--g)}table.reg tr.reg-l:hover td{background:#f7fbf8}
 /* corpo */

@@ -43,8 +43,33 @@
     else if (vazias) linhas.forEach((tr) => { if (tr.children.length < (hr ? hr.children.length : 0)) tr.insertAdjacentHTML('beforeend', '<td></td>'); });
   });
   AGDR.detEsquerda = detEsquerda;
+  // Listas compridas: 10 registos por página, com escolha de 25, 50 ou 100 (a mesma escolha vale para todas as listas).
+  const PAGS = {};
+  function paginar() {
+    const por = () => Number(AG.ls.get('por_pag')) || 10;
+    [...document.querySelectorAll('#view table:not(.reg):not(.gantt):not(.lp-t)')].forEach((t, ti) => {
+      if (t.closest('dialog') || t.dataset.pag) return;
+      const linhas = [...t.querySelectorAll(':scope > tbody > tr')];
+      if (linhas.length <= 10) return;
+      t.dataset.pag = '1';
+      const chave = location.hash + '#' + ti;
+      const nav = document.createElement('div'); nav.className = 'pag-nav';
+      const sc = t.closest('.scroll') || t; sc.insertAdjacentElement('afterend', nav);
+      const mostrar = () => {
+        const n = por(), np = Math.max(1, Math.ceil(linhas.length / n)); let p = Math.min(PAGS[chave] || 0, np - 1); PAGS[chave] = p;
+        linhas.forEach((tr, i) => { tr.hidden = i < p * n || i >= (p + 1) * n; });
+        nav.innerHTML = '<label class="mut">Mostrar <select class="pag-por" aria-label="Registos por página">' + [10, 25, 50, 100].map((x) => '<option' + (x === n ? ' selected' : '') + '>' + x + '</option>').join('') + '</select> registos</label>'
+          + '<span class="mut">' + (p * n + 1) + '–' + Math.min(linhas.length, (p + 1) * n) + ' de ' + linhas.length + '</span>'
+          + '<span class="pag-bt"><button type="button" class="b s" data-d="-1"' + (p ? '' : ' disabled') + ' aria-label="Página anterior">‹</button><span class="mut">' + (p + 1) + ' / ' + np + '</span><button type="button" class="b s" data-d="1"' + (p + 1 < np ? '' : ' disabled') + ' aria-label="Página seguinte">›</button></span>';
+      };
+      nav.addEventListener('click', (e) => { const b = e.target.closest('button[data-d]'); if (!b) return; PAGS[chave] = (PAGS[chave] || 0) + Number(b.dataset.d); mostrar(); });
+      nav.addEventListener('change', (e) => { if (!e.target.classList.contains('pag-por')) return; e.stopPropagation(); AG.ls.set('por_pag', Number(e.target.value)); PAGS[chave] = 0; mostrar(); });
+      mostrar();
+    });
+  }
+  AGDR.paginar = paginar;
   AGDR.after = (v) => {
-    setTimeout(detEsquerda, 0);
+    setTimeout(detEsquerda, 0); setTimeout(paginar, 0);
     const c = cfg();
     const bl = $('#brandlogo'); if (bl && !bl.innerHTML) bl.innerHTML = AGDR.LOGO;
     const bi = $('#bellic'); if (bi && !bi.innerHTML) bi.innerHTML = I('sino', 22);

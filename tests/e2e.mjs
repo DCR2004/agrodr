@@ -280,6 +280,15 @@ try {
     const custoSab = await page.evaluate(() => { const ix = C.index(AG.S()); return [C.custoAtv({ data: '2026-12-19', trab: [{ t: 'x', h: 10, ch: 10 }] }, ix, {}, { mo_extra_sab: 50 }).mo, C.custoAtv({ data: '2026-12-18', trab: [{ t: 'x', h: 10, ch: 10 }] }, ix, {}, { mo_extra_sab: 50 }).mo]; });
     ok(custoSab[0] === 150 && custoSab[1] === 100, 'horas ao sábado pagam o extra definido');
 
+    await ir('#atividades'); await page.waitForTimeout(300);
+    await page.evaluate(() => window.scrollTo(0, 3000)); await page.waitForTimeout(200);
+    ok(await page.evaluate(() => Math.abs(document.querySelector('.topbar').getBoundingClientRect().top) < 1 && document.querySelector('.subbar').getBoundingClientRect().top > 40), 'o cabeçalho fica no ecrã ao fazer scroll');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const nReg = await page.evaluate(() => AG.L('atv').length);
+    ok((await page.locator('#view table.reg tbody tr').count()) === Math.min(10, nReg) && (await page.locator('#atv-por option').allInnerTexts()).join(',') === '10,25,50,100', 'as listas mostram 10 registos, com escolha de 25, 50 ou 100');
+    await page.selectOption('#atv-por', '25'); await page.waitForTimeout(300);
+    ok((await page.locator('#view table.reg tbody tr').count()) === Math.min(25, nReg), 'mudar para 25 mostra mais registos');
+    await page.selectOption('#atv-por', '10'); await page.waitForTimeout(200);
     await ir('#cfgrega'); await page.waitForTimeout(400);
   }
   // Histórico de rega exportado de outro programador (ex.: Agrónic/VEGGA), em CSV espanhol.
@@ -595,7 +604,7 @@ try {
   // Filtros de pesquisa nas listas
   {
     await ir('#atividades');
-    const linhas = async () => page.locator('#view table tbody tr').count();
+    const linhas = async () => { const t = await page.locator('#view .pag-nav').first().innerText().catch(() => ''); const m = /de (\d+)/.exec(t); return m ? Number(m[1]) : page.locator('#view table tbody tr').count(); };
     const n0 = await linhas();
     await page.locator('[data-act="f-abrir"][data-fch="atv"]').click(); await page.waitForTimeout(200);
     const grupos = await page.locator('.fpainel .fgrp legend').allInnerTexts();
