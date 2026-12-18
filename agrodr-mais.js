@@ -295,7 +295,7 @@
       const op = a.operacao || (C.TIPOS || {})[a.tipo] || a.tipo, ch = N(cfg.custo_hora);
       (a.trab || []).forEach((l) => { const t2 = tr[l.t] || {}; out.push({ cat: 'Mão de obra', valor: N(l.h) * (t2.custo_hora != null && t2.custo_hora !== '' ? N(t2.custo_hora) : ch), subs: a.subs || [], quem: t2.nome || '?', operacao: op, horas: N(l.h) }); });
       (a.maq || []).forEach((l) => { const m = mq[l.m] || {}; out.push({ cat: 'Equipamentos', valor: N(l.h) * N(m.custo_hora), subs: a.subs || [], quem: m.nome || '?', operacao: op, horas: N(l.h) }); });
-      (a.prods || []).forEach((l) => { const p = pd[l.p] || {}; out.push({ cat: 'Produtos', valor: N(l.q) * (st[l.p] ? st[l.p].pm : 0), subs: a.subs || [], produto: p.nome || '?', tipoProd: p.tipo || 'Outros produtos', operacao: op }); });
+      (a.prods || []).forEach((l) => { const p = pd[l.p] || {}; out.push({ cat: 'Produtos', valor: N(l.q) * (st[l.p] ? C.precoEm(st[l.p], a.data) : 0), subs: a.subs || [], produto: p.nome || '?', tipoProd: p.tipo || 'Outros produtos', operacao: op }); });
       if (N(a.servico)) out.push({ cat: 'Serviços', valor: N(a.servico), subs: a.subs || [], entidade: a.prestador || 'Serviço', operacao: op });
     });
     return out;

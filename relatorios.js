@@ -187,7 +187,7 @@
     const cm = [T('Data', 'data'), T('Produto'), T('Movimento'), T('Origem / destino'), T('Quantidade', 'n3', { semTotal: 1 }), T('Valor', 'eur', { semTotal: 1 }), T('Lote'), T('Documento')];
     const rm = [];
     (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg)).forEach((c) => rm.push([c.data, (ix.prod[c.prod] || {}).nome || '?', 'Entrada (compra)', c.fornecedor || '', r3(c.q), r2(c.valor), c.lote || '', c.doc || '']));
-    (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).forEach((a) => (a.prods || []).forEach((l) => rm.push([a.data, (ix.prod[l.p] || {}).nome || '?', 'Saída (' + (C.TIPOS[a.tipo] || a.tipo).toLowerCase() + ')', nomesSubs(a.subs, ix) || 'Geral', -r3(l.q), st[l.p] ? -r2(N(l.q) * st[l.p].pm) : '', '', ''])));
+    (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).forEach((a) => (a.prods || []).forEach((l) => rm.push([a.data, (ix.prod[l.p] || {}).nome || '?', 'Saída (' + (C.TIPOS[a.tipo] || a.tipo).toLowerCase() + ')', nomesSubs(a.subs, ix) || 'Geral', -r3(l.q), st[l.p] ? -r2(N(l.q) * C.precoEm(st[l.p], a.data)) : '', '', ''])));
     rm.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     rp.secoes.push({ titulo: 'Movimentos de produtos no período', cols: cm, rows: rm });
     rp.orientacao = 'l';

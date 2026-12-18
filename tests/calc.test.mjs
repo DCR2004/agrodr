@@ -128,3 +128,12 @@ test('datas escolhidas pelo operador em vez de campanhas', () => {
   assert.equal(C.amortizacao(inv, C.periodo('datas', h, '2010-01-01', '2010-12-31')), 0);
   assert.equal(C.amortizacao(inv, C.periodo('datas', h, '2025-01-01', '2040-12-31')), 1000);
 });
+
+test('produto gasto ao preço da última compra feita até à data da aplicação', () => {
+  const S = { prod: [{ id: 'p', nome: 'P', preco_ref: 1 }], compra: [{ prod: 'p', data: '2026-01-10', q: 10, valor: 100 }, { prod: 'p', data: '2026-03-01', q: 10, valor: 150 }], atv: [], trab: [], maq: [], sub: [] };
+  const ix = C.index(S), st = C.stock(S);
+  perto(C.custoAtv({ data: '2026-02-01', prods: [{ p: 'p', q: 2 }] }, ix, st, cfg).pr, 20);
+  perto(C.custoAtv({ data: '2026-04-01', prods: [{ p: 'p', q: 2 }] }, ix, st, cfg).pr, 30);
+  perto(C.custoAtv({ data: '2025-12-01', prods: [{ p: 'p', q: 2 }] }, ix, st, cfg).pr, 20);
+  perto(C.custoAtv({ data: '2026-04-01', prods: [{ p: 'p', q: 2 }] }, ix, st, { ...cfg, preco_prod: 'medio' }).pr, 25);
+});

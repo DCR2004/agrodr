@@ -39,7 +39,7 @@ C.index = (S) => { const ix = {}; ['sub', 'prod', 'trab', 'maq'].forEach((k) => 
 C.stock = (S) => {
   const m = {};
   (S.prod || []).forEach((p) => { const si = C.N(p.stock_inicial); m[p.id] = { p, ent: si, val: si * C.N(p.preco_ref), sai: 0 }; });
-  (S.compra || []).forEach((c) => { const r = m[c.prod]; if (r) { r.ent += C.N(c.q); r.val += C.N(c.valor); } });
+  (S.compra || []).forEach((c) => { const r = m[c.prod]; if (r) { r.ent += C.N(c.q); r.val += C.N(c.valor); if (C.N(c.q) > 0 && C.N(c.valor) > 0) (r.compras = r.compras || []).push({ d: String(c.data || ''), pu: C.N(c.valor) / C.N(c.q) }); } });
   (S.atv || []).forEach((a) => (a.prods || []).forEach((l) => { const r = m[l.p]; if (r) r.sai += C.N(l.q); }));
   // documentos do AgroDR: as compras já entram acima; transferências, acertos e saídas (venda, revenda, desperdício…) entram aqui
   (S.doc || []).forEach((d) => {
@@ -49,8 +49,15 @@ C.stock = (S) => {
     const entra = ent || /^Nota de crédito$/.test(tm);
     (d.linhas || []).forEach((l) => { const r = m[l.p]; if (!r) return; const q = C.N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade); if (entra) { r.ent += q; r.val += ent ? C.N(l.valor) : 0; } else r.sai += q; });
   });
-  Object.values(m).forEach((r) => { r.stock = r.ent - r.sai; r.pm = r.ent > 0 && r.val > 0 ? r.val / r.ent : C.N(r.p.preco_ref); r.valor = Math.max(0, r.stock) * r.pm; });
+  Object.values(m).forEach((r) => { (r.compras || []).sort((x, y) => x.d.localeCompare(y.d)); r.stock = r.ent - r.sai; r.pm = r.ent > 0 && r.val > 0 ? r.val / r.ent : C.N(r.p.preco_ref); r.valor = Math.max(0, r.stock) * r.pm; });
   return m;
+};
+// Preço do produto gasto: o da última compra feita até à data da aplicação (sem compras antes, a primeira compra depois; sem compras, o preço de referência).
+C.precoEm = (r, data) => {
+  if (!r) return 0;
+  const cs = r.compras || []; if (!cs.length) return C.N(r.p && r.p.preco_ref) || r.pm || 0;
+  const d = String(data || '9999'); let u = null; for (const c of cs) { if (c.d <= d) u = c; else break; }
+  return (u || cs[0]).pu;
 };
 C.areaSubs = (ids, ix) => (ids || []).reduce((t, s) => t + (ix.sub[s] ? C.N(ix.sub[s].area_ha) : 0), 0);
 C.pesos = (ids, ix) => {
@@ -71,7 +78,7 @@ C.custoAtv = (a, ix, st, cfg) => {
     if (dw === 0 || fer) mo = mo0 * (1 + C.N(cfg.mo_extra_dom) / 100); else if (dw === 6) mo = mo0 * (1 + C.N(cfg.mo_extra_sab) / 100);
   }
   const eq = (a.maq || []).reduce((t, l) => t + C.N(l.h) * C.N(ix.maq[l.m] && ix.maq[l.m].custo_hora), 0);
-  const pr = (a.prods || []).reduce((t, l) => t + C.N(l.q) * (st[l.p] ? st[l.p].pm : 0), 0);
+  const pr = (a.prods || []).reduce((t, l) => t + C.N(l.q) * (st[l.p] ? (cfg && cfg.preco_prod === 'medio' ? st[l.p].pm : C.precoEm(st[l.p], a.data)) : 0), 0);
   const sv = C.N(a.servico);
   return { mo, eq, pr, sv, total: mo + eq + pr + sv };
 };

@@ -262,7 +262,7 @@
     const nT = new Set(ls.map((x) => x.l.t)).size, nO = new Set(ls.map((x) => x.a.operacao || '')).size, nM = new Set(ls.flatMap((x) => x.maqs)).size;
     return '<div class="scroll"><table class="stack"><thead><tr><th style="width:1%"></th><th>Data</th><th class="n">Duração<br><small>Trabalhadores | Maquinaria</small></th><th>Trabalhador</th><th>Operação</th><th>Subparcelas (horas)</th><th>Maquinaria</th><th class="n">Área trabalhada</th><th>Observações</th><th>Atualizado em</th></tr></thead><tbody>'
       + '<tr class="tot"><td></td><td></td><td class="n">' + hm(tH) + ' | ' + hm(tM) + '</td><td>' + nT + ' trabalhadores</td><td>' + nO + ' operações</td><td></td><td>' + nM + '</td><td class="n">' + AG.fmt2.format(tA) + ' ha</td><td></td><td></td></tr>'
-      + ls.map((x) => '<tr class="reg-l" data-id="' + esc(x.a.id) + '">' + ac(x.a) + '<td class="d"><b>' + esc(x.a.data) + '</b><div class="mut" style="font-size:12px">' + esc([x.a.hora_ini, x.a.hora_fim].filter(Boolean).join(' - ')) + (x.dias > 1 ? ' · ' + x.dias + ' dias' : '') + '</div></td><td class="n">' + hm(x.h) + (x.hMaq ? ' | ' + hm(x.hMaq) : '') + (x.pausa ? '<div class="mut" style="font-size:12px">pausa ' + hm(x.pausa) + '</div>' : '') + '</td><td>' + esc(x.w.nome || '?') + (x.l.grupo || x.w.grupo ? '<div class="mut" style="font-size:12px">' + esc(x.l.grupo || x.w.grupo) + '</div>' : '') + '</td><td>' + esc(x.a.operacao || 'Não definido') + '</td><td>' + (x.porSub.length ? x.porSub.map(([s, h]) => '<span class="tag">' + esc((ST.data.sub.get(s) || {}).nome || '?') + ' (' + hm(h) + ')</span>').join('') + '<div class="mut" style="font-size:12px">Divisão por área</div>' : '<span class="mut">Não alocado</span>') + '</td><td>' + esc(x.maqs.join(', ') || '-') + '</td><td class="n">' + AG.fmt2.format(x.area) + ' ha</td><td>' + esc(x.a.notas || '') + '</td><td class="mut" style="font-size:12px">' + esc(String(x.a.atualizado || '').slice(0, 16).replace('T', ' ')) + '</td></tr>').join('')
+      + ls.map((x) => '<tr class="reg-l" data-id="' + esc(x.a.id) + '">' + ac(x.a) + '<td class="d"><b>' + esc(x.a.data) + '</b><div class="mut" style="font-size:12px">' + esc([x.a.hora_ini, x.a.hora_fim].filter(Boolean).join(' - ')) + (x.dias > 1 ? ' · ' + x.dias + ' dias' : '') + '</div></td><td class="n">' + hm(x.h) + (x.hMaq ? ' | ' + hm(x.hMaq) : '') + (x.pausa ? '<div class="mut" style="font-size:12px">pausa ' + hm(x.pausa) + '</div>' : '') + '</td><td>' + esc(x.w.nome || '?') + (x.l.grupo || x.w.grupo ? '<div class="mut" style="font-size:12px">' + esc(x.l.grupo || x.w.grupo) + '</div>' : '') + '</td><td>' + esc(x.a.operacao || 'Não definido') + '</td><td>' + (x.porSub.length ? x.porSub.map(([s, h]) => '<span class="tag">' + esc((ST.data.sub.get(s) || {}).nome || '?') + ' (' + hm(h) + ')</span>').join('') + '<div class="mut" style="font-size:12px">Divisão por área</div>' : '<span class="mut">Não alocado</span>') + '</td><td>' + esc(x.maqs.join(', ') || '-') + '</td><td class="n">' + AG.fmt2.format(x.area) + ' ha</td><td>' + esc(x.a.notas || '') + '</td><td class="mut" style="font-size:12px">' + (x.a.por ? '<b>' + esc(x.a.por) + '</b><br>' : '') + esc(String(x.a.atualizado || '').slice(0, 16).replace('T', ' ')) + '</td></tr>').join('')
       + '</tbody></table></div>';
   }
 
@@ -303,4 +303,13 @@
     if (v) await AG.apagar('valdia', k); else await AG.gravar('valdia', { id: k, data: b.dataset.d, trab: b.dataset.t, em: new Date().toISOString() });
     AG.render();
   };
+})();
+
+// Páginas técnicas (importações e cópias): só o administrador as abre, mesmo escrevendo o endereço.
+(() => {
+  const AG = window.AG; if (!AG || !window.AGDR) return;
+  ['dados', 'importados'].forEach((k) => {
+    const f = AG.RENDER[k]; if (!f) return;
+    AG.RENDER[k] = (...a) => (AGDR.podeVer(k) ? f(...a) : { t: 'Sem permissão', s: '', h: '<section class="card"><h2>Só para o administrador</h2><p class="mut">Esta página é gerida pelo administrador da exploração.</p></section>' });
+  });
 })();

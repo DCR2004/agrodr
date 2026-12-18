@@ -80,7 +80,9 @@
     ['definicoes', 'Definições', ['exploracao', 'cfgrega', 'recursos', 'catalogos', 'sifito', 'entidades', 'alertascfg', 'conta', 'definicoes', 'admin', 'importados', 'dados']],
     ['assistente', 'Assistente', ['assistente']],
   ];
-  AGDR.SO_ADMIN = ['importados'];
+  // Importações, cópias e a página de administração (base de dados, sincronização, ligações) só aparecem ao administrador.
+  AGDR.SO_ADMIN = ['importados', 'dados', 'admin'];
+  AGDR.podeVer = (k) => !AGDR.SO_ADMIN.includes(k) || (window.AG && (AG.DEMO || (AG.eAdmin && AG.eAdmin())));
   AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', conta: 'A minha conta', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Horas e presenças', recursos: 'Mão de obra e máquinas', cfgrega: 'Rega', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos', importados: 'Dados importados', dados: 'Importar e cópias', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
   // Só o menu aberto mostra os seus submenus; abrir outro fecha o anterior. FECH guarda o menu ativo que o utilizador fechou.
   let FECH = '';
@@ -88,7 +90,7 @@
     const existe = new Set(VIEWS.map((x) => x[0]));
     const nome = (k) => AGDR.NOMES[k] || (VIEWS.find((x) => x[0] === k) || [k, k])[1];
     const html = AGDR.MENU.map(([ic, t, ks]) => {
-      const vis = ks.filter((k) => existe.has(k) && (!AGDR.SO_ADMIN.includes(k) || (AG.eAdmin && AG.eAdmin()))); if (!vis.length) return '';
+      const vis = ks.filter((k) => existe.has(k) && AGDR.podeVer(k)); if (!vis.length) return '';
       const sv = AGDR.secDe && /^(relatorios|ficheiros)$/.test(v) ? AGDR.secDe(v) : '';
       const ativo = vis.includes(v) || sv === ic, exp = ativo && FECH !== ic;
       const sub = vis.length > 1 ? '<div class="subm"' + (exp ? '' : ' hidden') + '>' + vis.map((k) => '<a href="#' + k + '" class="' + (k === v ? 'on' : '') + '">' + nome(k) + '</a>').join('') + '</div>' : '';
