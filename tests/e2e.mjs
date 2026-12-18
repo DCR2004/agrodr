@@ -55,8 +55,7 @@ try {
   await Promise.all([page.waitForURL(/demo=1/), page.getByRole('button', { name: 'Ver a demonstração' }).click()]);
   await page.waitForFunction(() => { const t = document.querySelector('#vtitle'); return t && t.textContent.includes('Painel') && window.AG && AG.L('sub').length >= 4 && AG.L('atv').length >= 10; }, null, { timeout: 20000 });
   ok(/Demonstração/.test(await txt('#banner')), 'a demonstração abre com dados de exemplo e avisa que é uma demonstração');
-  const hero = await txt('.hero .big');
-  ok(/28\s?\d{3}/.test(hero.replace(/ | /g, ' ')), 'painel mostra o resultado da exploração de exemplo (' + hero + ')');
+  ok((await page.locator('.hero').count()) === 0 && /Ameixa/.test(await txt('.crops')) && /Pera/.test(await txt('.crops')), 'painel sem resultados da campanha e com os nomes dos frutos no estado de produção');
   ok((await page.locator('.al').count()) >= 3, 'painel mostra alertas automáticos');
   await page.screenshot({ path: join(out, '1-painel.png'), fullPage: true });
 
@@ -219,15 +218,23 @@ try {
   await page.locator('.relf input[data-relf="sec"]').first().check(); await page.waitForTimeout(300);
   await page.locator('[data-act="rel-limpar"]').click(); await page.waitForTimeout(300);
   await ir('#rega');
-  await page.locator('#topctl [data-act="rel-grupo"]').click(); await page.waitForTimeout(400);
-  ok(page.url().endsWith('#relatorios') && /Relatórios de Rega/.test(await page.locator('#vsub').innerText()), 'o botão «Relatórios» de cada menu abre os relatórios desse menu');
-  await page.locator('[data-act="rel-grupo"][data-g=""]').click(); await page.waitForTimeout(300);
+  ok((await page.locator('#navlinks a[href="#relatorios"], #navlinks a[href="#ficheiros"]').count()) === 0, 'o menu lateral não tem Relatórios nem Ficheiros');
+  await page.locator('#tools [data-act="tool-relm"]').click(); await page.waitForTimeout(300);
+  ok((await page.locator('.relpop .rl').count()) >= 2 && /Rega/.test(await page.locator('.relpop').innerText()), 'o ícone «Relatório» de cada menu mostra os relatórios desse menu');
+  await page.locator('.relpop [data-act="rel-ver-g"]').first().click(); await page.waitForTimeout(400);
+  ok(page.url().endsWith('#relatorios') && /Relatórios · Rega/.test(await page.locator('#vtitle').innerText()), '«Ver e filtrar» abre o relatório desse menu');
+  await ir('#rega');
+  await page.locator('#tools [data-act="tool-anx"]').click(); await page.waitForTimeout(400);
+  ok(page.url().endsWith('#ficheiros') && /Anexos · Rega/.test(await page.locator('#vtitle').innerText()), 'o ícone «Anexos» abre os anexos desse menu');
+  await page.evaluate(() => AG.ACTS['rel-grupo']({ dataset: { g: '' } }));  await page.waitForTimeout(300);
   await page.screenshot({ path: join(out, '5-relatorios.png'), fullPage: true });
 
   await ir('#rega');
   ok((await page.locator('td', { hasText: 'Setor 1' }).count()) >= 1, 'mostra os setores de rega');
   ok((await page.locator('h2', { hasText: 'Água por subparcela' }).count()) === 1, 'mostra a água aplicada por subparcela');
-  ok((await page.locator('.box', { hasText: 'Sistemas de rega ligados' }).count()) === 1, 'o menu Rega mostra os sistemas de rega ligados (RegaDR, Agrónic)');
+  ok((await page.locator('#rega-csv').count()) === 0 && (await page.locator('[data-act="rega-novo"]').count()) === 0, 'o menu Rega não tem configurações (passaram para Definições › Rega)');
+  await ir('#cfgrega');
+  ok((await page.locator('td', { hasText: 'Setor 1' }).count()) >= 1 && (await page.locator('.box', { hasText: 'Ligação aos sistemas de rega' }).count()) === 1 && (await page.locator('td', { hasText: 'Contador geral do furo' }).count()) === 1, 'Definições › Rega tem os setores, os contadores e as ligações aos sistemas de rega');
   // Histórico de rega exportado de outro programador (ex.: Agrónic/VEGGA), em CSV espanhol.
   const csv = join(out, 'historico-agronic.csv');
   await writeFile(csv, 'Fecha;Hora inicio;Sector;Duración (min);Volumen (m3)\n15/12/2026;06:00;Setor 1 – Pomar;45;6,2\n15/12/2026;06:45;Setor 2 – Vinha;30;2,4\n16/12/2026;06:00;Setor 9;20;1\n');
@@ -329,9 +336,11 @@ try {
   ok(/Cobre 50 - saco 25 kg/.test(r.alias), 'aprende o nome do produto usado pelo fornecedor');
   ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 1, 'documento na lista (todas as datas)');
   // escolher as datas à mão: um intervalo sem o documento esconde-o, e «Sempre» volta a mostrá-lo
+  await page.locator('#topctl [data-act="per-abrir"], [data-act="per-abrir"]').first().click(); await page.waitForTimeout(300);
+  ok((await page.locator('.per-p .seg button', { hasText: 'Último ano' }).count()) === 1, 'o ícone de filtros abre as datas rápidas (Hoje, Ontem, Última semana, Último mês, Último ano, Sempre)');
   await page.locator('#per-de').fill('2001-01-01'); await page.locator('#per-ate').fill('2001-12-31'); await page.locator('#per-ate').dispatchEvent('change'); await page.waitForTimeout(300);
-  ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 0 && (await page.locator('#per-tipo').inputValue()) === 'datas', 'datas escolhidas à mão filtram a lista');
-  await page.locator('#per-tipo').selectOption('tudo'); await page.waitForTimeout(300);
+  ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 0 && /De 2001-01-01 a 2001-12-31/.test(await page.locator('.per-l').first().textContent()), 'datas escolhidas à mão filtram a lista');
+  await page.locator('.per-p .seg button', { hasText: 'Sempre' }).click(); await page.waitForTimeout(300);
   ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 1, '«Sempre» mostra todos os registos');
   await page.screenshot({ path: join(out, '7-documentos.png') });
   await page.evaluate((id) => AGDR.abrirDoc(AG.ST.data.doc.get(id)), r.id);
@@ -513,7 +522,19 @@ try {
   }
 
   await ir('#definicoes');
-  ok((await page.locator('#github').count()) === 1, 'mostra a sincronização com o GitHub');
+  ok((await page.locator('#github').count()) === 0 && !/supabase\.co/.test(await page.locator('#view').innerText()), 'os operadores não veem informação técnica (GitHub, endereço da base de dados)');
+  // Leitura de contador como no registo de referência: contador, última leitura, leitura anterior e variação.
+  await page.evaluate(() => AG.abrirAtv({ tipo: 'contador', data: AG.hoje(), subs: [], prods: [], trab: [], maq: [] })); await page.waitForTimeout(400);
+  if (await page.locator('[name="contador_id"]').count()) {
+    await page.selectOption('[name="contador_id"]', { label: 'Contador geral do furo (CT-01)' }).catch(() => {});
+    await page.fill('[name="leitura"]', '1700'); await page.waitForTimeout(200);
+    ok(/1612/.test(await txt('#ct-ant')) && /88/.test(await txt('#ct-var')) && (await page.locator('#fatv [name="area_trab"]').isVisible()) === false, 'leitura de contador: leitura anterior, variação e campos próprios');
+    await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
+  } else ok(false, 'leitura de contador: o formulário tem o contador de rega');
+  if (await page.locator('.conf-w').count()) await descartar();
+  // Desenhar uma subparcela no mapa e a área ser calculada logo.
+  const areaCalc = await page.evaluate(() => AGDR.areaM2([[39, -9], [39, -8.99], [39.01, -8.99], [39.01, -9]]));
+  ok(Math.abs(areaCalc / 10000 - 96.1) < 1.5, 'área geodésica de um polígono desenhado (' + Math.round(areaCalc / 100) / 100 + ' ha)');
 
   // Página de apresentação para futuros operadores
   {

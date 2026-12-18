@@ -30,6 +30,11 @@
     noz: '<circle cx="24" cy="27" r="14" fill="#a47148"/><path d="M24 13v28M15 19c4 3 4 13 0 16M33 19c-4 3-4 13 0 16" stroke="#7a5230" stroke-width="1.5" fill="none"/>',
     melao: '<ellipse cx="24" cy="28" rx="15" ry="13" fill="#c5d86d"/>' + [-8, -3, 2, 7].map((d) => '<path d="M' + (24 + d) + ' 15c' + (d / 2) + ' 8 ' + (d / 2) + ' 18 0 26" stroke="#9aae3f" stroke-width="1.3" fill="none"/>').join(''),
     mirtilo: '<circle cx="18" cy="30" r="7" fill="#3f51b5"/><circle cx="30" cy="28" r="7" fill="#303f9f"/><circle cx="25" cy="38" r="6" fill="#283593"/><path d="M16 25l2 2 2-2M28 23l2 2 2-2" stroke="#1a237e" stroke-width="1.2" fill="none"/>' + folha(24, 18, 0.9),
+    batata: '<path d="M12 30c0-8 6-13 13-13 7 0 12 5 12 11 0 8-7 14-14 14-7 0-11-5-11-12z" fill="#c9a26b"/>' + [[19, 26], [28, 24], [24, 33], [31, 33], [17, 34]].map(([x, y]) => '<circle cx="' + x + '" cy="' + y + '" r="1" fill="#8d6b3f"/>').join('') + brilho(19, 24, 2.5, 4),
+    cebola: '<path d="M24 14c-2 4-10 8-10 17 0 7 5 12 10 12s10-5 10-12c0-9-8-13-10-17z" fill="#b5651d"/><path d="M24 16c-1 6-4 12-4 26M24 16c1 6 4 12 4 26" stroke="#8a4a12" stroke-width="1.1" fill="none" opacity=".6"/><path d="M24 14V6M24 9l-3-4M24 9l3-4" stroke="#558b2f" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M20 43h8" stroke="#e0c08f" stroke-width="2" stroke-linecap="round"/>' + brilho(19, 29, 2, 4),
+    alface: '<circle cx="24" cy="30" r="13" fill="#7cb342"/><path d="M13 27c3-6 7-9 11-9s8 3 11 9c-3-2-7-3-11-3s-8 1-11 3z" fill="#9ccc65"/><path d="M24 20v22M24 30l-7-5M24 34l7-5M24 38l-5-3" stroke="#558b2f" stroke-width="1.3" fill="none"/><circle cx="24" cy="30" r="13" fill="none" stroke="#558b2f" stroke-width="1"/>',
+    cenoura: '<path d="M18 18l10 2-8 24c-1 2-3 2-3 0z" fill="#fb8c00" transform="rotate(20 24 30)"/><path d="M20 26h4M19 31h4M18 36h3" stroke="#e65100" stroke-width="1.1" transform="rotate(20 24 30)"/><path d="M27 14c-1-4-4-7-7-8M27 14c1-4 4-7 8-7M27 14c0-4 0-7 2-10" stroke="#43a047" stroke-width="2" fill="none" stroke-linecap="round"/>',
+    pimento: '<path d="M15 20c2-3 6-3 9-1 3-2 7-2 9 1 3 5 2 15-2 21-2 3-5 3-7 1-2 2-5 2-7-1-4-6-5-16-2-21z" fill="#e53935"/><path d="M24 19c0 8 0 15 0 23" stroke="#b71c1c" stroke-width="1.2" opacity=".5"/><path d="M24 19v-5c0-2 2-4 4-4" stroke="#2e7d32" stroke-width="2.2" fill="none" stroke-linecap="round"/>' + brilho(18, 26, 2, 4.5),
     folha: folha(10, 34, 2, '#43a047') + '<path d="M10 34c8-4 16-8 26-12" stroke="#2e7d32" stroke-width="1.3" fill="none"/>',
   };
   const REGRAS = [
@@ -38,9 +43,12 @@
     [/cerej|ginj/i, 'cereja'], [/p[eê]sseg|nectar|damasc|alperc|prunoide|prunóide/i, 'pessego'], [/lim[aã]o|lima\b/i, 'limao'], [/laranj|citr|tangerin|clementin|toranj/i, 'laranja'],
     [/oliv|azeit/i, 'azeitona'], [/am[eê]ndo/i, 'amendoa'], [/kiwi|actin/i, 'kiwi'], [/figo|figueira/i, 'figo'], [/morang/i, 'morango'], [/mirtil|framb|amora|groselh/i, 'mirtilo'],
     [/tomat/i, 'tomate'], [/milho/i, 'milho'], [/trigo|cevada|aveia|centeio|arroz|cereal|triticale/i, 'cereal'], [/castan/i, 'castanha'], [/noz|nogueira|avel[aã]/i, 'noz'], [/mel[aã]o|melancia|ab[oó]bor|curgete|pepino/i, 'melao'],
-    [/viveir|plant[aã]o|estufa/i, 'viveiro'], [/alface|couve|horti|batat|cebol|alho|cenour|feij|ervilh|pimento|espinaf/i, 'horticola'],
+    [/viveir|plant[aã]o|estufa/i, 'viveiro'], [/batat/i, 'batata'], [/cebol|alho|chalot/i, 'cebola'], [/alface|couve|repolho|br[oó]col|espinaf|r[uú]cula/i, 'alface'], [/cenour|nabo|beterrab|rabanete/i, 'cenoura'], [/piment|malagueta|beringel/i, 'pimento'], [/horti|feij|ervilh|fava|grão/i, 'horticola'],
   ];
   AGDR.FRUTO_CHAVE = (nome) => { const n = String(nome || ''); const r = REGRAS.find(([re]) => re.test(n)); return r ? r[1] : 'folha'; };
   AGDR.FRUTO = (nome, s) => '<svg class="fruto" width="' + (s || 40) + '" height="' + (s || 40) + '" viewBox="0 0 48 48" role="img" aria-label="' + String(nome || 'Cultura').replace(/"/g, '') + '">' + D[AGDR.FRUTO_CHAVE(nome)] + '</svg>';
+  // Nome do fruto ou legume de cada desenho (para mostrar o que se produz, não só a planta).
+  const NOMES = { ameixa: 'Ameixa', pera: 'Pera', peraRocha: 'Pera Rocha', uva: 'Uva', uvaBranca: 'Uva branca', maca: 'Maçã', cereja: 'Cereja', pessego: 'Pêssego', laranja: 'Citrinos', limao: 'Limão', azeitona: 'Azeitona', amendoa: 'Amêndoa', kiwi: 'Kiwi', figo: 'Figo', morango: 'Morango', mirtilo: 'Pequenos frutos', tomate: 'Tomate', milho: 'Milho', cereal: 'Cereais', castanha: 'Castanha', noz: 'Frutos secos', melao: 'Melão e abóbora', viveiro: 'Viveiro', batata: 'Batata', cebola: 'Cebola', alface: 'Folhosas', cenoura: 'Raízes', pimento: 'Pimento', horticola: 'Hortícolas' };
+  AGDR.FRUTO_NOME = (nome) => { const k = AGDR.FRUTO_CHAVE(nome); if (k === 'mirtilo' && /mirtil/i.test(nome)) return 'Mirtilo'; if (k === 'laranja' && /laranj/i.test(nome)) return 'Laranja'; return NOMES[k] || String(nome || 'Cultura'); };
   AGDR.FRUTOS = D;
 })();

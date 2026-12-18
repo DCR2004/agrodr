@@ -213,7 +213,10 @@ C.exemplo = (hoje) => {
   atv.push({ id: 'ex-a12', tipo: 'rega', data: d(7, 2, 1), operacao: 'Fertirrega', setor: 'ex-r-s1', subs: ['ex-s1', 'ex-s2'], horas_rega: 5, prods: [{ p: 'ex-p3', q: 60 }], contador: 1560, fonte: F });
   trab[0].num_aplicador = 'AP-0000 (exemplo)';
   const ent = [{ id: 'ex-e1', nome: 'Central Fruteira (exemplo)', tipo: 'Cliente', fonte: F }, { id: 'ex-e2', nome: 'Agro Exemplo', tipo: 'Fornecedor', fonte: F }];
-  return { sub, prod, compra, trab, maq, atv, venda, custo, inv, receita, tarefa, setor, ent };
+  const contador = [{ id: 'ex-ct1', nome: 'Contador geral do furo', codigo: 'CT-01', setores: ['ex-r-s1', 'ex-r-s2'], unidade: 'm³', visivel: 'Sim', fonte: F }];
+  atv.push({ id: 'ex-a13', tipo: 'contador', data: d(6, 1, 1), hora_ini: '08:00', operacao: 'Leitura de contador', contador_id: 'ex-ct1', leitura: 1480, leitura_un: 'm³', variacao: '', subs: ['ex-s1', 'ex-s2', 'ex-s3'], fonte: F });
+  atv.push({ id: 'ex-a14', tipo: 'contador', data: d(7, 1, 1), hora_ini: '08:00', operacao: 'Leitura de contador', contador_id: 'ex-ct1', leitura: 1612, leitura_un: 'm³', variacao: 132, subs: ['ex-s1', 'ex-s2', 'ex-s3'], fonte: F });
+  return { sub, prod, compra, trab, maq, atv, venda, custo, inv, receita, tarefa, setor, ent, contador };
 };
 C.alertas = (S, cfg, hoje, meteo) => {
   const ix = C.index(S), st = C.stock(S), out = [], A = (cfg && cfg.auto) || {};

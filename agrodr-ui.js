@@ -4,6 +4,7 @@
   // Ícones de traço (24×24). Desenhados para o AgroDR.
   const P = {
     inicio: 'M3 11 12 4l9 7M5 10v10h5v-6h4v6h5V10',
+    funil: 'M3 4h18l-7 8.5V19l-4 2v-8.5z',
     casa: 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6M3 11l9-7 9 7',
     servicos: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9M12 3c-2.5 2.5-3.8 5.5-3.8 9s1.3 6.5 3.8 9',
     pontos: 'M4.5 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zM10.5 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zM16.5 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z',
@@ -76,26 +77,26 @@
     ['atividades', 'Atividades de Campo', ['atividades', 'tarefas', 'rastreio']],
     ['custos', 'Custos', ['rentabilidade', 'custos', 'documentos', 'vendas', 'stock']],
     ['catalogos', 'Catálogos', ['catalogos', 'sifito']],
-    ['maodeobra', 'Mão de Obra', ['maodeobra', 'recursos']],
-    ['relatorios', 'Relatórios', ['relatorios']],
-    ['ficheiros', 'Ficheiros', ['ficheiros']],
-    ['definicoes', 'Definições', ['conta', 'exploracao', 'entidades', 'alertascfg', 'definicoes', 'admin', 'importados', 'dados']],
+    ['maodeobra', 'Mão de Obra', ['maodeobra']],
+    ['definicoes', 'Definições', ['exploracao', 'cfgrega', 'recursos', 'entidades', 'alertascfg', 'conta', 'definicoes', 'admin', 'importados', 'dados']],
     ['assistente', 'Assistente', ['assistente']],
   ];
-  AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', conta: 'A minha conta', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Horas e presenças', recursos: 'Equipa e máquinas', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos e conta', importados: 'Dados importados', dados: 'Importar e cópias', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
+  AGDR.SO_ADMIN = ['importados'];
+  AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', conta: 'A minha conta', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Horas e presenças', recursos: 'Mão de obra e máquinas', cfgrega: 'Rega', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos', importados: 'Dados importados', dados: 'Importar e cópias', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
   const aberto = () => { try { return JSON.parse(localStorage.getItem('ag:menu_aberto')) || {}; } catch (e) { return {}; } };
   AGDR.navs = (VIEWS, v, nAl) => {
     const existe = new Set(VIEWS.map((x) => x[0]));
     const nome = (k) => AGDR.NOMES[k] || (VIEWS.find((x) => x[0] === k) || [k, k])[1];
     const ab = aberto();
     const html = AGDR.MENU.map(([ic, t, ks]) => {
-      const vis = ks.filter((k) => existe.has(k)); if (!vis.length) return '';
-      const ativo = vis.includes(v), exp = ativo || ab[ic];
+      const vis = ks.filter((k) => existe.has(k) && (!AGDR.SO_ADMIN.includes(k) || (AG.eAdmin && AG.eAdmin()))); if (!vis.length) return '';
+      const sv = AGDR.secDe && /^(relatorios|ficheiros)$/.test(v) ? AGDR.secDe(v) : '';
+      const ativo = vis.includes(v) || sv === ic, exp = ativo || ab[ic];
       const sub = vis.length > 1 ? '<div class="subm"' + (exp ? '' : ' hidden') + '>' + vis.map((k) => '<a href="#' + k + '" class="' + (k === v ? 'on' : '') + '">' + nome(k) + '</a>').join('') + '</div>' : '';
       return '<div class="sec' + (ativo ? ' on' : '') + '"><a href="#' + vis[0] + '" class="top-l" data-sec="' + ic + '"' + (vis.length > 1 ? ' data-expand="1"' : '') + '>' + AGDR.ICON(ic) + '<span>' + t + '</span>' + (vis.length > 1 ? '<svg class="chev' + (exp ? ' rot' : '') + '" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>' : '') + '</a>' + sub + '</div>';
     }).join('');
     const nl = document.getElementById('navlinks'); if (nl) nl.innerHTML = html;
-    const sec = AGDR.MENU.find((m) => m[2].includes(v));
+    const sec = AGDR.MENU.find((m) => m[2].includes(v)) || (AGDR.secDe ? AGDR.MENU.find((m) => m[0] === AGDR.secDe(v)) : null);
     const se = document.getElementById('secname'); if (se) se.innerHTML = AGDR.ICON(sec ? sec[0] : 'inicio', 20) + '<span>' + (sec ? sec[1] : 'Início') + '</span>';
     const b = document.getElementById('bellcnt'); if (b) { b.textContent = nAl ? String(nAl) : ''; b.hidden = !nAl; }
     const mob = document.getElementById('mobnav'); if (mob) mob.innerHTML = '';

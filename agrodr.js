@@ -12,30 +12,41 @@
   AGDR.box = box;
 
   // ---------- moldura ----------
+  // Barra de ferramentas de cada menu (como no sistema de referência): atalhos próprios + «Relatório» e «Anexos» desse menu.
   const TOOLS = {
-    atividades: [['relatorios', 'Relatório', 'atividades'], ['ficheiros', 'Anexos'], ['definicoes', 'Definições']],
-    fitossanidade: [['relatorios', 'Caderno de campo', 'caderno'], ['sifito', 'SIFITO'], ['recomendacoes', 'Recomendações']],
-    rentabilidade: [['relatorios', 'Relatório', 'rentabilidade'], ['custos', 'Outros custos'], ['documentos', 'Documentos']],
-    custos: [['relatorios', 'Relatório', 'custos'], ['documentos', 'Documentos']],
-    vendas: [['relatorios', 'Relatório', 'vendas'], ['documentos', 'Documentos']],
-    stock: [['relatorios', 'Relatório', 'stock'], ['sifito', 'SIFITO']],
-    rega: [['relatorios', 'Relatório', 'rega'], ['clima', 'Previsão']],
-    fertilizacao: [['relatorios', 'Relatório', 'fertilizacao']],
-    maodeobra: [['relatorios', 'Relatório', 'maodeobra'], ['recursos', 'Equipa e máquinas']],
-    exploracao: [['importados', 'Dados importados'], ['ficheiros', 'Anexos']],
+    atividades: [['definicoes', 'Definições']],
+    fitossanidade: [['sifito', 'SIFITO'], ['recomendacoes', 'Recomendações']],
+    rentabilidade: [['custos', 'Outros custos'], ['documentos', 'Documentos']],
+    custos: [['documentos', 'Documentos']],
+    vendas: [['documentos', 'Documentos']],
+    stock: [['sifito', 'SIFITO']],
+    rega: [['clima', 'Previsão'], ['cfgrega', 'Definições']],
+    painel: [['exploracao', 'Definições']],
+    clima: [['definicoes', 'Definições']],
+    maodeobra: [['recursos', 'Definições']],
+    exploracao: [['importados', 'Dados importados']],
   };
-  const TIC = { relatorios: 'relatorios', ficheiros: 'ficheiros', definicoes: 'definicoes', suporte: 'suporte', sifito: 'livro', recomendacoes: 'recomendacao', custos: 'custos', documentos: 'atividades', clima: 'clima', recursos: 'maodeobra', importados: 'mapa' };
+  const secDe = (v) => { if (v === 'relatorios') return AG.relSec ? AG.relSec() : ''; if (v === 'ficheiros') return FIL.g || ''; const m = AGDR.MENU.find((x) => x[2].includes(v)); return m ? m[0] : ''; };
+  AGDR.secDe = secDe;
+  let RELAB = false;
+  const TIC = { cfgrega: 'definicoes', exploracao: 'definicoes', relatorios: 'relatorios', ficheiros: 'ficheiros', definicoes: 'definicoes', suporte: 'suporte', sifito: 'livro', recomendacoes: 'recomendacao', custos: 'custos', documentos: 'atividades', clima: 'clima', recursos: 'maodeobra', importados: 'mapa' };
   AGDR.after = (v) => {
     const c = cfg();
     const bl = $('#brandlogo'); if (bl && !bl.innerHTML) bl.innerHTML = AGDR.LOGO;
     const bi = $('#bellic'); if (bi && !bi.innerHTML) bi.innerHTML = I('sino', 22);
-    const ap = $('#apps'); if (ap) ap.innerHTML = [['painel', 'inicio', 'Produção'], ['atividades', 'atividades', 'Atividades'], ['relatorios', 'relatorios', 'Relatórios'], ['sifito', 'livro', 'SIFITO'], ['ficheiros', 'ficheiros', 'Anexos']].map(([k, ic, t]) => '<a href="#' + k + '" class="' + (k === v ? 'on' : '') + '">' + I(ic, 20) + '<span>' + t + '</span></a>').join('');
+    const ap = $('#apps'); if (ap) ap.innerHTML = [['painel', 'inicio', 'Produção'], ['atividades', 'atividades', 'Atividades'], ['sifito', 'livro', 'SIFITO']].map(([k, ic, t]) => '<a href="#' + k + '" class="' + (k === v ? 'on' : '') + '">' + I(ic, 20) + '<span>' + t + '</span></a>').join('');
     const fm = $('#farm'); if (fm) fm.textContent = c.nome_exploracao || 'A minha exploração';
     const ac = $('#acts'); if (ac && !ac.dataset.ok) { ac.dataset.ok = '1'; ac.innerHTML = '<button class="b blue" data-act="nova-rec">' + I('recomendacao', 18) + '<span>Nova Recomendação</span></button><div class="novo"><button class="b p" data-ui="novo">' + I('mais', 18) + '<span>Novo registo</span></button><div class="dropmenu" id="menunovo" hidden><div class="t">Atividades de Campo</div>' + Object.entries(C.TIPOS).map(([k, t]) => '<button data-act="new-atv" data-tipo="' + k + '">' + I(AGDR.TIPO_ICON[k], 22) + t + '</button>').join('') + '<div class="t">Gestão</div><button data-act="doc-ler" data-mov="Entrada">' + I('ler', 22) + 'Ler fatura (PDF ou foto)</button><button data-act="new" data-col="compra">' + I('fatura', 22) + 'Compra (fatura)</button><button data-act="new" data-col="venda">' + I('colheita', 22) + 'Venda (fatura)</button><button data-act="new" data-col="prod">' + I('catalogos', 22) + 'Produto do catálogo</button><button data-act="new" data-col="custo">' + I('custos', 22) + 'Custo</button><button data-act="new" data-col="presenca">' + I('maodeobra', 22) + 'Presença</button><button data-act="new" data-col="tarefa">' + I('atividades', 22) + 'Tarefa</button></div></div>'; }
     const av = $('#avatar'); if (av) { const s = ls.get('sb_sess'); av.textContent = s && s.user && s.user.email ? s.user.email.slice(0, 2).toUpperCase() : 'DR'; }
-    const tl = $('#tools'); if (tl) tl.innerHTML = (TOOLS[v] || []).map(([k, t, rel]) => '<a href="#' + k + '"' + (rel ? ' data-act="tool-rel" data-id="' + rel + '"' : '') + '><span class="tic">' + I(TIC[k] || 'atividades', 20, 'duo') + '</span>' + t + '</a>').join('');
+    const g = secDe(v), semBarra = /^(relatorios|ficheiros|entrada|alertas|admin)$/.test(v);
+    const tl = $('#tools'); if (tl) tl.innerHTML = (TOOLS[v] || []).filter(([k]) => !AGDR.SO_ADMIN.includes(k) || (AG.eAdmin && AG.eAdmin())).map(([k, t]) => '<a href="#' + k + '"><span class="tic">' + I(TIC[k] || 'atividades', 20, 'duo') + '</span>' + t + '</a>').join('')
+      + (!semBarra && AG.REL_GRUPOS && AG.REL_GRUPOS[g] ? '<div class="relw"><button type="button" data-act="tool-relm" aria-expanded="' + RELAB + '"><span class="tic">' + I('relatorios', 20, 'duo') + '</span>Relatório</button>' + (RELAB ? AG.relCaixa(g) : '') + '</div>' : '')
+      + (!semBarra && g ? '<a href="#ficheiros" data-act="tool-anx" data-g="' + g + '"><span class="tic">' + I('ficheiros', 20, 'duo') + '</span>Anexos</a>' : '');
+    RELAB = false;
   };
-  AG.ACTS['tool-rel'] = (b, ev) => { ev.preventDefault(); AG.ACTS['rel-ver'](b); location.hash = 'relatorios'; };
+  AG.ACTS['tool-relm'] = (b) => { const w = b.parentElement, p = w.querySelector('.relpop'); if (p) { p.remove(); b.setAttribute('aria-expanded', 'false'); return; } w.insertAdjacentHTML('beforeend', AG.relCaixa(secDe(location.hash.slice(1).split(/[?&]/)[0] || 'painel'))); b.setAttribute('aria-expanded', 'true'); };
+  document.addEventListener('click', (e) => { if (!e.target.closest('.relw')) document.querySelectorAll('.relpop').forEach((x) => x.remove()); });
+  AG.ACTS['tool-anx'] = (b, ev) => { ev.preventDefault(); FIL.g = b.dataset.g || ''; FIL.sec = ''; if (location.hash !== '#ficheiros') location.hash = 'ficheiros'; else render(); };
 
   // ---------- esquemas novos ----------
   const TIPOS_TXT = Object.values(C.TIPOS);
@@ -184,7 +195,7 @@
     const Sx = S(), ix = C.index(Sx), st = C.stock(Sx), y = AG.campanhaAtual(), r = C.rentab(Sx, y, c);
     // Estado de produção
     const cul = {}; L('sub').filter((s) => !s.arquivado && s.estado !== 'Inativo').forEach((s) => { const k = SF.culturaSifito(s) || s.cultura || 'Sem cultura'; const g = (cul[k] = cul[k] || { area: 0, n: 0, v: new Set(), ic: [s.cultura, s.variedade, k].filter(Boolean).join(' ') }); g.area += N(s.area_ha); g.n++; String(s.variedade || '').split(/[,;/]/).map((x) => x.trim()).filter(Boolean).forEach((x) => g.v.add(x)); });
-    const estado = '<div class="crops">' + Object.entries(cul).sort((a, b) => b[1].area - a[1].area).map(([k, g]) => '<div class="crop"><div class="ring">' + (AGDR.FRUTO ? AGDR.FRUTO(g.ic, 44) : esc(k.slice(0, 1))) + '</div><div><div><span class="nm">' + esc(k) + '</span><span class="ha">· ' + fmt2.format(g.area) + ' ha</span></div><div>' + I('parcela', 14) + ' <b>' + g.n + '</b> <small>subparcelas</small></div><small>' + g.v.size + ' variedades</small></div></div>').join('') + '</div>';
+    const estado = '<div class="crops">' + Object.entries(cul).sort((a, b) => b[1].area - a[1].area).map(([k, g]) => '<div class="crop"><div class="ring">' + (AGDR.FRUTO ? AGDR.FRUTO(g.ic, 44) : esc(k.slice(0, 1))) + '</div><div><div><span class="nm">' + esc(AGDR.FRUTO_NOME ? AGDR.FRUTO_NOME(k) : k) + '</span>' + (AGDR.FRUTO_NOME && AGDR.FRUTO_NOME(k) !== k ? '<small class="mut"> (' + esc(k) + ')</small>' : '') + '<span class="ha"> · ' + fmt2.format(g.area) + ' ha</span></div><div>' + I('parcela', 14) + ' <b>' + g.n + '</b> <small>subparcelas</small></div><small>' + g.v.size + ' variedades</small></div></div>').join('') + '</div>';
     // Previsão
     const mh = ls.get('meteo_h'); meteoH();
     let prev = '<p class="mut">Indique a localidade ou as coordenadas em Automatismos e conta para ver a previsão.</p>';
@@ -210,7 +221,7 @@
     const trat = '<div class="itabs" style="margin:-12px -18px 12px">' + tt.map(([k, t, n]) => '<button class="' + (UI.trat === k ? 'on' : '') + '" data-act="dash-trat" data-v="' + k + '">' + I(k === 'apl' ? 'pulverizacao' : k === 'is' ? 'fitossanidade' : 'recomendacao', 26) + '<span>' + t + '</span><span class="n">' + n + '</span></button>').join('') + '</div>' + tratC;
     // Custos aplicados
     const subsC = r.rows.filter((x) => x.despesa > 0).sort((a, b) => b.despesa - a.despesa).slice(0, 8);
-    const custos = subsC.length ? AG.barrasDiv(subsC, (x) => x.despesa, (v) => fmt0.format(v) + ' €', (x) => x.nome) + '<p class="mut" style="margin:10px 0 0;font-size:12px">Despesa ' + C.label(y) + ': <b>' + eur(r.despesaTotal) + '</b> · resultado <b class="' + (r.resultado < 0 ? 'neg' : 'pos') + '">' + AG.eurS(r.resultado) + '</b></p>' : '<p class="mut">Sem custos neste período.</p>';
+    const custos = subsC.length ? AG.barrasDiv(subsC, (x) => x.despesa, (v) => fmt0.format(v) + ' €', (x) => x.nome) + '<p class="mut" style="margin:10px 0 0;font-size:12px">Total aplicado: <b>' + eur(r.despesaTotal) + '</b></p>' : '<p class="mut">Sem custos neste período.</p>';
     // Inventário
     const tiposP = {}; Object.values(st).forEach((x) => { if (x.stock > 0.0001) { const t = x.p.tipo || 'Outro'; (tiposP[t] = tiposP[t] || []).push(x); } });
     const tInv = UI.inv && tiposP[UI.inv] ? UI.inv : Object.keys(tiposP)[0];
@@ -233,7 +244,6 @@
     const alertas = al.length ? al.slice(0, 6).map((a) => '<div class="al"><span class="dot ' + a.n + '"></span><div style="flex:1"><div>' + esc(a.t) + '</div><div class="mut" style="font-size:12px">' + esc(a.a) + '</div></div>' + (a.edit && a.edit.id ? '<button class="b s p" data-act="edit" data-col="' + esc(a.edit.col) + '" data-id="' + esc(a.edit.id) + '">Inserir valor</button>' : '') + '</div>').join('') + (al.length > 6 ? '<p><a href="#alertas">Ver as ' + al.length + ' notificações</a></p>' : '') : '<p class="mut">Nada a assinalar.</p>';
     const hero = (base.h.match(/<section class="hero">[\s\S]*?<\/section>/) || [''])[0];
     const h1 = '<div class="dash">' + box('Estado de produção', 'Hoje · ' + fmt2.format(L('sub').reduce((t, s) => t + N(s.area_ha), 0)) + ' ha em ' + L('sub').length + ' subparcelas', estado, { link: '#exploracao' }) + box('Mapa', 'Parcelas e subparcelas', '<div id="mapa" class="map"></div>', { pad: 0, link: '#exploracao' }) + '</div>'
-      + hero
       + '<div class="dash">' + box('Previsão', 'Próximos 7 dias', prev, { link: '#clima' }) + box('Atividades aplicadas', 'Desde ' + dt(desde), aplic, { link: '#atividades', r: sel }) + box('Tratamentos', 'Intervalos de segurança e recomendações', trat, { link: '#fitossanidade' }) + box('Custos aplicados', 'Por subparcela · ' + C.label(y), custos, { link: '#rentabilidade' }) + box('Inventário de produtos', 'Agora', inv, { link: '#stock' }) + box('Condições de pulverização', 'Próximos 7 dias, hora a hora', pulvC, { link: '#clima' }) + box('Notificações', al.length + ' alertas', alertas, { link: '#alertas' }) + box('Análises', 'Sempre', anal, { link: '#fertilizacao' }) + '</div>'
       + box('Últimas atividades de campo', '', ultH, { link: '#atividades' });
     return { t: base.t, s: base.s, ctl: base.ctl, h: h1, after: () => { if (base.after) base.after(); mapa('mapa'); } };
@@ -271,6 +281,54 @@
     setTimeout(() => m.invalidateSize(), 100);
   }
   AGDR.mapa = mapa;
+
+  // ---------- desenhar parcelas e subparcelas no mapa, com a área calculada logo ----------
+  // Área geodésica de um polígono (lat/lng em graus) em m², pela fórmula do excesso esférico usada nos SIG.
+  AGDR.areaM2 = (pts) => {
+    if (!pts || pts.length < 3) return 0; const R = 6378137, rad = Math.PI / 180; let a = 0;
+    for (let i = 0; i < pts.length; i++) { const p1 = pts[i], p2 = pts[(i + 1) % pts.length]; a += (p2[1] - p1[1]) * rad * (2 + Math.sin(p1[0] * rad) + Math.sin(p2[0] * rad)); }
+    return Math.abs(a * R * R / 2);
+  };
+  const DES = { m: null, pts: [], camada: null, marcas: null };
+  const desenhoHtml = (col, o) => '<div class="full des"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="lbl2"><b>Limites no mapa</b> · toque no mapa para marcar os cantos da ' + (col === 'parc' ? 'parcela' : 'subparcela') + '</span><span class="row" style="gap:6px"><button type="button" class="b s" data-act="des-desfazer">Desfazer ponto</button><button type="button" class="b s" data-act="des-limpar">Apagar desenho</button><button type="button" class="b s" data-act="des-aqui">A minha localização</button></span></div>'
+    + '<div id="des-mapa" class="des-mapa"></div><p class="mut" style="margin:6px 0 0;font-size:13px" id="des-info">' + (AGDR.coords(o.geo) ? 'Limite desenhado. Pode marcar outra vez para o substituir.' : 'Sem limite desenhado.') + '</p><input type="hidden" id="des-geo"></div>';
+  function desenhoAtualizar() {
+    const W = window.L, m = DES.m; if (!m) return;
+    if (DES.camada) DES.camada.remove(); if (DES.marcas) DES.marcas.remove();
+    DES.marcas = W.layerGroup(DES.pts.map((p) => W.circleMarker(p, { radius: 5, color: '#fff', weight: 2, fillColor: '#2b7a4b', fillOpacity: 1 }))).addTo(m);
+    DES.camada = DES.pts.length > 1 ? (DES.pts.length > 2 ? W.polygon(DES.pts, { color: '#f5b400', weight: 2, fillOpacity: 0.25 }) : W.polyline(DES.pts, { color: '#f5b400', weight: 2 })).addTo(m) : null;
+    const ha = AGDR.areaM2(DES.pts) / 10000, fm = $('#fgen'), inf = $('#des-info'), g = $('#des-geo');
+    if (inf) inf.innerHTML = DES.pts.length > 2 ? 'Área calculada: <b>' + fmt3.format(ha) + ' ha</b> (' + fmt0.format(ha * 10000) + ' m²) · ' + DES.pts.length + ' pontos' : DES.pts.length ? 'Marque pelo menos 3 pontos (' + DES.pts.length + ' marcados).' : 'Sem limite desenhado.';
+    if (g && DES.mudou) { g.name = 'geo'; g.value = DES.pts.length > 2 ? JSON.stringify({ type: 'Polygon', coordinates: [DES.pts.concat([DES.pts[0]]).map(([la, lo]) => [Math.round(lo * 1e7) / 1e7, Math.round(la * 1e7) / 1e7])] }) : ''; }
+    const ar = fm && fm.querySelector('[name="area_ha"]'); if (ar && DES.mudou && DES.pts.length > 2) ar.value = Math.round(ha * 10000) / 10000;
+  }
+  async function desenhoIniciar(col, o) {
+    const el = $('#des-mapa'); if (!el) return;
+    // o desenho fica logo a seguir à área, para a área calculada se ver ao desenhar
+    const ar0 = $('#fgen [name="area_ha"]'), bl = el.closest('.des'); if (ar0 && bl) { const lb = ar0.closest('label'); if (lb && lb.nextSibling !== bl) lb.after(bl); }
+    try { await carregarLeaflet(); } catch (e) { el.innerHTML = '<p class="mut" style="padding:20px">Não foi possível carregar o mapa.</p>'; return; }
+    if (!$('#des-mapa')) return;
+    const W = window.L; if (DES.m) { try { DES.m.remove(); } catch (e) {} }
+    const m = DES.m = W.map(el, { scrollWheelZoom: true, doubleClickZoom: false });
+    const osm = W.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+    const sat = W.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagens © Esri' });
+    sat.addTo(m); W.control.layers({ 'Satélite': sat, 'Mapa': osm }, null, { position: 'topright' }).addTo(m);
+    const ref = W.featureGroup().addTo(m);
+    L('parc').concat(L('sub')).forEach((x) => { if (x.id === o.id) return; const r = AGDR.coords(x.geo); if (r) W.polygon(r, { color: '#fff', weight: 1, dashArray: '4 3', fillOpacity: 0.05, interactive: false }).addTo(ref); });
+    const r0 = AGDR.coords(o.geo); DES.pts = r0 ? r0[0].slice() : []; DES.mudou = false;
+    if (DES.pts.length > 3 && DES.pts[0][0] === DES.pts[DES.pts.length - 1][0] && DES.pts[0][1] === DES.pts[DES.pts.length - 1][1]) DES.pts.pop();
+    const c = cfg();
+    if (DES.pts.length) m.fitBounds(W.latLngBounds(DES.pts), { padding: [20, 20] });
+    else if (ref.getLayers().length) m.fitBounds(ref.getBounds(), { padding: [10, 10] });
+    else m.setView([N(c.lat) || 39.5, N(c.lon) || -8.5], N(c.lat) ? 16 : 7);
+    m.on('click', (e) => { DES.pts.push([e.latlng.lat, e.latlng.lng]); DES.mudou = true; desenhoAtualizar(); });
+    desenhoAtualizar(); setTimeout(() => m.invalidateSize(), 120);
+  }
+  AG.ACTS['des-desfazer'] = () => { DES.pts.pop(); DES.mudou = true; desenhoAtualizar(); };
+  AG.ACTS['des-limpar'] = () => { DES.pts = []; DES.mudou = true; desenhoAtualizar(); };
+  AG.ACTS['des-aqui'] = () => { if (!navigator.geolocation || !DES.m) { toast('Este dispositivo não dá a localização.'); return; } navigator.geolocation.getCurrentPosition((p) => DES.m.setView([p.coords.latitude, p.coords.longitude], 18), () => toast('Não foi possível obter a localização.'), { enableHighAccuracy: true, timeout: 10000 }); };
+  const extraBase = AG.extraForm;
+  AG.extraForm = (col, o) => { if (col === 'parc' || col === 'sub') { setTimeout(() => desenhoIniciar(col, o), 60); return desenhoHtml(col, o) + extraBase(col, o); } return extraBase(col, o); };
 
   // ---------- unidade de produção ----------
   const EX = { tab: ls.get('expl_tab') || 'sub', det: '' };
@@ -334,16 +392,19 @@
   SCH.doc = { t: 'Documento', f: [['data', 'Data', 'date', 1], ['codigo', 'Código do documento'], ['mov', 'Movimento', ['Entrada', 'Saída']], ['entidade', 'Entidade'], ['valor', 'Valor (€)', 'number'], ['pago', 'Pago', ['Sim', 'Não']], ['notas', 'Notas', 'textarea']] };
   // ---------- anexos ----------
   const SEC = { atv: 'Atividades de Campo', sub: 'Subparcelas', parc: 'Parcelas', doc: 'Documentos', compra: 'Compras', venda: 'Vendas', custo: 'Custos', prod: 'Produtos', rec: 'Recomendações', '': 'Geral' };
-  const FIL = { sec: '' };
+  const FIL = { sec: '', g: '' };
+  const GSEC = { atividades: ['Atividades de Campo'], fitossanidade: ['Atividades de Campo', 'Recomendações'], fertilizacao: ['Atividades de Campo'], rega: ['Atividades de Campo'], maodeobra: ['Atividades de Campo'], custos: ['Documentos', 'Compras', 'Vendas', 'Custos'], catalogos: ['Produtos'], definicoes: ['Parcelas', 'Subparcelas', 'Geral'] };
   AG.ON.change.push((e) => { if (e.id === 'anx-sec') { FIL.sec = e.value; render(); return true; } return false; });
   const ligacao = (a) => { if (a.col === 'atv') { const x = ST.data.atv.get(a.rid); return x ? (C.TIPOS[x.tipo] || '') + ' de ' + dt(x.data) : ''; } const col = ST.data[a.col]; const x = col && col.get(a.rid); return x ? x.nome || x.codigo || x.desc || x.num || '' : ''; };
   RENDER.ficheiros = () => {
-    const xb = L('anexo').filter((a) => !FIL.sec || (a.sec || SEC[a.col] || 'Geral') === FIL.sec).sort((a, b) => String(b.data).localeCompare(String(a.data)));
+    const secA = (a) => a.sec || SEC[a.col] || 'Geral', gs = FIL.g && GSEC[FIL.g];
+    const xb = L('anexo').filter((a) => (!gs || gs.includes(secA(a))) && (!FIL.sec || secA(a) === FIL.sec)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const xs = window.AGF ? AGF.aplicar('anexo', xb, ['formato'], (a) => [a.nome, a.sec, a.desc].join(' ')) : xb;
     const secs = [...new Set(L('anexo').map((a) => a.sec || SEC[a.col] || 'Geral'))].sort();
     const ext = L('anexo').filter((a) => a.url_ext && !a.idb).length, k = AG.bdCli && AG.bdCli();
-    return { t: 'Anexos', s: L('anexo').length + ' ficheiros' + (ext ? ' · ' + ext + ' ainda só no servidor de origem' : ''), ctl: '<label class="b p" style="cursor:pointer">' + I('mais', 18) + 'Carregar ficheiro<input type="file" multiple data-anexo="" data-rid="" hidden></label>' + (ext ? ' <button class="b" data-act="anx-copiar">Copiar os ' + ext + ' anexos do servidor de origem</button>' : ''),
-      h: (window.AGF && xb.length ? '<div class="card">' + AGF.barra('anexo', xb, ['formato'], { ph: 'Procurar nome do ficheiro…', total: xs.length + ' de ' + xb.length + ' ficheiros' }) + '</div>' : '') + (ext ? '<div class="banner">Há ' + ext + ' anexos que ainda estão no servidor de origem. «Copiar» guarda-os neste dispositivo' + (k && k.sessao ? ' e na base de dados' : ' (e na base de dados quando entrar na sua conta)') + '.</div>' : '')
+    const gm = FIL.g && AGDR.MENU.find((m) => m[0] === FIL.g);
+    return { t: gm ? 'Anexos · ' + gm[1] : 'Anexos', s: xb.length + ' ficheiros' + (ext ? ' · ' + ext + ' ainda só no servidor de origem' : ''), ctl: '<label class="b p" style="cursor:pointer">' + I('mais', 18) + 'Carregar ficheiro<input type="file" multiple data-anexo="" data-rid="" hidden></label>' + (ext ? ' <button class="b" data-act="anx-copiar">Copiar os ' + ext + ' anexos do servidor de origem</button>' : ''),
+      h: (gm ? '<p style="margin:0 0 10px"><a href="#' + gm[2][0] + '">‹ Voltar a ' + esc(gm[1]) + '</a> · <a href="#ficheiros" data-act="tool-anx" data-g="">Ver os anexos de todos os menus</a></p>' : '') + (window.AGF && xb.length ? '<div class="card">' + AGF.barra('anexo', xb, ['formato'], { ph: 'Procurar nome do ficheiro…', total: xs.length + ' de ' + xb.length + ' ficheiros' }) + '</div>' : '') + (ext ? '<div class="banner">Há ' + ext + ' anexos que ainda estão no servidor de origem. «Copiar» guarda-os neste dispositivo' + (k && k.sessao ? ' e na base de dados' : ' (e na base de dados quando entrar na sua conta)') + '.</div>' : '')
         + box('Ficheiros', 'Fotografias, faturas, análises e documentos anexados a registos e definições', '<div class="row" style="margin-bottom:12px"><select id="anx-sec" style="max-width:260px"><option value="">Todas as secções</option>' + secs.map((s) => '<option' + (s === FIL.sec ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></div>' + (xs.length ? '<div class="scroll"><table class="stack"><thead><tr><th></th><th>Ficheiro</th><th>Secção</th><th>Ligado a</th><th>Data</th><th>Onde está</th><th></th></tr></thead><tbody>' + xs.map((a) => '<tr><td style="width:56px">' + (/^image\//.test(a.mime || '') || /\.(jpe?g|png|gif|webp)$/i.test(a.nome || '') ? (a.url_ext ? '<img src="' + esc(a.url_ext) + '" alt="" loading="lazy" style="width:48px;height:36px;object-fit:cover;border-radius:3px">' : I('ficheiros', 26)) : I('ficheiros', 26)) + '</td><td><a href="#" data-act="anx-abrir" data-id="' + esc(a.id) + '">' + esc(a.nome || 'anexo') + '</a>' + (a.tamanho ? '<div class="mut" style="font-size:12px">' + fmt0.format(a.tamanho / 1024) + ' KB</div>' : '') + '</td><td>' + esc(a.sec || SEC[a.col] || 'Geral') + '</td><td>' + esc(ligacao(a)) + '</td><td class="d">' + dt(a.data) + '</td><td>' + [a.idb ? 'neste dispositivo' : '', a.sb ? 'base de dados' : '', a.url_ext && !a.idb ? 'servidor de origem' : ''].filter(Boolean).join(' · ') + '</td><td class="n"><button class="b s" data-act="anx-baixar" data-id="' + esc(a.id) + '">Descarregar</button> <button class="b s d" data-act="anx-apagar" data-id="' + esc(a.id) + '">Apagar</button></td></tr>').join('') + '</tbody></table></div>' : vazio('Sem anexos', 'Junte fotografias e documentos a cada registo, ou carregue-os aqui.')), { pad: xs.length ? 0 : undefined }) };
   };
   // ---------- dados do sistema anterior ----------

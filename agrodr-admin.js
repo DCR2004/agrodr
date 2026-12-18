@@ -16,6 +16,13 @@
   if (!VIEWS.some((v) => v[0] === 'admin')) VIEWS.push(['admin', 'Administração']);
   const A = { estado: '', admin: null, ha: null, users: null, exps: null, sis: null, aud: null, tab: 'users', q: '', ver: '', regs: null, col: '', edit: '', erro: '', ficha: '', fichaAba: 'perfil', senhaNova: '' };
   const k = () => (AG.bdCli ? AG.bdCli() : null);
+  // Só o administrador vê a informação técnica (base de dados, sincronização, instalação).
+  AG.eAdmin = () => {
+    if (AG.DEMO) return false; const c = k(); if (!c || !c.sessao) return false;
+    if (A.admin != null) return A.admin === true;
+    if (!A.chk) { A.chk = 1; c.rpc('e_admin').then((v) => { A.admin = !!v; if (A.admin) render(); }).catch(() => { A.admin = false; }); }
+    return false;
+  };
   async function carregar() {
     const c = k(); if (!c || !c.sessao) return;
     A.estado = 'a carregar';

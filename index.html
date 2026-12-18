@@ -87,6 +87,14 @@ main{padding:18px max(2vw,14px) 64px;width:100%;max-width:1400px}
 .tools{display:flex;gap:18px;margin:0 0 10px 4px;flex-wrap:wrap}
 .tools a,.tools button{display:flex;flex-direction:column;align-items:center;gap:2px;color:#777;text-decoration:none;font-size:11.5px;background:none;border:0;cursor:pointer;padding:0}
 .tools a:hover,.tools button:hover{color:var(--g)}
+.relw{position:relative}
+.relpop{position:absolute;top:58px;left:0;z-index:1160;background:#fff;border:1px solid #ddd;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.16);width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 170px);overflow-y:auto;padding:6px 0;text-align:left;color:#333;font-size:13.5px}
+.relpop .t{padding:8px 14px;font-weight:600;color:var(--g);display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #eee}
+.relpop .t small{color:#888;font-weight:400}
+.relpop .rl{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:9px 14px;border-bottom:1px solid #f2f2f2}
+.relpop .rl small{display:block;color:#888;font-size:12px;margin-top:2px}
+.relpop .bt{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto;max-width:150px}
+@media(max-width:700px){.relpop{position:fixed;left:12px;right:12px;top:120px;width:auto}}
 .tools .tic{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--g);background:#fff;border:1px solid #e1e1e1}
 .top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin-bottom:14px;background:#fff;padding:14px 16px;border-radius:2px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .top .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -122,6 +130,14 @@ main{padding:18px max(2vw,14px) 64px;width:100%;max-width:1400px}
 .abas svg .fw,.cc-card svg .fw,#menunovo svg .fw,.duo svg .fw,svg.duo .fw,.tb-ic svg .fw{fill:#dcebfa}
 .abas button.on svg.ic{color:#2f8f55}
 .tb-ic{display:inline-flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;color:#6b7a71;font-size:12px;cursor:pointer;padding:2px 6px}.tb-ic svg{width:34px;height:34px;padding:5px;border-radius:50%;background:#f6f8f7;border:1px solid #d5ddd8}.tb-ic:hover svg{border-color:var(--g)}
+.leaflet-container{isolation:isolate;z-index:0}
+.subbar{z-index:1100}.topbar{z-index:1200}.dropmenu{z-index:1150;max-height:calc(100vh - 110px);overflow-y:auto;overscroll-behavior:contain}
+.per{position:relative;display:inline-flex;align-items:center;gap:8px}
+.b.fil{min-width:44px;height:40px;padding:0 10px;border-color:#dfe6e2;background:#fff;color:var(--g)}.b.fil.on{background:var(--g3);border-color:var(--g)}.b.fil svg{width:22px;height:22px}
+.per-l{font-size:13px;color:#6b7a71;cursor:pointer;white-space:nowrap}
+.per-p{position:absolute;top:46px;right:0;z-index:1000;background:#fff;border:1px solid #dfe6e2;border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:12px 14px;width:min(560px,92vw)}
+.seg{display:flex;flex-wrap:wrap;border:1px solid #d6ddd9;border-radius:4px;overflow:hidden}.seg button{flex:1 0 auto;border:0;border-right:1px solid #d6ddd9;background:#fff;padding:7px 10px;font:inherit;font-size:13px;color:#444;cursor:pointer}.seg button:last-child{border-right:0}.seg button.on{background:var(--g3);color:var(--g2);font-weight:600}.seg button:hover{background:#f3f7f4}
+@media(max-width:640px){.per-p{position:fixed;left:4vw;right:4vw;top:110px;width:auto}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -219,11 +235,14 @@ td.d{white-space:nowrap}
 <dialog id="dlg" aria-labelledby="dlgt"></dialog>
 <style>
 dialog{border:0;border-radius:3px;padding:0;width:min(760px,96vw);max-height:92vh;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+html:has(dialog[open]),body:has(dialog[open]){overflow:hidden}dialog .body,.dropmenu{overscroll-behavior:contain}
 dialog::backdrop{background:rgba(0,0,0,.45)}dialog header h2{font-size:20px}dialog footer .b{border-color:#fff}dialog footer .b.p{background:#fff;color:var(--g)}dialog footer .b:not(.p){background:transparent;color:#fff}dialog footer .b.d{background:var(--bad);color:#fff;border-color:var(--bad);margin-right:auto}
 dialog form{display:flex;flex-direction:column;max-height:92vh}
 dialog header{padding:16px 20px;border-bottom:1px solid #eee;color:var(--g);display:flex;justify-content:space-between;align-items:center;gap:10px}
 dialog .body{padding:16px 20px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 dialog .full{grid-column:1/-1}
+.des-mapa{height:min(340px,45vh);margin-top:8px;border-radius:4px;background:#dfe6e1;cursor:crosshair}.des .lbl2{font-size:13px;color:#6b7a71}
+.ct{display:grid;grid-template-columns:1fr 1fr;gap:12px 28px;align-items:end}.ct .ct-novo{display:grid;grid-template-columns:1fr 1fr;gap:12px;background:#f6faf7;padding:10px;border-radius:4px}.ct .ct-novo[hidden]{display:none}.ct .ct-dt{display:flex;gap:10px}.ct .ct-dt label{flex:1;min-width:0}.ct-l{display:flex;gap:0}.ct-l input{flex:1}.ct-l select{width:90px;flex:none;border-left:1px solid #ddd}.ct-v{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:#6b7a71;min-height:52px;justify-content:flex-end}.ct-v b{font-size:14.5px;color:var(--ink);font-weight:500;padding-bottom:8px}.info{display:inline-flex;width:14px;height:14px;border:1px solid #9aa;border-radius:50%;font-size:10px;align-items:center;justify-content:center;color:#7a8a80;cursor:help;font-style:normal;vertical-align:1px}@media(max-width:600px){.ct,.ct .ct-novo{grid-template-columns:1fr}}
 dialog label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:500;letter-spacing:.01em;color:#6b7a71}
 dialog footer{padding:12px 20px;background:var(--g);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 dialog footer{align-items:center}dialog footer .b.d{margin-right:6px}dialog footer .sw-exp{margin-right:auto;display:flex;align-items:center;gap:8px;color:#fff;font-size:13px;cursor:pointer;flex-direction:row}dialog footer .sw-exp input{position:absolute;opacity:0;width:1px;height:1px}.sw-exp .sw{width:36px;height:20px;border-radius:10px;background:rgba(255,255,255,.35);position:relative;flex:none;transition:.15s}.sw-exp .sw::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.15s}.sw-exp input:checked+.sw{background:#1f7a43}.sw-exp input:checked+.sw::after{left:18px}.sw-exp input:focus-visible+.sw{outline:2px solid #fff;outline-offset:2px}
@@ -317,6 +336,7 @@ body.portao .app{display:block}body.portao main{max-width:1180px;margin:0 auto;p
 .fr-i{display:inline-flex;vertical-align:middle;margin-right:6px}.fr-i svg{display:block}
 .b.x{border:0;background:none;color:var(--g);font-size:28px;line-height:1;padding:0 6px;min-height:0}.b.x:hover{color:var(--g2)}
 dialog .body .sep{border-top:1px solid #e6ebe7;margin:4px 0;height:0;padding:0}.req{color:var(--bad)}.req-nota{font-size:12px;margin:4px 0 0}
+@supports(height:1dvh){dialog,dialog form{max-height:92dvh}.dropmenu{max-height:calc(100dvh - 110px)}}
 .conf-w{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:1000}.conf{background:#fff;border-radius:6px;padding:26px 30px;max-width:420px;width:calc(100% - 32px);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.25)}.conf-i{width:64px;height:64px;border-radius:50%;border:3px solid #f8bb86;color:#f8bb86;font-size:38px;line-height:58px;margin:0 auto 12px}.conf h3{font-size:24px;margin:0 0 8px;color:#545454}.conf p{color:#666;margin:0 0 18px}.conf .b{min-width:90px}
 .relh{font-size:14px;margin:12px 0 6px;color:#4c5b52}.relf .fpainel{gap:8px}
 .fops{max-height:170px;overflow:auto;display:flex;flex-direction:column;gap:2px}.fops label{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}.fops input{width:16px;min-height:16px;flex:none}.fops small{color:#8a9a8e;margin-left:auto}
@@ -349,5 +369,6 @@ dialog .body .sep{border-top:1px solid #e6ebe7;margin:4px 0;height:0;padding:0}.
 <script src="agrodr-admin.js"></script>
 <script src="agrodr-mais.js"></script>
 <script src="agrodr-filtros.js"></script>
+<script src="agrodr-atualizar.js"></script>
 </body>
 </html>

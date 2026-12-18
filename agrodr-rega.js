@@ -83,7 +83,7 @@
     const st = setorDe(d.setor), ini = String(d.inicio || e.quando || ''), fim = String(d.fim || '');
     const disp = (ST.disp || []).find((x) => x.id === e.dispositivo);
     await AG.gravar('atv', { id, tipo: 'rega', data: ini.slice(0, 10) || hoje(), hora_ini: hhmm(ini), data_fim: fim.slice(0, 10), operacao: 'Rega', setor: st ? st.id : '', subs: st ? st.subs || [] : [],
-      horas_rega: Math.round((N(d.minutos) / 60) * 100) / 100, notas: 'Registado pelo ' + ((disp && disp.nome) || 'RegaDR') + ': ' + (d.setor || '') + (d.programa ? ' · ' + d.programa : '') + ' · ' + hhmm(ini) + '–' + hhmm(fim) + ' (' + String(N(d.minutos)).replace('.', ',') + ' min)',
+      horas_rega: Math.round((N(d.minutos) / 60) * 100) / 100, ...(N(d.m3) > 0 ? { m3: N(d.m3) } : {}), ...(d.ce != null && d.ce !== '' ? { ce: N(d.ce) } : {}), ...(d.ph != null && d.ph !== '' ? { ph: N(d.ph) } : {}), notas: 'Registado pelo ' + ((disp && disp.nome) || 'RegaDR') + ': ' + (d.setor || '') + (d.programa ? ' · ' + d.programa : '') + ' · ' + hhmm(ini) + '–' + hhmm(fim) + ' (' + String(N(d.minutos)).replace('.', ',') + ' min)' + (Array.isArray(d.fertilizantes) && d.fertilizantes.length ? ' · fertilizantes: ' + d.fertilizantes.slice(0, 10).map((x) => String((x && x.nome) || '') + (x && x.litros ? ' ' + N(x.litros) + ' L' : '')).join(', ') : ''),
       fonte: 'RegaDR', regadr: { dispositivo: e.dispositivo, setor: d.setor || '', programa: d.programa || '', inicio: ini, fim, minutos: N(d.minutos) }, exportavel: 'Sim' });
     return true;
   }
@@ -119,7 +119,7 @@
     const d = document.getElementById('dlg');
     d.innerHTML = '<form method="dialog" id="frnovo"><header><h2>Ligar um sistema de rega</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body grid2">'
       + '<label class="full">Nome<input name="nome" required maxlength="80" value="RegaDR"></label>'
-      + '<label class="full">Sistema<select name="tipo"><option value="regadr">RegaDR (Raspberry Pi) — ligação direta</option><option value="agronic">Agrónic (Progrés) — pela nuvem VEGGA</option><option value="outro">Outro sistema (integrador ou gateway próprio)</option></select></label>'
+      + '<label class="full">Sistema<select name="tipo"><option value="regadr">RegaDR (Raspberry Pi) — ligação direta</option><option value="agronic">Agrónic (Progrés) — pacote de ligação para os programadores Agrónic</option><option value="outro">Outro sistema (integrador ou gateway próprio)</option></select></label>'
       + '<label class="full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="cmd" checked style="width:auto"> Permitir que ESTE dispositivo envie comandos (parar, repor automático, iniciar programa). No Raspberry ainda terá de confirmar.</label>'
       + '<p class="full mut" style="font-size:13px">Vai receber um código para instalar no Raspberry. O código só aparece uma vez: guarde-o até terminar a instalação.</p>'
       + '</div><footer><button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Criar a ligação</button></footer></form>';
@@ -128,10 +128,10 @@
   AG.ON.submit.frnovo = async (f) => {
     const nome = f.elements.nome.value.trim(), tipo = f.elements.tipo.value, cmd = f.elements.cmd.checked;
     document.getElementById('dlg').close();
-    if (tipo === 'agronic') { ST.novo = { agronic: true }; AG.render(); return; }
     try {
       const r = await cli().rpc('rega_criar_dispositivo', { p_exp: conf().exp, p_nome: nome, p_tipo: tipo });
       const k = cmd ? await minhaChave(true) : null;
+      if (tipo !== 'regadr') { ST.novo = { integrador: true, id: r.id, nome, tipo, token: r.token, url: conf().url, anon: conf().chave }; ST.carregado = 0; carregar(true); AG.render(); return; }
       ST.novo = { id: r.id, nome, tipo, codigo: 'AGRODR1.' + b64uTxt(JSON.stringify({ u: conf().url, a: conf().chave, d: r.id, t: r.token, n: nome, ...(k ? { k: { x: k.x, y: k.y, nome: k.nome } } : {}) })) };
       ST.carregado = 0; carregar(true); AG.render();
     } catch (e) { toast('Não foi possível: ' + ((e && e.message) || e)); }
@@ -232,7 +232,19 @@
   // ---------- desenho ----------
   function cartaoNovo() {
     const X = ST.novo; if (!X) return '';
-    if (X.agronic) return '<div class="box" style="border-left:4px solid var(--blue)"><div class="bh">Agrónic (Progrés)</div><div class="bb"><p>Os programadores Agrónic comunicam só com a nuvem <b>VEGGA</b> da Progrés (e a Agrónic APP), que não tem uma API pública para outros programas. Por isso não é possível, de forma segura e autorizada, ligá-los diretamente ao AgroDR.</p><ul><li><b>Já hoje:</b> exporte o histórico de rega no VEGGA ou no Agrónic PC (CSV) e importe-o mais abaixo, em «Importar histórico de rega». Cada rega entra no caderno de campo, no setor certo.</li><li><b>Ligação direta:</b> se a VEGGA lhe der acesso à API (o plano para grupos agrícolas prevê integrações com outras ferramentas), o mesmo agente seguro do RegaDR pode fazer a ponte, sem abrir portas.</li><li>Não use a sua palavra-passe do VEGGA noutros programas: quem a tiver controla a sua rega.</li></ul><p><button class="b" data-act="rega-fechar-novo">Fechar</button></p></div></div>';
+    if (X.integrador) {
+      const ag = X.tipo === 'agronic', espec = SITE + 'INTEGRACAO.md';
+      const msg = (ag ? 'Olá equipa Agrónic / Progrés,\n\nTenho um programador Agrónic e uso o AgroDR para o caderno de campo. Peço que o meu equipamento (ou a plataforma VEGGA) envie ao AgroDR as regas terminadas (setor, início, fim, minutos, m³ e fertilizantes), os alarmes e o estado dos programas.\n\n' : 'Olá,\n\nPeço a integração do sistema de rega «' + X.nome + '» com o AgroDR.\n\n')
+        + 'A integração é só de saída (HTTPS 443, sem abrir portas) e está descrita aqui: ' + espec + '\n\nDados da ligação:\n- Endereço: ' + X.url + '/rest/v1/rpc/rega_sincronizar\n- apikey (chave pública): ' + X.anon + '\n- Token deste sistema: ' + X.token + '\n\nO token só permite enviar dados deste sistema; posso anulá-lo no AgroDR a qualquer momento.\n'
+        + (ag ? '\n---\nHola equipo Agrónic / Progrés: solicito que mi programador (o VEGGA) envíe al AgroDR los riegos realizados, alarmas y estado de programas, según la especificación indicada arriba (solo conexiones salientes HTTPS). Gracias.\n' : '') + '\nObrigado.';
+      return '<div class="box" style="border-left:4px solid var(--blue)"><div class="bh">' + (ag ? 'Pacote para os programadores Agrónic' : 'Pacote para o integrador') + ' · «' + esc(X.nome) + '»</div><div class="bb">'
+        + '<p>A ligação está criada. Envie aos programadores a mensagem abaixo: tem tudo o que precisam (endereço, chave pública, token e a especificação). <b>O token só aparece agora</b>; se o perder, renove-o.</p>'
+        + '<ol><li>Copie a mensagem, ou abra-a no seu e-mail e escreva o endereço de apoio ' + (ag ? 'da Progrés' : 'do integrador') + '.</li><li>Quando eles começarem a enviar dados, este sistema aparece em linha aqui e as regas entram sozinhas no caderno de campo.</li></ol>'
+        + '<textarea readonly class="rega-msg" style="width:100%;min-height:220px;font-size:13px">' + esc(msg) + '</textarea>'
+        + '<p class="row" style="gap:8px;flex-wrap:wrap"><button class="b p" data-act="rega-copiar" data-t="' + esc(msg) + '">Copiar a mensagem</button><a class="b" href="mailto:?subject=' + encodeURIComponent((ag ? 'Integração Agrónic' : 'Integração de rega') + ' com o AgroDR') + '&body=' + encodeURIComponent(msg) + '">Abrir no e-mail</a><a class="b" href="' + esc(espec) + '" target="_blank" rel="noopener">Ver a especificação</a><button class="b" data-act="rega-fechar-novo">Fechar</button></p>'
+        + (ag ? '<p class="mut" style="font-size:13px">Enquanto a integração não estiver pronta, pode exportar o histórico de rega do VEGGA ou do Agrónic PC (CSV) e importá-lo em «Importar histórico de rega». Nunca dê a sua palavra-passe do VEGGA a outros programas.</p>' : '')
+        + '</div></div>';
+    }
     const cmd = [SITE + 'instalar_agrodr.sh', SITE + 'agrodr_ligacao.py', SITE + 'agrodr_ligacao.js'];
     return '<div class="box" style="border-left:4px solid var(--g)"><div class="bh">Instalar a ligação no Raspberry do «' + esc(X.nome) + '»</div><div class="bb">'
       + '<p><b>Este código só aparece agora.</b> Quem o tiver pode enviar dados em nome deste sistema de rega (não consegue mandar regar: isso exige a chave deste dispositivo). Se o perder, crie um código novo.</p>'
@@ -247,11 +259,11 @@
     const c = codigoChave(ST.chave);
     return '<div class="box" style="border-left:4px solid var(--blue)"><div class="bh">Autorizar este dispositivo a enviar comandos</div><div class="bb"><p>No terminal do Raspberry, na pasta da ligação:</p><pre class="rega-pre">sudo bash instalar_agrodr.sh --autorizar \'' + esc(c) + '\'</pre><p><button class="b s" data-act="rega-copiar" data-t="sudo bash instalar_agrodr.sh --autorizar \'' + esc(c) + '\'">Copiar o comando</button> <button class="b s" data-act="rega-fechar-novo">Fechar</button></p><p class="mut" style="font-size:13px">Chave deste dispositivo: ' + esc(ST.chave.id) + ' (' + esc(ST.chave.nome) + '). A chave privada não sai deste navegador e não pode ser copiada. Este código só tem a parte pública: pode mostrá-lo sem perigo.</p></div></div>';
   }
-  function cartaoDisp(d) {
+  function cartaoDisp(d, cfgM) {
     const e = d.estado || {}, online = d.estado_em && Date.now() - Date.parse(d.estado_em) < 3 * 60000;
     const k = ST.chave, autor = k && (d.chaves || []).some((x) => x.id === k.id), dono = ST.papel === 'dono';
     const podeCmd = d.comandos && autor && dono;
-    const aberto = ST.aberto === d.id;
+    const aberto = cfgM || ST.aberto === d.id;
     let h = '<div class="rega-d"><div class="rega-cab"><div><b>' + esc(d.nome) + '</b> <span class="tag">' + esc({ regadr: 'RegaDR', agronic: 'Agrónic', outro: 'Outro' }[d.tipo] || d.tipo) + '</span> '
       + (d.estado_em ? '<span class="pill ' + (online ? 'ok' : 'av') + '">' + (online ? 'Ligado' : 'Sem contacto') + ' · ' + esc(ha(d.estado_em)) + '</span>' : '<span class="pill av">À espera da instalação no Raspberry</span>')
       + (e.regadr_sem_resposta ? ' <span class="pill no">O painel do RegaDR não responde</span>' : '') + '</div>'
@@ -260,21 +272,21 @@
     h += '<div class="rega-agora">' + (er.length ? '<b>A regar agora:</b> ' + er.map((x) => esc(x.setor) + (x.programa ? ' <span class="mut">(' + esc(x.programa) + ')</span>' : '') + (x.desde ? ' desde ' + esc(hhmm(x.desde)) : '') + (x.fim_previsto ? ' até ' + esc(hhmm(x.fim_previsto)) : '')).join(' · ') : d.estado_em ? 'Nenhum setor a regar.' : '') + '</div>';
     const al = e.alarmes || [];
     if (al.length) h += '<div class="warnbox" style="margin:8px 0"><b>' + al.length + ' alarme(s) pendente(s) no RegaDR</b><br>' + al.slice(0, 5).map((a) => esc(a.data + ' — ' + a.desc)).join('<br>') + (al.length > 5 ? '<br>…' : '') + '</div>';
-    if (podeCmd) h += '<div class="row" style="gap:8px;margin:8px 0"><button class="b d" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="parar">Parar a rega agora</button>' + (e.modo && e.modo !== 'automatico' ? '<button class="b p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="automatico">Repor o modo automático</button>' : '') + '</div>';
-    else if (d.estado_em && dono) h += '<p class="mut" style="font-size:13px;margin:6px 0">' + (!d.comandos ? 'Comandos remotos desligados no Raspberry (para ligar: <code>sudo bash instalar_agrodr.sh --comandos sim</code>).' : 'Este dispositivo não está autorizado a enviar comandos. <a href="#" data-act="rega-autorizar">Autorizar este dispositivo</a>') + '</p>';
-    h += '<p style="margin:6px 0"><button class="b s" data-act="rega-abrir" data-d="' + esc(d.id) + '">' + (aberto ? 'Esconder detalhes' : 'Programas, setores e comandos') + '</button></p>';
+    if (podeCmd && !cfgM) h += '<div class="row" style="gap:8px;margin:8px 0"><button class="b d" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="parar">Parar a rega agora</button>' + (e.modo && e.modo !== 'automatico' ? '<button class="b p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="automatico">Repor o modo automático</button>' : '') + '</div>';
+    else if (cfgM && d.estado_em && dono) h += '<p class="mut" style="font-size:13px;margin:6px 0">' + (!d.comandos ? 'Comandos remotos desligados no Raspberry (para ligar: <code>sudo bash instalar_agrodr.sh --comandos sim</code>).' : 'Este dispositivo não está autorizado a enviar comandos. <a href="#" data-act="rega-autorizar">Autorizar este dispositivo</a>') + '</p>';
+    if (!cfgM) h += '<p style="margin:6px 0"><button class="b s" data-act="rega-abrir" data-d="' + esc(d.id) + '">' + (aberto ? 'Esconder detalhes' : 'Programas e últimos comandos') + '</button></p>';
     if (aberto) {
       const progs = (e.programas || []).filter((p) => (p.tipo || 'rega') === 'rega');
       const DS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
-      if (progs.length) h += '<div class="scroll"><table class="lp-t"><thead><tr><th>Programa</th><th>Hora</th><th>Dias</th><th>Setores</th><th>Duração</th><th></th></tr></thead><tbody>' + progs.map((p) => '<tr><td>' + esc(p.nome) + (p.ativo ? '' : ' <span class="tag">desativado</span>') + '</td><td>' + esc(p.hora) + '</td><td>' + (p.dias || []).map((x, i) => (x ? DS[i] : '·')).join(' ') + '</td><td>' + esc((p.setores || []).join(', ')) + '</td><td>' + esc(p.dur || '') + '</td><td>' + (podeCmd && p.ativo && e.modo === 'automatico' ? '<button class="b s p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="programa" data-p="' + esc(p.nome) + '">Iniciar agora</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
+      if (progs.length && !cfgM) h += '<div class="scroll"><table class="lp-t"><thead><tr><th>Programa</th><th>Hora</th><th>Dias</th><th>Setores</th><th>Duração</th><th></th></tr></thead><tbody>' + progs.map((p) => '<tr><td>' + esc(p.nome) + (p.ativo ? '' : ' <span class="tag">desativado</span>') + '</td><td>' + esc(p.hora) + '</td><td>' + (p.dias || []).map((x, i) => (x ? DS[i] : '·')).join(' ') + '</td><td>' + esc((p.setores || []).join(', ')) + '</td><td>' + esc(p.dur || '') + '</td><td>' + (podeCmd && p.ativo && e.modo === 'automatico' ? '<button class="b s p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="programa" data-p="' + esc(p.nome) + '">Iniciar agora</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
       const setR = e.setores || [];
-      if (setR.length) {
+      if (setR.length && cfgM) {
         const opts = L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
         h += '<p style="margin:10px 0 4px"><b>Setores do RegaDR → setores do AgroDR</b> <span class="mut" style="font-size:13px">(cada rega entra no caderno de campo com as subparcelas do setor escolhido)</span></p><div class="scroll"><table class="lp-t"><tbody>' + setR.map((s) => { const at = setorDe(s); return '<tr><td>' + esc(s) + '</td><td><select data-rega-setor="' + esc(s) + '"><option value="">— sem setor —</option>' + opts.map((o) => '<option value="' + esc(o.id) + '"' + (at && at.id === o.id ? ' selected' : '') + '>' + esc(o.nome) + '</option>').join('') + '</select></td></tr>'; }).join('') + '</tbody></table></div>';
       }
       const cm = ST.cmds[d.id] || [];
-      if (cm.length) h += '<p style="margin:10px 0 4px"><b>Últimos comandos</b></p><div class="scroll"><table class="lp-t"><tbody>' + cm.slice(0, 8).map((x) => '<tr><td>' + esc(new Date(x.criado_em).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + '</td><td>' + esc(NOME_ACAO[x.pedido.acao] || x.pedido.acao) + (x.pedido.programa ? ' «' + esc(x.pedido.programa) + '»' : '') + '</td><td><span class="pill ' + (x.estado === 'executado' ? 'ok' : x.estado === 'recusado' || x.estado === 'expirado' ? 'no' : 'av') + '">' + esc(x.estado) + '</span></td><td class="mut">' + esc(x.resultado || '') + '</td></tr>').join('') + '</tbody></table></div>';
-      if (dono) h += '<p style="margin:10px 0 0"><button class="b s" data-act="rega-renovar" data-d="' + esc(d.id) + '">Novo código de instalação</button> <button class="b s d" data-act="rega-apagar" data-d="' + esc(d.id) + '">Desligar do AgroDR</button></p>';
+      if (cm.length && !cfgM) h += '<p style="margin:10px 0 4px"><b>Últimos comandos</b></p><div class="scroll"><table class="lp-t"><tbody>' + cm.slice(0, 8).map((x) => '<tr><td>' + esc(new Date(x.criado_em).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + '</td><td>' + esc(NOME_ACAO[x.pedido.acao] || x.pedido.acao) + (x.pedido.programa ? ' «' + esc(x.pedido.programa) + '»' : '') + '</td><td><span class="pill ' + (x.estado === 'executado' ? 'ok' : x.estado === 'recusado' || x.estado === 'expirado' ? 'no' : 'av') + '">' + esc(x.estado) + '</span></td><td class="mut">' + esc(x.resultado || '') + '</td></tr>').join('') + '</tbody></table></div>';
+      if (dono && cfgM) h += '<p style="margin:10px 0 0"><button class="b s" data-act="rega-renovar" data-d="' + esc(d.id) + '">Novo código de instalação</button> <button class="b s d" data-act="rega-apagar" data-d="' + esc(d.id) + '">Desligar do AgroDR</button></p>';
     }
     return h + '</div>';
   }
@@ -289,19 +301,32 @@
     if (semSetor.length) h += '<p class="mut" style="font-size:13px">Setores sem correspondência no AgroDR (ficam sem subparcela; pode criar setores com o mesmo nome antes de importar): ' + esc(semSetor.slice(0, 10).join(', ')) + (semSetor.length > 10 ? '…' : '') + '</p>';
     return h + '<p><button class="b p" data-act="rega-csv-importar"' + (xs.length ? '' : ' disabled') + '>Importar ' + xs.length + ' regas</button> <button class="b" data-act="rega-csv-cancelar">Cancelar</button></p></div></div>';
   }
-  function cartao() {
-    let h = '<div class="box"><div class="bh">Sistemas de rega ligados <span class="mut" style="font-weight:400;font-size:13px">· RegaDR, Agrónic e outros</span></div><div class="bb">';
-    if (!ligado()) return h + '<p style="margin-top:0">Para ligar o RegaDR (ou outro sistema de rega) ao AgroDR, entre na sua conta e escolha a exploração em <a href="#definicoes">Definições › Automatismos e conta</a>. A ligação usa a base de dados segura da sua conta.</p></div></div>' + cartaoCSV();
+  // Menu Rega: estado e comandos (operação). Definições › Rega: ligar, setores, autorizações e importação (configuração).
+  function cartao(cfgM) {
+    let h = '<div class="box"><div class="bh">' + (cfgM ? 'Ligação aos sistemas de rega' : 'Sistemas de rega') + ' <span class="mut" style="font-weight:400;font-size:13px">· RegaDR, Agrónic e outros</span></div><div class="bb">';
+    if (!ligado()) return cfgM ? h + '<p style="margin-top:0">Para ligar o RegaDR (ou outro sistema de rega) ao AgroDR, entre na sua conta e escolha a exploração em <a href="#definicoes">Definições › Automatismos</a>.</p></div></div>' + cartaoCSV() : '';
     if (!ST.disp && !ST.erro) { carregar(true); return h + '<p class="mut" style="margin-top:0">A carregar…</p></div></div>'; }
-    if (ST.erro) h += '<p class="warnbox">Não consegui ler os sistemas de rega: ' + esc(ST.erro) + (/rega_dispositivos|does not exist|42P01|PGRST/.test(ST.erro) ? ' — o administrador tem de correr outra vez o db/schema.sql no Supabase.' : '') + '</p>';
-    h += (ST.disp || []).map(cartaoDisp).join('') || '<p class="mut" style="margin-top:0">Ainda não há sistemas de rega ligados.</p>';
+    const tec = AG.eAdmin && AG.eAdmin();
+    if (ST.erro) h += '<p class="warnbox">Não foi possível ler os sistemas de rega' + (tec ? ': ' + esc(ST.erro) + (/rega_dispositivos|does not exist|42P01|PGRST/.test(ST.erro) ? ' — corra outra vez o db/schema.sql no Supabase.' : '') : '. Tente mais tarde ou fale com o administrador.') + '</p>';
+    if (!cfgM) { const ds = ST.disp || []; if (!ds.length && !ST.erro) return ''; return h + ds.map((d) => cartaoDisp(d, false)).join('') + '<p style="margin-bottom:0"><button class="b s" data-act="rega-atualizar">Atualizar</button> <a class="mut" style="font-size:13px" href="#cfgrega">Ligações e setores em Definições › Rega</a></p></div></div>'; }
+    h += (ST.disp || []).map((d) => cartaoDisp(d, true)).join('') || '<p class="mut" style="margin-top:0">Ainda não há sistemas de rega ligados.</p>';
     h += '<p style="margin-bottom:0">' + (ST.papel === 'dono' ? '<button class="b p" data-act="rega-novo">+ Ligar um sistema de rega</button> ' : '<span class="mut" style="font-size:13px">Só o dono da exploração liga sistemas de rega e envia comandos.</span> ') + '<button class="b s" data-act="rega-atualizar">Atualizar</button></p>';
     return h + '</div></div>' + cartaoNovo() + cartaoChave() + cartaoCSV();
   }
 
   // menu Rega: os sistemas ligados aparecem no topo
   const base = AG.RENDER.rega;
-  if (base) AG.RENDER.rega = (c) => { const r = base(c); return { ...r, h: cartao() + (r.h || '') }; };
+  if (base) AG.RENDER.rega = (c) => { const r = base(c); return { ...r, h: cartao(false) + (r.h || '') }; };
+  // Definições › Rega: setores de rega e ligações aos programadores.
+  if (!AG.VIEWS.some((v) => v[0] === 'cfgrega')) AG.VIEWS.push(['cfgrega', 'Definições de rega']);
+  AG.RENDER.cfgrega = () => {
+    const setores = AG.L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+    const cts = AG.L('contador').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt', { numeric: true }));
+    return { t: 'Definições › Rega', s: setores.length + ' setores de rega · ligações ao RegaDR, Agrónic e outros', ctl: '<button class="b p" data-act="new" data-col="setor">+ Setor de rega</button>',
+      h: '<section class="card"><h2>Setores de rega</h2>' + (AG.regaSetores ? AG.regaSetores(setores) : '') + '</section>'
+        + '<section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Contadores de rega</h2><button class="b s p" data-act="new" data-col="contador">+ Contador</button></div>' + (cts.length ? AG.tabelaGen('contador', cts, [['nome', 'Nome'], ['codigo', 'Código do contador'], [(o) => (o.data_inst ? String(o.data_inst).split('-').reverse().join('/') : ''), 'Data de instalação'], [(o) => (o.setores || []).map((id) => { const x = AG.ST.data.setor.get(id); return x ? '<span class="tag">' + esc(x.nome) + '</span>' : ''; }).join(' '), 'Setores de rega'], [(o) => (o.visivel === 'Não' ? 'Não' : 'Sim'), 'Visível'], [(o) => { const u = AG.L('atv').filter((a) => a.tipo === 'contador' && a.contador_id === o.id).sort((a, b) => String(b.data).localeCompare(String(a.data)))[0]; return u ? AG.fmt1.format(AG.N(u.leitura)) + ' ' + esc(u.leitura_un || 'm³') + ' · ' + esc(String(u.data).split('-').reverse().join('/')) : '—'; }, 'Última leitura']]) : '<p class="mut">Ainda não há contadores. As leituras registam-se em Novo registo › Leitura de contador.</p>') + '</section>'
+        + cartao(true) };
+  };
   // setor de rega: nome do setor no RegaDR
   (function () { const f = AG.SCH.setor && AG.SCH.setor.f; if (f && !f.some((x) => x[0] === 'regadr_nome')) f.splice(1, 0, ['regadr_nome', 'Nome do setor no RegaDR (se for diferente)']); })();
   AGDR.rega = { carregar, ST };

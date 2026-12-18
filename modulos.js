@@ -177,7 +177,16 @@
   const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'maquinas'], definicoes: ['parcelas'], clima: ['fitossanidade', 'rega'] };
   const NOME_GRUPO = { inicio: 'Início', rega: 'Rega', fertilizacao: 'Fertilização', fitossanidade: 'Fitossanidade', atividades: 'Atividades de campo', custos: 'Custos', catalogos: 'Catálogos', maodeobra: 'Mão de obra', definicoes: 'Exploração', clima: 'Clima' };
   const secaoDe = (v) => { const M = (window.AGDR && window.AGDR.MENU) || []; const m = M.find((x) => x[2].includes(v)); return m ? m[0] : ''; };
-  AG.relBotao = (v) => { if (v === 'relatorios' || v === 'entrada') return ''; const g = secaoDe(v); return GRUPOS[g] ? ' <button class="b" data-act="rel-grupo" data-g="' + g + '" title="Relatórios de ' + esc(NOME_GRUPO[g] || '') + ' em PDF e Excel">' + (window.AGDR && AGDR.ICON ? AGDR.ICON('relatorios', 18, 'duo') : '') + 'Relatórios</button>' : ''; };
+  AG.REL_GRUPOS = GRUPOS; AG.REL_NOMEG = NOME_GRUPO; AG.relSec = () => REL_ST.grupo || '';
+  // Lista de relatórios de um menu, para a caixa «Relatório» da barra de ferramentas desse menu.
+  AG.relCaixa = (g) => {
+    const ids = GRUPOS[g] || []; if (!ids.length) return '';
+    return '<div class="relpop" role="dialog" aria-label="Relatórios de ' + esc(NOME_GRUPO[g] || '') + '"><div class="t">Relatórios · ' + esc(NOME_GRUPO[g] || '') + '<small>' + esc(C.titulo(AG.campanhaAtual())) + '</small></div>'
+      + ids.map((id) => { const r = REL.LISTA.find((x) => x[0] === id); if (!r) return ''; return '<div class="rl"><div><b>' + esc(r[1]) + '</b><small>' + esc(r[2]) + '</small></div><div class="bt">' + ['pdf', 'xlsx'].map((f) => '<button class="b s' + (f === 'pdf' ? ' p' : '') + '" data-act="rel-fich" data-id="' + id + '" data-f="' + f + '">' + (f === 'pdf' ? 'PDF' : 'Excel') + '</button>').join('') + '<button class="b s" data-act="rel-ver-g" data-id="' + id + '" data-g="' + g + '">Ver e filtrar</button></div></div>'; }).join('')
+      + '</div>';
+  };
+  AG.relBotao = () => '';
+  AG.relBotaoAntigo = (v) => { if (v === 'relatorios' || v === 'entrada') return ''; const g = secaoDe(v); return GRUPOS[g] ? ' <button class="b" data-act="rel-grupo" data-g="' + g + '" title="Relatórios de ' + esc(NOME_GRUPO[g] || '') + ' em PDF e Excel">' + (window.AGDR && AGDR.ICON ? AGDR.ICON('relatorios', 18, 'duo') : '') + 'Relatórios</button>' : ''; };
   // Registos: que tipos de registo e filtros fazem sentido em cada relatório.
   const REG_DIMS = { caderno: ['tipo', 'prod', 'sa', 'trab', 'maq'], atividades: ['tipo', 'operacao', 'prod', 'trab', 'maq', 'estado'], observacoes: ['operacao', 'trab'], colheitas: ['operacao', 'trab'], fertilizacao: ['tipo', 'prod'], fitossanidade: ['tipo', 'prod', 'sa'], rega: ['tipo', 'operacao'], maodeobra: ['tipo', 'operacao', 'trab'], maquinas: ['tipo', 'operacao', 'maq'], custos: ['tipo', 'operacao'], rentabilidade: [] };
   const locTxt = (loc) => { const S0 = S(), parts = []; const nz = Object.fromEntries((S0.zona || []).map((z) => [z.id, z.nome])), ns = Object.fromEntries((S0.sub || []).map((x) => [x.id, x.nome]));
@@ -261,8 +270,8 @@
     const id = lista.some((x) => x[0] === REL_ST.id) ? REL_ST.id : lista[0][0];
     let corpo = '', rp = null; try { rp = relAtual(id); corpo = relHtml(rp); } catch (e) { corpo = '<p class="neg">Erro ao preparar o relatório: ' + esc(e.message) + '</p>'; }
     const r = REL.LISTA.find((x) => x[0] === id);
-    const grupos = '<div class="chips" style="margin-bottom:8px"><button class="chip ' + (!g ? 'on' : '') + '" data-act="rel-grupo" data-g="">Todos</button>' + Object.keys(GRUPOS).map((k) => '<button class="chip ' + (k === g ? 'on' : '') + '" data-act="rel-grupo" data-g="' + k + '" data-fica="1">' + esc(NOME_GRUPO[k]) + '</button>').join('') + '</div>';
-    return { t: 'Relatórios PDF e Excel', s: (g ? 'Relatórios de ' + NOME_GRUPO[g] + ' · ' : '') + 'Escolha o relatório, as datas, a localização e os detalhes', ctl: AG.campSelect(),
+    const grupos = g ? '<p style="margin:0 0 8px"><a href="#' + esc(((window.AGDR && AGDR.MENU || []).find((m) => m[0] === g) || [0, 0, ['painel']])[2][0]) + '">‹ Voltar a ' + esc(NOME_GRUPO[g]) + '</a></p>' : '<div class="chips" style="margin-bottom:8px"><button class="chip ' + (!g ? 'on' : '') + '" data-act="rel-grupo" data-g="">Todos</button>' + Object.keys(GRUPOS).map((k) => '<button class="chip ' + (k === g ? 'on' : '') + '" data-act="rel-grupo" data-g="' + k + '" data-fica="1">' + esc(NOME_GRUPO[k]) + '</button>').join('') + '</div>';
+    return { t: g ? 'Relatórios · ' + NOME_GRUPO[g] : 'Relatórios PDF e Excel', s: '' + 'Escolha o relatório, as datas, a localização e os detalhes', ctl: AG.campSelect(),
       h: '<div class="card">' + grupos + '<div class="chips">' + lista.map(([k, t]) => '<button class="chip ' + (k === id ? 'on' : '') + '" data-act="rel-ver" data-id="' + k + '">' + esc(t) + '</button>').join('') + '</div></div>'
         + '<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin-bottom:4px">' + esc(r[1]) + '</h2><p class="mut" style="margin:0">' + esc(r[2]) + '</p>' + (rp ? '<p class="mut" style="margin:4px 0 0;font-size:13px">' + esc(rp.subtitulo) + '</p>' : '') + '</div><div class="row">' + botoes(id) + '</div></div></div>'
         + (rp ? painelFiltros(id, rp) : '') + corpo };
@@ -280,6 +289,7 @@
   });
   Object.assign(AG.ACTS, {
     'rel-ver': (b) => { REL_ST.id = b.dataset.id; ls.set('rel_id', REL_ST.id); render(); },
+    'rel-ver-g': (b) => { REL_ST.grupo = b.dataset.g || ''; ls.set('rel_grupo', REL_ST.grupo); REL_ST.id = b.dataset.id; ls.set('rel_id', REL_ST.id); if (location.hash !== '#relatorios') location.hash = 'relatorios'; else render(); },
     'rel-grupo': (b) => { REL_ST.grupo = b.dataset.g || ''; ls.set('rel_grupo', REL_ST.grupo); const gs = GRUPOS[REL_ST.grupo]; if (gs && !gs.includes(REL_ST.id)) { REL_ST.id = gs[0]; ls.set('rel_id', REL_ST.id); } if (location.hash !== '#relatorios') location.hash = 'relatorios'; else render(); },
     'rel-abrir': () => { REL_ST.aberto = !REL_ST.aberto; guardaOpc(); render(); },
     'rel-limpar': () => { REL_ST.opc.loc = {}; REL_ST.opc.reg = {}; guardaOpc(); render(); },
@@ -306,6 +316,7 @@
 
   // ---------- rega ----------
   const caudal = (s) => N(s.caudal_m3h) || (N(s.emissores) * N(s.debito_lh)) / 1000;
+  AG.regaSetores = (setores) => AG.tabelaGen('setor', setores, [['nome', 'Setor'], [(o) => AG.subsTags(o.subs), 'Subparcelas'], ['sistema', 'Sistema'], [(o) => (N(o.emissores) ? fmt0.format(N(o.emissores)) : '—'), 'Emissores', 1], [(o) => (caudal(o) ? fmt2.format(caudal(o)) + ' m³/h' : '—'), 'Caudal', 1], ['origem', 'Origem']]);
   RENDER.rega = () => {
     const c = cfg(), h = hoje(), y = AG.campanhaAtual(), Sx = S();
     const setores = L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
@@ -313,8 +324,8 @@
     const porSetor = setores.map((st) => { const ss = sug.filter((x) => (st.subs || []).includes(x.id)); const m3 = ss.reduce((t, x) => t + x.m3, 0); const q = caudal(st); return { st, m3, horas: q ? m3 / q : 0, mm: ss.length ? ss.reduce((t, x) => t + x.mm, 0) / ss.length : 0 }; });
     const rp = REL.gerar('rega', Sx, c, y, h, {});
     const m = AG.meteo();
-    return { t: 'Rega', s: 'Setores, plano de rega pela evapotranspiração e registos · ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="rega">+ Rega ou fertirrega</button> <button class="b" data-act="new" data-col="setor">+ Setor</button>',
-      h: '<section class="card"><h2>Setores de rega</h2>' + AG.tabelaGen('setor', setores, [['nome', 'Setor'], [(o) => AG.subsTags(o.subs), 'Subparcelas'], ['sistema', 'Sistema'], [(o) => (N(o.emissores) ? fmt0.format(N(o.emissores)) : '—'), 'Emissores', 1], [(o) => (caudal(o) ? fmt2.format(caudal(o)) + ' m³/h' : '—'), 'Caudal', 1], ['origem', 'Origem']]) + '</section>'
+    return { t: 'Rega', s: 'Plano de rega pela evapotranspiração, sistemas ligados e registos · ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="rega">+ Rega ou fertirrega</button>',
+      h: (setores.length ? '' : '<div class="banner">Ainda não há setores de rega. Crie-os em <a href="#cfgrega">Definições › Rega</a>.</div>')
         + '<section class="card"><h2>Plano de rega para os próximos dias</h2>' + (m && m.dias && m.dias.length ? '<p class="mut" style="margin-top:0">Necessidade = ET0 × Kc − 80 % da chuva prevista, com a previsão guardada em «Clima e tratamentos» (' + esc(m.local || '') + ').</p>' + (setores.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Setor</th><th class="n">mm</th><th class="n">m³</th><th class="n">Horas de rega</th></tr></thead><tbody>' + porSetor.map((x) => '<tr><td>' + esc(x.st.nome) + '</td><td class="n">' + fmt1.format(x.mm) + '</td><td class="n">' + fmt0.format(x.m3) + '</td><td class="n">' + (x.horas ? fmt1.format(x.horas) + ' h' : 'indique o caudal') + '</td></tr>').join('') + '</tbody></table></div>' : '') + '<div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Subparcela</th><th class="n">Kc</th><th class="n">ET0 (mm)</th><th class="n">Chuva (mm)</th><th class="n">Necessidade (mm)</th><th class="n">m³</th></tr></thead><tbody>' + sug.map((x) => '<tr><td>' + esc(x.nome) + '</td><td class="n">' + fmt2.format(x.kc) + '</td><td class="n">' + fmt1.format(x.et0) + '</td><td class="n">' + fmt1.format(x.chuva) + '</td><td class="n">' + fmt1.format(x.mm) + '</td><td class="n">' + fmt0.format(x.m3) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Peça a previsão do tempo em <a href="#clima">Clima e tratamentos</a> para calcular as necessidades de rega.</p>') + '</section>'
         + relHtml(rp) };
   };
@@ -392,9 +403,10 @@
     if (AG.ST.db) return '';
     const c = bdConf(), k = cli(), s = k && k.sessao, st = ls.get('sb_stat');
     const f = (n, l, t, v, ph) => '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)">' + l + '<input name="' + n + '" type="' + (t || 'text') + '" value="' + esc(v || '') + '" placeholder="' + esc(ph || '') + '" autocomplete="' + (t === 'password' ? 'current-password' : t === 'email' ? 'email' : 'off') + '"></label>';
-    let h = '<section class="card" id="basedados"><h2>Base de dados (PostgreSQL)</h2><p class="mut" style="margin-top:0">Guarda todos os registos numa base de dados PostgreSQL no Supabase, com contas de utilizador, várias pessoas na mesma exploração (dono, editor, leitor) e consultas em SQL. A aplicação continua a funcionar sem rede e envia as alterações quando volta a ligação.</p>';
+    const tec = !c.url || (AG.eAdmin && AG.eAdmin());
+    let h = tec ? '<section class="card" id="basedados"><h2>Base de dados (PostgreSQL)</h2><p class="mut" style="margin-top:0">Guarda todos os registos numa base de dados PostgreSQL no Supabase, com contas de utilizador, várias pessoas na mesma exploração (dono, editor, leitor) e consultas em SQL. A aplicação continua a funcionar sem rede e envia as alterações quando volta a ligação.</p>' : '<section class="card" id="basedados"><h2>Conta e exploração</h2><p class="mut" style="margin-top:0">Os registos ficam guardados na sua conta e também funcionam sem rede: as alterações são enviadas quando volta a ligação.</p>';
     if (!c.url || !c.chave) return h + '<form id="fbdconf" class="grid2" style="gap:12px">' + f('url', 'Endereço do projeto Supabase', 'url', c.url, 'https://xxxx.supabase.co') + f('chave', 'Chave pública (anon / publishable)', 'text', c.chave, 'eyJ… ou sb_publishable_…') + '<div><button class="b p" type="submit">Ligar</button></div></form><p class="mut" style="font-size:13px">Crie o projeto em supabase.com, corra o ficheiro db/schema.sql no SQL Editor e copie o endereço e a chave pública em Project Settings › API.</p></section>';
-    h += '<p style="font-size:14px">Projeto: <b>' + esc(c.url.replace(/^https?:\/\//, '')) + '</b> <button class="b s" data-act="bd-desligar">Mudar</button></p>';
+    if (tec) h += '<p style="font-size:14px">Projeto: <b>' + esc(c.url.replace(/^https?:\/\//, '')) + '</b> <button class="b s" data-act="bd-desligar">Mudar</button></p>';
     if (!s) return h + '<form id="fbdentrar" class="grid2" style="gap:12px">' + f('email', 'E-mail', 'email') + f('senha', 'Palavra-passe', 'password') + '<div class="row"><button class="b p" type="submit" name="acao" value="entrar">Entrar</button><button class="b" type="submit" name="acao" value="registar">Criar conta</button></div></form>' + (BD.erro ? '<p class="neg">' + esc(BD.erro) + '</p>' : '') + '</section>';
     if (BD.exps == null) { BD.exps = []; bdExps(); }
     h += '<p style="font-size:14px">Ligado como <b>' + esc((s.user && s.user.email) || '') + '</b> <button class="b s" data-act="bd-sair">Sair</button></p>';

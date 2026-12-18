@@ -225,6 +225,58 @@
     ['serv', 'param', 'pragas', 'planta'].forEach((k) => { let t = 0; d.querySelectorAll('.aba-p[data-aba="' + k + '"] .le').forEach((le) => { t += le.querySelectorAll('.le-l').length; }); if (t) n[k] = t; });
     d.querySelectorAll('.abas [data-aba]').forEach((b) => { const c = b.querySelector('.aba-n'); const x = n[b.dataset.aba]; if (c) c.textContent = x ? x : ''; });
   }
+  // ---------- leitura de contador: contador de rega, leitura e unidade, última leitura, leitura anterior e variação ----------
+  const leiturasDe = (id, semId) => L('atv').filter((x) => x.tipo === 'contador' && x.contador_id === id && x.id !== semId && x.leitura !== '' && x.leitura != null).sort((x, y) => String(x.data + ' ' + (x.hora_ini || '')).localeCompare(String(y.data + ' ' + (y.hora_ini || ''))));
+  const emM3 = (v, un) => (un === 'L' ? N(v) / 1000 : N(v));
+  const deM3 = (v, un) => (un === 'L' ? v * 1000 : v);
+  const nf1 = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 });
+  const info = (t) => ' <span class="info" title="' + esc(t) + '" aria-label="' + esc(t) + '">i</span>';
+  function montarContador(fm, reg, a) {
+    if (!reg || reg.querySelector('.ct')) return;
+    ['area_trab', 'data_fim', 'operacao', 'servico'].forEach((n) => { const e = reg.querySelector('[name="' + n + '"]'); const lb = e && e.closest('label'); if (lb) lb.hidden = true; });
+    const ss = reg.querySelector('#subsel'); if (ss) { let b = ss; while (b.parentElement && b.parentElement !== reg) b = b.parentElement; b.hidden = true; }
+    [...reg.querySelectorAll('.sep')].forEach((x, i) => { if (i < 2) x.hidden = true; });
+    const hl = reg.querySelector('[name="hora_ini"]'); if (hl) { const t = [...hl.closest('label').childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); if (t) t.textContent = 'Hora'; }
+    const cts = L('contador').filter((c) => c.visivel !== 'Não' || c.id === a.contador_id).sort((x, y) => String(x.nome).localeCompare(String(y.nome), 'pt', { numeric: true }));
+    const un = a.leitura_un || ((cts.find((c) => c.id === a.contador_id) || {}).unidade) || 'm³';
+    const bl = document.createElement('div'); bl.className = 'full ct';
+    bl.innerHTML = '<label><span class="lbl">Contador de rega<span class="req"> *</span></span><select name="contador_id" required><option value=""></option>' + cts.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === a.contador_id ? ' selected' : '') + '>' + esc(c.nome) + (c.codigo ? ' (' + esc(c.codigo) + ')' : '') + '</option>').join('') + '<option value="__novo">+ Adicionar novo contador</option></select></label>'
+      + '<div class="ct-v"><span class="lbl2">Última leitura' + info('Última leitura registada para este contador') + '</span><b id="ct-ult">-</b></div>'
+      + '<div class="ct-novo full" hidden><label>Nome do novo contador<input name="ct_nome" autocomplete="off"></label><label>Código do contador<input name="ct_codigo" autocomplete="off"></label><p class="mut full" style="margin:0;font-size:12.5px">O contador fica guardado em Definições › Rega, onde pode indicar os setores que mede.</p></div>'
+      + '<div class="ct-dt"></div>'
+      + '<label><span class="lbl">Leitura<span class="req"> *</span>' + info('Leitura do contador de rega') + '</span><div class="ct-l"><input name="leitura" type="number" step="any" min="0" inputmode="decimal" required value="' + esc(a.leitura == null ? '' : a.leitura) + '"><select name="leitura_un" aria-label="Unidade"><option' + (un === 'L' ? '' : ' selected') + '>m³</option><option' + (un === 'L' ? ' selected' : '') + '>L</option></select></div></label>'
+      + '<div class="ct-v"><span class="lbl2">Leitura anterior' + info('Leitura anterior à data selecionada') + '</span><b id="ct-ant">-</b></div>'
+      + '<div class="ct-v"><span class="lbl2">Variação' + info('Diferença entre a leitura atual e a anterior') + '</span><b id="ct-var">-</b><input type="hidden" name="variacao" value=""></div>';
+    reg.insertBefore(bl, reg.firstChild);
+    // data e hora da leitura ao lado do contador, como no registo de referência
+    const dt = bl.querySelector('.ct-dt'); ['data', 'hora_ini'].forEach((n) => { const e = reg.querySelector('[name="' + n + '"]'); const lb = e && e.closest('label'); if (lb) dt.appendChild(lb); });
+    const calc = () => {
+      const sel = fm.querySelector('[name="contador_id"]'), id = sel.value, u = fm.querySelector('[name="leitura_un"]').value;
+      bl.querySelector('.ct-novo').hidden = id !== '__novo'; const nm = fm.querySelector('[name="ct_nome"]'); nm.required = id === '__novo';
+      const xs = id && id !== '__novo' ? leiturasDe(id, a.id) : [];
+      const d = fm.querySelector('[name="data"]').value, h = (fm.querySelector('[name="hora_ini"]') || {}).value || '';
+      const chave = (x) => String(x.data) + ' ' + (x.hora_ini || '');
+      const ult = xs[xs.length - 1], ant = xs.filter((x) => chave(x) <= d + ' ' + h).pop();
+      const txt = (x) => (x ? nf1.format(N(x.leitura)) + ' ' + (x.leitura_un || 'm³') + ' · ' + String(x.data).split('-').reverse().join('/') : '-');
+      fm.querySelector('#ct-ult').textContent = txt(ult); fm.querySelector('#ct-ant').textContent = txt(ant);
+      const lv = fm.querySelector('[name="leitura"]').value; let v = '';
+      if (ant && lv !== '') v = Math.round(deM3(emM3(lv, u) - emM3(ant.leitura, ant.leitura_un || 'm³'), u) * 1000) / 1000;
+      fm.querySelector('#ct-var').textContent = v === '' ? '-' : nf1.format(v) + ' ' + u; fm.querySelector('#ct-var').className = v !== '' && v < 0 ? 'neg' : '';
+      fm.querySelector('[name="variacao"]').value = v;
+      // subparcelas da leitura: as dos setores que o contador mede
+      const ct = id && AG.ST.data.contador.get(id); if (ct && (ct.setores || []).length) { const subs = new Set(); ct.setores.forEach((sid) => { const st = AG.ST.data.setor.get(sid); (st && st.subs || []).forEach((x) => subs.add(x)); }); fm.querySelectorAll('#subsel input').forEach((i) => { i.checked = subs.has(i.value); }); }
+    };
+    fm.addEventListener('input', calc); fm.addEventListener('change', (e) => { if (e.target.name === 'contador_id' && e.target.value && e.target.value !== '__novo') { const ct = AG.ST.data.contador.get(e.target.value); if (ct && ct.unidade) fm.querySelector('[name="leitura_un"]').value = ct.unidade; } calc(); });
+    // contador novo: é criado ao guardar a leitura
+    fm.addEventListener('submit', () => {
+      const sel = fm.querySelector('[name="contador_id"]'); if (sel.value !== '__novo') return;
+      const nome = fm.querySelector('[name="ct_nome"]').value.trim(); if (!nome) return;
+      const id = AG.uid(); AG.gravar('contador', { id, nome, codigo: fm.querySelector('[name="ct_codigo"]').value.trim(), unidade: fm.querySelector('[name="leitura_un"]').value, visivel: 'Sim', setores: [] });
+      sel.insertAdjacentHTML('beforeend', '<option value="' + esc(id) + '">' + esc(nome) + '</option>'); sel.value = id;
+      bl.querySelector('.ct-novo').remove();
+    }, true);
+    calc();
+  }
   AGDR.depoisAtv = (d, a) => {
     const fm = d.querySelector('#fatv'), body = fm && fm.querySelector('.body'); if (!body) return;
     const T = a.tipo, abas = ABAS[T] || ['registo', 'anexos'];
@@ -295,6 +347,7 @@
     if (resp && !resp.getAttribute('list')) { const nomes = [...new Set(L('trab').map((t) => t.nome).concat(L('atv').map((x) => x.responsavel)).filter(Boolean))].sort(); resp.setAttribute('list', 'dl-resp'); resp.insertAdjacentHTML('afterend', '<datalist id="dl-resp">' + nomes.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>'); if (!resp.value && !a.id) { const p0 = AGDR.contaPerfil && AGDR.contaPerfil(); if (p0 && p0.nome) resp.value = [p0.nome, p0.apelido].filter(Boolean).join(' '); } }
     const at = fm.querySelector('input[name="area_trab"]'); if (at && !at.placeholder) at.placeholder = 'área das subparcelas';
     const tit = $('#dlgt'); if (tit && !/^Registo/.test(tit.textContent)) tit.textContent = 'Registo - ' + (C.TIPOS[T] || tit.textContent) + (a.id ? ' (editar)' : '');
+    if (T === 'contador') montarContador(fm, paineis.registo, a);
     fm.querySelectorAll('.le').forEach((le) => guardarLE(le));
     somaServicos(); contarAbas(); calcPlano(); calcCalib();
   };
