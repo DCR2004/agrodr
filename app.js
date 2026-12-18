@@ -1,6 +1,6 @@
 // AgroDR — interface
 {
-  const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'setor', 'ent', 'parc', 'zona', 'rec', 'regra', 'anexo', 'presenca', 'doc', 'wcx', 'cfg', 'contador', 'oper', 'justif', 'embal', 'valdia'];
+  const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'setor', 'ent', 'parc', 'zona', 'rec', 'regra', 'anexo', 'presenca', 'doc', 'wcx', 'cfg', 'contador', 'oper', 'justif', 'embal', 'valdia', 'ordem'];
   const HOOK = { gravou: [], iniciou: [] };
   const CLAUDE = !!(window.claude && window.claude.use);
   const ST = { db: null, mode: 'loading', data: {}, ok: new Set(), erro: '', undo: null, tomb: {} };

@@ -705,6 +705,18 @@ try {
   await dlg.locator('footer .b.p').click();
   await page.waitForTimeout(400);
   ok((await page.locator('.al', { hasText: 'Venda sem valor' }).count()) === 0, 'o alerta desaparece quando se insere o valor');
+  // Ordens de trabalho (quiosque): criar, iniciar, pausar, retomar e terminar; a ordem passa a atividade com as horas.
+  await ir('#ordens');
+  await page.locator('[data-act="ot-novo"]').first().click(); await page.waitForTimeout(300);
+  await page.fill('#ot-op', 'Monda de teste');
+  await page.evaluate(() => { document.querySelector('.ot-novo [data-ot="subs"] input').checked = true; const t = document.querySelector('.ot-novo [data-ot="trab"] input'); if (t) t.checked = true; });
+  await page.locator('[data-act="ot-criar"]').click(); await page.waitForTimeout(400);
+  ok((await page.locator('.ot-c', { hasText: 'Monda de teste' }).count()) === 1, 'cria uma ordem de trabalho');
+  for (const b of ['ot-inicio', 'ot-pausa', 'ot-retoma']) { await page.locator('.ot-c', { hasText: 'Monda de teste' }).locator('[data-act="' + b + '"]').click(); await page.waitForTimeout(400); }
+  await page.locator('.ot-c', { hasText: 'Monda de teste' }).locator('[data-act="ot-fim"]').click(); await page.waitForTimeout(200);
+  await page.locator('.conf [data-r="1"]').click(); await page.waitForTimeout(600);
+  const atvOT = await page.evaluate(() => AG.L('atv').filter((a) => a.ordem && a.operacao === 'Monda de teste').map((a) => ({ n: (a.trab || []).length, subs: (a.subs || []).length })));
+  ok(atvOT.length === 1 && atvOT[0].subs === 1, 'ao terminar, a ordem passa a uma atividade com as subparcelas e a equipa');
   await ir('#dados');
   await page.getByRole('button', { name: 'Apagar dados de exemplo' }).click();
   await page.waitForTimeout(300);

@@ -391,6 +391,11 @@ select option{padding:6px 8px;font-weight:400}select option:checked{background:#
 .rm-pe{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:12px 20px;background:var(--g);border-radius:0 0 8px 8px}.rm-pe .b{background:transparent;color:#fff;border-color:rgba(255,255,255,.8)}.rm-pe .b.p{background:#fff;color:var(--g);border-color:#fff}.rm-pe .b:first-child{border-color:transparent}
 .rm .msel-pop{position:absolute}.rm .msel-pop label{display:flex;gap:6px;align-items:center;font-size:14px;padding:3px 0;color:var(--ink,#1f2a24)}.rm .msel-pop label input{width:auto;min-height:0}.rm-ms .subsel{max-height:220px;overflow:auto}
 @media(max-width:700px){.rm-g2,.rm-g3{grid-template-columns:1fr}.rm-c{padding-left:0}.rm-w{padding:0}.rm{max-height:100vh;border-radius:0}}
+.ot-novo .ot-g{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 20px}.ot-novo .ot-w{grid-column:1/-1}.ot-novo textarea{border:1px solid var(--line,#d8ded9);border-radius:8px}@media(max-width:700px){.ot-novo .ot-g{grid-template-columns:1fr}}
+.ot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;align-items:start}.ot-c{border:1px solid var(--line,#e1e7e3);border-left:4px solid #b9c6be;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:9px;background:#fff}.ot-c.em_curso{border-left-color:#2e9d58}.ot-c.pausa{border-left-color:#e0a106}.ot-c.terminada{border-left-color:#7a8a80;background:#fafcfb}
+.ot-cab{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.ot-cab b{font-size:16px}.ot-tags{display:flex;flex-wrap:wrap;gap:2px}.ot-eq{font-size:13px;color:#4d5d54;line-height:1.6}.ot-eq svg{vertical-align:-3px}.ot-notas{font-size:13px;background:#f6faf7;border-radius:6px;padding:6px 9px}
+.ot-tempo{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;background:#f4f7f5;border-radius:8px;padding:8px 10px}.ot-tempo span{display:block;font-size:11px;color:#7a8a80}.ot-tempo b{font-size:17px;font-weight:600}.ot-tempo a{display:block}
+.ot-acoes{display:flex;gap:8px;align-items:center}.ot-bt{flex:1;min-height:48px;font-size:16px;font-weight:600}.ot-bt.warn{background:#fff6df;border-color:#e0a106;color:#8a6200}.ot-hist summary{cursor:pointer;font-size:13px;color:var(--g)}.ot-hist table{width:100%;font-size:12.5px;margin-top:6px}.ot-hist td{padding:3px 4px;border-bottom:1px solid #f0f3f1}
 </style>
 <div id="toast" class="toast" hidden></div>
 
@@ -421,5 +426,6 @@ select option{padding:6px 8px;font-weight:400}select option:checked{background:#
 <script src="agrodr-atualizar.js"></script>
 <script src="agrodr-msel.js"></script>
 <script src="agrodr-mao.js"></script>
+<script src="agrodr-pro.js"></script>
 </body>
 </html>
