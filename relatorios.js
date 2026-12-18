@@ -45,7 +45,7 @@
     if (o.locTxt) base.subtitulo += ' · ' + o.locTxt;
     if (o.regTxt) base.subtitulo += ' · ' + o.regTxt;
     // Registos marcados «não incluir no relatório» ficam de fora (menos no relatório de um só registo).
-    if (!o.incluirNaoExp) S = { ...S, atv: (S.atv || []).filter((a) => !(a.exportavel === 'Não' || a.exportavel === false)) };
+    if (!o.incluirNaoExp) { const fora = (a) => a && (a.exportavel === 'Não' || a.exportavel === false); const S2 = { ...S }; Object.keys(S2).forEach((k) => { if (Array.isArray(S2[k]) && S2[k].some(fora)) S2[k] = S2[k].filter((a) => !fora(a)); }); S = S2; }
     const atvs = (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg) && (!o.atvFiltro || o.atvFiltro(a))).sort(porData);
     if (o.atvFiltro) S = { ...S, atv: (S.atv || []).filter((a) => o.atvFiltro(a)) };
     const F = R.FAZ[id]; if (!F) throw new Error('Relatório desconhecido: ' + id);

@@ -50,7 +50,7 @@
     const lat = N(c.lat) || (m && N(m.lat)), lon = N(c.lon) || (m && N(m.lon));
     if (!lat || !lon) { MT.erro = 'Indique as coordenadas da exploração em Definições › Unidade de produção.'; return null; }
     const g = ls.get('meteo_bio');
-    if (!forcar && g && g.lat === lat && g.lon === lon && Date.now() - Date.parse(g.at) < 3 * 3600e3) return g;
+    if (!forcar && g && g.lat === lat && g.lon === lon && Date.now() - Date.parse(g.at) < 15 * 60e3) return g;
     if (MT.a) return g; MT.a = true;
     try {
       const vars = 'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,vapour_pressure_deficit,et0_fao_evapotranspiration,leaf_wetness_probability';

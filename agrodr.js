@@ -19,7 +19,7 @@
     rentabilidade: [['custos', 'Outros custos'], ['documentos', 'Documentos']],
     custos: [['documentos', 'Documentos']],
     vendas: [['documentos', 'Documentos']],
-    stock: [['sifito', 'SIFITO']],
+    stock: [['catalogos', 'Produtos (Definições)'], ['sifito', 'SIFITO']],
     rega: [['clima', 'Previsão'], ['cfgrega', 'Definições']],
     painel: [['exploracao', 'Definições']],
     clima: [['definicoes', 'Definições']],
@@ -30,7 +30,21 @@
   AGDR.secDe = secDe;
   let RELAB = false;
   const TIC = { cfgrega: 'definicoes', exploracao: 'definicoes', relatorios: 'relatorios', ficheiros: 'ficheiros', definicoes: 'definicoes', suporte: 'suporte', sifito: 'livro', recomendacoes: 'recomendacao', custos: 'custos', documentos: 'atividades', clima: 'clima', recursos: 'maodeobra', importados: 'mapa' };
+  // Todas as listas com o mesmo desenho: «Detalhes» de cada registo à esquerda (ao lado dos 3 pontos, quando há).
+  const detEsquerda = () => document.querySelectorAll('#view table').forEach((t) => {
+    if (t.dataset.ac || t.querySelector('td.ac')) return; t.dataset.ac = '1';
+    const linhas = [...t.querySelectorAll(':scope > tbody > tr')]; if (!linhas.length) return;
+    const achar = (tr) => { const td = tr.lastElementChild; if (!td) return null; const bs = [...td.querySelectorAll('button, a.b')]; return bs.find((b) => /^(Editar|Detalhes|Ver|Abrir)\b/.test(b.textContent.trim())) || null; };
+    const com = linhas.filter((tr) => achar(tr)); if (com.length < Math.max(1, linhas.length / 2)) return;
+    const hr = t.querySelector(':scope > thead > tr'); if (hr) hr.insertAdjacentHTML('afterbegin', '<th style="width:1%"></th>');
+    let vazias = 0;
+    linhas.forEach((tr) => { const b = achar(tr), td = document.createElement('td'); td.className = 'ac'; if (b) { const ult = tr.lastElementChild; b.classList.add('bdet'); if (/^(Editar|Ver|Detalhes)\b/.test(b.textContent.trim()) && !/›/.test(b.textContent)) b.textContent = 'Detalhes ›'; td.appendChild(b); if (!ult.textContent.trim() && !ult.querySelector('button, a, input, select')) { ult.remove(); vazias++; } } tr.insertBefore(td, tr.firstElementChild); });
+    if (vazias === linhas.length && hr && hr.lastElementChild && !hr.lastElementChild.textContent.trim()) hr.lastElementChild.remove();
+    else if (vazias) linhas.forEach((tr) => { if (tr.children.length < (hr ? hr.children.length : 0)) tr.insertAdjacentHTML('beforeend', '<td></td>'); });
+  });
+  AGDR.detEsquerda = detEsquerda;
   AGDR.after = (v) => {
+    setTimeout(detEsquerda, 0);
     const c = cfg();
     const bl = $('#brandlogo'); if (bl && !bl.innerHTML) bl.innerHTML = AGDR.LOGO;
     const bi = $('#bellic'); if (bi && !bi.innerHTML) bi.innerHTML = I('sino', 22);
@@ -169,7 +183,7 @@
     const lat = N(c.lat) || (m && N(m.lat)), lon = N(c.lon) || (m && N(m.lon));
     if (!lat || !lon) return null;
     const g = ls.get('meteo_h');
-    if (g && g.lat === lat && g.lon === lon && Date.now() - Date.parse(g.at) < 3 * 3600e3) return g;
+    if (g && g.lat === lat && g.lon === lon && Date.now() - Date.parse(g.at) < 15 * 60e3) return g;
     if (MET.a) return g; MET.a = true;
     try {
       const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&hourly=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_gusts_10m,dew_point_2m,leaf_wetness_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,relative_humidity_2m_mean,weather_code&forecast_days=7&timezone=Europe%2FLisbon');
@@ -243,8 +257,8 @@
     const ultH = '<table><tbody>' + ult.map((a) => '<tr><td style="width:34px">' + I(AGDR.TIPO_ICON[a.tipo] || 'atividades', 24) + '</td><td class="d">' + dt(a.data) + '</td><td><b>' + esc(C.TIPOS[a.tipo] || a.tipo) + '</b><div class="mut" style="font-size:12px">' + esc(a.operacao || '') + '</div></td><td>' + AG.subsTags(a.subs) + '</td><td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Ver</button></td></tr>').join('') + '</tbody></table>';
     const alertas = al.length ? al.slice(0, 6).map((a) => '<div class="al"><span class="dot ' + a.n + '"></span><div style="flex:1"><div>' + esc(a.t) + '</div><div class="mut" style="font-size:12px">' + esc(a.a) + '</div></div>' + (a.edit && a.edit.id ? '<button class="b s p" data-act="edit" data-col="' + esc(a.edit.col) + '" data-id="' + esc(a.edit.id) + '">Inserir valor</button>' : '') + '</div>').join('') + (al.length > 6 ? '<p><a href="#alertas">Ver as ' + al.length + ' notificações</a></p>' : '') : '<p class="mut">Nada a assinalar.</p>';
     const hero = (base.h.match(/<section class="hero">[\s\S]*?<\/section>/) || [''])[0];
-    const h1 = '<div class="dash">' + box('Estado de produção', 'Hoje · ' + fmt2.format(L('sub').reduce((t, s) => t + N(s.area_ha), 0)) + ' ha em ' + L('sub').length + ' subparcelas', estado, { link: '#exploracao' }) + box('Mapa', 'Parcelas e subparcelas', '<div id="mapa" class="map"></div>', { pad: 0, link: '#exploracao' }) + '</div>'
-      + '<div class="dash">' + box('Previsão', 'Próximos 7 dias', prev, { link: '#clima' }) + box('Atividades aplicadas', 'Desde ' + dt(desde), aplic, { link: '#atividades', r: sel }) + box('Tratamentos', 'Intervalos de segurança e recomendações', trat, { link: '#fitossanidade' }) + box('Custos aplicados', 'Por subparcela · ' + C.label(y), custos, { link: '#rentabilidade' }) + box('Inventário de produtos', 'Agora', inv, { link: '#stock' }) + box('Condições de pulverização', 'Próximos 7 dias, hora a hora', pulvC, { link: '#clima' }) + box('Notificações', al.length + ' alertas', alertas, { link: '#alertas' }) + box('Análises', 'Sempre', anal, { link: '#fertilizacao' }) + '</div>'
+    const h1 = '<div class="dash dash-ini">' + box('Estado de produção', 'Hoje · ' + fmt2.format(L('sub').reduce((t, s) => t + N(s.area_ha), 0)) + ' ha em ' + L('sub').length + ' subparcelas', estado, { link: '#exploracao' }) + box('Mapa', 'Parcelas e subparcelas', '<div id="mapa" class="map"></div>', { pad: 0, link: '#exploracao' })
+      + box('Previsão', 'Próximos 7 dias', prev, { link: '#clima' }) + box('Atividades aplicadas', 'Desde ' + dt(desde), aplic, { link: '#atividades', r: sel }) + box('Tratamentos', 'Intervalos de segurança e recomendações', trat, { link: '#fitossanidade' }) + box('Custos aplicados', 'Por subparcela · ' + C.label(y), custos, { link: '#rentabilidade' }) + box('Inventário de produtos', 'Agora', inv, { link: '#stock' }) + box('Condições de pulverização', 'Próximos 7 dias, hora a hora', pulvC, { link: '#clima' }) + box('Análises', 'Sempre', anal, { link: '#fertilizacao' }) + box('Notificações', al.length + ' alertas', alertas, { link: '#alertas' }) + '</div>'
       + box('Últimas atividades de campo', '', ultH, { link: '#atividades' });
     return { t: base.t, s: base.s, ctl: base.ctl, h: h1, after: () => { if (base.after) base.after(); mapa('mapa'); } };
   };
@@ -393,7 +407,7 @@
   // ---------- anexos ----------
   const SEC = { atv: 'Atividades de Campo', sub: 'Subparcelas', parc: 'Parcelas', doc: 'Documentos', compra: 'Compras', venda: 'Vendas', custo: 'Custos', prod: 'Produtos', rec: 'Recomendações', '': 'Geral' };
   const FIL = { sec: '', g: '' };
-  const GSEC = { atividades: ['Atividades de Campo'], fitossanidade: ['Atividades de Campo', 'Recomendações'], fertilizacao: ['Atividades de Campo'], rega: ['Atividades de Campo'], maodeobra: ['Atividades de Campo'], custos: ['Documentos', 'Compras', 'Vendas', 'Custos'], catalogos: ['Produtos'], definicoes: ['Parcelas', 'Subparcelas', 'Geral'] };
+  const GSEC = { atividades: ['Atividades de Campo'], fitossanidade: ['Atividades de Campo', 'Recomendações'], fertilizacao: ['Atividades de Campo'], rega: ['Atividades de Campo'], maodeobra: ['Atividades de Campo'], custos: ['Documentos', 'Compras', 'Vendas', 'Custos'], catalogos: ['Produtos'], definicoes: ['Parcelas', 'Subparcelas', 'Geral', 'Produtos'] };
   AG.ON.change.push((e) => { if (e.id === 'anx-sec') { FIL.sec = e.value; render(); return true; } return false; });
   const ligacao = (a) => { if (a.col === 'atv') { const x = ST.data.atv.get(a.rid); return x ? (C.TIPOS[x.tipo] || '') + ' de ' + dt(x.data) : ''; } const col = ST.data[a.col]; const x = col && col.get(a.rid); return x ? x.nome || x.codigo || x.desc || x.num || '' : ''; };
   RENDER.ficheiros = () => {

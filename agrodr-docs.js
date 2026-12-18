@@ -101,7 +101,7 @@
       + '<div class="doc-tot" id="doc-tot">' + totaisHTML() + '</div>'
       + '<datalist id="doc-dl-ent">' + ents.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>'
       + '<datalist id="doc-dl-prod">' + (ent ? [] : frutas().map((f) => '<option value="' + esc(f) + '" label="Fruta">')).join('') + L('prod').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt')).map((p) => '<option value="' + esc(p.nome) + '" label="' + esc([p.tipo, p.unidade].filter(Boolean).join(' · ')) + '">').join('') + '</datalist>'
-      + '<footer>' + (D.id ? '<button type="button" class="b d" data-act="doc-del">Apagar</button>' : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b" data-novo="1">Guardar e novo</button><button type="submit" class="b p">Guardar</button></footer></form>';
+      + '<footer>' + (D.id ? '<button type="button" class="b d" data-act="doc-del">Apagar</button>' : '') + (AG.swExp ? AG.swExp(D) : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b" data-novo="1">Guardar e novo</button><button type="submit" class="b p">Guardar</button></footer></form>';
   }
   const estadoTxt = () => (LIDA ? 'Lido de «' + esc(LIDA.ficheiro) + '» (' + esc(LIDA.fonte) + '). Confirme os campos a amarelo antes de guardar.' : 'Escolha a fatura em PDF ou tire uma fotografia: o AgroDR lê o código QR e as linhas e preenche o documento. A fatura fica anexada.');
   function linhaP(l, i, ent) {
@@ -327,6 +327,7 @@
   }
   AG.ON.submit.fdoc = async (f, ev) => {
     lerDOM();
+    const sw = f && f.querySelector('#sw-exp'); if (sw) D.exportavel = sw.checked ? 'Sim' : 'Não';
     if (!D.data) { toast('Indique a data do documento.'); return; }
     const novo = ev && ev.submitter && ev.submitter.dataset.novo;
     const doc = await guardarDoc();
@@ -372,6 +373,8 @@
       if (ent) out.push(['custo', { id: doc.id + '-s' + i, data: s.data_ini || doc.data, desc: s.desc || s.cat || 'Serviço', cat: C.CATS.includes(s.cat) ? s.cat : 'Serviços', valor: r2(sinal * N(s.valor)), subs: s.subs || [], fornecedor: doc.entidade || '', pago: doc.pago || 'Não', doc_id: doc.id }]);
       else out.push(['receita', { id: doc.id + '-rs' + i, data: doc.data, desc: s.desc || 'Serviço prestado', tipo: 'Serviço prestado', valor: r2(sinal * N(s.valor)), subs: s.subs || [], pago: doc.pago || 'Não', doc_id: doc.id }]);
     });
+    // documento fora dos relatórios: as compras, vendas, receitas e custos que dele nascem também ficam de fora
+    if (doc.exportavel === 'Não') out.forEach((x) => { x[1].exportavel = 'Não'; });
     return out;
   }
   async function sincronizar(doc, apagado) {

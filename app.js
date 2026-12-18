@@ -1,6 +1,6 @@
 // AgroDR — interface
 {
-  const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'setor', 'ent', 'parc', 'zona', 'rec', 'regra', 'anexo', 'presenca', 'doc', 'wcx', 'cfg', 'contador'];
+  const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'setor', 'ent', 'parc', 'zona', 'rec', 'regra', 'anexo', 'presenca', 'doc', 'wcx', 'cfg', 'contador', 'oper', 'justif', 'embal'];
   const HOOK = { gravou: [], iniciou: [] };
   const CLAUDE = !!(window.claude && window.claude.use);
   const ST = { db: null, mode: 'loading', data: {}, ok: new Set(), erro: '', undo: null, tomb: {} };
@@ -283,12 +283,12 @@
     const th = (k, t, cl) => '<th class="' + (cl || '') + ' ord' + (ORD.k === k ? ' on' : '') + '" data-act="atv-ord" data-k="' + k + '" title="Ordenar">' + t + (ORD.k === k ? (ORD.d < 0 ? ' ▾' : ' ▴') : ' ⇅') + '</th>';
     const fonte = (a) => (a.rec_num || a.rec_id ? 'Recomendação' + (a.rec_num ? ' ' + esc(a.rec_num) : '') : a.fonte && /import|extra|wc/i.test(a.fonte + (a.id || '')) ? 'Importado' : /^wc-/.test(a.id || '') ? 'Importado' : a.regadr ? 'RegaDR' : 'Registo');
     const pag = rows.slice(PAG_ATV * POR_ATV, PAG_ATV * POR_ATV + POR_ATV);
-    return '<div class="scroll"><table class="stack reg"><thead><tr><th style="width:34px"></th>' + th('exp', 'Exp.', 'n') + th('data', 'Data') + th('tipo', 'Tipo') + '<th>Subparcelas</th><th>Detalhes</th>' + th('notas', 'Notas') + th('custo', 'Custo', 'n') + th('atualizado', 'Atualizado em') + '<th>Fonte</th><th></th></tr></thead><tbody>' + pag.map((a) => {
+    return '<div class="scroll"><table class="stack reg"><thead><tr><th style="width:110px"></th>' + th('exp', 'Exp.', 'n') + th('data', 'Data') + th('tipo', 'Tipo') + '<th>Subparcelas</th><th>Detalhes</th>' + th('notas', 'Notas') + th('custo', 'Custo', 'n') + th('atualizado', 'Atualizado em') + '<th>Fonte</th></tr></thead><tbody>' + pag.map((a) => {
       const k = C.custoAtv(a, ix, st, c), exp = !(a.exportavel === 'Não' || a.exportavel === false);
-      return '<tr class="reg-l" data-id="' + esc(a.id) + '"><td><div class="kebab"><button class="b s ic" data-act="atv-menu" data-id="' + esc(a.id) + '" aria-label="Opções do registo" aria-haspopup="menu">⋮</button><div class="dropmenu" hidden role="menu"><button data-act="edit-atv" data-id="' + esc(a.id) + '">Editar</button><button data-act="dup-atv" data-id="' + esc(a.id) + '">Duplicar</button><button data-act="atv-exp" data-id="' + esc(a.id) + '">' + (exp ? 'Tornar não exportável' : 'Tornar exportável') + '</button><button data-act="atv-rel" data-id="' + esc(a.id) + '">Relatório deste registo (PDF)</button><button class="neg" data-act="atv-apagar" data-id="' + esc(a.id) + '">Apagar</button></div></div></td>'
+      return '<tr class="reg-l" data-id="' + esc(a.id) + '"><td class="ac"><div class="kebab"><button class="b s ic" data-act="atv-menu" data-id="' + esc(a.id) + '" aria-label="Opções do registo" aria-haspopup="menu">⋮</button><div class="dropmenu" hidden role="menu"><button data-act="edit-atv" data-id="' + esc(a.id) + '">Editar</button><button data-act="dup-atv" data-id="' + esc(a.id) + '">Duplicar</button><button data-act="atv-exp" data-id="' + esc(a.id) + '">' + (exp ? 'Tornar não exportável' : 'Tornar exportável') + '</button><button data-act="atv-rel" data-id="' + esc(a.id) + '">Relatório deste registo (PDF)</button><button class="neg" data-act="atv-apagar" data-id="' + esc(a.id) + '">Apagar</button></div></div><button class="b s bdet" data-act="edit-atv" data-id="' + esc(a.id) + '" title="Ver os detalhes do registo">Detalhes ›</button></td>'
         + '<td class="n" title="' + (exp ? 'Entra nos relatórios' : 'Não entra nos relatórios') + '">' + (exp ? '<span class="pos">✔</span>' : '<span class="mut">—</span>') + '</td>'
         + '<td class="d"><b>' + esc(a.data) + '</b><div class="mut" style="font-size:12px">' + esc(a.hora || '') + '</div></td><td>' + (window.AGDR ? AGDR.ICON(AGDR.TIPO_ICON[a.tipo] || 'atividades', 18) + ' ' : '') + esc(C.TIPOS[a.tipo] || a.tipo) + '</td><td>' + subsTags(a.subs) + '</td><td>' + atvDetalhe(a, ix) + '</td><td>' + (a.notas ? '<span class="mut" style="font-size:13px">' + esc(String(a.notas).slice(0, 140)) + '</span>' : '') + '</td><td class="n">' + (k.total ? eur2(k.total) : '—') + '</td>'
-        + '<td>' + (a.por ? '<b>' + esc(a.por) + '</b><br>' : '') + '<span class="mut" style="font-size:12px">' + esc(String(a.atualizado || '').slice(0, 16).replace('T', ' ')) + '</span></td><td><span class="tag">' + fonte(a) + '</span></td><td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Detalhes ›</button></td></tr>';
+        + '<td>' + (a.por ? '<b>' + esc(a.por) + '</b><br>' : '') + '<span class="mut" style="font-size:12px">' + esc(String(a.atualizado || '').slice(0, 16).replace('T', ' ')) + '</span></td><td><span class="tag">' + fonte(a) + '</span></td></tr>';
     }).join('') + '</tbody></table></div>'
       + '<div class="row" style="justify-content:space-between;margin-top:10px"><div class="row"><button class="b s" data-act="atv-pag" data-d="-1"' + (PAG_ATV ? '' : ' disabled') + '>‹ Anterior</button><span class="mut">Página ' + (PAG_ATV + 1) + ' de ' + np + '</span><button class="b s" data-act="atv-pag" data-d="1"' + (PAG_ATV + 1 < np ? '' : ' disabled') + '>Seguinte ›</button></div><label class="mut" style="font-size:13px;display:flex;gap:6px;align-items:center">Por página <select id="atv-por" style="width:auto;min-height:30px">' + [10, 25, 50, 100, 500].map((n) => '<option' + (n === POR_ATV ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label></div>';
   }
@@ -297,6 +297,8 @@
     'atv-pag': (b) => { PAG_ATV = Math.max(0, PAG_ATV + Number(b.dataset.d)); render(); },
     'atv-menu': (b) => { const m = b.parentElement.querySelector('.dropmenu'); const ab = m.hidden; document.querySelectorAll('.dropmenu').forEach((x) => { x.hidden = true; }); m.hidden = !ab; },
     'atv-exp': async (b) => { const a = ST.data.atv.get(b.dataset.id); if (!a) return; const exp = !(a.exportavel === 'Não' || a.exportavel === false); await gravar('atv', { ...a, exportavel: exp ? 'Não' : 'Sim' }); toast(exp ? 'O registo deixou de entrar nos relatórios.' : 'O registo volta a entrar nos relatórios.'); render(); },
+    'gen-dup': (b) => { if (window.AGDR && AGDR.intercetar && AGDR.intercetar[b.dataset.col]) { AG.ACTS.edit(b); return; } const o = ST.data[b.dataset.col] && ST.data[b.dataset.col].get(b.dataset.id); if (!o) return; const { id, fonte, atualizado, por, ...resto } = JSON.parse(JSON.stringify(o)); abrirForm(b.dataset.col, { ...resto, nome: resto.nome ? resto.nome + ' (cópia)' : resto.nome }); },
+    'gen-apagar': async (b) => { const col = b.dataset.col, o = ST.data[col] && ST.data[col].get(b.dataset.id); if (!o) return; if (window.AGDR && AGDR.confirmar && !(await AGDR.confirmar('Apagar', 'Tem a certeza de que quer apagar «' + (o.nome || o.desc || 'este registo') + '»?'))) return; await apagar(col, o.id); render(); },
     'atv-apagar': async (b) => { const a = ST.data.atv.get(b.dataset.id); if (!a) return; await apagar('atv', a.id); render(); },
     'atv-rel': async (b) => { const a = ST.data.atv.get(b.dataset.id); if (!a || !AG.gerarRegisto) return; await AG.gerarRegisto(a); },
   };
@@ -340,7 +342,7 @@
     if (T === 'rega') h += f('Setor de rega', '<select name="setor"><option value=""></option>' + L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome))).map((x) => '<option value="' + esc(x.id) + '"' + (edit.setor === x.id ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select>') + f('Duração (h)', inp('horas_rega', 'number', 'step="any" min="0"')) + f('Volume de água (m³) – vazio: horas × caudal do setor', inp('m3', 'number', 'step="any" min="0"')) + f('Leitura do contador (m³)', inp('contador', 'number', 'step="any" min="0"'));
     if (T === 'observacao') h += f('Estado fenológico', '<select name="estado"><option value=""></option>' + FENO.map((x) => '<option' + (edit.estado === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>') + f('Praga ou doença', inp('praga')) + f('Nível (0 a 3)', '<select name="nivel">' + ['', '0 – ausente', '1 – baixo', '2 – médio', '3 – alto (tratar)'].map((x) => '<option' + (edit.nivel === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>') + f('Capturas em armadilha', inp('capturas', 'number', 'min="0"'));
     if (T === 'analise') h += f('Tipo', '<select name="tipo_analise">' + ['Solo', 'Água', 'Foliar', 'Fruto'].map((x) => '<option' + (edit.tipo_analise === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>') + f('Laboratório', inp('lab')) + f('Resultados (pH, MO, N, P, K…)', '<textarea name="resultados">' + esc(edit.resultados || '') + '</textarea>', true);
-    h += '<div class="full"><span class="mut" style="font-size:14px">Mão de obra (horas)</span><div class="lines" id="ltrab"></div><button type="button" class="b s" data-act="add-ln" data-l="trab" style="margin-top:6px">+ Trabalhador</button></div>';
+    h += '<div class="full"><span class="mut" style="font-size:14px">Mão de obra</span><div class="lines" id="ltrab"></div><button type="button" class="b s" data-act="add-ln" data-l="trab" style="margin-top:6px">+ Adicionar novo</button></div>';
     h += '<div class="full"><span class="mut" style="font-size:14px">Máquinas e alfaias (horas)</span><div class="lines" id="lmaq"></div><button type="button" class="b s" data-act="add-ln" data-l="maq" style="margin-top:6px">+ Máquina</button></div>';
     h += f('Serviço contratado (€)', inp('servico', 'number', 'step="any" min="0"')) + f('Notas', '<textarea name="notas">' + esc(edit.notas || '') + '</textarea>', true);
     h += (window.AGDR && AGDR.extraAtv ? AGDR.extraAtv(edit) : '');
@@ -355,6 +357,7 @@
   function addLn(k, l) {
     const box = $('#l' + k); if (!box) return;
     if (k === 'prods' && window.AGDR && AGDR.addProd) return AGDR.addProd(box, l, edit);
+    if (k === 'trab' && window.AGDR && AGDR.addTrab) return AGDR.addTrab(box, l, edit);
     const src = k === 'prods' ? L('prod') : k === 'trab' ? L('trab') : L('maq');
     const key = k === 'prods' ? 'p' : k === 'trab' ? 't' : 'm', qk = k === 'prods' ? 'q' : 'h';
     const st = C.stock(S());
@@ -366,7 +369,7 @@
     const fm = $('#fatv'); const o = { ...edit };
     fm.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value; });
     o.subs = [...fm.querySelectorAll('#subsel input:checked')].map((e) => e.value);
-    ['prods', 'trab', 'maq'].forEach((k) => { const key = k === 'prods' ? 'p' : k === 'trab' ? 't' : 'm', qk = k === 'prods' ? 'q' : 'h'; o[k] = [...fm.querySelectorAll('.ln[data-k="' + k + '"]')].map((r) => (r.classList.contains('lp') && window.AGDR && AGDR.lerProd ? AGDR.lerProd(r) : { [key]: r.children[0].value, [qk]: Number(r.children[1].value) || 0 })).filter((x) => x[key]); });
+    ['prods', 'trab', 'maq'].forEach((k) => { const key = k === 'prods' ? 'p' : k === 'trab' ? 't' : 'm', qk = k === 'prods' ? 'q' : 'h'; o[k] = [...fm.querySelectorAll('.ln[data-k="' + k + '"]')].flatMap((r) => (r.classList.contains('lt') && window.AGDR && AGDR.lerTrab ? AGDR.lerTrab(r) : r.classList.contains('lp') && window.AGDR && AGDR.lerProd ? AGDR.lerProd(r) : { [key]: r.children[0].value, [qk]: Number(r.children[1].value) || 0 })).filter((x) => x[key]); });
     return o;
   }
   function atualizaCalc() {
@@ -470,10 +473,13 @@
       if (type && type.startsWith('list:')) return '<label>' + lbl + '<input name="' + k + '" list="' + type.slice(5) + '" value="' + esc(v) + '"' + r + '></label>';
       return '<label>' + lbl + '<input name="' + k + '" type="' + (type || 'text') + '"' + (type === 'number' ? ' step="any"' : '') + ' value="' + esc(v) + '"' + r + '></label>';
     };
-    $('#dlg').innerHTML = '<form method="dialog" id="fgen"><header><h2 id="dlgt">' + (o.id ? 'Editar ' : 'Novo registo: ') + sc.t.toLowerCase() + '</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body">' + sc.f.map(ctl).join('') + (window.AG && AG.extraForm ? AG.extraForm(col, o) : '') + '</div><footer>' + (o.id ? '<button type="button" class="b d" data-act="del-gen">Apagar</button>' : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Guardar</button></footer></form>';
+    $('#dlg').innerHTML = '<form method="dialog" id="fgen"><header><h2 id="dlgt">' + (o.id ? 'Editar ' : 'Novo registo: ') + sc.t.toLowerCase() + '</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body">' + sc.f.map(ctl).join('') + (window.AG && AG.extraForm ? AG.extraForm(col, o) : '') + '</div><footer>' + (o.id ? '<button type="button" class="b d" data-act="del-gen">Apagar</button>' : '') + (REG_REL.includes(col) ? swExp(o) : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Guardar</button></footer></form>';
     $('#dlg').showModal();
   }
-  const tabelaGen = (col, rows, cols, extra) => (rows.length ? '<div class="scroll"><table class="stack"><thead><tr>' + cols.map((c) => '<th' + (c[2] ? ' class="n"' : '') + '>' + c[1] + '</th>').join('') + '<th></th></tr></thead><tbody>' + rows.map((o) => '<tr>' + cols.map((c) => '<td' + (c[2] ? ' class="n"' : c[0] === 'data' || c[0] === 'validade' ? ' class="d"' : '') + '>' + (typeof c[0] === 'function' ? c[0](o) : esc(o[c[0]] == null ? '' : o[c[0]])) + '</td>').join('') + '<td class="n">' + (extra ? extra(o) : '') + '<button class="b s" data-act="edit" data-col="' + col + '" data-id="' + esc(o.id) + '">Editar</button></td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Sem registos.</p>');
+  // Registos (não catálogos) podem ficar de fora dos relatórios: interruptor «Incluir no relatório» no rodapé.
+  const REG_REL = ['compra', 'venda', 'receita', 'custo', 'inv', 'tarefa', 'doc', 'presenca'];
+  const swExp = (o) => { const on = !(o.exportavel === 'Não' || o.exportavel === false); return '<label class="sw-exp" title="O registo entra nos relatórios"><input type="checkbox" id="sw-exp"' + (on ? ' checked' : '') + '><span class="sw"></span><span>Incluir no relatório</span></label><input type="hidden" name="exportavel" value="' + (on ? 'Sim' : 'Não') + '">'; };
+  const tabelaGen = (col, rows, cols, extra) => (rows.length ? '<div class="scroll"><table class="stack"><thead><tr><th style="width:110px"></th>' + cols.map((c) => '<th' + (c[2] ? ' class="n"' : '') + '>' + c[1] + '</th>').join('') + (extra ? '<th></th>' : '') + '</tr></thead><tbody>' + rows.map((o) => '<tr><td class="ac"><div class="kebab"><button class="b s ic" data-act="atv-menu" aria-label="Opções" aria-haspopup="menu">⋮</button><div class="dropmenu" hidden role="menu"><button data-act="edit" data-col="' + col + '" data-id="' + esc(o.id) + '">Editar</button><button data-act="gen-dup" data-col="' + col + '" data-id="' + esc(o.id) + '">Duplicar</button><button class="neg" data-act="gen-apagar" data-col="' + col + '" data-id="' + esc(o.id) + '">Apagar</button></div></div><button class="b s bdet" data-act="edit" data-col="' + col + '" data-id="' + esc(o.id) + '" title="Ver os detalhes">Detalhes ›</button></td>' + cols.map((c) => '<td' + (c[2] ? ' class="n"' : c[0] === 'data' || c[0] === 'validade' ? ' class="d"' : '') + '>' + (typeof c[0] === 'function' ? c[0](o) : esc(o[c[0]] == null ? '' : o[c[0]])) + '</td>').join('') + (extra ? '<td class="n">' + extra(o) + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>' : '<p class="mut">Sem registos.</p>');
 
   RENDER.exploracao = () => {
     const subs = L('sub').sort((a, b) => (a.cultura || '').localeCompare(b.cultura || '') || a.nome.localeCompare(b.nome));
@@ -631,7 +637,7 @@
   document.addEventListener('submit', async (ev) => {
     const f = ev.target; ev.preventDefault();
     if (AG.ON.submit[f.id]) { await AG.ON.submit[f.id](f, ev); return; }
-    if (f.id === 'fatv') { const o = lerForm(); if (!o.data) { toast('Indique a data.'); return; } const { _col, ...rest } = o; if (AG.antesGravarAtv) { try { await AG.antesGravarAtv(rest); } catch (e) { toast('Não consegui preparar os produtos: ' + (e.message || e)); return; } } $('#dlg').close(); await gravar('atv', rest); toast('Registo guardado.'); return; }
+    if (f.id === 'fatv') { const o = lerForm(); if (!o.data) { toast('Indique a data.'); return; } const { _col, ...rest } = o; if (AG.antesGravarAtv) { try { await AG.antesGravarAtv(rest); } catch (e) { if (e && e.cancelado) return; toast('Não consegui preparar os produtos: ' + (e.message || e)); return; } } $('#dlg').close(); await gravar('atv', rest); toast('Registo guardado.'); return; }
     if (f.id === 'fgen') {
       const o = { ...edit }; const col = o._col; delete o._col;
       f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value; });
@@ -711,6 +717,14 @@
     } catch (e) { toast('Não foi possível obter a previsão (' + ((e && e.code) || 'sem ligação') + ').'); }
     b.disabled = false; b.textContent = 'Atualizar previsão';
   }
+  // Previsão atualizada sozinha ao abrir (ou recarregar) os menus que a usam; no máximo uma vez a cada 15 minutos.
+  let meteoUlt = 0;
+  async function meteoAuto(forcar) {
+    if (DEMO || CLAUDE || !navigator.onLine) return; const c = cfg(); if (!c.localidade && !N(c.lat)) return;
+    const m = meteo(), idade = m && m.obtido ? Date.now() - Date.parse(m.obtido) : Infinity;
+    if ((!forcar && idade < 15 * 60e3) || Date.now() - meteoUlt < 60e3) return; meteoUlt = Date.now();
+    try { const n = await meteoOpen(c, hoje()); if (n) await gravar('cfg', { id: 'meteo', ...n }); } catch (e) { /* sem rede: fica a última previsão */ }
+  }
   async function pedirAvisos(b) {
     const sample = await amostra(); if (!sample) { toast('A pesquisa não está disponível nesta vista.'); return; }
     const culturas = [...new Set(L('sub').map((s) => s.cultura).filter(Boolean))].join(', ');
@@ -783,7 +797,7 @@
     } else for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { await gravar(k, o); I.n++; await new Promise((r) => setTimeout(r, 40)); } }
     I.estado = 'feito'; render(); toast('Importação concluída: ' + I.n + ' registos.');
   }
-  const AG = (window.AG = { APOIO, DEMO, importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
+  const AG = (window.AG = { meteoAuto, swExp, APOIO, DEMO, importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
   Object.assign(AG.ACTS, ACTS_REG);
   AG.ON.change.push((e) => { if (e.id !== 'atv-por') return false; POR_ATV = Number(e.value) || 25; ls.set('atv_por', POR_ATV); PAG_ATV = 0; render(); return true; });
   iniciar();

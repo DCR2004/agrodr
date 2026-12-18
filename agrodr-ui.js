@@ -76,9 +76,8 @@
     ['fitossanidade', 'Fitossanidade', ['fitossanidade', 'recomendacoes']],
     ['atividades', 'Atividades de Campo', ['atividades', 'tarefas', 'rastreio']],
     ['custos', 'Custos', ['rentabilidade', 'custos', 'documentos', 'vendas', 'stock']],
-    ['catalogos', 'Catálogos', ['catalogos', 'sifito']],
     ['maodeobra', 'Mão de Obra', ['maodeobra']],
-    ['definicoes', 'Definições', ['exploracao', 'cfgrega', 'recursos', 'entidades', 'alertascfg', 'conta', 'definicoes', 'admin', 'importados', 'dados']],
+    ['definicoes', 'Definições', ['exploracao', 'cfgrega', 'recursos', 'catalogos', 'sifito', 'entidades', 'alertascfg', 'conta', 'definicoes', 'admin', 'importados', 'dados']],
     ['assistente', 'Assistente', ['assistente']],
   ];
   AGDR.SO_ADMIN = ['importados'];

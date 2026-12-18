@@ -65,7 +65,7 @@ tr.tot td{border-top:2px solid var(--g);background:var(--g3)}
 .dropmenu button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:8px 16px;font-size:14px;color:#555;cursor:pointer;text-align:left}
 .dropmenu button:hover{background:var(--g3);color:var(--g)}
 .dropmenu .ic{color:#888}
-.kebab{position:relative}.kebab .dropmenu{left:0;right:auto;top:30px;min-width:220px}.kebab .dropmenu button.neg{color:var(--bad)}.b.ic{min-width:30px;padding:2px 8px;font-size:18px;line-height:1}
+td.ac{white-space:nowrap;width:1%}td.ac .kebab{display:inline-block;vertical-align:middle}td.ac .bdet{margin-left:4px;vertical-align:middle}.kebab{position:relative}.kebab .dropmenu{left:0;right:auto;top:30px;min-width:220px}.kebab .dropmenu button.neg{color:var(--bad)}.b.ic{min-width:30px;padding:2px 8px;font-size:18px;line-height:1}
 table.reg th.ord{cursor:pointer;user-select:none;white-space:nowrap}table.reg th.ord.on{color:var(--g)}table.reg tr.reg-l:hover td{background:#f7fbf8}
 /* corpo */
 .app{display:grid;grid-template-columns:var(--side) minmax(0,1fr);min-height:calc(100% - 98px)}
@@ -207,6 +207,8 @@ td.d{white-space:nowrap}
 .box>.bb{padding:12px 18px 16px}
 .dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px;align-items:start}
 .dash .box{margin:0}
+.dash-ini{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;margin-bottom:16px}.dash-ini>.box{height:450px;display:flex;flex-direction:column}.dash-ini>.box>.bb{flex:1;min-height:0;overflow:auto}.dash-ini>.box .map{height:100%;min-height:300px}
+@media(max-width:900px){.dash-ini{grid-template-columns:1fr}.dash-ini>.box{height:auto;max-height:520px}.dash-ini>.box .map{height:320px}}
 .itabs{display:flex;overflow-x:auto;border-bottom:1px solid #e6e6e6;background:#fff}
 .itabs button,.itabs a{flex:1 0 110px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px 12px;border:0;border-right:1px solid #eee;background:#fafafa;cursor:pointer;color:#666;font-size:13px;text-decoration:none;border-top:3px solid transparent}
 .itabs button .ic,.itabs a .ic{color:var(--g);width:30px;height:30px}
@@ -250,6 +252,18 @@ dialog footer{align-items:center}dialog footer .b.d{margin-right:6px}dialog foot
 .subsel{display:flex;flex-wrap:wrap;gap:6px;max-height:180px;overflow:auto;padding:4px;border:1px solid var(--line);border-radius:8px}
 .subsel label{flex-direction:row;align-items:center;gap:6px;color:var(--ink);background:var(--panel);border-radius:8px;padding:4px 10px;font-size:14px;cursor:pointer}
 .subsel input{width:auto;min-height:0}
+.msel{position:relative}.msel-campo{display:flex;align-items:center;gap:6px;min-height:40px;padding:4px 30px 4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;position:relative}.msel.aberto .msel-campo,.msel-campo:focus{border-color:var(--g);outline:none;box-shadow:0 0 0 2px rgba(46,125,50,.15)}
+.msel-chips{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}.msel-ph{color:var(--mut);font-size:14px}.msel-chip{display:inline-flex;align-items:center;gap:2px;background:var(--panel);border-radius:14px;padding:2px 4px 2px 10px;font-size:13px;color:var(--ink)}
+.msel-x{border:0;background:none;cursor:pointer;font-size:15px;line-height:1;padding:0 4px;color:var(--mut);min-height:0}.msel-x:hover{color:#c62828}.msel-mais{border:0;background:none;color:var(--g);font-size:13px;cursor:pointer;min-height:0;padding:2px 4px}
+.msel-seta{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none}
+.msel-pop{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px}
+.msel-topo{display:flex;gap:6px;margin-bottom:6px}.msel-topo .msel-proc{flex:1}.msel-todas{flex-direction:row!important;align-items:center;gap:6px;font-size:14px;color:var(--ink);padding:4px 2px;border-bottom:1px solid var(--line);margin-bottom:4px;cursor:pointer}.msel-todas input{width:auto;min-height:0}
+.msel-pop .subsel{display:block;border:0;padding:0;max-height:240px}.msel-pop .subsel label{display:flex;background:none;border-radius:6px;padding:6px 4px}.msel-pop .subsel label:hover{background:var(--panel)}.msel-pop .subsel label[hidden]{display:none}
+.lt{display:block!important;border:1px solid var(--line);border-radius:8px;padding:0;margin-bottom:8px;overflow:visible}.lt-cab{display:flex;align-items:center;gap:10px;background:var(--panel);padding:8px 10px;border-radius:8px 8px 0 0}.lt-res{flex:1;font-size:13px}
+.lt-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;padding:10px}.lt-trw{grid-column:span 2}.lt-ch{grid-column:span 2;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}.lt-ch .lt-lb{width:100%}.lt-r{flex-direction:row!important;align-items:center;gap:6px;color:var(--ink)}.lt-r input{width:auto;min-height:0}.lt-chv{max-width:110px}.lt-lb{font-size:14px;display:block;margin-bottom:4px}
+.lt-cor{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}.mo-abas{margin-bottom:14px}.mo-cfg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}.mo-cfg .full{grid-column:1/-1}
+@media(max-width:700px){.lt-grid,.mo-cfg{grid-template-columns:1fr}.lt-trw,.lt-ch{grid-column:auto}}
+.msel-par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.msel-lb{font-size:14px;display:block;margin-bottom:4px}@media(max-width:700px){.msel-par{grid-template-columns:1fr}}
 .calc{background:var(--panel);border-radius:10px;padding:10px 12px;font-size:14px}
 .warnbox{background:light-dark(#fdecea,#3a1512);border:1px solid var(--bad);border-radius:10px;padding:10px 12px;font-size:14px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#14211a;color:#fff;border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center;z-index:50;box-shadow:0 8px 30px rgba(0,0,0,.3)}
@@ -370,5 +384,7 @@ dialog .body .sep{border-top:1px solid #e6ebe7;margin:4px 0;height:0;padding:0}.
 <script src="agrodr-mais.js"></script>
 <script src="agrodr-filtros.js"></script>
 <script src="agrodr-atualizar.js"></script>
+<script src="agrodr-msel.js"></script>
+<script src="agrodr-mao.js"></script>
 </body>
 </html>

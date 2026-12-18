@@ -86,7 +86,7 @@
       + (EDIT ? '' : '<div class="full"><button type="button" class="b s" data-act="cc-add">' + I('mais', 16) + 'Adicionar item</button></div>')
       + '<p class="full req-nota">Campos obrigatórios <span class="req">*</span></p>'
       + '<p class="full mut" id="cc-tot" style="margin:0"></p>'
-      + '</div><footer>' + (EDIT && EDIT.id ? '<button type="button" class="b d" data-act="cc-del">Apagar</button>' : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button>' + (EDIT ? '' : '<button type="submit" class="b" data-dup="1">Guardar e duplicar</button>') + '<button type="submit" class="b p">Guardar</button></footer></form>';
+      + '</div><footer>' + (EDIT && EDIT.id ? '<button type="button" class="b d" data-act="cc-del">Apagar</button>' : '') + (AG.swExp ? AG.swExp(EDIT || {}) : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button>' + (EDIT ? '' : '<button type="submit" class="b" data-dup="1">Guardar e duplicar</button>') + '<button type="submit" class="b p">Guardar</button></footer></form>';
     total();
   }
   function ler() {
@@ -159,6 +159,7 @@
     const feitos = [];
     for (const it of ITENS) {
       const o = { ...(EDIT || {}), ...it };
+      const sw = f && f.querySelector('#sw-exp'); if (sw) o.exportavel = sw.checked ? 'Sim' : 'Não';
       o.valor = r2(o.valor === '' ? N(o.valor_iva) / (1 + N(o.iva) / 100) : o.valor);
       o.valor_iva = r2(o.valor_iva === '' ? o.valor * (1 + N(o.iva) / 100) : o.valor_iva);
       if (!o.desc) o.desc = o.tipo + (o.cat && o.cat !== 'Outros' ? ' (' + o.cat.toLowerCase() + ')' : '');

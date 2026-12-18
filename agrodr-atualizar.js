@@ -15,6 +15,10 @@
     if (reg) reg.update().catch(() => {});
     if (AG.bdSync && !AG.DEMO) AG.bdSync(true).catch(() => {});
   }
+  // menus com previsão do tempo: atualiza-a ao abrir o menu ou recarregar a página
+  const COM_METEO = /^(painel|clima|rega|fitossanidade|fertilizacao|bioclima|balanco)?$/;
+  const meteoSeFor = () => { const v = (location.hash || '').slice(1).split(/[?&]/)[0]; if (COM_METEO.test(v) && AG.meteoAuto) AG.meteoAuto(); };
+  window.addEventListener('hashchange', meteoSeFor); setTimeout(meteoSeFor, 1500);
   window.addEventListener('hashchange', atualizar);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') atualizar(); });
   AG.atualizar = atualizar;

@@ -62,7 +62,14 @@ C.custoAtv = (a, ix, st, cfg) => {
   // Registos importados do sistema anterior: o custo vem dos itens de custo importados (evita contar duas vezes).
   if (a.wc_custos) return { mo: 0, eq: 0, pr: 0, sv: 0, total: 0 };
   const ch = C.N(cfg && cfg.custo_hora);
-  const mo = (a.trab || []).reduce((t, l) => t + C.N(l.h) * (ix.trab[l.t] && ix.trab[l.t].custo_hora != null && ix.trab[l.t].custo_hora !== '' ? C.N(ix.trab[l.t].custo_hora) : ch), 0);
+  const mo0 = (a.trab || []).reduce((t, l) => t + C.N(l.h) * (l.ch !== undefined && l.ch !== '' && l.ch != null ? C.N(l.ch) : ix.trab[l.t] && ix.trab[l.t].custo_hora != null && ix.trab[l.t].custo_hora !== '' ? C.N(ix.trab[l.t].custo_hora) : ch), 0);
+  // horas ao sábado, ao domingo ou em feriado pagam o extra definido em Definições › Mão de obra
+  let mo = mo0;
+  if (cfg && a.data && mo0 && (C.N(cfg.mo_extra_sab) || C.N(cfg.mo_extra_dom))) {
+    const dw = new Date(String(a.data).slice(0, 10) + 'T12:00:00').getDay();
+    const fer = String(cfg.mo_feriados || '').split(/[,;\s]+/).includes(String(a.data).slice(0, 10));
+    if (dw === 0 || fer) mo = mo0 * (1 + C.N(cfg.mo_extra_dom) / 100); else if (dw === 6) mo = mo0 * (1 + C.N(cfg.mo_extra_sab) / 100);
+  }
   const eq = (a.maq || []).reduce((t, l) => t + C.N(l.h) * C.N(ix.maq[l.m] && ix.maq[l.m].custo_hora), 0);
   const pr = (a.prods || []).reduce((t, l) => t + C.N(l.q) * (st[l.p] ? st[l.p].pm : 0), 0);
   const sv = C.N(a.servico);

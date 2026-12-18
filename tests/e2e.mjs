@@ -27,6 +27,12 @@ if (!base) {
 }
 const erros = [];
 let falhas = 0, passos = 0;
+async function marcarSub(dlg, nome) {
+  const w = dlg.locator('.msel', { has: dlg.page().locator('#subsel') }).first();
+  if (await w.count()) { await w.locator('.msel-campo').click(); }
+  await dlg.locator('#subsel label', { hasText: nome }).locator('input').check();
+  if (await w.count()) { await w.locator('.msel-ok').click(); }
+}
 async function escolherProduto(dlg, texto, i) {
   const campo = dlg.locator('.lp .lp-busca').nth(i || 0);
   const v = (await dlg.page().locator('#lp-dl option').evaluateAll((os) => os.map((o) => o.value))).find((x) => x === texto || x.startsWith(texto));
@@ -71,7 +77,7 @@ try {
   await page.getByRole('button', { name: '+ Pulverização' }).click();
   const dlg = page.locator('#dlg');
   const descartar = async () => { const c = page.locator('.conf-w button[data-r="1"]'); if (await c.isVisible().catch(() => false)) { await c.click(); await page.waitForTimeout(200); } };
-  await dlg.locator('#subsel label', { hasText: 'Pomar Sul' }).locator('input').check();
+  await marcarSub(dlg, 'Pomar Sul');
   ok((await dlg.locator('.abas [data-aba]').allInnerTexts()).join('|').replace(/\n/g, '').includes('Produtos'), 'o formulário tem separadores (Produtos, Mão de obra, Equipamentos, Serviços, Anexos)');
   await dlg.locator('.abas [data-aba="produtos"]').click();
   await dlg.getByRole('button', { name: '+ Produto' }).click();
@@ -136,7 +142,7 @@ try {
   ok((await page.locator('tr', { hasText: 'oxifluorfena' }).count()) >= 1, 'o produto do SIFITO entra nos produtos com a substância ativa');
   await ir('#atividades');
   await page.getByRole('button', { name: '+ Pulverização' }).click();
-  await dlg.locator('#subsel label', { hasText: 'Pomar Sul' }).locator('input').check();
+  await marcarSub(dlg, 'Pomar Sul');
   await dlg.locator('.abas [data-aba="produtos"]').click();
   await dlg.getByRole('button', { name: '+ Produto' }).click();
   await escolherProduto(dlg, (await page.locator('#lp-dl option').evaluateAll((os) => os.map((o) => o.value + '|' + o.label))).find((v) => /2382/.test(v) && /Os meus produtos/.test(v)).split('|')[0]);
@@ -168,7 +174,7 @@ try {
   await page.getByRole('button', { name: '+ Observação' }).click();
   const abasObs = (await dlg.locator('.abas [data-aba]').evaluateAll((bs) => bs.map((b) => b.dataset.aba))).join(',');
   ok(abasObs === 'registo,planta,pragas,mao,equip,local,anexos', 'a observação tem os separadores Planta, Pragas, Mão de obra, Equipamentos, Localização e Anexos');
-  await dlg.locator('#subsel label', { hasText: 'Pomar Sul' }).locator('input').check();
+  await marcarSub(dlg, 'Pomar Sul');
   await dlg.locator('.abas [data-aba="planta"]').click();
   await dlg.locator('input[name="estado_pct"]').fill('60');
   await dlg.locator('select[name="carencia"]').selectOption('Boro (B)');
@@ -235,6 +241,47 @@ try {
   ok((await page.locator('#rega-csv').count()) === 0 && (await page.locator('[data-act="rega-novo"]').count()) === 0, 'o menu Rega não tem configurações (passaram para Definições › Rega)');
   await ir('#cfgrega');
   ok((await page.locator('td', { hasText: 'Setor 1' }).count()) >= 1 && (await page.locator('.box', { hasText: 'Ligação aos sistemas de rega' }).count()) === 1 && (await page.locator('td', { hasText: 'Contador geral do furo' }).count()) === 1, 'Definições › Rega tem os setores, os contadores e as ligações aos sistemas de rega');
+  // Pedido de 18-12 13h: menus como no programa de referência.
+  {
+    const menu = await page.evaluate(() => AGDR.MENU.map((m) => m[0] + ':' + m[2].join(',')).join('|'));
+    ok(!/(^|\|)catalogos:/.test(menu) && /definicoes:[^|]*catalogos,sifito/.test(menu), 'Catálogos só aparecem nas Definições');
+    await ir('#atividades'); await page.getByRole('button', { name: '+ Operação cultural' }).click(); await page.waitForTimeout(300);
+    const d = page.locator('#dlg');
+    ok((await d.locator('#subsel').isVisible()) === false && (await d.locator('.msel-campo').count()) >= 2, 'subparcelas e zonas homogéneas em listas suspensas (fechadas ao abrir)');
+    await d.locator('.msel', { has: page.locator('.msel-zonas') }).locator('.msel-campo').click();
+    await d.locator('.msel-zonas label').first().locator('input').check(); await d.locator('.msel-ok').first().click(); await page.waitForTimeout(500);
+    ok((await d.locator('#subsel input:checked').count()) >= 1 && (await d.locator('.msel-chip').count()) >= 2, 'escolher uma zona marca as suas subparcelas e mostra etiquetas');
+    await d.locator('.msel-chip .msel-x').last().click(); await page.waitForTimeout(450);
+    const n1 = await d.locator('#subsel input:checked').count();
+    await d.locator('.abas [data-aba="mao"]').click();
+    await d.locator('[data-act="add-ln"][data-l="trab"]').click(); await page.waitForTimeout(300);
+    const lt = d.locator('.lt').last();
+    await lt.locator('.msel-campo').click(); await lt.locator('.lt-trab label').nth(0).locator('input').check(); await lt.locator('.lt-trab label').nth(1).locator('input').check(); await lt.locator('.msel-ok').click();
+    await lt.locator('.lt-dias').fill('2'); await lt.locator('.lt-pausa').fill('1');
+    await lt.locator('input[type="radio"][value="un"]').check(); await lt.locator('.lt-chv').fill('10'); await page.waitForTimeout(300);
+    ok(/2 trabalhadores · 28,0 h · 280/.test(await lt.locator('.lt-res').innerText()), 'linha de mão de obra: vários trabalhadores, dias, pausa e custo por hora único (' + (await lt.locator('.lt-res').innerText()) + ')');
+    await d.locator('.abas [data-aba="registo"]').click();
+    await d.locator('[name="operacao"]').fill('Teste mão de obra');
+    await d.locator('footer button[type="submit"]').click(); await page.waitForTimeout(700);
+    const a = await page.evaluate(() => AG.L('atv').find((x) => x.operacao === 'Teste mão de obra'));
+    ok(a && a.subs.length === n1 && a.trab.length === 2 && a.trab.every((l) => l.h === 14 && l.ch === 10 && l.g === a.trab[0].g), 'grava uma linha por trabalhador com as horas, o custo e o grupo da linha');
+    await page.evaluate((id) => AG.abrirAtv(AG.ST.data.atv.get(id)), a.id); await page.waitForTimeout(400);
+    ok((await d.locator('.lt').count()) === 1 && (await d.locator('.lt .lt-trab input:checked').count()) === 2, 'ao reabrir, os trabalhadores voltam à mesma linha');
+    await d.locator('footer [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
+    await page.evaluate((id) => AG.apagar('atv', id), a.id);
+    await ir('#recursos'); await page.waitForTimeout(300);
+    ok((await page.locator('.mo-abas button').allInnerTexts()).join('|') === 'Trabalhadores|Operações|Justificações|Equipamentos|Colheita|Configurações', 'Definições › Mão de obra com os mesmos separadores');
+    await page.locator('.mo-abas [data-aba="cfg"]').click(); await page.waitForTimeout(300);
+    ok((await page.locator('#fmocfg [name="mo_horas_dia"]').count()) === 1 && (await page.locator('#fmocfg [name="mo_sobrepor"]').count()) === 1, 'configurações da mão de obra (horário, pausa, extras, sobreposição)');
+    await page.locator('.mo-abas [data-aba="trab"]').click(); await page.waitForTimeout(200);
+    await ir('#vendas'); await page.waitForTimeout(300);
+    const nv = page.locator('[data-act="new"][data-col="venda"]:visible').first();
+    if (await nv.count()) { await nv.click(); await page.waitForTimeout(300); ok((await d.locator('footer #sw-exp').count()) === 1, 'as vendas também têm «Incluir no relatório»'); await d.locator('footer [data-act="fechar"]').first().click(); await page.waitForTimeout(200); await descartar(); }
+    const custoSab = await page.evaluate(() => { const ix = C.index(AG.S()); return [C.custoAtv({ data: '2026-12-19', trab: [{ t: 'x', h: 10, ch: 10 }] }, ix, {}, { mo_extra_sab: 50 }).mo, C.custoAtv({ data: '2026-12-18', trab: [{ t: 'x', h: 10, ch: 10 }] }, ix, {}, { mo_extra_sab: 50 }).mo]; });
+    ok(custoSab[0] === 150 && custoSab[1] === 100, 'horas ao sábado pagam o extra definido');
+
+    await ir('#cfgrega'); await page.waitForTimeout(400);
+  }
   // Histórico de rega exportado de outro programador (ex.: Agrónic/VEGGA), em CSV espanhol.
   const csv = join(out, 'historico-agronic.csv');
   await writeFile(csv, 'Fecha;Hora inicio;Sector;Duración (min);Volumen (m3)\n15/12/2026;06:00;Setor 1 – Pomar;45;6,2\n15/12/2026;06:45;Setor 2 – Vinha;30;2,4\n16/12/2026;06:00;Setor 9;20;1\n');
