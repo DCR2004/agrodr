@@ -1,11 +1,14 @@
 // AgroDR — comandos remotos no painel RegaDR (rega_scada.html).
-// Copiar para a pasta do painel (a mesma do rega_scada.html) e acrescentar, mesmo antes de </body>:
+// Copiar para a pasta do painel (a mesma do rega_scada.html). O painel RegaDR 2026-12-18.1 ou mais
+// recente carrega-o sozinho; nos mais antigos acrescenta-se, mesmo antes de </body>:
 //   <script src="agrodr_ligacao.js"></script>
 // O agente agrodr_ligacao.py (no mesmo Raspberry) já verificou a assinatura, o prazo e a chave
 // de cada comando; aqui só se executam as três ações permitidas, pelas funções do próprio painel,
 // para que se apliquem todas as regras de segurança do RegaDR. Sem o agente, não faz nada.
 (function () {
   'use strict';
+  if (window.__agrodrLigacao) return;   // já carregado (ex.: pelo painel e por uma linha antiga no rega_scada.html)
+  window.__agrodrLigacao = true;
   var AGENTE = 'http://127.0.0.1:8765';
   var feitos = {};
   // funções e listas do painel de que precisa (se faltar alguma, não executa nada)
@@ -27,6 +30,13 @@
   }
   function sisId() { return (typeof sistemaAtivoId !== 'undefined' && sistemaAtivoId) || 1; }
   function executar(p) {
+    // Painel RegaDR 2026-12-18.1 ou mais recente: é o próprio painel que executa os comandos, com todas as
+    // suas regras (rega em pausa, programa suspenso, limpeza dos filtros, bomba ocupada, hora por confirmar)
+    // e os regista no seu registo de eventos.
+    if (window.regaDR && typeof window.regaDR.comandoRemoto === 'function') {
+      var r = window.regaDR.comandoRemoto({ acao: p.acao, programa: p.programa });
+      return [r && r.estado === 'executado' ? 'executado' : 'recusado', String((r && r.resultado) || 'O painel não respondeu ao comando.')];
+    }
     if (!suportado()) return ['recusado', 'Esta versão do painel RegaDR não tem as funções necessárias.'];
     var s = sisId(), modo = modoDoSistema(s);
     if (p.acao === 'parar') {
