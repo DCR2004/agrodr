@@ -61,6 +61,7 @@ try {
   await Promise.all([page.waitForURL(/demo=1/), page.getByRole('button', { name: 'Ver a demonstração' }).click()]);
   await page.waitForFunction(() => { const t = document.querySelector('#vtitle'); return t && t.textContent.includes('Painel') && window.AG && AG.L('sub').length >= 4 && AG.L('atv').length >= 10; }, null, { timeout: 20000 });
   ok(/Demonstração/.test(await txt('#banner')), 'a demonstração abre com dados de exemplo e avisa que é uma demonstração');
+  await page.waitForFunction(() => /Ameixa/.test((document.querySelector('.crops') || {}).innerText || ''), null, { timeout: 10000 }).catch(() => {});
   ok((await page.locator('.hero').count()) === 0 && /Ameixa/.test(await txt('.crops')) && /Pera/.test(await txt('.crops')), 'painel sem resultados da campanha e com os nomes dos frutos no estado de produção');
   ok((await page.locator('.al').count()) >= 3, 'painel mostra alertas automáticos');
   await page.screenshot({ path: join(out, '1-painel.png'), fullPage: true });
@@ -456,6 +457,8 @@ try {
     await irp('#balanco');
     const bal = await p4.locator('#view').innerText();
     ok(/Défice hoje/.test(bal) && /Sugestão de rega/.test(bal) && (await p4.locator('#view table tbody tr').count()) >= 3, 'Rega › Balanço hídrico por subparcela (FAO-56)');
+    ok(/Kc \(coeficiente cultural\)/.test(bal) && (await p4.locator('#view .glossario dt').count()) >= 5, 'o balanço hídrico explica no rodapé o que é Kc, ET0, ETc, défice e reserva');
+    await p4.locator('#view .glossario').screenshot({ path: join(out, 'glossario-kc.png') }).catch(() => {});
     await irp('#ndvi');
     ok((await p4.locator('#view a[href*="browser.dataspace.copernicus.eu"], #topctl a[href*="browser.dataspace.copernicus.eu"]').count()) >= 1, 'Fertilização › NDVI liga ao Copernicus Browser');
     await irp('#armadilhas');
