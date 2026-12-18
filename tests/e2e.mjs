@@ -590,6 +590,15 @@ try {
   await dlg.locator('footer .b.p').click();
   await page.waitForTimeout(400);
   ok((await page.locator('#view td', { hasText: 'Energia' }).count()) >= 1 && (await page.locator('#view td', { hasText: 'Água' }).count()) >= 1, 'os dois itens de custo ficam na lista com o tipo');
+  // venda de fruta sem valor: alerta que fica até se inserir o valor
+  await page.evaluate(() => AG.gravar('venda', { data: AG.hoje(), cliente: 'Cliente teste', fruta: 'Pêra', kg: 1000, valor: '' }));
+  await ir('#painel');
+  ok((await page.locator('.al', { hasText: 'Venda sem valor' }).count()) >= 1, 'venda sem valor fica com alerta no painel');
+  await page.locator('.al', { hasText: 'Venda sem valor' }).first().locator('[data-act="edit"]').click();
+  await dlg.locator('[name="valor"]').fill('450');
+  await dlg.locator('footer .b.p').click();
+  await page.waitForTimeout(400);
+  ok((await page.locator('.al', { hasText: 'Venda sem valor' }).count()) === 0, 'o alerta desaparece quando se insere o valor');
   await ir('#dados');
   await page.getByRole('button', { name: 'Apagar dados de exemplo' }).click();
   await page.waitForTimeout(300);

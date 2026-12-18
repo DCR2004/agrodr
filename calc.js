@@ -252,8 +252,10 @@ C.alertas = (S, cfg, hoje, meteo) => {
   });
   if (on('qualidade')) {
     const vend = (S.venda || []).filter((v) => C.inCamp(v.data, y0, cfg) || C.inCamp(v.data, y0 - 1, cfg));
-    vend.forEach((v) => { const kg = C.N(v.kg), val = C.N(v.valor); if (kg > 100 && val / kg < 0.05) out.push({ n: 'aviso', a: 'Vendas', t: 'Venda ' + (v.doc || '') + ' de ' + v.data + ': ' + Math.round(kg) + ' kg de ' + (v.fruta || '') + ' por ' + val.toFixed(2) + ' €. Falta o valor?' }); });
+    vend.forEach((v) => { const kg = C.N(v.kg), val = C.N(v.valor); if (kg > 100 && val > 0 && val / kg < 0.05) out.push({ n: 'aviso', a: 'Vendas', t: 'Venda ' + (v.doc || '') + ' de ' + v.data + ': ' + Math.round(kg) + ' kg de ' + (v.fruta || '') + ' por ' + val.toFixed(2) + ' €. Falta o valor?' }); });
   }
+  // vendas de fruta sem valor: a fruta é vendida e só é paga (e o preço conhecido) mais tarde; o aviso fica até se inserir o valor
+  (S.venda || []).filter((v) => !(C.N(v.valor) > 0)).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((v) => out.push({ n: 'erro', a: 'Vendas', t: 'Venda sem valor: ' + (v.doc ? v.doc + ', ' : '') + (v.data || '') + (v.cliente ? ', ' + v.cliente : '') + ' · ' + Math.round(C.N(v.kg)) + ' kg de ' + (v.fruta || 'fruta') + '. Insira o valor assim que o souber.', edit: { col: 'venda', id: v.id }, semValor: true }));
   const ord = { erro: 0, aviso: 1, info: 2 };
   return out.sort((a, b) => ord[a.n] - ord[b.n]);
 };
