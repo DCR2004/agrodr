@@ -122,3 +122,10 @@ e volte a enviá-los: a `chave` evita duplicados.
 
 `agrodr_ligacao.py` (Python 3, sem dependências) e `agrodr_ligacao.js` nesta pasta: leem o painel local do RegaDR,
 enviam estado e eventos e validam comandos assinados. Podem ser adaptados a qualquer outro sistema.
+
+Com o painel RegaDR 2026-12-18.1 ou mais recente:
+- cada rega por setor vem do próprio painel (`regasSetores` na base de dados do painel: tempo em que o setor esteve
+  mesmo aberto, sem as pausas, e o volume quando há sensor de caudal), e vai como evento `rega` com `m3`;
+- os comandos executam-se pela função do painel `window.regaDR.comandoRemoto({acao, programa})`, que aplica todas as
+  regras do RegaDR e devolve `{estado: 'executado' | 'recusado', resultado}`;
+- o modo «Desligado» do painel vai como `paragem` e a gravidade dos alarmes como `alta` (crítico), `media` (aviso) ou `info`.

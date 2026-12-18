@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSAO = 'agrodr-ligacao 1.0.0'
+VERSAO = 'agrodr-ligacao 1.1.0'
 CFG_PATH = os.environ.get('AGRODR_CONFIG', '/etc/agrodr-ligacao/config.json')
 DIR_ESTADO = os.environ.get('AGRODR_ESTADO', '/var/lib/agrodr-ligacao')
 ACOES = ('parar', 'automatico', 'programa')
@@ -204,16 +204,36 @@ def _txt(v, n=120):
     return str(v if v is not None else '')[:n]
 
 
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+# nomes da API de integração (INTEGRACAO.md): modo automatico | manual | paragem; gravidade info | baixa | media | alta
+def _modo(m):
+    m = str(m or 'automatico')
+    return 'paragem' if m == 'desligado' else m
+
+
+def _sev(s):
+    return {'info': 'info', 'aviso': 'media', 'critico': 'alta', 'baixa': 'baixa', 'media': 'media', 'alta': 'alta'}.get(str(s or '').lower(), 'media')
+
+
 def resumir(d, agora_ms):
     sis = (d.get('sistemas') or [{}])
-    modo = (sis[0] or {}).get('modo') or 'automatico'
+    modo = _modo((sis[0] or {}).get('modo'))
     progs = []
     for p in (d.get('programs') or [])[:200]:
         if not isinstance(p, dict):
             continue
-        progs.append({'nome': _txt(p.get('nome'), 80), 'tipo': _txt(p.get('tipo') or 'rega', 20), 'hora': _txt(p.get('hora'), 5),
-                      'dias': [1 if x else 0 for x in (p.get('dias') or [])][:7], 'setores': [_txt(s, 80) for s in (p.get('seq') or [])][:60],
-                      'dur': _txt(p.get('dur'), 40), 'execucao': _txt(p.get('execucao'), 20), 'ativo': bool(p.get('ativo', True))})
+        q = {'nome': _txt(p.get('nome'), 80), 'tipo': _txt(p.get('tipo') or 'rega', 20), 'hora': _txt(p.get('hora'), 5),
+             'dias': [1 if x else 0 for x in (p.get('dias') or [])][:7], 'setores': [_txt(s, 80) for s in (p.get('seq') or [])][:60],
+             'dur': _txt(p.get('dur'), 40), 'execucao': _txt(p.get('execucao'), 20), 'ativo': bool(p.get('ativo', True))}
+        # painel RegaDR 2026-12-14.1 ou mais recente: suspenso até… e rega pulsada
+        if _num(p.get('suspensoAte')) and p['suspensoAte'] > agora_ms:
+            q['suspenso_ate'] = agora_iso(p['suspensoAte'])
+        if _num(p.get('repeticoes')) and p['repeticoes'] > 1:
+            q['repeticoes'] = int(p['repeticoes'])
+        progs.append(q)
     em_rega = []
     for r in (d.get('execucoes') or [])[:20]:
         if not isinstance(r, dict):
@@ -225,11 +245,15 @@ def resumir(d, agora_ms):
     alarmes = []
     for a in (d.get('alarms') or [])[:500]:
         if isinstance(a, dict) and a.get('estado') != 'Resolvido':
-            alarmes.append({'data': _txt(a.get('data'), 20), 'desc': _txt(a.get('desc'), 300), 'sev': _txt(a.get('sev'), 20), 'origem': _txt(a.get('origem'), 40)})
+            alarmes.append({'data': _txt(a.get('data'), 20), 'desc': _txt(a.get('desc'), 300), 'sev': _sev(a.get('sev')), 'origem': _txt(a.get('origem'), 40)})
             if len(alarmes) >= 30:
                 break
-    return {'modo': modo, 'em_rega': em_rega, 'programas': progs, 'setores': [_txt(s.get('n'), 80) for s in (d.get('sectors') or []) if isinstance(s, dict)][:200],
-            'alarmes': alarmes, 'lido_em': agora_iso(agora_ms), 'agente': VERSAO}
+    pausa = (d.get('funcionamento') or {}).get('pausaRega') if isinstance(d.get('funcionamento'), dict) else None
+    r = {'modo': modo, 'em_rega': em_rega, 'programas': progs, 'setores': [_txt(s.get('n'), 80) for s in (d.get('sectors') or []) if isinstance(s, dict)][:200],
+         'alarmes': alarmes, 'lido_em': agora_iso(agora_ms), 'agente': VERSAO}
+    if isinstance(pausa, dict):   # rega em pausa no painel ("Pausar a rega")
+        r['pausa'] = {'desde': agora_iso(pausa['desde']) if _num(pausa.get('desde')) else None}
+    return r
 
 
 class Observador:
@@ -240,15 +264,48 @@ class Observador:
         e = ler_json(caminho, {})
         self.abertos = e.get('abertos', {})
         self.alarmes = set(e.get('alarmes', []))
-        self.modo = e.get('modo')
+        self.modo = _modo(e.get('modo')) if e.get('modo') else None   # agentes antigos gravavam 'desligado'
+        self.regas_vistas = e.get('regas_vistas')   # None: ainda não leu nenhum painel com regasSetores
 
     def gravar(self):
-        gravar_json(self.caminho, {'abertos': self.abertos, 'alarmes': sorted(self.alarmes)[-1000:], 'modo': self.modo})
+        gravar_json(self.caminho, {'abertos': self.abertos, 'alarmes': sorted(self.alarmes)[-1000:], 'modo': self.modo,
+                                   'regas_vistas': self.regas_vistas[-1000:] if self.regas_vistas is not None else None})
+
+    def regas_do_painel(self, regas):
+        """Painel RegaDR 2026-12-18.1 ou mais recente: o próprio painel regista cada rega por setor (tempo em
+        que o setor esteve mesmo aberto, já sem as pausas, e o volume). As que já existiam quando o agente as
+        viu pela primeira vez não se enviam (já tinham ido pelo método antigo)."""
+        ev = []
+        primeira = self.regas_vistas is None
+        vistas = set(self.regas_vistas or [])
+        novas = []
+        for r in regas[-300:]:
+            if not isinstance(r, dict) or not isinstance(r.get('id'), str) or not _num(r.get('inicio')):
+                continue
+            rid = r['id'][:60]
+            if rid in vistas:
+                continue
+            vistas.add(rid)
+            novas.append(rid)
+            minutos = round(max(0, _num(r.get('seg')) or 0) / 60.0, 1)
+            if primeira or minutos < 0.2:
+                continue
+            fim = _num(r.get('fim')) or r['inicio']
+            dados = {'setor': _txt(r.get('setor'), 80), 'programa': _txt(r.get('programa'), 80), 'origem': _txt(r.get('origem'), 20),
+                     'inicio': agora_iso(r['inicio']), 'fim': agora_iso(fim), 'minutos': minutos}
+            if _num(r.get('m3')) and r['m3'] > 0:
+                dados['m3'] = round(r['m3'], 3)
+            ev.append({'tipo': 'rega', 'chave': chave_curta('regadr', rid), 'quando': agora_iso(r['inicio']), 'dados': dados})
+        self.regas_vistas = ((self.regas_vistas or []) + novas)[-1000:]
+        self.abertos = {}   # o método antigo (pelos setores abertos das execuções) deixa de ser preciso
+        return ev
 
     def eventos(self, d, agora_ms):
         ev = []
+        if isinstance(d.get('regasSetores'), list):
+            ev += self.regas_do_painel(d['regasSetores'])
         agora_dict = {}
-        for r in (d.get('execucoes') or []):
+        for r in ([] if isinstance(d.get('regasSetores'), list) else (d.get('execucoes') or [])):
             if not isinstance(r, dict):
                 continue
             for s in (r.get('abertos') or []):
@@ -274,8 +331,8 @@ class Observador:
             k = chave_curta('alarme', a.get('data'), a.get('desc'))
             if k not in self.alarmes:
                 self.alarmes.add(k)
-                ev.append({'tipo': 'alarme', 'chave': k, 'quando': agora_iso(agora_ms), 'dados': {'data': _txt(a.get('data'), 20), 'desc': _txt(a.get('desc'), 300), 'sev': _txt(a.get('sev'), 20), 'origem': _txt(a.get('origem'), 40)}})
-        modo = ((d.get('sistemas') or [{}])[0] or {}).get('modo') or 'automatico'
+                ev.append({'tipo': 'alarme', 'chave': k, 'quando': agora_iso(agora_ms), 'dados': {'data': _txt(a.get('data'), 20), 'desc': _txt(a.get('desc'), 300), 'sev': _sev(a.get('sev')), 'origem': _txt(a.get('origem'), 40)}})
+        modo = _modo(((d.get('sistemas') or [{}])[0] or {}).get('modo'))
         if self.modo is not None and modo != self.modo:
             ev.append({'tipo': 'modo', 'chave': chave_curta('modo', modo, agora_ms), 'quando': agora_iso(agora_ms), 'dados': {'de': self.modo, 'para': modo}})
         self.modo = modo
@@ -458,7 +515,7 @@ def correr(cfg):
         log.info('comandos remotos LIGADOS (%d chave(s) autorizada(s)); painel em 127.0.0.1:%s', len(cfg.get('chaves', [])), cfg['porta_local'])
     else:
         log.info('comandos remotos desligados: o AgroDR só consulta')
-    ultimo_envio, espera, resumo, falhas_regadr = 0, 0, None, 0
+    ultimo_envio, espera, resumo, falhas_regadr, ja = 0, 0, None, 0, False
     while True:
         agora_ms = int(time.time() * 1000)
         try:
@@ -468,6 +525,7 @@ def correr(cfg):
                 resumo = resumir(d, agora_ms)
                 novos = obs.eventos(d, agora_ms)
                 if novos:
+                    ja = True   # envia já (não espera pelo intervalo)
                     fila.extend(novos)
                     fila = fila[-3000:]
                     gravar_json(fila_path, fila)
@@ -480,7 +538,8 @@ def correr(cfg):
                 resumo = dict(resumo, regadr_sem_resposta=True)
         ativo = bool(resumo and resumo.get('em_rega')) or bool(cmds.locais) or bool(cmds.resultados)
         intervalo = 5 if ativo else max(10, int(cfg.get('intervalo', 30)))
-        if time.time() - ultimo_envio >= max(intervalo, espera):
+        if time.time() - ultimo_envio >= max(intervalo, espera) or (ja and not espera):
+            ja = False
             enviar = fila[:300]
             res = cmds.tirar_resultados()
             try:

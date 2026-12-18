@@ -26,7 +26,8 @@
   const canon = (o) => JSON.stringify(Object.keys(o).sort().reduce((a, k) => ((a[k] = o[k]), a), {}));
   const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
   const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const MODOS = { automatico: 'Automático', manual: 'Manual', desligado: 'Desligado (manutenção)' };
+  const MODOS = { automatico: 'Automático', manual: 'Manual', paragem: 'Desligado (manutenção)', desligado: 'Desligado (manutenção)' };
+  const parado = (m) => m === 'paragem' || m === 'desligado';
 
   // ---------- chave de assinatura deste dispositivo (não exportável) ----------
   async function minhaChave(criar) {
@@ -83,8 +84,8 @@
     const st = setorDe(d.setor), ini = String(d.inicio || e.quando || ''), fim = String(d.fim || '');
     const disp = (ST.disp || []).find((x) => x.id === e.dispositivo);
     await AG.gravar('atv', { id, tipo: 'rega', data: ini.slice(0, 10) || hoje(), hora_ini: hhmm(ini), data_fim: fim.slice(0, 10), operacao: 'Rega', setor: st ? st.id : '', subs: st ? st.subs || [] : [],
-      horas_rega: Math.round((N(d.minutos) / 60) * 100) / 100, ...(N(d.m3) > 0 ? { m3: N(d.m3) } : {}), ...(d.ce != null && d.ce !== '' ? { ce: N(d.ce) } : {}), ...(d.ph != null && d.ph !== '' ? { ph: N(d.ph) } : {}), notas: 'Registado pelo ' + ((disp && disp.nome) || 'RegaDR') + ': ' + (d.setor || '') + (d.programa ? ' · ' + d.programa : '') + ' · ' + hhmm(ini) + '–' + hhmm(fim) + ' (' + String(N(d.minutos)).replace('.', ',') + ' min)' + (Array.isArray(d.fertilizantes) && d.fertilizantes.length ? ' · fertilizantes: ' + d.fertilizantes.slice(0, 10).map((x) => String((x && x.nome) || '') + (x && x.litros ? ' ' + N(x.litros) + ' L' : '')).join(', ') : ''),
-      fonte: 'RegaDR', regadr: { dispositivo: e.dispositivo, setor: d.setor || '', programa: d.programa || '', inicio: ini, fim, minutos: N(d.minutos) }, exportavel: 'Sim' });
+      horas_rega: Math.round((N(d.minutos) / 60) * 100) / 100, ...(N(d.m3) > 0 ? { m3: N(d.m3) } : {}), ...(d.ce != null && d.ce !== '' ? { ce: N(d.ce) } : {}), ...(d.ph != null && d.ph !== '' ? { ph: N(d.ph) } : {}), notas: 'Registado pelo ' + ((disp && disp.nome) || 'RegaDR') + ': ' + (d.setor || '') + (d.programa ? ' · ' + d.programa : '') + ' · ' + hhmm(ini) + '–' + hhmm(fim) + ' (' + String(N(d.minutos)).replace('.', ',') + ' min' + (N(d.m3) > 0 ? ' · ' + String(Math.round(N(d.m3) * 100) / 100).replace('.', ',') + ' m³' : '') + ')' + (Array.isArray(d.fertilizantes) && d.fertilizantes.length ? ' · fertilizantes: ' + d.fertilizantes.slice(0, 10).map((x) => String((x && x.nome) || '') + (x && x.litros ? ' ' + N(x.litros) + ' L' : '')).join(', ') : ''),
+      fonte: 'RegaDR', regadr: { dispositivo: e.dispositivo, setor: d.setor || '', programa: d.programa || '', inicio: ini, fim, minutos: N(d.minutos), ...(N(d.m3) > 0 ? { m3: N(d.m3) } : {}) }, exportavel: 'Sim' });
     return true;
   }
   setInterval(() => { if (ligado() && !document.hidden) carregar(false); }, 60000);
@@ -269,16 +270,17 @@
       + (e.regadr_sem_resposta ? ' <span class="pill no">O painel do RegaDR não responde</span>' : '') + '</div>'
       + '<div class="mut" style="font-size:13px">' + (e.modo ? 'Modo: <b>' + esc(MODOS[e.modo] || e.modo) + '</b> · ' : '') + (d.comandos ? 'comandos remotos ligados no Raspberry' : 'só consulta') + (d.versao ? ' · ' + esc(d.versao) : '') + '</div></div>';
     const er = e.em_rega || [];
+    if (e.pausa && e.pausa.desde) h += '<p style="margin:6px 0"><span class="pill av">Rega em pausa no painel desde ' + esc(hhmm(e.pausa.desde)) + '</span></p>';
     h += '<div class="rega-agora">' + (er.length ? '<b>A regar agora:</b> ' + er.map((x) => esc(x.setor) + (x.programa ? ' <span class="mut">(' + esc(x.programa) + ')</span>' : '') + (x.desde ? ' desde ' + esc(hhmm(x.desde)) : '') + (x.fim_previsto ? ' até ' + esc(hhmm(x.fim_previsto)) : '')).join(' · ') : d.estado_em ? 'Nenhum setor a regar.' : '') + '</div>';
     const al = e.alarmes || [];
     if (al.length) h += '<div class="warnbox" style="margin:8px 0"><b>' + al.length + ' alarme(s) pendente(s) no RegaDR</b><br>' + al.slice(0, 5).map((a) => esc(a.data + ' — ' + a.desc)).join('<br>') + (al.length > 5 ? '<br>…' : '') + '</div>';
-    if (podeCmd && !cfgM) h += '<div class="row" style="gap:8px;margin:8px 0"><button class="b d" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="parar">Parar a rega agora</button>' + (e.modo && e.modo !== 'automatico' ? '<button class="b p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="automatico">Repor o modo automático</button>' : '') + '</div>';
+    if (podeCmd && !cfgM) h += '<div class="row" style="gap:8px;margin:8px 0"><button class="b d" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="parar">Parar a rega agora</button>' + (e.modo === 'manual' ? '<button class="b p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="automatico">Repor o modo automático</button>' : '') + '</div>' + (parado(e.modo) ? '<p class="mut" style="font-size:13px;margin:0 0 6px">O painel está desligado (manutenção): o modo automático só se repõe no local.</p>' : '');
     else if (cfgM && d.estado_em && dono) h += '<p class="mut" style="font-size:13px;margin:6px 0">' + (!d.comandos ? 'Comandos remotos desligados no Raspberry (para ligar: <code>sudo bash instalar_agrodr.sh --comandos sim</code>).' : 'Este dispositivo não está autorizado a enviar comandos. <a href="#" data-act="rega-autorizar">Autorizar este dispositivo</a>') + '</p>';
     if (!cfgM) h += '<p style="margin:6px 0"><button class="b s" data-act="rega-abrir" data-d="' + esc(d.id) + '">' + (aberto ? 'Esconder detalhes' : 'Programas e últimos comandos') + '</button></p>';
     if (aberto) {
       const progs = (e.programas || []).filter((p) => (p.tipo || 'rega') === 'rega');
       const DS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
-      if (progs.length && !cfgM) h += '<div class="scroll"><table class="lp-t"><thead><tr><th>Programa</th><th>Hora</th><th>Dias</th><th>Setores</th><th>Duração</th><th></th></tr></thead><tbody>' + progs.map((p) => '<tr><td>' + esc(p.nome) + (p.ativo ? '' : ' <span class="tag">desativado</span>') + '</td><td>' + esc(p.hora) + '</td><td>' + (p.dias || []).map((x, i) => (x ? DS[i] : '·')).join(' ') + '</td><td>' + esc((p.setores || []).join(', ')) + '</td><td>' + esc(p.dur || '') + '</td><td>' + (podeCmd && p.ativo && e.modo === 'automatico' ? '<button class="b s p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="programa" data-p="' + esc(p.nome) + '">Iniciar agora</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
+      if (progs.length && !cfgM) h += '<div class="scroll"><table class="lp-t"><thead><tr><th>Programa</th><th>Hora</th><th>Dias</th><th>Setores</th><th>Duração</th><th></th></tr></thead><tbody>' + progs.map((p) => '<tr><td>' + esc(p.nome) + (p.ativo ? '' : ' <span class="tag">desativado</span>') + (p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now() ? ' <span class="tag">suspenso até ' + esc(new Date(p.suspenso_ate).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + '</span>' : '') + (N(p.repeticoes) > 1 ? ' <span class="tag">' + N(p.repeticoes) + ' regas</span>' : '') + '</td><td>' + esc(p.hora) + '</td><td>' + (p.dias || []).map((x, i) => (x ? DS[i] : '·')).join(' ') + '</td><td>' + esc((p.setores || []).join(', ')) + '</td><td>' + esc(p.dur || '') + '</td><td>' + (podeCmd && p.ativo && e.modo === 'automatico' && !(e.pausa && e.pausa.desde) && !(p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now()) ? '<button class="b s p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="programa" data-p="' + esc(p.nome) + '">Iniciar agora</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
       const setR = e.setores || [];
       if (setR.length && cfgM) {
         const opts = L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));

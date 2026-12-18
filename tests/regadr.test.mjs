@@ -79,3 +79,52 @@ print(json.dumps({'ev': ev, 'resumo': res}))`, { t0, s1: exec('Setor 1', t0), s2
   assert.equal(r.resumo.em_rega.length, 1);
   assert.ok(!JSON.stringify(r).includes('1234'), 'a senha do painel nunca sai');
 });
+
+test('painel 2026-12-18.1: regas registadas pelo painel, nomes da API e pausa', () => {
+  const t0 = Date.parse('2026-12-18T06:00:00Z');
+  const base = { sistemas: [{ id: 1, modo: 'automatico' }], sectors: [{ n: 'Setor 1' }], alarms: [{ data: '18/12/2026 06:10', desc: 'Pressostato acionado', sev: 'critico', estado: 'Ativo' }, { data: '18/12/2026 06:11', desc: 'Depósito baixo', sev: 'aviso', estado: 'Ativo' }],
+    programs: [{ nome: 'Manhã', tipo: 'rega', seq: ['Setor 1'], dias: [1, 1, 1, 1, 1, 1, 1], hora: '06:00', ativo: true, repeticoes: 3, suspensoAte: t0 + 86400000 }] };
+  // rega antiga (já existia quando o agente leu o painel pela primeira vez): não se envia outra vez
+  const antiga = { id: (t0 - 86400000) + '-a', setor: 'Setor 1', programa: 'Manhã', origem: 'programa', inicio: t0 - 86400000, fim: t0 - 86400000 + 600000, seg: 600, m3: 2 };
+  // rega com pausa: o painel guarda 2 registos (antes e depois da pausa), cada um só com o tempo aberto
+  const r1 = { id: t0 + '-a', setor: 'Setor 1', programa: 'Manhã', origem: 'programa', inicio: t0, fim: t0 + 10 * 60000, seg: 600, m3: 1.25 };
+  const r2 = { id: (t0 + 15 * 60000) + '-a', setor: 'Setor 1', programa: 'Manhã', origem: 'programa', inicio: t0 + 15 * 60000, fim: t0 + 25 * 60000, seg: 600, m3: 1.25 };
+  const curta = { id: (t0 + 30 * 60000) + '-a', setor: 'Setor 1', programa: '', origem: 'manual', inicio: t0 + 30 * 60000, fim: t0 + 30 * 60000 + 5000, seg: 5, m3: 0 };
+  // a execução continua no painel (o método antigo daria uma rega a mais): com regasSetores não se usa
+  const execs = [{ tipo: 'programa', nome: 'programa "Manhã"', programaNome: 'Manhã', abertos: ['Setor 1'], inicioPasso: t0 + 15 * 60000, duracaoMs: 20 * 60000 }];
+  const r = py(`
+o = A.Observador(DIR + '/obs.json')
+ev = []
+ev += o.eventos(D['p1'], D['t0'])
+ev += o.eventos(D['p2'], D['t0'] + 26 * 60000)
+ev += o.eventos(D['p2'], D['t0'] + 27 * 60000)
+ev += o.eventos(D['p3'], D['t0'] + 40 * 60000)
+o.gravar()
+o2 = A.Observador(DIR + '/obs.json')
+ev2 = o2.eventos(D['p3'], D['t0'] + 41 * 60000)
+print(json.dumps({'ev': ev, 'ev2': ev2, 'resumo': A.resumir(D['pausa'], D['t0']), 'parado': A.resumir(D['p3'], D['t0'])['modo']}))`, {
+    t0,
+    p1: { ...base, regasSetores: [antiga], execucoes: execs },
+    p2: { ...base, regasSetores: [antiga, r1, r2], execucoes: execs },
+    p3: { ...base, regasSetores: [antiga, r1, r2, curta], execucoes: [], sistemas: [{ id: 1, modo: 'desligado' }] },
+    pausa: { ...base, regasSetores: [], execucoes: execs, funcionamento: { pausaRega: { desde: t0 + 10 * 60000 } } },
+  });
+  const regas = r.ev.filter((e) => e.tipo === 'rega');
+  assert.equal(regas.length, 2, 'só as 2 partes novas; a antiga e a de 5 s ficam de fora; sem duplicados');
+  assert.deepEqual(regas.map((e) => e.dados.minutos), [10, 10]);
+  assert.deepEqual(regas.map((e) => e.dados.m3), [1.25, 1.25]);
+  assert.equal(Date.parse(regas[0].dados.inicio), t0);
+  assert.equal(Date.parse(regas[1].dados.fim), t0 + 25 * 60000);
+  assert.ok(regas.every((e) => e.chave.length >= 1 && e.chave.length <= 120));
+  assert.notEqual(regas[0].chave, regas[1].chave);
+  assert.equal(r.ev2.filter((e) => e.tipo === 'rega').length, 0, 'depois de reiniciar o agente não repete regas');
+  const modo = r.ev.filter((e) => e.tipo === 'modo');
+  assert.equal(modo.length, 1);
+  assert.deepEqual(modo[0].dados, { de: 'automatico', para: 'paragem' }, 'INTEGRACAO.md: modo paragem');
+  assert.equal(r.parado, 'paragem');
+  assert.deepEqual(r.ev.filter((e) => e.tipo === 'alarme').map((e) => e.dados.sev).sort(), ['alta', 'media'], 'INTEGRACAO.md: gravidade alta / media');
+  assert.deepEqual(r.resumo.alarmes.map((a) => a.sev), ['alta', 'media']);
+  assert.equal(Date.parse(r.resumo.pausa.desde), t0 + 10 * 60000);
+  assert.equal(r.resumo.programas[0].repeticoes, 3);
+  assert.equal(Date.parse(r.resumo.programas[0].suspenso_ate), t0 + 86400000);
+});
