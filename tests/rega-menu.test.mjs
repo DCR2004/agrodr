@@ -1,5 +1,6 @@
-// Menu Rega com um RegaDR ligado (agrodr-rega.js), sem navegador: pausa da rega, programas suspensos,
-// rega pulsada, modo «paragem» da API (INTEGRACAO.md), e o volume (m³) de cada rega no caderno de campo.
+// Menu Rega (agrodr-rega.js), sem navegador: com um RegaDR (API 2) o AgroDR só gere programas (sem botões de
+// comando); noutros sistemas, pausa, programas suspensos, rega pulsada e modo «paragem»; o volume (m³) de cada
+// rega no caderno de campo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -31,44 +32,57 @@ function carregarModulo(eventos) {
 
 const agora = Date.now();
 const iso = (ms) => new Date(ms).toISOString();
-const disp = (estado) => ({ id: 'd1', nome: 'RegaDR', tipo: 'regadr', comandos: true, chaves: [{ id: 'k1' }], estado_em: iso(agora - 30000), versao: 'agrodr-ligacao 1.1.0', estado });
+const disp = (estado, tipo) => ({ id: 'd1', nome: 'RegaDR', tipo: tipo || 'regadr', comandos: true, chaves: [{ id: 'k1' }], estado_em: iso(agora - 30000), versao: 'agrodr-ligacao 1.1.0', estado });
 const prog = (extra) => ({ nome: 'Manhã', tipo: 'rega', hora: '06:00', dias: [1, 1, 1, 1, 1, 1, 1], setores: ['Setor 1'], dur: '20 min', ativo: true, ...extra });
-const menu = (R, AG, estado) => {
-  Object.assign(R.ST, { disp: [disp(estado)], carregado: Date.now(), papel: 'dono', chave: { id: 'k1', nome: 'teste' }, aberto: 'd1', erro: '' });
+const menu = (R, AG, estado, tipo) => {
+  Object.assign(R.ST, { disp: [disp(estado, tipo)], carregado: Date.now(), papel: 'dono', chave: { id: 'k1', nome: 'teste' }, aberto: 'd1', erro: '' });
   return AG.RENDER.rega({}).h;
 };
 
-test('menu Rega: pausa, programa suspenso, rega pulsada e «Iniciar agora» só quando o painel o aceita', () => {
+test('menu Rega, outros sistemas (Agrónic): pausa, programa suspenso, rega pulsada e «Iniciar agora» só quando o sistema o aceita', () => {
   const { AG, R } = carregarModulo([]);
-  const normal = menu(R, AG, { modo: 'automatico', programas: [prog({ repeticoes: 3 })], em_rega: [] });
+  const m = (estado) => menu(R, AG, estado, 'agronic');
+  const normal = m({ modo: 'automatico', programas: [prog({ repeticoes: 3 })], em_rega: [] });
   assert.match(normal, /3 regas/);
   assert.match(normal, /data-a="programa" data-p="Manhã"/, 'em automático, sem pausa nem suspensão, pode iniciar');
   assert.doesNotMatch(normal, /Rega em pausa/);
   assert.doesNotMatch(normal, /data-a="automatico"/, 'em automático não mostra «Repor o modo automático»');
-
-  const suspenso = menu(R, AG, { modo: 'automatico', programas: [prog({ suspenso_ate: iso(agora + 3600000) })] });
+  const suspenso = m({ modo: 'automatico', programas: [prog({ suspenso_ate: iso(agora + 3600000) })] });
   assert.match(suspenso, /suspenso até/);
   assert.doesNotMatch(suspenso, /data-a="programa"/, 'programa suspenso: sem «Iniciar agora»');
-  const suspensoPassado = menu(R, AG, { modo: 'automatico', programas: [prog({ suspenso_ate: iso(agora - 60000) })] });
+  const suspensoPassado = m({ modo: 'automatico', programas: [prog({ suspenso_ate: iso(agora - 60000) })] });
   assert.doesNotMatch(suspensoPassado, /suspenso até/);
   assert.match(suspensoPassado, /data-a="programa"/);
-
-  const pausa = menu(R, AG, { modo: 'automatico', programas: [prog()], pausa: { desde: '2026-12-18T06:10:00+00:00' } });
+  const pausa = m({ modo: 'automatico', programas: [prog()], pausa: { desde: '2026-12-18T06:10:00+00:00' } });
   assert.match(pausa, /Rega em pausa no painel desde 06:10/);
   assert.doesNotMatch(pausa, /data-a="programa"/, 'rega em pausa: sem «Iniciar agora»');
-
-  const manual = menu(R, AG, { modo: 'manual', programas: [prog()] });
+  const manual = m({ modo: 'manual', programas: [prog()] });
   assert.match(manual, /Modo: <b>Manual/);
   assert.match(manual, /data-a="automatico"/, 'em manual pode repor o automático');
   assert.doesNotMatch(manual, /data-a="programa"/);
-
-  for (const m of ['paragem', 'desligado']) {
-    const parado = menu(R, AG, { modo: m, programas: [prog()] });
-    assert.match(parado, /Modo: <b>Desligado \(manutenção\)/, m);
-    assert.doesNotMatch(parado, /data-a="automatico"/, m + ': o automático só se repõe no local');
+  for (const md of ['paragem', 'desligado']) {
+    const parado = m({ modo: md, programas: [prog()] });
+    assert.match(parado, /Modo: <b>Desligado \(manutenção\)/, md);
+    assert.doesNotMatch(parado, /data-a="automatico"/, md + ': o automático só se repõe no local');
     assert.match(parado, /só se repõe no local/);
     assert.match(parado, /data-a="parar"/);
   }
+});
+
+test('menu Rega, RegaDR (API 2): o AgroDR só gere programas — sem parar, repor o automático nem iniciar', () => {
+  const { AG, R } = carregarModulo([]);
+  const def = { nome: 'Manhã', ativo: true, dias: [true, false, true, false, true, false, false], hora: '06:30', duracao_min: 90, execucao: 'sequencial', setores: ['Setor 1', 'Setor 2'], bombas: ['Furo'], sem_bomba: false, fertirrega: { depositos: [], modo: 'simultaneo' }, repeticoes: 2, pausa_min: 30, limpar_filtros_no_fim: false };
+  for (const modo of ['automatico', 'manual', 'paragem']) {
+    const h = menu(R, AG, { api: 2, modo, programas: [{ nome: 'Manhã', tipo: 'rega', versao: 'v1', gerivel: true, def }], catalogo: {} }, 'regadr');
+    assert.doesNotMatch(h, /data-act="rega-cmd"/, modo + ': nenhum botão de comando');
+    assert.match(h, /<td>06:30<\/td>/, 'hora lida da definição do programa');
+    assert.match(h, /S · Q · S · ·/, 'dias lidos da definição');
+    assert.match(h, /Setor 1, Setor 2/);
+    assert.match(h, /1 h 30 min/);
+    assert.match(h, /2 regas/);
+  }
+  const desat = menu(R, AG, { api: 2, modo: 'automatico', programas: [{ nome: 'Manhã', tipo: 'rega', versao: 'v1', gerivel: true, def: { ...def, ativo: false } }] }, 'regadr');
+  assert.match(desat, /desativado/);
 });
 
 test('cada rega do RegaDR entra no caderno de campo com o volume', async () => {
