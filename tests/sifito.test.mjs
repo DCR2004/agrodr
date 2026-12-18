@@ -61,3 +61,12 @@ test('verificar dose, número de aplicações, alvo e cultura', () => {
   assert.ok(SF.verificar(us, 'Ameixeira', { ha: max, un }, 1, '2026-01-01', 'alvo que não existe').av.some((a) => /não consta/.test(a)));
   assert.ok(SF.verificar(us, 'Ameixeira', { ha: max, un }, 1, '2099-01-01').av.some((a) => /prazo de utilização/.test(a)));
 });
+test('resumo para os filtros: locais, usos menores, maior IS e produtos por alvo', () => {
+  const cat = SF.compactar(amostra.produtos, amostra.usos);
+  assert.equal(cat.alvos.length, cat.inimigos.length);
+  cat.produtos.forEach((p) => { assert.match(p.al, /^[AIP]*$/); assert.ok(p.um === 0 || p.um === 1); assert.ok(typeof p.ism === 'number'); });
+  const comIS = cat.produtos.find((p) => p.ism > 0);
+  if (comIS) { const us = SF.expandir(cat.usos[comIS.k]); assert.equal(comIS.ism, Math.max(...us.map((u) => Number(u.is_dias) || 0))); }
+  const i = cat.alvos.findIndex((a) => a.length);
+  if (i >= 0) { const k = cat.alvos[i][0]; assert.ok(SF.expandir(cat.usos[k]).some((u) => u.inimigo === cat.inimigos[i])); }
+});

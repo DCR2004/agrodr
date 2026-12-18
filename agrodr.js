@@ -48,7 +48,7 @@
   function paginar() {
     const por = () => Number(AG.ls.get('por_pag')) || 10;
     [...document.querySelectorAll('#view table:not(.reg):not(.gantt):not(.lp-t)')].forEach((t, ti) => {
-      if (t.closest('dialog') || t.dataset.pag) return;
+      if (t.closest('dialog') || t.dataset.pag || t.dataset.semPag) return;
       const linhas = [...t.querySelectorAll(':scope > tbody > tr')];
       if (linhas.length <= 10) return;
       t.dataset.pag = '1';

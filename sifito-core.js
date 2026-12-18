@@ -52,6 +52,7 @@
     const nomesC = Object.keys(culturas).sort((a, b) => a.localeCompare(b, 'pt'));
     const usos = {};
     Object.entries(porProduto).forEach(([k, g]) => { const P = produtos[k]; usos[k] = { k, info: { desc: P.desc, cl: P.cl, fr: P.fr, aut: P.aut, lc: P.lc }, dic: g.dic, usos: g.usos }; });
+    const alvos = SF.resumir(lista, usos, Object.keys(inimigos).sort((a, b) => a.localeCompare(b, 'pt')));
     lista.forEach((p) => { if (!usos[p.k]) usos[p.k] = { k: p.k, info: { desc: p.desc, cl: p.cl, fr: p.fr, aut: p.aut, lc: p.lc }, dic: [], usos: [] }; delete p.desc; delete p.cl; delete p.fr; delete p.aut; });
     return {
       meta: { fonte: SF.FONTE, atualizado: agora || new Date().toISOString(), produtos: lista.length, usos: usosBrutos.length, culturas: nomesC.length, campos_uso: ['cultura', 'inimigo', 'dose', 'concentracao', 'volume_calda', 'max_aplicacoes', 'is_ir', 'epoca', 'tecnica', 'condicoes', 'ar_livre_protegido', 'uso_menor', 'limite_utilizacao', 'situacao_particular', 'nome_cientifico_inimigo'] },
@@ -59,7 +60,21 @@
       culturas: { nomes: nomesC, produtos: nomesC.map((c) => [...culturas[c]].sort()) },
       inimigos: Object.keys(inimigos).sort((a, b) => a.localeCompare(b, 'pt')),
       usos,
+      alvos,
     };
+  };
+  // Resumo de cada produto para os filtros do catálogo (sem ler os usos um a um):
+  // al = locais ('A' ar livre, 'P' protegido, 'I' interior), um = tem usos menores, ism = maior IS (dias);
+  // devolve, para cada inimigo (pela ordem de inimigos.json), a lista de produtos autorizados contra ele.
+  SF.resumir = (lista, usos, inimigos) => {
+    const ixI = new Map(inimigos.map((n, i) => [n, i])), alvos = inimigos.map(() => []);
+    lista.forEach((p) => {
+      const f = usos[p.k]; if (!f) return; const loc = new Set(); let um = 0, ism = 0; const vi = new Set();
+      (f.usos || []).forEach((u) => { String(u[10] || '').split('+').forEach((x) => { x = x.trim(); if (/^[API]$/.test(x)) loc.add(x); }); if (u[11]) um = 1; const d = SF.isDias(u[6]); if (d !== '' && d > ism) ism = d; const nm = u[1] >= 0 ? f.dic[u[1]] : ''; if (nm && ixI.has(nm)) vi.add(ixI.get(nm)); });
+      p.al = [...loc].sort().join(''); p.um = um; p.ism = ism;
+      vi.forEach((i) => alvos[i].push(p.k));
+    });
+    return alvos;
   };
 
   // Expande um ficheiro de usos de um produto em objetos legíveis.

@@ -44,6 +44,15 @@ async function tudo(rota) {
 const ler = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 const gravar = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o)); };
 
+// --resumo: só acrescenta o resumo dos filtros (locais, usos menores, IS, alvos) ao catálogo já gravado.
+if (process.argv[2] === '--resumo') {
+  const lista = ler(path.join(DEST, 'produtos.json')), inim = ler(path.join(DEST, 'inimigos.json')) || [];
+  const usosK = {}; for (const p of lista) { const f = ler(path.join(DEST, 'u', p.k.replace(/[^A-Za-z0-9_-]/g, '_') + '.json')); if (f) usosK[p.k] = f; }
+  const alvos = SF.resumir(lista, usosK, inim);
+  gravar(path.join(DEST, 'produtos.json'), lista); gravar(path.join(DEST, 'alvos.json'), alvos);
+  console.log('Resumo gravado: ' + lista.length + ' produtos, ' + alvos.filter((a) => a.length).length + ' alvos.');
+  process.exit(0);
+}
 let produtos, usos;
 if (process.argv[2]) { const x = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')); produtos = x.produtos; usos = x.usos; }
 else { produtos = await tudo(SF.PRODUTOS); usos = await tudo(SF.USOS); }
@@ -55,7 +64,7 @@ if (antes && !process.argv[2] && (cat.meta.produtos < antes.produtos * 0.6 || ca
   process.exit(1);
 }
 const hash = createHash('sha256').update(JSON.stringify([cat.produtos, cat.culturas, cat.usos])).digest('hex').slice(0, 16);
-if (antes && antes.hash === hash) { console.log('Catálogo sem alterações desde ' + antes.atualizado + '.'); process.exit(0); }
+if (antes && antes.hash === hash && fs.existsSync(path.join(DEST, 'alvos.json'))) { console.log('Catálogo sem alterações desde ' + antes.atualizado + '.'); process.exit(0); }
 
 const dirU = path.join(DEST, 'u');
 fs.mkdirSync(dirU, { recursive: true });
@@ -66,5 +75,6 @@ for (const f of fs.readdirSync(dirU)) if (!ficam.has(f)) fs.unlinkSync(path.join
 gravar(path.join(DEST, 'produtos.json'), cat.produtos);
 gravar(path.join(DEST, 'culturas.json'), cat.culturas);
 gravar(path.join(DEST, 'inimigos.json'), cat.inimigos);
+gravar(path.join(DEST, 'alvos.json'), cat.alvos);
 gravar(path.join(DEST, 'meta.json'), { ...cat.meta, hash });
 console.log(`Gravado: ${cat.meta.produtos} produtos, ${cat.meta.usos} usos, ${cat.meta.culturas} culturas.`);

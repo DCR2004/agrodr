@@ -59,38 +59,99 @@
   // Usados pelo formulário de pulverização (agrodr-prod.js).
   Object.assign(AG, { sifAdicionar, sifUsos, sifCarregar, sifUnidade: unProd, cultSub: (s) => cultSub(s) });
 
+  // Filtros do catálogo: os mesmos do programa de referência (catálogo, subtipo, fabricante, uso, cultura, onde usar, causa,
+  // intervalo de segurança, substância ativa, pesquisa, datas-limite de utilização e de venda, usos menores, produtos em stock).
+  const SFIL = { fab: '', sa: '', uso: '', local: '', alvo: '', isOp: '<', isV: '', luOp: '>=', luD: '', lcOp: '>=', lcD: '', um: false, stock: false, por: 10, aberto: ls.get('sif_fil_aberto') !== false };
+  AG.SFIL = SFIL;
+  const sifAlvos = () => { if (SIF.alvos || SIF.alvosA) return; SIF.alvosA = fetch(sifBase() + 'alvos.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).then((a) => { SIF.alvos = a; SIF.inim = null; render(); }, () => { SIF.alvos = []; }); };
+  const sifInim = () => { if (SIF.inim || SIF.inimA) return; SIF.inimA = fetch(sifBase() + 'inimigos.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).then((a) => { SIF.inim = a; render(); }, () => { SIF.inim = []; }); };
+  const subst = (p) => String(p.sa || '').split(/\s*\+\s*|;\s*/).map((x) => x.trim()).filter(Boolean);
+  const teores = (p) => { const s = subst(p), t = String(p.teor || '').split(/\s*\+\s*|;\s*/); return s.map((x, i) => [x, t[i] || '']); };
+  const cmp = (op, a, b) => (op === '<' ? a < b : op === '>' ? a > b : op === '<=' ? a <= b : op === '>=' ? a >= b : a === b);
+  const dmy = (d) => (d ? String(d).split('-').reverse().join('-') : '');
+  const optL = (id, lst, v, todos) => '<select id="' + id + '"><option value="">' + (todos || 'Todos') + '</option>' + lst.map((x) => { const [k, t] = Array.isArray(x) ? x : [x, x]; return '<option value="' + esc(k) + '"' + (String(v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>';
   RENDER.sifito = () => {
     if (SIF.estado === 'por carregar') sifCarregar();
     const h = hoje();
     const ctl = '<a class="b" href="https://sifito.dgav.pt/divulgacao/produtos" target="_blank" rel="noopener" style="display:inline-flex;align-items:center">Abrir o SIFITO</a>';
-    if (SIF.estado !== 'pronto') return { t: 'Catálogo SIFITO', s: 'Produtos fitofarmacêuticos autorizados em Portugal (DGAV)', ctl, h: '<div class="card">' + (SIF.estado === 'erro' ? '<p class="neg">Não foi possível ler o catálogo: ' + esc(SIF.erro) + '.</p><p class="mut">' + (AG.eAdmin && AG.eAdmin() ? 'O catálogo é descarregado do SIFITO todas as semanas pela ação automática «Catálogo SIFITO» do repositório e publicado com a aplicação. ' : 'O catálogo da DGAV é atualizado todas as semanas. ') + '' + (AG.eAdmin && AG.eAdmin() ? 'Se acabou de instalar, corra essa ação uma vez no separador Actions do GitHub.' : 'Peça ao administrador para atualizar o catálogo.') + '</p><button class="b" data-act="sif-tentar">Tentar de novo</button>' : '<p class="mut">A carregar o catálogo…</p>') + '</div>' };
+    if (SIF.estado !== 'pronto') return { t: 'Catálogo SIFITO', s: 'Produtos fitofarmacêuticos autorizados em Portugal (DGAV)', ctl, h: '<div class="card">' + (SIF.estado === 'erro' ? '<p class="neg">Não foi possível ler o catálogo: ' + esc(SIF.erro) + '.</p><p class="mut">' + (AG.eAdmin && AG.eAdmin() ? 'O catálogo é descarregado do SIFITO todas as semanas por uma tarefa automática e publicado com a aplicação. Se acabou de instalar, aguarde a primeira atualização.' : 'O catálogo da DGAV é atualizado todas as semanas. Peça ao administrador para atualizar o catálogo.') + '</p><button class="b" data-act="sif-tentar">Tentar outra vez</button>' : '<p class="mut">A carregar o catálogo da DGAV…</p>') + '</div>' };
+    if (SFIL.alvo) sifAlvos();
+    if (SFIL.aberto) sifInim();
     const cults = cultExp();
     let lista = SIF.produtos;
     const dE = SIF.dataEst || h;
     if (SIF.estF) lista = lista.filter((p) => SF.estado(p, dE).c === SIF.estF);
     if (SIF.cult) { const ks = new Set(SF.compat(SIF.cult).flatMap((c) => [...(SIF.porCult.get(c) || [])])); lista = lista.filter((p) => ks.has(p.k)); }
-    if (SIF.func) lista = lista.filter((p) => SF.norm(p.func).includes(SF.norm(SIF.func)));
-    if (SIF.q) { const q = SF.norm(SIF.q); lista = lista.filter((p) => SF.norm(p.n + ' ' + p.sa + ' ' + p.num + ' ' + p.tit).includes(q)); }
+    if (SIF.func) lista = lista.filter((p) => SF.norm(p.func) === SF.norm(SIF.func) || (SIF.func.length < 14 && SF.norm(p.func).includes(SF.norm(SIF.func))));
+    if (SFIL.fab) lista = lista.filter((p) => p.tit === SFIL.fab);
+    if (SFIL.sa) lista = lista.filter((p) => subst(p).includes(SFIL.sa));
+    if (SFIL.uso === 'mpb') lista = lista.filter((p) => p.mpb); else if (SFIL.uso === 'br') lista = lista.filter((p) => p.br); else if (SFIL.uso === 'cs') lista = lista.filter((p) => p.cs);
+    if (SFIL.local) lista = lista.filter((p) => String(p.al || '').includes(SFIL.local));
+    if (SFIL.alvo && SIF.alvos && SIF.inim) { const i = SIF.inim.indexOf(SFIL.alvo), ks = new Set(i >= 0 ? SIF.alvos[i] || [] : []); lista = lista.filter((p) => ks.has(p.k)); }
+    if (SFIL.isV !== '') lista = lista.filter((p) => p.ism != null && cmp(SFIL.isOp, N(p.ism), N(SFIL.isV)));
+    if (SFIL.luD) lista = lista.filter((p) => { const u = SF.limites(p).uso; return u && cmp(SFIL.luOp, u, SFIL.luD); });
+    if (SFIL.lcD) lista = lista.filter((p) => { const u = SF.limites(p).venda; return u && cmp(SFIL.lcOp, u, SFIL.lcD); });
+    if (SFIL.um) lista = lista.filter((p) => p.um);
     const meus = new Map(L('prod').filter((x) => x.sifito_k).map((x) => [x.sifito_k, x]));
-    const POR = 60, pag = Math.min(SIF.pag, Math.max(0, Math.ceil(lista.length / POR) - 1));
-    const funcs = ['Inseticida', 'Acaricida', 'Fungicida', 'Herbicida', 'Nematodicida', 'Moluscicida', 'Regulador de crescimento', 'Rodenticida'];
+    if (SFIL.stock) { const st = typeof C !== 'undefined' ? C.stock(AG.S()) : {}; lista = lista.filter((p) => { const m = meus.get(p.k); const r = m && st[m.id]; return r && r.ent - r.sai > 0; }); }
+    if (SIF.q) { const q = SF.norm(SIF.q); lista = lista.filter((p) => SF.norm(p.n + ' ' + p.sa + ' ' + p.num + ' ' + p.t + p.num + ' ' + p.tit).includes(q)); }
+    const POR = SFIL.por || 10, pag = Math.min(SIF.pag, Math.max(0, Math.ceil(lista.length / POR) - 1));
+    const vis = lista.slice(pag * POR, pag * POR + POR);
+    // com cultura escolhida, os usos (alvo, IS, dose, concentração, restrições) aparecem em cada produto, como no programa de referência
+    const cs = SIF.cult ? SF.compat(SIF.cult).map(SF.norm) : null;
+    if (cs) { const falta = vis.filter((p) => !SIF.usos[p.k]); if (falta.length && !SIF.aCarregar) { SIF.aCarregar = Promise.all(falta.map((p) => sifUsos(p.k).catch(() => null))).then(() => { SIF.aCarregar = null; render(); }); } }
+    const usosCel = (p) => {
+      if (!cs) return '<td colspan="5" class="sif-sel"><i>Selecione a cultura nos filtros para ver alvos, IS, doses e restrições</i></td>';
+      const U = SIF.usos[p.k]; if (!U) return '<td colspan="5" class="mut">A carregar…</td>';
+      let us = U.usos.filter((u) => cs.includes(SF.norm(u.cultura))); if (SFIL.alvo) us = us.filter((u) => u.inimigo === SFIL.alvo); if (SFIL.local) us = us.filter((u) => u.local.includes({ A: 'ar livre', P: 'protegido', I: 'interior' }[SFIL.local]));
+      if (!us.length) return '<td colspan="5" class="mut">Sem usos com estes filtros</td>';
+      const ver = us.slice(0, 4);
+      return '<td colspan="5" class="sif-usos">' + ver.map((u) => '<div class="sif-uso"><div class="su-a"><b>' + esc(u.inimigo || '—') + '</b>' + (u.inimigo_cient ? '<i>' + esc(u.inimigo_cient) + '</i>' : '') + (u.cultura && SF.norm(u.cultura) !== SF.norm(SIF.cult) ? '<span class="tag">' + esc(u.cultura) + '</span>' : '') + '</div><div class="su-n"><span>IS</span><b>' + esc(u.is_dias !== '' ? u.is_dias + ' d' : (u.is_ir || '—')) + '</b></div><div class="su-n"><span>Dose</span><b>' + esc(String(u.dose || '—').replace(/^-\s*/, 'até ')) + '</b></div><div class="su-n"><span>Concentração</span><b>' + esc(String(u.concentracao || '—').replace(/^-\s*/, 'até ')) + '</b></div><div class="su-r">' + [u.max_aplic ? 'Máx. aplicações / intervalo: ' + u.max_aplic : '', u.calda ? 'Calda: ' + u.calda : '', u.local ? u.local.charAt(0).toUpperCase() + u.local.slice(1) : '', u.uso_menor ? 'Uso menor' : '', u.tecnica, u.epoca, u.condicoes, u.lim_util ? 'Usar até ' + dmy(u.lim_util) : ''].filter(Boolean).map((x) => '<span>' + esc(x) + '</span>').join('') + '</div></div>').join('') + (us.length > ver.length ? '<button class="b s" data-act="sif-ver" data-k="' + esc(p.k) + '">Ver os ' + us.length + ' usos</button>' : '') + '</td>';
+    };
+    const nAtivos = [SIF.cult, SIF.func, SFIL.fab, SFIL.sa, SFIL.uso, SFIL.local, SFIL.alvo, SFIL.isV, SFIL.luD, SFIL.lcD, SFIL.um, SFIL.stock, SIF.estF, SIF.dataEst].filter((x) => x !== '' && x !== false && x != null).length;
+    const funcs = [...new Set(SIF.produtos.map((p) => p.func).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+    const fabs = [...new Set(SIF.produtos.map((p) => p.tit).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+    const sas = [...new Set(SIF.produtos.flatMap(subst))].sort((a, b) => a.localeCompare(b, 'pt'));
+    const filtros = '<div class="sif-fil"' + (SFIL.aberto ? '' : ' hidden') + '>'
+      + '<label class="lbl">Cultura<input id="sif-cult" list="sifito-culturas" value="' + esc(SIF.cult) + '" placeholder="Todas"></label>'
+      + '<label class="lbl">Subtipo de produto' + optL('sif-func', funcs, SIF.func) + '</label>'
+      + '<label class="lbl">Fabricante / titular' + optL('sif-fab', fabs, SFIL.fab) + '</label>'
+      + '<label class="lbl">Uso' + optL('sif-uso', [['mpb', 'Agricultura biológica (MPB)'], ['br', 'Baixo risco'], ['cs', 'Candidato a substituição']], SFIL.uso) + '</label>'
+      + '<label class="lbl">Onde usar' + optL('sif-local', [['A', 'Ar livre'], ['P', 'Estufa / protegido'], ['I', 'Interior']], SFIL.local) + '</label>'
+      + '<label class="lbl">Causa (praga, doença ou infestante)<input id="sif-alvo" list="sifito-alvos" value="' + esc(SFIL.alvo) + '" placeholder="Todas"></label>'
+      + '<label class="lbl">Substância ativa' + optL('sif-sa', sas, SFIL.sa, 'Todas') + '</label>'
+      + '<div class="lbl">Intervalo de segurança (dias)<div class="sif-op"><select id="sif-isop">' + [['<', 'Menor que'], ['>', 'Maior que'], ['=', 'Igual a']].map(([k, t]) => '<option value="' + esc(k) + '"' + (SFIL.isOp === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select><input id="sif-isv" type="number" min="0" value="' + esc(SFIL.isV) + '" placeholder="dias"></div></div>'
+      + '<div class="lbl">Data-limite para utilização<div class="sif-op"><select id="sif-luop"><option value=">="' + (SFIL.luOp === '>=' ? ' selected' : '') + '>A partir de</option><option value="<"' + (SFIL.luOp === '<' ? ' selected' : '') + '>Antes de</option></select><input id="sif-lud" type="date" value="' + esc(SFIL.luD) + '"></div></div>'
+      + '<div class="lbl">Data-limite para comercialização<div class="sif-op"><select id="sif-lcop"><option value=">="' + (SFIL.lcOp === '>=' ? ' selected' : '') + '>A partir de</option><option value="<"' + (SFIL.lcOp === '<' ? ' selected' : '') + '>Antes de</option></select><input id="sif-lcd" type="date" value="' + esc(SFIL.lcD) + '"></div></div>'
+      + '<label class="lbl">Situação na data<input id="sif-data" type="date" value="' + esc(SIF.dataEst) + '"></label>'
+      + '<label class="lbl">Situação<select id="sif-est"><option value="">Todas</option>' + SF.ESTADOS.map(([k, t]) => '<option value="' + k + '"' + (SIF.estF === k ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label>'
+      + '<div class="sif-chk"><label class="ck"><input type="checkbox" id="sif-um"' + (SFIL.um ? ' checked' : '') + '> Usos menores</label><label class="ck"><input type="checkbox" id="sif-stock"' + (SFIL.stock ? ' checked' : '') + '> Produtos em stock</label>' + (nAtivos ? '<button class="b s" data-act="sif-limpar">Limpar filtros</button>' : '') + '</div>'
+      + (SIF.inim ? '<datalist id="sifito-alvos">' + SIF.inim.filter((x) => x && x !== '-').map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' : '')
+      + '</div>';
+    const cnt = { autorizado: 0, escoamento: 0, proibido: 0 }; SIF.produtos.forEach((p) => { cnt[SF.estado(p, dE).c]++; });
+    const linha = (p) => {
+      const L0 = SF.limites(p), e = SF.estado(p, dE), cor = { autorizado: 'ok', escoamento: 'warn', proibido: 'bad' }[e.c];
+      return '<tr class="reg-l"><td class="ac"><div class="kebab"><button class="b s ic" data-act="atv-menu" aria-label="Opções do produto" aria-haspopup="menu">⋮</button><div class="dropmenu" hidden role="menu"><button data-act="sif-ver" data-k="' + esc(p.k) + '">Ver todos os usos</button><button data-act="sif-add" data-k="' + esc(p.k) + '">' + (meus.has(p.k) ? 'Atualizar a ficha do produto' : 'Adicionar aos meus produtos') + '</button></div></div></td>'
+        + '<td><b>' + esc(p.n) + '</b><div class="mut" style="font-size:12.5px">' + esc(p.tit) + '</div>' + (p.br ? '<span class="tag">baixo risco</span>' : '') + (p.mpb ? '<span class="tag">MPB</span>' : '') + (p.cs ? '<span class="tag">candidato a substituição</span>' : '') + (meus.has(p.k) ? '<span class="tag pos">nos seus produtos</span>' : '') + '<div class="sif-bts"><button class="b s" data-act="sif-ver" data-k="' + esc(p.k) + '">Usos</button><button class="b s p" data-act="sif-add" data-k="' + esc(p.k) + '">' + (meus.has(p.k) ? 'Atualizar ficha' : 'Abrir ficha') + '</button></div></td>'
+        + '<td class="sif-av"><b>' + esc(p.t + ' ' + p.num) + '</b> <span class="sif-dot ' + cor + '" title="' + esc(e.t) + '"></span><div>Uso <b>' + esc(dmy(L0.uso)) + '</b></div><div>Venda <b>' + esc(dmy(L0.venda)) + '</b></div><span class="pill ' + cor + '">' + esc(e.t) + '</span></td>'
+        + '<td><b>' + esc(p.func || '—') + '</b></td>'
+        + '<td><b>' + esc(p.f || '') + '</b><div class="sif-sa">' + teores(p).map(([s, t]) => '<span class="tag">' + esc(s) + (t ? ': ' + esc(t) : '') + '</span>').join('') + '</div>' + (p.util ? '<div class="mut" style="font-size:12px">' + esc(p.util) + '</div>' : '') + '</td>'
+        + usosCel(p) + '</tr>';
+    };
     const det = SIF.sel ? detalhe(SIF.sel, h) : '';
+    const totPag = Math.max(1, Math.ceil(lista.length / POR));
+    const nav = '<div class="pag-nav"><label>Mostrar <select id="sif-por" aria-label="Produtos por página">' + [10, 25, 50, 100].map((n) => '<option' + (n === POR ? ' selected' : '') + '>' + n + '</option>').join('') + '</select> por página</label><span class="pag-bt"><button class="b s" data-act="sif-pag" data-v="' + (pag - 1) + '"' + (pag ? '' : ' disabled') + '>‹</button>' + (lista.length ? (pag * POR + 1) + '–' + Math.min(lista.length, pag * POR + POR) : '0') + ' de ' + fmt0.format(lista.length) + '<button class="b s" data-act="sif-pag" data-v="' + (pag + 1) + '"' + (pag + 1 < totPag ? '' : ' disabled') + '>›</button></span></div>';
     return {
-      t: 'Catálogo SIFITO', s: fmt0.format(SIF.meta.produtos) + ' produtos e ' + fmt0.format(SIF.meta.usos) + ' usos autorizados · atualizado do SIFITO a ' + String(SIF.meta.atualizado).slice(0, 10).split('-').reverse().join('/'), ctl,
-      h: det + '<div class="card"><div class="row" style="gap:10px;align-items:flex-end">'
-        + '<label style="flex:2;min-width:220px">Procurar (nome, substância, n.º, titular)<input id="sif-q" type="search" value="' + esc(SIF.q) + '" placeholder="ex.: cobre, captana, 1860"></label>'
-        + '<label style="flex:1;min-width:180px">Cultura<input id="sif-cult" list="sifito-culturas" value="' + esc(SIF.cult) + '" placeholder="todas"></label>'
-        + '<label style="flex:1;min-width:160px">Função<select id="sif-func"><option value="">todas</option>' + funcs.map((f) => '<option' + (SIF.func === f ? ' selected' : '') + '>' + f + '</option>').join('') + '</select></label>'
-        + '<label style="flex:none;min-width:150px">Situação na data<input id="sif-data" type="date" value="' + esc(dE) + '"></label>'
-        + '<label style="flex:1;min-width:210px">Situação<select id="sif-est"><option value="">Todas</option>' + SF.ESTADOS.map(([k, t]) => '<option value="' + k + '"' + (SIF.estF === k ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label></div>'
-        + (() => { const cnt = { autorizado: 0, escoamento: 0, proibido: 0 }; SIF.produtos.forEach((p) => { cnt[SF.estado(p, dE).c]++; }); return '<p class="mut" style="font-size:13px;margin:8px 0 0">A ' + esc(dE.split('-').reverse().join('/')) + ': <span class="pill ok">' + fmt0.format(cnt.autorizado) + ' autorizados</span> <span class="pill warn">' + fmt0.format(cnt.escoamento) + ' só para aplicar</span> <span class="pill bad">' + fmt0.format(cnt.proibido) + ' proibidos</span>. Venda permitida até à data-limite de comercialização; aplicação até à data-limite de utilização.</p>'; })()
-        + (cults.length ? '<div class="chips" style="margin-top:10px"><span class="mut" style="font-size:14px">As suas culturas:</span>' + cults.map((c) => '<button class="chip ' + (SIF.cult === c ? 'on' : '') + '" data-act="sif-cult" data-v="' + esc(c) + '">' + esc(c) + '</button>').join('') + (SIF.cult ? '<button class="chip" data-act="sif-cult" data-v="">Todas</button>' : '') + '</div>' : '')
-        + '</div><div class="card"><h2>' + fmt0.format(lista.length) + ' produtos' + (SIF.cult ? ' autorizados em ' + esc(SIF.cult) + (SF.compat(SIF.cult).length > 1 ? ' (inclui ' + esc(SF.compat(SIF.cult).slice(1).join(', ')) + ')' : '') : '') + '</h2>'
-        + (lista.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Substância ativa</th><th>Função</th><th>Titular</th><th>N.º</th><th>Venda até</th><th>Aplicar até</th><th>Situação</th><th class="n">Culturas</th><th></th></tr></thead><tbody>'
-          + lista.slice(pag * POR, pag * POR + POR).map((p) => '<tr><td><b>' + esc(p.n) + '</b>' + (p.br ? ' <span class="tag">baixo risco</span>' : '') + (p.cs ? ' <span class="tag">candidato a substituição</span>' : '') + (meus.has(p.k) ? ' <span class="tag pos">nos seus produtos</span>' : '') + '<div class="mut" style="font-size:13px">' + esc([p.f, p.teor, p.util].filter(Boolean).join(' · ')) + '</div></td><td>' + esc(p.sa) + '</td><td>' + esc(p.func || '') + '</td><td>' + esc(p.tit) + '</td><td>' + esc(p.t + ' ' + p.num) + '</td>' + (() => { const L0 = SF.limites(p), e = SF.estado(p, dE); return '<td class="d">' + esc((L0.venda || '').split('-').reverse().join('/')) + '</td><td class="d">' + esc((L0.uso || '').split('-').reverse().join('/')) + '</td><td><span class="pill ' + ({ autorizado: 'ok', escoamento: 'warn', proibido: 'bad' }[e.c]) + '">' + esc(e.t) + '</span></td>'; })() + '<td class="n">' + fmt0.format(p.nc || 0) + '</td><td class="n"><button class="b s" data-act="sif-ver" data-k="' + esc(p.k) + '">Usos</button> <button class="b s p" data-act="sif-add" data-k="' + esc(p.k) + '">' + (meus.has(p.k) ? 'Atualizar ficha' : 'Abrir ficha') + '</button></td></tr>').join('') + '</tbody></table></div>'
-          + (lista.length > POR ? '<div class="row" style="margin-top:10px;justify-content:space-between"><button class="b s" data-act="sif-pag" data-v="' + (pag - 1) + '"' + (pag ? '' : ' disabled') + '>‹ Anteriores</button><span class="mut">' + (pag * POR + 1) + '–' + Math.min(lista.length, pag * POR + POR) + ' de ' + fmt0.format(lista.length) + '</span><button class="b s" data-act="sif-pag" data-v="' + (pag + 1) + '"' + (pag * POR + POR < lista.length ? '' : ' disabled') + '>Seguintes ›</button></div>' : '')
+      t: 'Catálogo SIFITO', s: fmt0.format(SIF.meta.produtos) + ' produtos e ' + fmt0.format(SIF.meta.usos) + ' usos autorizados · atualizado da DGAV a ' + String(SIF.meta.atualizado).slice(0, 10).split('-').reverse().join('/'), ctl,
+      h: det + '<div class="card sif-topo"><div class="sif-barra"><button class="b sif-fbt' + (SFIL.aberto ? ' on' : '') + '" data-act="sif-filtros" aria-expanded="' + SFIL.aberto + '" aria-label="Filtros">' + (AGDR.ICON ? AGDR.ICON('funil', 20) : '') + (nAtivos ? '<span class="sif-n">' + nAtivos + '</span>' : '') + '</button><input id="sif-q" type="search" value="' + esc(SIF.q) + '" placeholder="Pesquisar nome, substância, n.º de autorização ou titular" aria-label="Pesquisar"></div>'
+        + filtros
+        + (cults.length ? '<div class="chips" style="margin-top:10px"><span class="mut" style="font-size:13.5px">As suas culturas:</span>' + cults.map((c) => '<button class="chip ' + (SIF.cult === c ? 'on' : '') + '" data-act="sif-cult" data-v="' + esc(c) + '">' + esc(c) + '</button>').join('') + (SIF.cult ? '<button class="chip" data-act="sif-cult" data-v="">Todas</button>' : '') + '</div>' : '')
+        + '<p class="mut" style="font-size:13px;margin:10px 0 0">A ' + esc(dE.split('-').reverse().join('/')) + ': <span class="pill ok">' + fmt0.format(cnt.autorizado) + ' autorizados</span> <span class="pill warn">' + fmt0.format(cnt.escoamento) + ' só para aplicar</span> <span class="pill bad">' + fmt0.format(cnt.proibido) + ' proibidos</span>. Venda permitida até à data-limite de comercialização; aplicação até à data-limite de utilização.</p></div>'
+        + '<div class="card"><h2>' + fmt0.format(lista.length) + ' produtos' + (SIF.cult ? ' autorizados em ' + esc(SIF.cult) + (SF.compat(SIF.cult).length > 1 ? ' (inclui ' + esc(SF.compat(SIF.cult).slice(1).join(', ')) + ')' : '') : '') + '</h2><p class="mut" style="font-size:12.5px;margin-top:-4px">ⓘ A informação de cada produto desta lista não dispensa a consulta do rótulo e da ficha técnica.</p>'
+        + (lista.length ? '<div class="scroll"><table class="stack sif-tab" data-sem-pag="1"><thead><tr><th style="width:1%"></th><th>Nome<div class="mut" style="font-weight:400">Fabricante</div></th><th>Autorização de venda<div class="mut" style="font-weight:400">Datas-limite</div></th><th>Subtipo</th><th>Formulação<div class="mut" style="font-weight:400">Substâncias ativas</div></th><th colspan="5">' + (SIF.cult ? 'Alvo · IS · Dose · Concentração · Restrições' : 'Cultura · Alvo · IS · Dose · Restrições') + '</th></tr></thead><tbody>'
+          + vis.map(linha).join('') + '</tbody></table></div>' + nav
           : '<p class="mut">Nenhum produto com estes filtros.</p>') + '</div>'
-        + '<p class="mut" style="font-size:13px">Fonte: SIFITO – Sistema de Gestão das Autorizações de Produtos Fitofarmacêuticos, DGAV (sifito.dgav.pt). Confirme sempre o rótulo do produto antes de aplicar.</p>',
+        + '<p class="mut" style="font-size:13px">Fonte: ' + '<a href="https://sifito.dgav.pt/divulgacao/produtos" target="_blank" rel="noopener">SIFITO – Sistema de Gestão das Autorizações de Produtos Fitofarmacêuticos, DGAV</a>. Confirme sempre o rótulo do produto antes de aplicar.</p>',
     };
   };
   function detalhe(k, h) {
@@ -111,9 +172,16 @@
     'sif-add': async (b) => { await sifAdicionar(b.dataset.k); },
     'sif-cult': (b) => { SIF.cult = b.dataset.v; SIF.pag = 0; ls.set('sif_cult', SIF.cult); render(); },
     'sif-pag': (b) => { SIF.pag = Math.max(0, Number(b.dataset.v)); render(); window.scrollTo(0, 0); },
+    'sif-filtros': () => { SFIL.aberto = !SFIL.aberto; ls.set('sif_fil_aberto', SFIL.aberto); render(); },
+    'sif-limpar': () => { Object.assign(SFIL, { fab: '', sa: '', uso: '', local: '', alvo: '', isV: '', luD: '', lcD: '', um: false, stock: false }); Object.assign(SIF, { cult: '', func: '', estF: '', dataEst: '', pag: 0 }); ls.set('sif_cult', ''); render(); },
   });
   AG.ON.change.push((e) => {
     if (e.id === 'sif-func') { SIF.func = e.value; SIF.pag = 0; render(); return true; }
+    const SK = { 'sif-fab': 'fab', 'sif-sa': 'sa', 'sif-uso': 'uso', 'sif-local': 'local', 'sif-isop': 'isOp', 'sif-isv': 'isV', 'sif-luop': 'luOp', 'sif-lud': 'luD', 'sif-lcop': 'lcOp', 'sif-lcd': 'lcD' };
+    if (SK[e.id]) { SFIL[SK[e.id]] = e.value; SIF.pag = 0; render(); return true; }
+    if (e.id === 'sif-alvo') { SFIL.alvo = e.value.trim(); SIF.pag = 0; render(); return true; }
+    if (e.id === 'sif-um' || e.id === 'sif-stock') { SFIL[e.id === 'sif-um' ? 'um' : 'stock'] = e.checked; SIF.pag = 0; render(); return true; }
+    if (e.id === 'sif-por') { SFIL.por = Number(e.value) || 10; SIF.pag = 0; render(); return true; }
     if (e.id === 'sif-data') { SIF.dataEst = e.value; SIF.pag = 0; render(); return true; }
     if (e.id === 'sif-est') { SIF.estF = e.value; SIF.pag = 0; render(); return true; }
     if (e.id === 'sif-cult') { SIF.cult = e.value.trim(); SIF.pag = 0; ls.set('sif_cult', SIF.cult); render(); return true; }
