@@ -3,15 +3,16 @@
 """AgroDR — ligação segura do RegaDR (agente que corre no Raspberry Pi do RegaDR).
 
 O que faz
-  * Lê a base de dados do painel RegaDR (rega_dados.jsp, só no próprio Raspberry) e envia
-    ao AgroDR um resumo: modo, setores a regar, programas, alarmes pendentes, e cada rega
-    feita (setor, programa, início, fim, minutos) para o caderno de campo.
+  API 2 (painel RegaDR 2026-12-18.2+; contrato em REGADR.md): a única função do AgroDR com o
+  RegaDR é gerir os programas de rega e registar as regas e as fertirregas feitas.
+  * Lê a base de dados do painel RegaDR (rega_dados.jsp, só no próprio Raspberry) e envia ao
+    AgroDR: os programas e o catálogo (bloco paraAgroDR do painel), o que está a regar, e cada
+    rega e cada fertirrega feitas, para o caderno de campo.
   * Sem internet, guarda tudo numa fila e envia quando a ligação voltar.
-  * Comandos remotos (desligados por omissão): parar a rega, repor automático, iniciar um
-    programa que já existe no painel. Só são aceites se vierem assinados por uma chave
-    autorizada NESTE Raspberry (ECDSA P-256), dentro do prazo (2 minutos) e uma só vez.
-    Quem os executa é o próprio painel (agrodr_ligacao.js), com todas as regras de segurança
-    do RegaDR (pressostatos, relés de nível, autómatos sem comunicação…).
+  * Pedidos remotos (desligados por omissão): gravar (criar/alterar) e apagar um programa de
+    rega. Só são aceites se vierem assinados por uma chave autorizada NESTE Raspberry
+    (ECDSA P-256), dentro do prazo (7 dias) e uma só vez. Quem os executa é o próprio painel
+    (agrodr_ligacao.js → window.regaDR.comandoRemoto), com as regras do formulário de programas.
 
 Segurança
   * Nunca abre portas para fora: só faz pedidos HTTPS de saída, com o certificado verificado.
@@ -36,11 +37,20 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSAO = 'agrodr-ligacao 1.0.0'
+VERSAO = 'agrodr-ligacao 2.0.0'
 CFG_PATH = os.environ.get('AGRODR_CONFIG', '/etc/agrodr-ligacao/config.json')
 DIR_ESTADO = os.environ.get('AGRODR_ESTADO', '/var/lib/agrodr-ligacao')
-ACOES = ('parar', 'automatico', 'programa')
-PRAZO_MS = 120000          # um comando só vale 2 minutos depois de assinado
+# API 2 (painel RegaDR 2026-12-18.2+, ver REGADR.md): o AgroDR só gere os programas de rega e regista as regas
+# e as fertirregas. Não pára a rega, não muda o modo e não inicia programas.
+API = 2
+ACOES = ('programa_gravar', 'programa_apagar')
+DEF_MAX = 8000             # programa (JSON) dentro do pedido assinado
+ESTADO_MAX = 60000         # o rega_sincronizar recusa estados com mais de 64 KB
+# Um pedido vale 7 dias depois de assinado: o RegaDR fica quase sempre sem internet e uma alteração de
+# programa tem de poder esperar pela próxima ligação. Não há risco de repetição (cada pedido tem um
+# identificador único, guardado 8 dias) nem de alteração em cima de outra (o painel confere a versão).
+PRAZO_MS = 7 * 86400 * 1000
+NONCES_S = 8 * 86400
 ESPERA_PAINEL_S = 120      # o painel tem 2 minutos para executar
 log = logging.getLogger('agrodr')
 
@@ -204,16 +214,45 @@ def _txt(v, n=120):
     return str(v if v is not None else '')[:n]
 
 
-def resumir(d, agora_ms):
-    sis = (d.get('sistemas') or [{}])
-    modo = (sis[0] or {}).get('modo') or 'automatico'
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+# nomes da API de integração (INTEGRACAO.md): modo automatico | manual | paragem; gravidade info | baixa | media | alta
+def _modo(m):
+    m = str(m or 'automatico')
+    return 'paragem' if m == 'desligado' else m
+
+
+def _sev(s):
+    return {'info': 'info', 'aviso': 'media', 'critico': 'alta', 'baixa': 'baixa', 'media': 'media', 'alta': 'alta'}.get(str(s or '').lower(), 'media')
+
+
+def _resumo_antigo_programas(d, agora_ms):
+    """Painéis antigos (sem paraAgroDR): resumo dos programas, só para ver."""
     progs = []
     for p in (d.get('programs') or [])[:200]:
         if not isinstance(p, dict):
             continue
-        progs.append({'nome': _txt(p.get('nome'), 80), 'tipo': _txt(p.get('tipo') or 'rega', 20), 'hora': _txt(p.get('hora'), 5),
-                      'dias': [1 if x else 0 for x in (p.get('dias') or [])][:7], 'setores': [_txt(s, 80) for s in (p.get('seq') or [])][:60],
-                      'dur': _txt(p.get('dur'), 40), 'execucao': _txt(p.get('execucao'), 20), 'ativo': bool(p.get('ativo', True))})
+        q = {'nome': _txt(p.get('nome'), 80), 'tipo': _txt(p.get('tipo') or 'rega', 20), 'gerivel': False, 'hora': _txt(p.get('hora'), 5),
+             'dias': [1 if x else 0 for x in (p.get('dias') or [])][:7], 'setores': [_txt(s, 80) for s in (p.get('seq') or [])][:60],
+             'dur': _txt(p.get('dur'), 40), 'execucao': _txt(p.get('execucao'), 20), 'ativo': bool(p.get('ativo', True))}
+        if _num(p.get('suspensoAte')) and p['suspensoAte'] > agora_ms:
+            q['suspenso_ate'] = agora_iso(p['suspensoAte'])
+        if _num(p.get('repeticoes')) and p['repeticoes'] > 1:
+            q['repeticoes'] = int(p['repeticoes'])
+        progs.append(q)
+    return progs
+
+
+def resumir(d, agora_ms):
+    """Estado para o AgroDR: os programas (para os gerir), o catálogo (o que um programa pode usar) e o que
+    está a regar. Com o painel RegaDR 2026-12-18.2+, os programas e o catálogo vêm prontos do painel
+    (paraAgroDR), com a versão de cada programa."""
+    sis = (d.get('sistemas') or [{}])
+    modo = _modo((sis[0] or {}).get('modo'))
+    pa = d.get('paraAgroDR') if isinstance(d.get('paraAgroDR'), dict) else None
+    api = API if pa and pa.get('api') == API else 1
     em_rega = []
     for r in (d.get('execucoes') or [])[:20]:
         if not isinstance(r, dict):
@@ -222,33 +261,127 @@ def resumir(d, agora_ms):
             em_rega.append({'setor': _txt(s, 80), 'programa': _txt(r.get('programaNome') or r.get('nome'), 80), 'tipo': _txt(r.get('tipo'), 20),
                             'desde': agora_iso(r.get('inicioPasso')) if r.get('inicioPasso') else None,
                             'fim_previsto': agora_iso(r.get('inicioPasso') + r.get('duracaoMs')) if r.get('inicioPasso') and r.get('duracaoMs') else None})
-    alarmes = []
-    for a in (d.get('alarms') or [])[:500]:
-        if isinstance(a, dict) and a.get('estado') != 'Resolvido':
-            alarmes.append({'data': _txt(a.get('data'), 20), 'desc': _txt(a.get('desc'), 300), 'sev': _txt(a.get('sev'), 20), 'origem': _txt(a.get('origem'), 40)})
-            if len(alarmes) >= 30:
-                break
-    return {'modo': modo, 'em_rega': em_rega, 'programas': progs, 'setores': [_txt(s.get('n'), 80) for s in (d.get('sectors') or []) if isinstance(s, dict)][:200],
-            'alarmes': alarmes, 'lido_em': agora_iso(agora_ms), 'agente': VERSAO}
+    pausa = (d.get('funcionamento') or {}).get('pausaRega') if isinstance(d.get('funcionamento'), dict) else None
+    r = {'api': api, 'modo': modo, 'em_rega': em_rega, 'setores': [_txt(s.get('n'), 80) for s in (d.get('sectors') or []) if isinstance(s, dict)][:200],
+         'lido_em': agora_iso(agora_ms), 'agente': VERSAO}
+    if api == API:
+        progs = []
+        for p in (pa.get('programas') or [])[:200]:
+            if not isinstance(p, dict):
+                continue
+            q = dict(p)
+            if _num(q.get('suspenso_ate')):
+                q['suspenso_ate'] = agora_iso(q['suspenso_ate'])
+            progs.append(q)
+        r['programas'] = progs
+        r['catalogo'] = pa.get('catalogo') if isinstance(pa.get('catalogo'), dict) else {}
+        r['painel'] = _txt(pa.get('painel'), 40)
+    else:
+        r['programas'] = _resumo_antigo_programas(d, agora_ms)
+    if isinstance(pausa, dict):   # rega em pausa no painel ("Pausar a rega")
+        r['pausa'] = {'desde': agora_iso(pausa['desde']) if _num(pausa.get('desde')) else None}
+    # o rega_sincronizar recusa estados com mais de 64 KB: sem as definições, os programas continuam visíveis
+    if len(json.dumps(r, ensure_ascii=False).encode('utf-8')) > ESTADO_MAX:
+        r['programas'] = [{k: v for k, v in p.items() if k != 'def'} for p in r['programas']]
+        r['programas_incompletos'] = True
+        while r['em_rega'] and len(json.dumps(r, ensure_ascii=False).encode('utf-8')) > ESTADO_MAX:
+            r['em_rega'] = r['em_rega'][:len(r['em_rega']) // 2]
+    return r
+
+
+def aceita_fertirregas(resposta):
+    """O rega_sincronizar do AgroDR diz que tipos de eventos aceita (REGADR.md). Enquanto não disser
+    'fertirrega', as fertirregas ficam guardadas no Raspberry (um servidor antigo deitava-as fora)."""
+    t = resposta.get('eventos') if isinstance(resposta, dict) else None
+    return isinstance(t, list) and 'fertirrega' in t
 
 
 class Observador:
-    """Deteta o fim de cada rega por setor (para o caderno de campo), os alarmes novos e as mudanças de modo."""
+    """Deteta o fim de cada rega por setor e de cada fertirrega (para o caderno de campo do AgroDR)."""
 
     def __init__(self, caminho):
         self.caminho = caminho
         e = ler_json(caminho, {})
         self.abertos = e.get('abertos', {})
         self.alarmes = set(e.get('alarmes', []))
-        self.modo = e.get('modo')
+        self.modo = _modo(e.get('modo')) if e.get('modo') else None   # agentes antigos gravavam 'desligado'
+        self.regas_vistas = e.get('regas_vistas')   # None: ainda não leu nenhum painel com regasSetores
+        self.fert_vistas = e.get('fert_vistas')     # None: ainda não leu nenhum painel com fertirregas
 
     def gravar(self):
-        gravar_json(self.caminho, {'abertos': self.abertos, 'alarmes': sorted(self.alarmes)[-1000:], 'modo': self.modo})
+        gravar_json(self.caminho, {'abertos': self.abertos, 'alarmes': sorted(self.alarmes)[-1000:], 'modo': self.modo,
+                                   'regas_vistas': self.regas_vistas[-1000:] if self.regas_vistas is not None else None,
+                                   'fert_vistas': self.fert_vistas[-1000:] if self.fert_vistas is not None else None})
+
+    def regas_do_painel(self, regas):
+        """Painel RegaDR 2026-12-18.1 ou mais recente: o próprio painel regista cada rega por setor (tempo em
+        que o setor esteve mesmo aberto, já sem as pausas, e o volume). As que já existiam quando o agente as
+        viu pela primeira vez não se enviam (já tinham ido pelo método antigo)."""
+        ev = []
+        primeira = self.regas_vistas is None
+        vistas = set(self.regas_vistas or [])
+        novas = []
+        for r in regas[-300:]:
+            if not isinstance(r, dict) or not isinstance(r.get('id'), str) or not _num(r.get('inicio')):
+                continue
+            rid = r['id'][:60]
+            if rid in vistas:
+                continue
+            vistas.add(rid)
+            novas.append(rid)
+            minutos = round(max(0, _num(r.get('seg')) or 0) / 60.0, 1)
+            if primeira or minutos < 0.2:
+                continue
+            fim = _num(r.get('fim')) or r['inicio']
+            dados = {'setor': _txt(r.get('setor'), 80), 'programa': _txt(r.get('programa'), 80), 'origem': _txt(r.get('origem'), 20),
+                     'inicio': agora_iso(r['inicio']), 'fim': agora_iso(fim), 'minutos': minutos}
+            if _num(r.get('m3')) and r['m3'] > 0:
+                dados['m3'] = round(r['m3'], 3)
+            ev.append({'tipo': 'rega', 'chave': chave_curta('regadr', rid), 'quando': agora_iso(r['inicio']), 'dados': dados})
+        self.regas_vistas = ((self.regas_vistas or []) + novas)[-1000:]
+        self.abertos = {}   # o método antigo (pelos setores abertos das execuções) deixa de ser preciso
+        return ev
+
+    def fertirregas_do_painel(self, lista):
+        """Painel RegaDR 2026-12-18.2 ou mais recente: cada fertirrega por depósito (tempo, setores e litros
+        ESTIMADOS: litros por minuto do depósito × tempo). As que já existiam na primeira leitura não se enviam."""
+        ev = []
+        primeira = self.fert_vistas is None
+        vistas = set(self.fert_vistas or [])
+        novas = []
+        for r in lista[-300:]:
+            if not isinstance(r, dict) or not isinstance(r.get('id'), str) or not _num(r.get('inicio')):
+                continue
+            rid = r['id'][:60]
+            if rid in vistas:
+                continue
+            vistas.add(rid)
+            novas.append(rid)
+            minutos = round(max(0, _num(r.get('seg')) or 0) / 60.0, 1)
+            if primeira or minutos < 0.2:
+                continue
+            fim = _num(r.get('fim')) or r['inicio']
+            dados = {'deposito': _txt(r.get('deposito'), 80), 'programa': _txt(r.get('programa'), 80), 'origem': _txt(r.get('origem'), 20),
+                     'setores': [_txt(x, 80) for x in (r.get('setores') or []) if isinstance(x, str)][:60],
+                     'inicio': agora_iso(r['inicio']), 'fim': agora_iso(fim), 'minutos': minutos,
+                     'modo': _txt(r.get('modo'), 20), 'vazio': bool(r.get('vazio'))}
+            if _num(r.get('litros')) is not None:   # null: depósito sem litros por minuto configurados
+                dados['litros'] = round(r['litros'], 1)
+                dados['litros_estimados'] = True
+                if _num(r.get('caudal')):
+                    dados['litros_min'] = r['caudal']
+            ev.append({'tipo': 'fertirrega', 'chave': chave_curta('regadr-fert', rid), 'quando': agora_iso(r['inicio']), 'dados': dados})
+        self.fert_vistas = ((self.fert_vistas or []) + novas)[-1000:]
+        return ev
 
     def eventos(self, d, agora_ms):
         ev = []
+        if isinstance(d.get('regasSetores'), list):
+            ev += self.regas_do_painel(d['regasSetores'])
+        if isinstance(d.get('fertirregas'), list):
+            ev += self.fertirregas_do_painel(d['fertirregas'])
         agora_dict = {}
-        for r in (d.get('execucoes') or []):
+        for r in ([] if isinstance(d.get('regasSetores'), list) else (d.get('execucoes') or [])):
             if not isinstance(r, dict):
                 continue
             for s in (r.get('abertos') or []):
@@ -268,17 +401,8 @@ class Observador:
         for s, n in agora_dict.items():
             if s not in self.abertos:
                 self.abertos[s] = n
-        for a in (d.get('alarms') or [])[:100]:
-            if not isinstance(a, dict) or a.get('estado') == 'Resolvido' or a.get('sev') == 'info':
-                continue
-            k = chave_curta('alarme', a.get('data'), a.get('desc'))
-            if k not in self.alarmes:
-                self.alarmes.add(k)
-                ev.append({'tipo': 'alarme', 'chave': k, 'quando': agora_iso(agora_ms), 'dados': {'data': _txt(a.get('data'), 20), 'desc': _txt(a.get('desc'), 300), 'sev': _txt(a.get('sev'), 20), 'origem': _txt(a.get('origem'), 40)}})
-        modo = ((d.get('sistemas') or [{}])[0] or {}).get('modo') or 'automatico'
-        if self.modo is not None and modo != self.modo:
-            ev.append({'tipo': 'modo', 'chave': chave_curta('modo', modo, agora_ms), 'quando': agora_iso(agora_ms), 'dados': {'de': self.modo, 'para': modo}})
-        self.modo = modo
+        # (API 2) alarmes e mudanças de modo já não vão para o AgroDR: não são função dele
+        self.modo = _modo(((d.get('sistemas') or [{}])[0] or {}).get('modo'))
         return ev
 
 
@@ -299,17 +423,36 @@ class Comandos:
         if not cfg.get('comandos'):
             return 'Os comandos remotos estão desligados neste Raspberry.'
         ped = c.get('pedido')
-        if not isinstance(ped, dict) or set(ped) - {'v', 'd', 'acao', 'programa', 'n', 't'}:
+        if not isinstance(ped, dict) or set(ped) - {'v', 'd', 'acao', 'programa', 'versao', 'def', 'n', 't'}:
             return 'Pedido com campos inválidos.'
-        if ped.get('v') != 1 or ped.get('d') != cfg['dispositivo'] or ped.get('acao') not in ACOES:
+        if ped.get('d') != cfg['dispositivo']:
             return 'Pedido inválido para este sistema de rega.'
-        if ped['acao'] == 'programa' and not (isinstance(ped.get('programa'), str) and 1 <= len(ped['programa']) <= 80):
+        if ped.get('acao') in ('parar', 'automatico', 'programa'):
+            return 'Ação retirada: o AgroDR só gere os programas de rega (criar, alterar e apagar).'
+        if ped.get('v') != API or ped.get('acao') not in ACOES:
+            return 'Pedido inválido para este sistema de rega (API %d).' % API
+        prog, versao = ped.get('programa', ''), ped.get('versao', '')
+        if not isinstance(prog, str) or len(prog) > 80 or not isinstance(versao, str) or len(versao) > 20:
             return 'Programa inválido.'
+        if (prog == '') != (versao == ''):
+            return 'Para alterar ou apagar um programa, o pedido leva o nome e a versão que o AgroDR viu.'
+        if ped['acao'] == 'programa_apagar':
+            if not prog or 'def' in ped:
+                return 'Para apagar, o pedido leva só o nome e a versão do programa.'
+        else:
+            dj = ped.get('def')
+            if not isinstance(dj, str) or not 2 <= len(dj) <= DEF_MAX:
+                return 'Programa sem dados (def).'
+            try:
+                if not isinstance(json.loads(dj), dict):
+                    raise ValueError
+            except ValueError:
+                return 'Programa com dados inválidos (def não é JSON).'
         n = ped.get('n')
         if not (isinstance(n, str) and 16 <= len(n) <= 64):
             return 'Pedido sem identificador.'
         if not isinstance(ped.get('t'), int) or abs(int(agora_srv) - ped['t']) > PRAZO_MS:
-            return 'Comando fora de prazo (mais de 2 minutos).'
+            return 'Pedido fora de prazo (assinado há mais de 7 dias).'
         if n in self.nonces:
             return 'Comando repetido (já tinha sido recebido).'
         chave = next((k for k in cfg.get('chaves', []) if k.get('id') == c.get('chave')), None)
@@ -318,7 +461,7 @@ class Comandos:
         if not verificar_assinatura(chave, canonico(ped), c.get('assinatura', '')):
             return 'Assinatura inválida.'
         self.nonces[n] = int(time.time())
-        limite = time.time() - 3 * 86400
+        limite = time.time() - NONCES_S
         self.nonces = {k: v for k, v in self.nonces.items() if v > limite}
         gravar_json(self.caminho, self.nonces)
         return None
@@ -334,7 +477,10 @@ class Comandos:
                 else:
                     ped = c['pedido']
                     log.info('comando %s aceite: %s %s', cid, ped['acao'], ped.get('programa', ''))
-                    self.locais[cid] = {'id': cid, 'acao': ped['acao'], 'programa': ped.get('programa', ''), 'recebido': time.time()}
+                    loc = {'id': cid, 'acao': ped['acao'], 'programa': ped.get('programa', ''), 'versao': ped.get('versao', ''), 'recebido': time.time()}
+                    if 'def' in ped:
+                        loc['def'] = json.loads(ped['def'])
+                    self.locais[cid] = loc
 
     def pendentes_painel(self):
         with self.trinco:
@@ -451,6 +597,8 @@ def correr(cfg):
     os.makedirs(DIR_ESTADO, exist_ok=True)
     fila_path = os.path.join(DIR_ESTADO, 'fila.json')
     fila = ler_json(fila_path, [])
+    espera_path = os.path.join(DIR_ESTADO, 'fila_fertirrega.json')
+    fila_espera = ler_json(espera_path, [])   # fertirregas: só vão quando o AgroDR disser que as aceita (eventos)
     obs = Observador(os.path.join(DIR_ESTADO, 'observador.json'))
     cmds = Comandos(cfg, os.path.join(DIR_ESTADO, 'nonces.json'))
     if cfg.get('comandos'):
@@ -458,7 +606,7 @@ def correr(cfg):
         log.info('comandos remotos LIGADOS (%d chave(s) autorizada(s)); painel em 127.0.0.1:%s', len(cfg.get('chaves', [])), cfg['porta_local'])
     else:
         log.info('comandos remotos desligados: o AgroDR só consulta')
-    ultimo_envio, espera, resumo, falhas_regadr = 0, 0, None, 0
+    ultimo_envio, espera, resumo, falhas_regadr, ja = 0, 0, None, 0, False
     while True:
         agora_ms = int(time.time() * 1000)
         try:
@@ -467,7 +615,14 @@ def correr(cfg):
                 falhas_regadr = 0
                 resumo = resumir(d, agora_ms)
                 novos = obs.eventos(d, agora_ms)
+                fert = [e for e in novos if e['tipo'] == 'fertirrega']
+                novos = [e for e in novos if e['tipo'] != 'fertirrega']
+                if fert:
+                    fila_espera = (fila_espera + fert)[-2000:]
+                    gravar_json(espera_path, fila_espera)
+                    ja = True
                 if novos:
+                    ja = True   # envia já (não espera pelo intervalo)
                     fila.extend(novos)
                     fila = fila[-3000:]
                     gravar_json(fila_path, fila)
@@ -480,7 +635,8 @@ def correr(cfg):
                 resumo = dict(resumo, regadr_sem_resposta=True)
         ativo = bool(resumo and resumo.get('em_rega')) or bool(cmds.locais) or bool(cmds.resultados)
         intervalo = 5 if ativo else max(10, int(cfg.get('intervalo', 30)))
-        if time.time() - ultimo_envio >= max(intervalo, espera):
+        if time.time() - ultimo_envio >= max(intervalo, espera) or (ja and not espera):
+            ja = False
             enviar = fila[:300]
             res = cmds.tirar_resultados()
             try:
@@ -492,6 +648,12 @@ def correr(cfg):
                 if espera:
                     log.info('ligação ao AgroDR reposta')
                 espera = 0
+                if fila_espera and aceita_fertirregas(j):
+                    fila = (fila + fila_espera)[-3000:]   # o AgroDR já aceita fertirregas: seguem na próxima ligação
+                    fila_espera = []
+                    gravar_json(fila_path, fila)
+                    gravar_json(espera_path, fila_espera)
+                    ja = True
                 cmds.receber(j.get('comandos'), j.get('agora') or agora_ms)
             except Exception as e:
                 cmds.devolver(res)

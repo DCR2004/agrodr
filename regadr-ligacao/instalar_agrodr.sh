@@ -87,9 +87,10 @@ PY
 
 perguntar_comandos() {
   echo
-  echo "  Comandos remotos: o AgroDR poderá PARAR a rega, REPOR o automático e INICIAR um programa"
-  echo "  que já exista no painel — e nada mais. Cada comando vai assinado pela chave do dispositivo"
-  echo "  que o envia; o painel continua a aplicar todas as regras de segurança do RegaDR."
+  echo "  Comandos remotos: o AgroDR poderá CRIAR, ALTERAR e APAGAR programas de rega no painel"
+  echo "  (painel RegaDR 2026-12-18.2 ou mais recente) — e nada mais: não pára a rega, não muda o modo"
+  echo "  nem inicia programas. Cada pedido vai assinado pela chave do dispositivo que o envia; o painel"
+  echo "  aplica as regras do formulário de programas."
   read -r -p "  Permitir comandos remotos a partir do AgroDR? [s/N] " r
   [[ "$r" =~ ^[sS] ]]
 }
