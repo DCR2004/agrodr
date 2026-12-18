@@ -12,15 +12,15 @@ const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const codigo = readFileSync(join(raiz, 'agrodr-rega.js'), 'utf8');
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function carregarModulo(eventos) {
-  const gravados = [], setores = [{ id: 's1', nome: 'Setor 1', subs: ['sub1'] }];
+function carregarModulo(eventos, sts) {
+  const gravados = [], setores = sts || [{ id: 's1', nome: 'Setor 1', subs: ['sub1'] }];
   const ls = new Map();
   const AG = {
     L: (c) => (c === 'setor' ? setores.slice() : []), esc, N: (v) => (Number.isFinite(+v) ? +v : 0), hoje: () => '2026-12-18', toast: () => {},
     ls: { get: (k) => ls.get(k), set: (k, v) => ls.set(k, v) }, RENDER: { rega: () => ({ h: '<p>rega base</p>' }) }, VIEWS: [], SCH: { setor: { f: [['nome', 'Nome']] } },
     IDB: { get: async () => null }, ST: { data: { atv: new Map(), setor: new Map() } }, ACTS: {}, ON: { submit: {}, change: [], click: [], input: [] }, render: () => {},
     gravar: async (col, o) => { gravados.push(o); }, eAdmin: () => false, regaSetores: () => '', tabelaGen: () => '',
-    bdCli: () => ({ sessao: { user: { id: 'u1' } }, rest: async (q) => (q.startsWith('membros') ? [{ papel: 'dono' }] : q.startsWith('rega_eventos') ? (q.includes('id=gt.0') ? eventos : []) : []), rpc: async () => ({}) }),
+    bdCli: () => ({ sessao: { user: { id: 'u1' } }, rest: async (q) => (q.startsWith('membros') ? [{ papel: 'dono' }] : q.startsWith('rega_eventos') ? (q.includes('tipo=eq.rega&') && q.includes('id=gt.0') ? eventos : []) : []), rpc: async () => ({}) }),
     bdConf: () => ({ exp: 'e1', url: 'https://exemplo', chave: 'anon' }),
   };
   const window = { AG, AGDR: {} };
@@ -102,4 +102,101 @@ test('cada rega do RegaDR entra no caderno de campo com o volume', async () => {
   assert.equal(a.horas_rega, 0.17);
   assert.equal(b.m3, undefined, 'sem contador não inventa volume');
   assert.doesNotMatch(b.notas, /m³/);
+});
+
+const J = (x) => JSON.parse(JSON.stringify(x));
+// ---------- API 2: programas geridos no AgroDR (REGADR.md, secção 4) ----------
+const CAT = { setores: [{ nome: 'Setor 1', limpeza_filtros: true }, { nome: 'Setor 2' }], bombas: [{ nome: 'Furo' }], depositos_fert: [{ nome: 'Depósito 1', litros_min: 2.5 }, { nome: 'Depósito 2', litros_min: 0 }], prerega_min: 5, posrega_min: 4, limites: { programas: 100, nome: 60, repeticoes: 10, duracao_min: 1499 } };
+
+test('API 2: valores por omissão e regras do formulário (secção 5.2)', () => {
+  const { R } = carregarModulo([]);
+  const d0 = R.defPorOmissao(CAT, [{ nome: 'Programa 1' }]);
+  assert.equal(d0.nome, 'Programa 2', 'o primeiro nome livre');
+  assert.equal(d0.hora, '06:00'); assert.equal(d0.duracao_min, 20); assert.equal(d0.execucao, 'sequencial');
+  assert.deepEqual(J(d0.bombas), ['Furo']); assert.deepEqual(J(d0.fertirrega.depositos), []); assert.equal(d0.repeticoes, 1);
+  assert.equal(d0.dias.filter(Boolean).length, 7); assert.equal(d0.limpar_filtros_no_fim, false); assert.equal(d0.ativo, true);
+  const ok = { ...d0, setores: ['Setor 1'] };
+  assert.deepEqual(J(R.validarPrograma(ok, CAT), [], ''), []);
+  const v = (x, progs, atual) => R.validarPrograma({ ...ok, ...x }, CAT, progs || [], atual || '').join(' | ');
+  assert.match(v({ setores: [] }), /pelo menos um setor/);
+  assert.match(v({ setores: ['Setor 9'] }), /não existe no painel: Setor 9/);
+  assert.match(v({ setores: ['Setor 1', 'Setor 1'] }), /repetidos/);
+  assert.match(v({ hora: '24:00' }), /00:00 e 23:59/);
+  assert.match(v({ duracao_min: 1500 }), /1 a 1499/);
+  assert.match(v({ nome: 'A "b"' }), /aspas/);
+  assert.match(v({}, [{ nome: 'programa 2' }]), /Já existe/);
+  assert.equal(v({}, [{ nome: 'Programa 2' }], 'Programa 2'), '', 'ao alterar, o próprio nome não conta');
+  assert.match(v({ bombas: [] }), /gravidade/, 'sem bomba pede confirmação');
+  assert.equal(v({ bombas: [], sem_bomba: true }), '');
+  assert.match(v({ repeticoes: 3, pausa_min: 0 }), /pelo menos 1 minuto/);
+  assert.match(v({ repeticoes: 1, pausa_min: 5 }), /pausa entre regas é 0/);
+  assert.match(v({ setores: ['Setor 2'], limpar_filtros_no_fim: true }), /limpeza de filtros/);
+  assert.equal(v({ setores: ['Setor 1'], limpar_filtros_no_fim: true }), '');
+  assert.match(v({ fertirrega: { depositos: ['Depósito 9'], modo: 'simultaneo' } }), /não existe no painel: Depósito 9/);
+});
+
+test('API 2: Alterar/Apagar/Novo só para o dono, com chave autorizada, comandos ligados e sem programas incompletos', () => {
+  const { AG, R } = carregarModulo([]);
+  const def = { nome: 'Manhã', ativo: true, dias: [true, true, true, true, true, true, true], hora: '06:00', duracao_min: 20, execucao: 'sequencial', setores: ['Setor 1'], bombas: ['Furo'], sem_bomba: false, fertirrega: { depositos: ['Depósito 1'], modo: 'simultaneo' }, repeticoes: 1, pausa_min: 0, limpar_filtros_no_fim: false };
+  const est = (x) => ({ api: 2, modo: 'automatico', programas: [{ nome: 'Manhã', tipo: 'rega', versao: 'v1', gerivel: true, def }, { nome: 'Limpeza', tipo: 'limpeza', versao: 'q', gerivel: false }], catalogo: CAT, ...x });
+  const h = menu(R, AG, est());
+  assert.match(h, /data-act="pf-novo"/); assert.match(h, /data-act="pf-alterar" data-d="d1" data-p="Manhã"/); assert.match(h, /data-act="pf-apagar"/);
+  assert.match(h, /Limpeza dos filtros · só no painel/);
+  assert.match(h, /Depósito 1/);
+  const inc = menu(R, AG, est({ programas_incompletos: true }));
+  assert.match(inc, /Há demasiados programas para editar daqui; edite-os no painel\./);
+  assert.doesNotMatch(inc, /data-act="pf-/);
+  const v1 = menu(R, AG, est({ api: 1 }));
+  assert.doesNotMatch(v1, /data-act="pf-/); assert.match(v1, /2026-12-18\.2/);
+  R.ST.disp = [disp(est())]; R.ST.papel = 'membro'; R.ST.carregado = Date.now();
+  assert.doesNotMatch(AG.RENDER.rega({}).h, /data-act="pf-/, 'quem não é dono só vê');
+  R.ST.papel = 'dono'; R.ST.chave = { id: 'outra' };
+  assert.doesNotMatch(AG.RENDER.rega({}).h, /data-act="pf-/, 'chave não autorizada no Raspberry');
+});
+
+test('API 2: pedidos em curso bloqueiam o programa; pendentes podem ser cancelados', () => {
+  const { AG, R } = carregarModulo([]);
+  const def = { nome: 'Manhã', ativo: true, dias: [true, true, true, true, true, true, true], hora: '06:00', duracao_min: 20, execucao: 'sequencial', setores: ['Setor 1'], bombas: ['Furo'], sem_bomba: false, fertirrega: { depositos: [], modo: 'simultaneo' }, repeticoes: 1, pausa_min: 0, limpar_filtros_no_fim: false };
+  R.ST.cmds = { d1: [
+    { id: 'c1', estado: 'pendente', criado_em: iso(agora - 60000), pedido: { v: 2, acao: 'programa_gravar', programa: 'Manhã', def: JSON.stringify(def) } },
+    { id: 'c2', estado: 'recusado', criado_em: iso(agora - 120000), resultado: 'A versão mudou no painel.', pedido: { v: 2, acao: 'programa_gravar', def: JSON.stringify({ ...def, nome: 'Tarde' }) } },
+  ] };
+  const h = menu(R, AG, { api: 2, programas: [{ nome: 'Manhã', tipo: 'rega', versao: 'v1', gerivel: true, def }], catalogo: CAT });
+  assert.match(h, /pedido à espera do RegaDR/);
+  assert.doesNotMatch(h, /data-act="pf-alterar"/, 'um pedido de cada vez por programa');
+  assert.match(h, /data-act="rega-cancelar" data-id="c1"/);
+  assert.doesNotMatch(h, /data-id="c2"/, 'só os pendentes se cancelam');
+  assert.match(h, /«Tarde»/, 'nome do programa lido da definição do pedido');
+  assert.match(h, /A versão mudou no painel\./);
+  assert.match(h, /À espera do RegaDR/);
+});
+
+test('fertirrega do RegaDR: uma fertilização por setor, litros pela área, produtos do depósito', async () => {
+  const ev = [{ id: 7, dispositivo: 'd1234567-x', chave: 'regadr|f1', quando: '2026-12-18T06:05:00+00:00', dados: { deposito: 'Depósito 1', setores: ['Setor 1', 'Setor 2'], programa: 'Manhã', inicio: '2026-12-18T06:05:00+00:00', fim: '2026-12-18T06:16:00+00:00', minutos: 11, modo: 'simultaneo', vazio: true, litros: 30, litros_estimados: true, litros_min: 2.5 } }];
+  const { AG, R, gravados } = carregarModulo([], [{ id: 's1', nome: 'Setor 1', subs: ['a'] }, { id: 's2', nome: 'Setor 2', subs: ['b'] }]);
+  AG.ST.data.sub = new Map([['a', { area_ha: 2 }], ['b', { area_ha: 1 }]]);
+  AG.ST.data.cfg = new Map([['regadr_fert', { id: 'regadr_fert', map: { 'd1234567-x|Depósito 1': [{ p: 'nitrato', q: 0.1 }] } }]]);
+  const rest = AG.bdCli().rest;
+  AG.bdCli = () => ({ sessao: { user: { id: 'u1' } }, rest: async (q) => (q.startsWith('rega_eventos') && q.includes('fertirrega') && q.includes('id=gt.0') ? ev : rest(q)), rpc: async () => ({}) });
+  await R.carregar(true);
+  const f = gravados.filter((x) => x.tipo === 'fertilizacao');
+  assert.equal(f.length, 2, 'uma atividade por setor');
+  const [a, b] = f;
+  assert.equal(a.operacao, 'Fertirrega'); assert.equal(a.setor, 's1'); assert.deepEqual(J(a.subs), ['a']);
+  assert.equal(a.id, 'rdrf-d1234567-regadr|f1-Setor 1');
+  assert.equal(a.regadr.litros, 20); assert.equal(b.regadr.litros, 10, '30 L divididos 2:1 pela área');
+  assert.deepEqual(J(a.prods), [{ p: 'nitrato', q: 2 }]); assert.deepEqual(J(b.prods), [{ p: 'nitrato', q: 1 }]);
+  assert.match(a.notas, /cerca de 20 L, estimado pelo RegaDR/); assert.match(a.notas, /o depósito ficou vazio/);
+  assert.equal(a.regadr.litros_estimados, true);
+  assert.equal(R.repartir(['X', 'Y'], 10).map((x) => x.litros).join(), '5,5', 'sem área: partes iguais');
+});
+
+test('Definições › Rega: depósitos de fertirrega → produtos, com litros por minuto', () => {
+  const { R } = carregarModulo([]);
+  R.ST.papel = 'dono';
+  const h = R.cartaoFert(disp({ api: 2, catalogo: CAT }));
+  assert.match(h, /Depósitos de fertirrega do RegaDR → produtos/);
+  assert.match(h, /2,5 L\/min/);
+  assert.match(h, /sem estimativa de litros: configure no painel \(Configurações → Depósitos de fertirrega → Litros por minuto\)/);
+  assert.match(h, /data-act="fert-add" data-k="d1\|Depósito 2"/);
 });

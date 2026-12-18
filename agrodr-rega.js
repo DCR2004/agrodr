@@ -3,8 +3,10 @@
 //   * estado ao vivo: modo, setores a regar, programas;
 //   * cada rega feita entra sozinha no caderno de campo (Rega/Fertirrega), no setor certo;
 //   * RegaDR com a API 2 (painel 2026-12-18.2+): o AgroDR só gere os programas de rega e regista as
-//     regas e as fertirregas — ver regadr-ligacao/REGADR.md (o editor de programas e as fertirregas
-//     no caderno de campo estão por fazer, segundo esse documento);
+//     regas e as fertirregas — ver regadr-ligacao/REGADR.md: lista, cria, altera e apaga programas
+//     (pedidos v2 assinados, um por programa de cada vez, cancelável enquanto está à espera); cada
+//     fertirrega entra no caderno de campo como fertilização, com os produtos do depósito
+//     (Definições › Rega › Depósitos de fertirrega → produtos);
 //   * outros sistemas (se ligados NO Raspberry): parar a rega, repor automático, iniciar um programa.
 //     Cada comando é assinado neste dispositivo com uma chave ECDSA P-256 que não se pode copiar
 //     (fica guardada no navegador como chave não exportável); o Raspberry só aceita as chaves
@@ -76,6 +78,49 @@
       if (evs.length < 500) break;
     }
     if (n) toast(n + ' rega(s) do RegaDR registada(s) no caderno de campo.');
+    // fertirregas (RegaDR API 2): uma atividade por depósito e por setor, com os litros estimados pelo painel
+    const kf = 'rega_evf_' + f.exp; let ultf = N(ls.get(kf)) || 0, nf = 0;
+    for (let pag = 0; pag < 20; pag++) {
+      const evs = await c.rest('rega_eventos?exploracao=eq.' + f.exp + '&tipo=eq.fertirrega&id=gt.' + ultf + '&order=id&limit=500&select=id,dispositivo,chave,dados,quando');
+      if (!evs || !evs.length) break;
+      for (const e of evs) { nf += await gravarFert(e); ultf = e.id; }
+      ls.set(kf, ultf);
+      if (evs.length < 500) break;
+    }
+    if (nf) toast(nf + ' fertirrega(s) do RegaDR registada(s) no caderno de campo.');
+  }
+  // Depósitos de fertirrega do RegaDR → produtos do AgroDR (Definições › Rega): cfg «regadr_fert»
+  //   { '<dispositivo>|<depósito>': [{ p: id do produto, q: quantidade por litro de solução }] }
+  const cfgFert = () => (AG.ST.data.cfg && AG.ST.data.cfg.get('regadr_fert')) || { id: 'regadr_fert', map: {} };
+  const prodsDep = (disp, dep) => ((cfgFert().map || {})[disp + '|' + dep] || []).filter((x) => x && x.p && N(x.q) > 0);
+  const num = (v, c) => String(Math.round(N(v) * (c || 10)) / (c || 10)).replace('.', ',');
+  // Uma fertirrega pode ter vários setores (rega simultânea): os litros dividem-se pela área das subparcelas
+  // de cada setor (sem área, em partes iguais). Devolve quantas atividades novas gravou.
+  function repartir(setoresR, litros) {
+    const sts = setoresR.map((s) => ({ nome: s, st: setorDe(s) }));
+    const area = (st) => (st ? (st.subs || []).reduce((t, id) => t + N((AG.ST.data.sub && AG.ST.data.sub.get(id) || {}).area_ha), 0) : 0);
+    const as = sts.map((x) => area(x.st)), tot = as.reduce((a, b) => a + b, 0);
+    return sts.map((x, i) => ({ ...x, litros: litros == null ? null : tot > 0 ? (litros * as[i]) / tot : litros / sts.length }));
+  }
+  async function gravarFert(e) {
+    const d = e.dados || {}, ini = String(d.inicio || e.quando || ''), fim = String(d.fim || '');
+    const setoresR = (Array.isArray(d.setores) && d.setores.length ? d.setores : ['']).map(String);
+    const temL = d.litros != null && d.litros !== '' && N(d.litros) > 0;
+    const disp = (ST.disp || []).find((x) => x.id === e.dispositivo), nomeD = (disp && disp.nome) || 'RegaDR';
+    let n = 0;
+    for (const x of repartir(setoresR, temL ? N(d.litros) : null)) {
+      const id = 'rdrf-' + String(e.dispositivo).slice(0, 8) + '-' + e.chave + '-' + x.nome;
+      if (AG.ST.data.atv.has(id)) continue;
+      const prods = temL ? prodsDep(e.dispositivo, d.deposito).map((p) => ({ p: p.p, q: Math.round(x.litros * N(p.q) * 1000) / 1000 })) : [];
+      const notas = 'Registado pelo ' + nomeD + ': ' + (d.deposito || 'depósito') + (x.nome ? ' · ' + x.nome : '') + (d.programa ? ' · ' + d.programa : '') + ' · ' + hhmm(ini) + '–' + hhmm(fim)
+        + ' (' + num(d.minutos) + ' min' + (temL ? ' · cerca de ' + num(x.litros) + ' L, estimado pelo RegaDR' : ' · sem estimativa de litros') + ')' + (d.vazio ? ' · o depósito ficou vazio' : '')
+        + (temL && !prods.length ? ' · sem produtos configurados para este depósito (Definições › Rega)' : '');
+      await AG.gravar('atv', { id, tipo: 'fertilizacao', operacao: 'Fertirrega', data: ini.slice(0, 10) || hoje(), hora_ini: hhmm(ini), data_fim: fim.slice(0, 10),
+        setor: x.st ? x.st.id : '', subs: x.st ? x.st.subs || [] : [], ...(prods.length ? { prods } : {}), notas, fonte: 'RegaDR', exportavel: 'Sim',
+        regadr: { dispositivo: e.dispositivo, deposito: d.deposito || '', setores: setoresR, setor: x.nome, programa: d.programa || '', inicio: ini, fim, minutos: N(d.minutos), ...(temL ? { litros: Math.round(x.litros * 100) / 100, litros_total: N(d.litros) } : {}), litros_estimados: true, ...(d.vazio ? { vazio: true } : {}) } });
+      n++;
+    }
+    return n;
   }
   function setorDe(nome) {
     const n = norm(nome);
@@ -120,6 +165,159 @@
     d.showModal();
   };
   AG.ON.submit.frcmd = async (f) => { const disp = (ST.disp || []).find((x) => x.id === f.elements.d.value); document.getElementById('dlg').close(); if (disp) await comando(disp, f.elements.a.value, f.elements.p.value); };
+
+  // ---------- programas do RegaDR (API 2): criar, alterar e apagar (regadr-ligacao/REGADR.md, secções 4.1 e 5) ----------
+  const DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+  const api2 = (d) => soProgramas(d) && !!d.estado && N(d.estado.api) === 2;
+  const nomePedido = (p) => { if (p.programa) return p.programa; try { return JSON.parse(p.def || '{}').nome || ''; } catch (e) { return ''; } };
+  const emCurso = (d) => (ST.cmds[d.id] || []).filter((x) => x.estado === 'pendente' || x.estado === 'entregue');
+  const temPedido = (d, nome) => emCurso(d).some((x) => [x.pedido.programa, nomePedido(x.pedido)].some((n) => n && norm(n) === norm(nome)));
+  const durTxt = (m) => (N(m) >= 60 ? Math.floor(N(m) / 60) + ' h ' + (N(m) % 60 ? (N(m) % 60) + ' min' : '') : N(m) + ' min').trim();
+  const podeGerir = (d) => { const k = ST.chave; return ST.papel === 'dono' && d.comandos && !!k && (d.chaves || []).some((x) => x.id === k.id) && api2(d) && !(d.estado || {}).programas_incompletos; };
+  // As regras do formulário «Novo programa» do painel (secção 5.2). Devolve a lista de problemas (vazia = válido).
+  function validarPrograma(def, cat, programas, atual) {
+    const er = [], lim = (cat && cat.limites) || {}, nomes = (xs) => (xs || []).map((x) => x.nome);
+    const setC = nomes(cat && cat.setores), bomC = nomes(cat && cat.bombas), depC = nomes(cat && cat.depositos_fert);
+    const nome = String(def.nome || '').trim(), maxN = N(lim.nome) || 60;
+    if (!nome || nome.length > maxN) er.push('O nome tem de ter entre 1 e ' + maxN + ' caracteres.');
+    if (/["<>\\`]/.test(nome)) er.push('O nome não pode ter aspas, <, >, \\ nem o acento grave.');
+    if ((programas || []).some((p) => norm(p.nome) === norm(nome) && (!atual || norm(p.nome) !== norm(atual)))) er.push('Já existe um programa com o nome «' + nome + '» no painel.');
+    if (!atual && (programas || []).length >= (N(lim.programas) || 100)) er.push('O painel já tem o máximo de ' + (N(lim.programas) || 100) + ' programas.');
+    if (!Array.isArray(def.dias) || def.dias.length !== 7) er.push('Escolha os dias da semana.');
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(def.hora || ''))) er.push('A hora tem de estar entre 00:00 e 23:59.');
+    const maxD = N(lim.duracao_min) || 1499;
+    if (!Number.isInteger(def.duracao_min) || def.duracao_min < 1 || def.duracao_min > maxD) er.push('A duração tem de ser de 1 a ' + maxD + ' minutos (' + durTxt(maxD) + ').');
+    if (!['sequencial', 'simultanea'].includes(def.execucao)) er.push('Escolha a execução: sequencial ou simultânea.');
+    const ss = def.setores || [];
+    if (!ss.length) er.push('Escolha pelo menos um setor.');
+    if (new Set(ss).size !== ss.length) er.push('Há setores repetidos.');
+    ss.filter((s) => !setC.includes(s)).forEach((s) => er.push('Setor que não existe no painel: ' + s + '.'));
+    const bs = def.bombas || [];
+    if (new Set(bs).size !== bs.length) er.push('Há bombas repetidas.');
+    bs.filter((b) => !bomC.includes(b)).forEach((b) => er.push('Bomba que não existe no painel: ' + b + '.'));
+    if (!bs.length && def.sem_bomba !== true) er.push('Este programa não tem nenhuma bomba: confirme que só rega por gravidade.');
+    if (bs.length && def.sem_bomba) er.push('«Sem bomba» só com nenhuma bomba escolhida.');
+    const fe = def.fertirrega || {}, ds = fe.depositos || [];
+    if (new Set(ds).size !== ds.length) er.push('Há depósitos de fertirrega repetidos.');
+    ds.filter((x) => !depC.includes(x)).forEach((x) => er.push('Depósito de fertirrega que não existe no painel: ' + x + '.'));
+    if (!['simultaneo', 'sequencial', 'esvaziar'].includes(fe.modo)) er.push('Modo de fertirrega inválido.');
+    const maxR = N(lim.repeticoes) || 10;
+    if (!Number.isInteger(def.repeticoes) || def.repeticoes < 1 || def.repeticoes > maxR) er.push('O número de regas tem de ser de 1 a ' + maxR + '.');
+    if (def.repeticoes > 1 && !(def.pausa_min >= 1)) er.push('Com mais de uma rega, a pausa entre regas tem de ser de pelo menos 1 minuto.');
+    if (def.repeticoes === 1 && def.pausa_min !== 0) er.push('Com uma só rega, a pausa entre regas é 0.');
+    if (def.limpar_filtros_no_fim && !ss.some((s) => ((cat && cat.setores) || []).some((x) => x.nome === s && x.limpeza_filtros))) er.push('Nenhum dos setores escolhidos tem limpeza de filtros.');
+    return er;
+  }
+  function defPorOmissao(cat, programas) {
+    let i = 1; const ns = (programas || []).map((p) => norm(p.nome)); while (ns.includes(norm('Programa ' + i))) i++;
+    const b = ((cat && cat.bombas) || [])[0];
+    return { nome: 'Programa ' + i, ativo: true, dias: [true, true, true, true, true, true, true], hora: '06:00', duracao_min: 20, execucao: 'sequencial', setores: [], bombas: b ? [b.nome] : [], sem_bomba: false, fertirrega: { depositos: [], modo: 'simultaneo' }, repeticoes: 1, pausa_min: 0, limpar_filtros_no_fim: false };
+  }
+  // só os campos do contrato, pela ordem do contrato
+  const limparDef = (x) => { const fe = x.fertirrega || {}, ds = fe.depositos || []; const rep = Math.round(N(x.repeticoes)) || 1;
+    return { nome: String(x.nome || '').trim(), ativo: !!x.ativo, dias: (x.dias || []).slice(0, 7).map(Boolean), hora: String(x.hora || ''), duracao_min: Math.round(N(x.duracao_min)), execucao: x.execucao, setores: (x.setores || []).slice(), bombas: (x.bombas || []).slice(), sem_bomba: !(x.bombas || []).length && !!x.sem_bomba,
+      fertirrega: { depositos: ds.slice(), modo: ds.length >= 2 ? fe.modo || 'simultaneo' : 'simultaneo' }, repeticoes: rep, pausa_min: rep > 1 ? Math.round(N(x.pausa_min)) : 0, limpar_filtros_no_fim: !!x.limpar_filtros_no_fim }; };
+  async function pedidoV2(disp, acao, extra) {
+    const k = await minhaChave(false);
+    if (!k || !(disp.chaves || []).some((x) => x.id === k.id)) { toast('Este dispositivo não está autorizado no Raspberry do RegaDR.'); return false; }
+    const pedido = { v: 2, d: disp.id, acao, n: hex(16), t: Date.now(), ...extra };
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k.priv, new TextEncoder().encode(canon(pedido)));
+    try { await cli().rpc('rega_enviar_comando', { p_disp: disp.id, p_pedido: pedido, p_assinatura: b64u(sig), p_chave: k.id }); }
+    catch (e) { toast('Não foi enviado: ' + ((e && e.message) || e)); return false; }
+    toast('Pedido enviado. O RegaDR aplica-o na próxima ligação do Raspberry (pode demorar até 7 dias, se estiver sem internet).');
+    ST.carregado = 0; setTimeout(() => carregar(true), 1500);
+    return true;
+  }
+  // formulário (ST.pf: { d: id do dispositivo, atual: nome atual ou '', versao, def, erros })
+  function lerForm(f) {
+    const P = ST.pf; if (!P || !f) return; const def = P.def, el = f.elements;
+    def.nome = el.nome.value; def.ativo = el.ativo.checked; def.hora = el.hora.value; def.duracao_min = Math.round(N(el.duracao_min.value));
+    def.dias = DIAS.map((x, i) => !!(el['dia' + i] && el['dia' + i].checked)); def.execucao = el.execucao.value;
+    def.bombas = [...f.querySelectorAll('[data-pf-bomba]:checked')].map((x) => x.value); def.sem_bomba = !!(el.sem_bomba && el.sem_bomba.checked);
+    def.fertirrega = { depositos: [...f.querySelectorAll('[data-pf-dep]:checked')].map((x) => x.value), modo: el.modo_fert ? el.modo_fert.value : 'simultaneo' };
+    def.repeticoes = Math.round(N(el.repeticoes.value)) || 1; def.pausa_min = Math.round(N(el.pausa_min.value)); def.limpar_filtros_no_fim = !!(el.limpar && el.limpar.checked && !el.limpar.disabled);
+  }
+  function desenharForm() {
+    const P = ST.pf, disp = (ST.disp || []).find((x) => x.id === P.d); if (!disp) return;
+    const e = disp.estado || {}, cat = e.catalogo || {}, def = P.def, chk = (v) => (v ? ' checked' : '');
+    const setC = cat.setores || [], livres = setC.filter((s) => !def.setores.includes(s.nome));
+    const temLimpeza = def.setores.some((s) => setC.some((x) => x.nome === s && x.limpeza_filtros));
+    const dlg = document.getElementById('dlg');
+    dlg.innerHTML = '<form method="dialog" id="frprog" novalidate><header><h2>' + (P.atual ? 'Alterar o programa «' + esc(P.atual) + '»' : 'Novo programa de rega') + '</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body grid2">'
+      + '<label>Nome<input name="nome" maxlength="' + (N((cat.limites || {}).nome) || 60) + '" value="' + esc(def.nome) + '" required></label><label class="chk" style="align-self:end"><input type="checkbox" name="ativo"' + chk(def.ativo) + '> Programa ativo</label>'
+      + '<div class="full"><span class="lbl">Dias da semana</span><div class="row" style="gap:10px">' + DIAS.map((x, i) => '<label class="chk"><input type="checkbox" name="dia' + i + '"' + chk(def.dias[i]) + '> ' + x + '</label>').join('') + '</div></div>'
+      + '<label>Hora de início<input name="hora" type="time" value="' + esc(def.hora) + '" required></label><label>Duração (minutos)<input name="duracao_min" type="number" min="1" max="' + (N((cat.limites || {}).duracao_min) || 1499) + '" step="1" value="' + esc(def.duracao_min) + '"></label>'
+      + '<label class="full">Execução<select name="execucao"><option value="sequencial"' + (def.execucao === 'sequencial' ? ' selected' : '') + '>Sequencial: um setor de cada vez (a duração é de cada setor)</option><option value="simultanea"' + (def.execucao === 'simultanea' ? ' selected' : '') + '>Simultânea: todos os setores ao mesmo tempo (a duração é de todos juntos)</option></select></label>'
+      + '<div class="full"><span class="lbl">Setores, pela ordem de rega</span>' + (def.setores.length ? '<ol class="pf-set">' + def.setores.map((s, i) => '<li><span>' + esc(s) + '</span> <button type="button" class="b s" data-act="pf-set" data-op="sobe" data-i="' + i + '"' + (i ? '' : ' disabled') + ' aria-label="Subir">↑</button><button type="button" class="b s" data-act="pf-set" data-op="desce" data-i="' + i + '"' + (i < def.setores.length - 1 ? '' : ' disabled') + ' aria-label="Descer">↓</button><button type="button" class="b s d" data-act="pf-set" data-op="tira" data-i="' + i + '" aria-label="Tirar">✕</button></li>').join('') + '</ol>' : '<p class="mut" style="margin:4px 0">Nenhum setor escolhido.</p>')
+      + (livres.length ? '<div class="row" style="gap:6px"><select id="pf-novo-set">' + livres.map((s) => '<option>' + esc(s.nome) + '</option>').join('') + '</select><button type="button" class="b s" data-act="pf-set" data-op="junta">+ Juntar setor</button></div>' : '') + '</div>'
+      + '<div class="full"><span class="lbl">Bombas</span><div class="row" style="gap:10px">' + ((cat.bombas || []).map((b) => '<label class="chk"><input type="checkbox" data-pf-bomba value="' + esc(b.nome) + '"' + chk(def.bombas.includes(b.nome)) + '> ' + esc(b.nome) + '</label>').join('') || '<span class="mut">O painel não tem bombas.</span>') + '</div>'
+      + (!def.bombas.length ? '<label class="chk warnbox" style="margin-top:6px"><input type="checkbox" name="sem_bomba"' + chk(def.sem_bomba) + '> Este programa não tem nenhuma bomba: só rega se a água chegar por gravidade. Gravar assim.</label>' : '') + '</div>'
+      + '<div class="full"><span class="lbl">Fertirrega</span><div class="row" style="gap:10px">' + ((cat.depositos_fert || []).map((x) => '<label class="chk"><input type="checkbox" data-pf-dep value="' + esc(x.nome) + '"' + chk(def.fertirrega.depositos.includes(x.nome)) + '> ' + esc(x.nome) + '</label>').join('') || '<span class="mut">O painel não tem depósitos de fertirrega.</span>') + '</div>'
+      + (def.fertirrega.depositos.length >= 2 ? '<label style="margin-top:6px">Com vários depósitos<select name="modo_fert">' + [['simultaneo', 'Simultâneo (todos ao mesmo tempo)'], ['sequencial', 'Sequencial (um depois do outro)'], ['esvaziar', 'Esvaziar (um até ficar vazio, depois o seguinte)']].map(([v, t]) => '<option value="' + v + '"' + (def.fertirrega.modo === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' : '')
+      + (def.fertirrega.depositos.length ? '<p class="mut" style="font-size:13px;margin:6px 0 0">A fertirrega de cada setor começa depois da pré-rega (' + N(cat.prerega_min) + ' min) e acaba antes da pós-rega (' + N(cat.posrega_min) + ' min). Estes tempos mudam-se no painel.</p>' : '') + '</div>'
+      + '<label>Número de regas (rega pulsada)<input name="repeticoes" type="number" min="1" max="' + (N((cat.limites || {}).repeticoes) || 10) + '" step="1" value="' + esc(def.repeticoes) + '"></label><label>Pausa entre regas (minutos)<input name="pausa_min" type="number" min="0" step="1" value="' + esc(def.pausa_min) + '"' + (def.repeticoes > 1 ? '' : ' disabled') + '></label>'
+      + '<label class="chk full"><input type="checkbox" name="limpar"' + chk(def.limpar_filtros_no_fim && temLimpeza) + (temLimpeza ? '' : ' disabled') + '> Limpar os filtros no fim' + (temLimpeza ? '' : ' <span class="mut">(nenhum setor escolhido tem limpeza de filtros)</span>') + '</label>'
+      + (P.erros && P.erros.length ? '<div class="full warnbox"><b>Corrija antes de gravar:</b><ul style="margin:4px 0 0 18px;padding:0">' + P.erros.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '')
+      + '<p class="full mut" style="font-size:13px;margin:0">O pedido vai assinado por este dispositivo e espera pela próxima ligação do RegaDR (até 7 dias). O painel volta a conferir tudo e pode recusá-lo; o resultado aparece aqui, em «Pedidos ao RegaDR».</p>'
+      + '</div><footer><button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">' + (P.atual ? 'Gravar as alterações' : 'Criar o programa') + '</button></footer></form>';
+    if (!dlg.open) dlg.showModal();
+  }
+  AG.ACTS['pf-novo'] = (b) => { const disp = (ST.disp || []).find((x) => x.id === b.dataset.d); if (!disp || !podeGerir(disp)) return; const e = disp.estado; ST.pf = { d: disp.id, atual: '', versao: '', def: defPorOmissao(e.catalogo, e.programas), erros: [] }; desenharForm(); };
+  AG.ACTS['pf-alterar'] = (b) => {
+    const disp = (ST.disp || []).find((x) => x.id === b.dataset.d); if (!disp || !podeGerir(disp)) return;
+    const p = (disp.estado.programas || []).find((x) => x.nome === b.dataset.p); if (!p || !p.def) return;
+    if (temPedido(disp, p.nome)) { toast('Já há um pedido à espera do RegaDR para este programa.'); return; }
+    ST.pf = { d: disp.id, atual: p.nome, versao: p.versao || '', def: limparDef(JSON.parse(JSON.stringify(p.def))), erros: [] }; desenharForm();
+  };
+  AG.ACTS['pf-set'] = (b) => {
+    const f = document.getElementById('frprog'); lerForm(f); const s = ST.pf.def.setores, i = N(b.dataset.i), op = b.dataset.op;
+    if (op === 'junta') { const v = (document.getElementById('pf-novo-set') || {}).value; if (v && !s.includes(v)) s.push(v); }
+    else if (op === 'tira') s.splice(i, 1);
+    else if (op === 'sobe' && i > 0) [s[i - 1], s[i]] = [s[i], s[i - 1]];
+    else if (op === 'desce' && i < s.length - 1) [s[i + 1], s[i]] = [s[i], s[i + 1]];
+    desenharForm();
+  };
+  // ao mudar bombas, depósitos ou o número de regas, o formulário redesenha-se (aparecem/desaparecem campos)
+  AG.ON.change.push((el) => { const f = el.closest && el.closest('#frprog'); if (!f || !(el.matches('[data-pf-bomba],[data-pf-dep],[name="repeticoes"]'))) return false; lerForm(f); if (el.name === 'repeticoes' && ST.pf.def.repeticoes > 1 && !ST.pf.def.pausa_min) ST.pf.def.pausa_min = 1; desenharForm(); return true; });
+  AG.ON.submit.frprog = async (f) => {
+    lerForm(f); const P = ST.pf, disp = (ST.disp || []).find((x) => x.id === P.d); if (!disp) return;
+    const e = disp.estado || {}, def = limparDef(P.def);
+    P.erros = validarPrograma(def, e.catalogo, (e.programas || []).filter((p) => p.tipo === 'rega' || !p.tipo || true), P.atual);
+    if (P.erros.length) { desenharForm(); return; }
+    const ok = await pedidoV2(disp, 'programa_gravar', { ...(P.atual ? { programa: P.atual, versao: P.versao } : {}), def: JSON.stringify(def) });
+    if (ok) { document.getElementById('dlg').close(); ST.pf = null; }
+  };
+  AG.ACTS['pf-apagar'] = (b) => {
+    const disp = (ST.disp || []).find((x) => x.id === b.dataset.d); if (!disp || !podeGerir(disp)) return;
+    const p = (disp.estado.programas || []).find((x) => x.nome === b.dataset.p); if (!p) return;
+    const dlg = document.getElementById('dlg');
+    dlg.innerHTML = '<form method="dialog" id="frprogdel"><header><h2>Apagar o programa</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body"><p>Apagar o programa «' + esc(p.nome) + '» do painel do RegaDR?</p><p class="mut" style="font-size:13px">O pedido espera pela próxima ligação do RegaDR (até 7 dias). Se o programa estiver a decorrer, o painel recusa: tente quando terminar.</p><input type="hidden" name="d" value="' + esc(disp.id) + '"><input type="hidden" name="p" value="' + esc(p.nome) + '"><input type="hidden" name="v" value="' + esc(p.versao || '') + '"></div><footer><button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b d">Apagar o programa</button></footer></form>';
+    dlg.showModal();
+  };
+  AG.ON.submit.frprogdel = async (f) => { const disp = (ST.disp || []).find((x) => x.id === f.elements.d.value); document.getElementById('dlg').close(); if (disp) await pedidoV2(disp, 'programa_apagar', { programa: f.elements.p.value, versao: f.elements.v.value }); };
+  AG.ACTS['rega-cancelar'] = async (b) => {
+    if (ST.cancelar !== b.dataset.id) { ST.cancelar = b.dataset.id; AG.render(); return; }
+    ST.cancelar = '';
+    try { toast(await cli().rpc('rega_cancelar_comando', { p_cmd: b.dataset.id })); } catch (e) { toast('Não foi possível: ' + ((e && e.message) || e)); }
+    ST.carregado = 0; carregar(true);
+  };
+  // lista dos programas do painel (só de rega se gerem daqui; os outros só para ver)
+  function tabelaProgramas(d) {
+    const e = d.estado || {}, ps = e.programas || [], gere = podeGerir(d), DS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+    let h = '<div class="row" style="justify-content:space-between;align-items:center;margin:10px 0 4px"><b>Programas do painel</b>' + (gere ? '<button class="b s p" data-act="pf-novo" data-d="' + esc(d.id) + '">+ Novo programa</button>' : '') + '</div>';
+    if (e.programas_incompletos) h += '<p class="warnbox">Há demasiados programas para editar daqui; edite-os no painel.</p>';
+    else if (!api2(d)) h += '<p class="mut" style="font-size:13px">Para gerir os programas daqui, atualize o painel RegaDR para 2026-12-18.2 e o agente para 2.0.0 (regadr-ligacao/REGADR.md).</p>';
+    else if (!gere && ST.papel === 'dono') h += '<p class="mut" style="font-size:13px">' + (!d.comandos ? 'Para gerir os programas daqui, ligue os comandos remotos no Raspberry: <code>sudo bash instalar_agrodr.sh --comandos sim</code>.' : 'Este dispositivo não está autorizado no Raspberry: autorize-o em <a href="#cfgrega">Definições › Rega</a>.') + '</p>';
+    if (!ps.length) return h + '<p class="mut">O painel não tem programas.</p>';
+    return h + '<div class="scroll"><table class="lp-t"><thead><tr><th>Programa</th><th>Hora</th><th>Dias</th><th>Setores</th><th>Duração</th><th>Fertirrega</th><th></th></tr></thead><tbody>' + ps.map((p) => {
+      const df = p.def || {}, rega = (p.tipo || 'rega') === 'rega', ped = temPedido(d, p.nome);
+      const est = (p.a_decorrer ? ' <span class="pill ok">a decorrer</span>' : '') + (df.ativo === false ? ' <span class="tag">desativado</span>' : '') + (p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now() ? ' <span class="tag">suspenso até ' + esc(new Date(p.suspenso_ate).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + '</span>' : '') + (N(df.repeticoes) > 1 ? ' <span class="tag">' + N(df.repeticoes) + ' regas · pausa ' + N(df.pausa_min) + ' min</span>' : '') + (ped ? ' <span class="pill av">pedido à espera do RegaDR</span>' : '');
+      if (!rega || !p.def) return '<tr><td>' + esc(p.nome) + est + '</td><td colspan="5" class="mut">' + (rega ? 'sem definição no estado' : ({ limpeza: 'Limpeza dos filtros', agitador: 'Agitador' }[p.tipo] || p.tipo) + ' · só no painel') + '</td><td></td></tr>';
+      const fe = (df.fertirrega || {}).depositos || [];
+      return '<tr><td><b>' + esc(p.nome) + '</b>' + est + '</td><td>' + esc(df.hora || '') + '</td><td>' + (df.dias || []).map((x, i) => (x ? DS[i] : '·')).join(' ') + '</td><td>' + esc((df.setores || []).join(', ')) + (df.execucao === 'simultanea' ? ' <span class="tag">simultânea</span>' : '') + '</td><td>' + esc(durTxt(df.duracao_min)) + '</td><td>' + (fe.length ? esc(fe.join(', ')) : '<span class="mut">—</span>') + '</td>'
+        + '<td class="n">' + (gere && !ped ? '<button class="b s" data-act="pf-alterar" data-d="' + esc(d.id) + '" data-p="' + esc(p.nome) + '">Alterar</button> <button class="b s d" data-act="pf-apagar" data-d="' + esc(d.id) + '" data-p="' + esc(p.nome) + '">Apagar</button>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  }
 
   // ---------- ligar, renovar, desligar ----------
   AG.ACTS['rega-novo'] = () => {
@@ -266,6 +464,31 @@
     const c = codigoChave(ST.chave);
     return '<div class="box" style="border-left:4px solid var(--blue)"><div class="bh">Autorizar este dispositivo a enviar comandos</div><div class="bb"><p>No terminal do Raspberry, na pasta da ligação:</p><pre class="rega-pre">sudo bash instalar_agrodr.sh --autorizar \'' + esc(c) + '\'</pre><p><button class="b s" data-act="rega-copiar" data-t="sudo bash instalar_agrodr.sh --autorizar \'' + esc(c) + '\'">Copiar o comando</button> <button class="b s" data-act="rega-fechar-novo">Fechar</button></p><p class="mut" style="font-size:13px">Chave deste dispositivo: ' + esc(ST.chave.id) + ' (' + esc(ST.chave.nome) + '). A chave privada não sai deste navegador e não pode ser copiada. Este código só tem a parte pública: pode mostrá-lo sem perigo.</p></div></div>';
   }
+  const ESTADO_CMD = { pendente: 'à espera', entregue: 'entregue ao painel', executado: 'feito', recusado: 'recusado', expirado: 'expirado' };
+  // Definições › Rega: depósitos de fertirrega do painel → produtos do AgroDR e quantidade por litro de solução
+  function cartaoFert(d) {
+    const deps = ((d.estado || {}).catalogo || {}).depositos_fert || [];
+    if (!deps.length) return '';
+    const map = cfgFert().map || {}, dono = ST.papel === 'dono';
+    const ps = L('prod').slice().sort((a, b) => (a.tipo === 'Fertilizante' ? 0 : 1) - (b.tipo === 'Fertilizante' ? 0 : 1) || String(a.nome).localeCompare(String(b.nome)));
+    const opt = (sel) => '<option value="">— produto —</option>' + ps.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === sel ? ' selected' : '') + '>' + esc(p.nome) + (p.tipo && p.tipo !== 'Fertilizante' ? ' (' + esc(p.tipo) + ')' : '') + '</option>').join('');
+    let h = '<p style="margin:12px 0 4px"><b>Depósitos de fertirrega do RegaDR → produtos</b> <span class="mut" style="font-size:13px">(cada fertirrega entra no caderno de campo como fertilização; quantidade = litros de solução × quantidade por litro)</span></p><div class="scroll"><table class="lp-t"><thead><tr><th>Depósito</th><th>Litros por minuto (painel)</th><th>Produtos e quantidade por litro de solução</th></tr></thead><tbody>';
+    h += deps.map((dep) => {
+      const k = d.id + '|' + dep.nome, ls_ = map[k] || [], lm = N(dep.litros_min);
+      const linhas = ls_.map((x, i) => { const p = AG.ST.data.prod && AG.ST.data.prod.get(x.p); return '<div class="fert-l"><select data-fert-k="' + esc(k) + '" data-fert-i="' + i + '" data-fert-c="p"' + (dono ? '' : ' disabled') + '>' + opt(x.p) + '</select><input type="number" min="0" step="any" value="' + esc(x.q == null ? '' : x.q) + '" data-fert-k="' + esc(k) + '" data-fert-i="' + i + '" data-fert-c="q" aria-label="Quantidade por litro"' + (dono ? '' : ' disabled') + '><span class="mut">' + esc(((p && p.unidade) || 'kg') + '/L') + '</span>' + (dono ? '<button type="button" class="b s" data-act="fert-rem" data-k="' + esc(k) + '" data-i="' + i + '" title="Tirar" aria-label="Tirar">✕</button>' : '') + '</div>'; }).join('');
+      return '<tr><td style="white-space:nowrap"><b>' + esc(dep.nome) + '</b></td><td>' + (lm > 0 ? num(lm, 100) + ' L/min' : '<span class="mut">sem estimativa de litros: configure no painel (Configurações → Depósitos de fertirrega → Litros por minuto)</span>') + '</td><td>' + (linhas || '<span class="mut">sem produtos</span>') + (dono ? '<div><button type="button" class="b s" data-act="fert-add" data-k="' + esc(k) + '">+ Produto</button></div>' : '') + '</td></tr>';
+    }).join('');
+    return h + '</tbody></table></div>';
+  }
+  async function gravarMapaFert(fn) { const c = JSON.parse(JSON.stringify(cfgFert())); c.map = c.map || {}; fn(c.map); await AG.gravar('cfg', c); AG.render(); }
+  AG.ACTS['fert-add'] = (b) => gravarMapaFert((m) => { (m[b.dataset.k] = m[b.dataset.k] || []).push({ p: '', q: '' }); });
+  AG.ACTS['fert-rem'] = (b) => gravarMapaFert((m) => { (m[b.dataset.k] || []).splice(Number(b.dataset.i), 1); if (!m[b.dataset.k].length) delete m[b.dataset.k]; });
+  AG.ON.change.push(async (el) => {
+    if (!el.dataset || !el.dataset.fertK) return false;
+    const k = el.dataset.fertK, i = Number(el.dataset.fertI), c = el.dataset.fertC;
+    await gravarMapaFert((m) => { const l = (m[k] = m[k] || []); l[i] = l[i] || { p: '', q: '' }; l[i][c] = c === 'q' ? (el.value === '' ? '' : N(el.value)) : el.value; });
+    toast('Produtos do depósito guardados.'); return true;
+  });
   function cartaoDisp(d, cfgM) {
     const e = d.estado || {}, online = d.estado_em && Date.now() - Date.parse(d.estado_em) < 3 * 60000;
     const k = ST.chave, autor = k && (d.chaves || []).some((x) => x.id === k.id), dono = ST.papel === 'dono';
@@ -286,14 +509,16 @@
     if (aberto) {
       const progs = (e.programas || []).filter((p) => (p.tipo || 'rega') === 'rega').map((p) => (p.def ? { ...p, ...p.def, dur: N(p.def.duracao_min) >= 60 ? Math.floor(N(p.def.duracao_min) / 60) + ' h ' + (N(p.def.duracao_min) % 60) + ' min' : N(p.def.duracao_min) + ' min' } : p));
       const DS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
-      if (progs.length && !cfgM) h += '<div class="scroll"><table class="lp-t"><thead><tr><th>Programa</th><th>Hora</th><th>Dias</th><th>Setores</th><th>Duração</th><th></th></tr></thead><tbody>' + progs.map((p) => '<tr><td>' + esc(p.nome) + (p.ativo ? '' : ' <span class="tag">desativado</span>') + (p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now() ? ' <span class="tag">suspenso até ' + esc(new Date(p.suspenso_ate).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + '</span>' : '') + (N(p.repeticoes) > 1 ? ' <span class="tag">' + N(p.repeticoes) + ' regas</span>' : '') + '</td><td>' + esc(p.hora) + '</td><td>' + (p.dias || []).map((x, i) => (x ? DS[i] : '·')).join(' ') + '</td><td>' + esc((p.setores || []).join(', ')) + '</td><td>' + esc(p.dur || '') + '</td><td>' + (podeCmd && !soProgramas(d) && p.ativo && e.modo === 'automatico' && !(e.pausa && e.pausa.desde) && !(p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now()) ? '<button class="b s p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="programa" data-p="' + esc(p.nome) + '">Iniciar agora</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
+      if (!cfgM && soProgramas(d)) h += tabelaProgramas(d);
+      else if (progs.length && !cfgM) h += '<div class="scroll"><table class="lp-t"><thead><tr><th>Programa</th><th>Hora</th><th>Dias</th><th>Setores</th><th>Duração</th><th></th></tr></thead><tbody>' + progs.map((p) => '<tr><td>' + esc(p.nome) + (p.ativo ? '' : ' <span class="tag">desativado</span>') + (p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now() ? ' <span class="tag">suspenso até ' + esc(new Date(p.suspenso_ate).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + '</span>' : '') + (N(p.repeticoes) > 1 ? ' <span class="tag">' + N(p.repeticoes) + ' regas</span>' : '') + '</td><td>' + esc(p.hora) + '</td><td>' + (p.dias || []).map((x, i) => (x ? DS[i] : '·')).join(' ') + '</td><td>' + esc((p.setores || []).join(', ')) + '</td><td>' + esc(p.dur || '') + '</td><td>' + (podeCmd && !soProgramas(d) && p.ativo && e.modo === 'automatico' && !(e.pausa && e.pausa.desde) && !(p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now()) ? '<button class="b s p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="programa" data-p="' + esc(p.nome) + '">Iniciar agora</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
       const setR = e.setores || [];
       if (setR.length && cfgM) {
         const opts = L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
         h += '<p style="margin:10px 0 4px"><b>Setores do RegaDR → setores do AgroDR</b> <span class="mut" style="font-size:13px">(cada rega entra no caderno de campo com as subparcelas do setor escolhido)</span></p><div class="scroll"><table class="lp-t"><tbody>' + setR.map((s) => { const at = setorDe(s); return '<tr><td>' + esc(s) + '</td><td><select data-rega-setor="' + esc(s) + '"><option value="">— sem setor —</option>' + opts.map((o) => '<option value="' + esc(o.id) + '"' + (at && at.id === o.id ? ' selected' : '') + '>' + esc(o.nome) + '</option>').join('') + '</select></td></tr>'; }).join('') + '</tbody></table></div>';
       }
       const cm = ST.cmds[d.id] || [];
-      if (cm.length && !cfgM) h += '<p style="margin:10px 0 4px"><b>Últimos comandos</b></p><div class="scroll"><table class="lp-t"><tbody>' + cm.slice(0, 8).map((x) => '<tr><td>' + esc(new Date(x.criado_em).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + '</td><td>' + esc(NOME_ACAO[x.pedido.acao] || x.pedido.acao) + (x.pedido.programa ? ' «' + esc(x.pedido.programa) + '»' : '') + '</td><td><span class="pill ' + (x.estado === 'executado' ? 'ok' : x.estado === 'recusado' || x.estado === 'expirado' ? 'no' : 'av') + '">' + esc(x.estado) + '</span></td><td class="mut">' + esc(x.resultado || '') + '</td></tr>').join('') + '</tbody></table></div>';
+      if (cm.length && !cfgM) h += '<p style="margin:10px 0 4px"><b>' + (soProgramas(d) ? 'Pedidos ao RegaDR' : 'Últimos comandos') + '</b></p><div class="scroll"><table class="lp-t"><tbody>' + cm.slice(0, 8).map((x) => '<tr><td>' + esc(new Date(x.criado_em).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + '</td><td>' + esc(NOME_ACAO[x.pedido.acao] || x.pedido.acao) + (nomePedido(x.pedido) ? ' «' + esc(nomePedido(x.pedido)) + '»' : '') + '</td><td><span class="pill ' + (x.estado === 'executado' ? 'ok' : x.estado === 'recusado' || x.estado === 'expirado' ? 'no' : 'av') + '">' + esc(ESTADO_CMD[x.estado] || x.estado) + '</span></td><td class="mut">' + esc(x.resultado || (x.estado === 'pendente' ? 'À espera do RegaDR' + (d.estado_em && !online ? ' (sem ligação há ' + ha(d.estado_em).replace(/^há /, '') + ')' : '') : '')) + '</td><td>' + (dono && x.estado === 'pendente' ? '<button class="b s' + (ST.cancelar === x.id ? ' d' : '') + '" data-act="rega-cancelar" data-id="' + esc(x.id) + '">' + (ST.cancelar === x.id ? 'Confirmar o cancelamento' : 'Cancelar') + '</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
+      if (cfgM && soProgramas(d)) h += cartaoFert(d);
       if (dono && cfgM) h += '<p style="margin:10px 0 0"><button class="b s" data-act="rega-renovar" data-d="' + esc(d.id) + '">Novo código de instalação</button> <button class="b s d" data-act="rega-apagar" data-d="' + esc(d.id) + '">Desligar do AgroDR</button></p>';
     }
     return h + '</div>';
@@ -337,5 +562,5 @@
   };
   // setor de rega: nome do setor no RegaDR
   (function () { const f = AG.SCH.setor && AG.SCH.setor.f; if (f && !f.some((x) => x[0] === 'regadr_nome')) f.splice(1, 0, ['regadr_nome', 'Nome do setor no RegaDR (se for diferente)']); })();
-  AGDR.rega = { carregar, ST };
+  AGDR.rega = { carregar, ST, validarPrograma, defPorOmissao, gravarFert, repartir, podeGerir, cartaoFert, tabelaProgramas };
 })(typeof C !== 'undefined' ? C : null);
