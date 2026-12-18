@@ -348,6 +348,17 @@ table.gantt{border-collapse:collapse;width:100%;min-width:900px}table.gantt th,t
 
 /* entrada (sem sessão) e demonstração */
 body.portao .side,body.portao .subbar,body.portao .mobnav,body.portao #tools,body.portao #bell,body.portao #avatar,body.portao .hamb,body.portao #apps,body.portao #topctl{display:none!important}
+body.unid #topctl{display:flex!important}
+.entrada.ent-so{max-width:560px;margin:10px auto 0}.entrada .ent-links{justify-content:center;gap:10px;margin-top:14px}
+.farm a.farm-l{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:4px}.farm a.farm-l:hover{text-decoration:underline}
+.un-l{display:flex;flex-direction:column;gap:10px}.un-c{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff}.un-c.on{border-color:var(--g);background:#f3faf5}
+.un-c .un-ic{color:var(--g);flex:0 0 auto}.un-c .un-t{flex:1;display:flex;flex-direction:column;min-width:0}.un-c .un-t b{font-size:16px}.un-c .un-t .mut{font-size:13px}
+.un-nova h3{margin:0 0 6px}
+.perm-t{border-collapse:collapse;min-width:420px}.perm-t th,.perm-t td{padding:6px 10px;border-bottom:1px solid #eee;text-align:center}.perm-t td:first-child,.perm-t th:first-child{text-align:left;white-space:nowrap}.perm-t .ic{vertical-align:-4px;color:var(--g)}
+tr.perm-l td{background:#f7faf8}
+.perm-t{width:auto}.perm-t input[type=checkbox],.perm .chk input{width:18px;height:18px;min-height:0;padding:0;margin:0;accent-color:var(--g)}.perm-t td{padding:6px 18px}
+body.so-ver #view [data-act="new"],body.so-ver #view [data-act="new-atv"],body.so-ver #topctl [data-act="new"],body.so-ver #topctl [data-act="new-atv"],body.so-ver #acts .novo,body.so-ver #acts [data-act="nova-rec"],body.so-ver [data-act="ot-novo"]{display:none!important}
+body.sem-exp .relw,body.sem-exp [data-act="rel-fich"],body.sem-exp [data-act="atv-rel"],body.sem-exp [data-act="tool-relm"]{display:none!important}
 body.portao .app{display:block}body.portao main{max-width:1180px;margin:0 auto;padding-left:16px;padding-right:16px}
 .entrada .ent-hero{display:grid;grid-template-columns:1.1fr .9fr;gap:22px;align-items:start}.entrada .ent-hero h2{font-size:28px;line-height:1.2;margin:6px 0 10px;color:#333;font-weight:600}.entrada .ent-hero p{font-size:16px;color:#4c5b52}
 .entrada .ent-func{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:22px}.entrada .ent-f{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;color:var(--g2)}.entrada .ent-f h3,.entrada .ent-f p{color:var(--ink)}.entrada .ent-f h3{margin:8px 0 4px;font-size:16px}.entrada .ent-f p{margin:0;font-size:14px;color:#5b6b62}
@@ -429,5 +440,6 @@ select option{padding:6px 8px;font-weight:400}select option:checked{background:#
 <script src="agrodr-msel.js"></script>
 <script src="agrodr-mao.js"></script>
 <script src="agrodr-pro.js"></script>
+<script src="agrodr-unidades.js"></script>
 </body>
 </html>

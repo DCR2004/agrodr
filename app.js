@@ -95,6 +95,8 @@
     if (!CLAUDE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   let tGuardar = null;
+  // Apaga os registos guardados neste dispositivo (ao mudar de unidade de exploração ou de conta).
+  function limparLocal() { COLS.forEach((c) => ST.data[c].clear()); ST.tomb = {}; ls.set('tomb', {}); guardarLocal(); }
   function guardarLocal() { clearTimeout(tGuardar); tGuardar = setTimeout(() => { const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); IDB.set(IDB_LOCAL, o).then(() => { try { localStorage.removeItem(lsK('local')); } catch (e) {} }, () => ls.set('local', o)); }, 150); }
   // ---------- sincronização com um repositório GitHub ----------
   const b64e = (str) => { const by = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000)); return btoa(bin); };
@@ -140,6 +142,8 @@
     return ok;
   }
   async function gravar(col, obj) {
+    // permissões da unidade partilhada: sem «editar» no menu deste registo não grava (a cache do tempo grava-se só neste dispositivo)
+    if (window.AGDR && AGDR.podeGravar && !AGDR.podeGravar(col, obj) && !(col === 'cfg' && obj.id === 'meteo')) { toast('Não tem permissão para editar este menu nesta unidade de exploração. Peça ao dono da unidade.'); return null; }
     const id = obj.id || uid();
     // quem grava: nome do perfil do utilizador; sem nome, o e-mail da conta
     const quem = (() => { try { const p = window.AGDR && AGDR.contaPerfil && AGDR.contaPerfil(); if (p && (p.nome || p.apelido)) return [p.nome, p.apelido].filter(Boolean).join(' '); const k = AG.bdCli && AG.bdCli(); return (k && k.sessao && k.sessao.user && k.sessao.user.email) || ''; } catch (e) { return ''; } })();
@@ -155,6 +159,7 @@
   }
   async function apagar(col, id, silencioso) {
     const old = ST.data[col].get(id);
+    if (old && window.AGDR && AGDR.podeGravar && !AGDR.podeGravar(col, old)) { toast('Não tem permissão para apagar neste menu desta unidade de exploração.'); return; }
     ST.data[col].delete(id);
     if (ST.db) { try { await ST.db.doc(col + '/' + id).delete(); } catch (e) { toast('Não foi possível apagar.'); } } else { ST.tomb[col] = ST.tomb[col] || {}; ST.tomb[col][id] = new Date().toISOString(); ls.set('tomb', ST.tomb); guardarLocal(); autoSync(); }
     HOOK.gravou.forEach((f) => { try { f(col, id, true); } catch (e) {} });
@@ -226,9 +231,16 @@
       : ST.mode === 'erro' ? '<div class="banner">Perdeu-se a ligação à base de dados (' + esc(ST.erro) + '). Recarregue a página mais tarde.</div>' : '';
     // Sem sessão iniciada, o AgroDR abre na página de entrada (apresentação, entrar, criar conta e demonstração).
     const portao = !APOIO && !DEMO && !CLAUDE && !ls.get('sb_sess') && !!RENDER.entrada;
-    document.body.classList.toggle('portao', portao); document.body.classList.toggle('demo', DEMO);
-    if (portao) b.innerHTML = '';
-    const v = portao ? 'entrada' : vista();
+    // Ao abrir o site sem sessão aparece a apresentação; «Entrar» e «Criar conta» voltam aqui (#entrar, #criar).
+    // A aplicação instalada (ecrã inicial do telemóvel) e as ligações dos e-mails abrem logo a entrada.
+    const hs = (location.hash || '').slice(1);
+    if (portao && !/^(entrar|criar|recuperar|conta)$/.test(hs) && !/access_token=|error_description=|type=/.test(hs) && !(window.matchMedia && matchMedia('(display-mode: standalone)').matches) && !/[?&]entrar\b/.test(location.search)) { location.replace('apresentacao.html'); return; }
+    // Com sessão mas sem unidade de exploração aberta neste dispositivo: escolher ou criar a unidade.
+    const semUnidade = !portao && !APOIO && !DEMO && !CLAUDE && !ST.db && !!ls.get('sb_sess') && !(ls.get('sb_conf') || {}).exp && !!RENDER.unidades;
+    document.body.classList.toggle('portao', portao || semUnidade); document.body.classList.toggle('unid', semUnidade); document.body.classList.toggle('demo', DEMO);
+    if (portao || semUnidade) b.innerHTML = '';
+    let v = portao ? 'entrada' : semUnidade ? 'unidades' : vista();
+    if (!portao && window.AGDR && AGDR.podeVer && !AGDR.podeVer(v)) v = 'painel';
     const R = RENDER[v];
     const out = R(c, h, al);
     $('#vtitle').textContent = out.t;
@@ -303,7 +315,7 @@
     'gen-dup': (b) => { if (window.AGDR && AGDR.intercetar && AGDR.intercetar[b.dataset.col]) { AG.ACTS.edit(b); return; } const o = ST.data[b.dataset.col] && ST.data[b.dataset.col].get(b.dataset.id); if (!o) return; const { id, fonte, atualizado, por, criado, criado_por, ...resto } = JSON.parse(JSON.stringify(o)); abrirForm(b.dataset.col, { ...resto, nome: resto.nome ? resto.nome + ' (cópia)' : resto.nome }); },
     'gen-apagar': async (b) => { const col = b.dataset.col, o = ST.data[col] && ST.data[col].get(b.dataset.id); if (!o) return; if (window.AGDR && AGDR.confirmar && !(await AGDR.confirmar('Apagar', 'Tem a certeza de que quer apagar «' + (o.nome || o.desc || 'este registo') + '»?'))) return; await apagar(col, o.id); render(); },
     'atv-apagar': async (b) => { const a = ST.data.atv.get(b.dataset.id); if (!a) return; await apagar('atv', a.id); render(); },
-    'atv-rel': async (b) => { const a = ST.data.atv.get(b.dataset.id); if (!a || !AG.gerarRegisto) return; await AG.gerarRegisto(a); },
+    'atv-rel': async (b) => { const a = ST.data.atv.get(b.dataset.id); if (!a || !AG.gerarRegisto) return; if (window.AGDR && AGDR.podeExportar && !AGDR.podeExportar(AGDR.menuDe('atv', a))) { toast('Não tem permissão para exportar relatórios deste menu.'); return; } await AG.gerarRegisto(a); },
   };
   const DATV = ['parcela', 'sub', 'zona', 'cultura', 'variedade', 'operacao', 'trab', 'maquina', 'alfaia', 'prod', 'sa', 'estado', 'resp', 'exportavel', 'origem'];
   RENDER.atividades = (c) => {
@@ -800,7 +812,7 @@
     } else for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { await gravar(k, o); I.n++; await new Promise((r) => setTimeout(r, 40)); } }
     I.estado = 'feito'; render(); toast('Importação concluída: ' + I.n + ' registos.');
   }
-  const AG = (window.AG = { meteoAuto, swExp, APOIO, DEMO, importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
+  const AG = (window.AG = { meteoAuto, swExp, APOIO, DEMO, importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, limparLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
   Object.assign(AG.ACTS, ACTS_REG);
   AG.ON.change.push((e) => { if (e.id !== 'atv-por') return false; POR_ATV = Number(e.value) || 10; ls.set('por_pag', POR_ATV); PAG_ATV = 0; render(); return true; });
   iniciar();

@@ -54,10 +54,15 @@ const ir = async (h) => { await page.evaluate((x) => { location.hash = x; }, h);
 try {
   console.log('Página: ' + base);
   await page.goto(base);
+  await page.waitForURL(/apresentacao\.html/, { timeout: 15000 }).catch(() => {});
+  ok(/apresentacao\.html/.test(page.url()) && (await page.locator('h1').count()) === 1, 'sem sessão, ao abrir o site aparece a apresentação do sistema');
+  await Promise.all([page.waitForURL(/#entrar/), page.locator('header a[href="index.html#entrar"]').first().click()]);
   await page.waitForSelector('#vtitle');
   await page.waitForFunction(() => document.body.classList.contains('portao'), null, { timeout: 15000 }).catch(() => {});
-  ok((await txt('#vtitle')).includes('Bem-vindo') && (await page.locator('#fcentrar').count()) === 1 && (await page.locator('#side:visible').count()) === 0, 'sem sessão abre a página de entrada (entrar, criar conta), sem os menus');
-  ok((await page.locator('.ent-f').count()) >= 6 && (await page.locator('a[href="apresentacao.html"]').count()) >= 1, 'a entrada apresenta o AgroDR e liga à página de apresentação');
+  ok((await txt('#vtitle')).includes('Bem-vindo') && (await page.locator('#fcentrar').count()) === 1 && (await page.locator('#side:visible').count()) === 0, '«Entrar» na apresentação abre a página de entrada (entrar, criar conta), sem os menus');
+  ok((await page.locator('a[href="apresentacao.html"]').count()) >= 1, 'a entrada liga de volta à apresentação');
+  await page.evaluate(() => { location.hash = 'criar'; }); await page.waitForTimeout(300);
+  ok((await page.locator('#fccriar').count()) === 1, '«Criar conta» na apresentação abre o formulário de criar conta');
   await Promise.all([page.waitForURL(/demo=1/), page.getByRole('button', { name: 'Ver a demonstração' }).click()]);
   await page.waitForFunction(() => { const t = document.querySelector('#vtitle'); return t && t.textContent.includes('Painel') && window.AG && AG.L('sub').length >= 4 && AG.L('atv').length >= 10; }, null, { timeout: 20000 });
   ok(/Demonstração/.test(await txt('#banner')), 'a demonstração abre com dados de exemplo e avisa que é uma demonstração');
@@ -577,7 +582,11 @@ try {
     const pt = chamadas.find((c) => c.m === 'PATCH' && /perfis\?user_id=eq\.u-1/.test(c.p));
     ok(pt && pt.corpo.empresa === 'Quinta da Ana' && pt.corpo.empresa_nif === '501964843' && !('ativo' in pt.corpo), 'guarda os dados da empresa no perfil (sem campos de controlo)' + (pt && pt.corpo.empresa === 'Quinta da Ana' ? '' : ': ' + JSON.stringify(chamadas.filter((c) => c.m === 'PATCH').map((c) => c.corpo)).slice(0, 300)));
     await p2.locator('.itabs button', { hasText: 'Equipa' }).click(); await p2.waitForTimeout(300);
-    await p2.locator('#bd-exp').selectOption(EXP); await p2.waitForTimeout(800);
+    await p2.evaluate((e) => AG.trocarUnidade(e, { semIr: true }), EXP); await p2.waitForTimeout(400);
+    await p2.evaluate(() => { location.hash = '#unidades'; }); await p2.waitForTimeout(500);
+    ok((await p2.locator('.un-c').count()) >= 1 && (await p2.locator('#fun-nova').count()) === 1, 'a lista das unidades de exploração mostra as unidades da conta e permite criar outra');
+    await p2.evaluate(() => { location.hash = '#conta'; }); await p2.waitForTimeout(300);
+    await p2.locator('.itabs button', { hasText: 'Equipa' }).click(); await p2.waitForTimeout(800);
     ok(/Ana Silva/.test(await p2.locator('#view').innerText()), 'mostra a equipa da exploração');
     await p2.screenshot({ path: join(out, '8-conta.png') });
     // administração
@@ -621,11 +630,18 @@ try {
   const areaCalc = await page.evaluate(() => AGDR.areaM2([[39, -9], [39, -8.99], [39.01, -8.99], [39.01, -9]]));
   ok(Math.abs(areaCalc / 10000 - 96.1) < 1.5, 'área geodésica de um polígono desenhado (' + Math.round(areaCalc / 100) / 100 + ' ha)');
 
+  // Permissões por menu ao partilhar a unidade de exploração
+  {
+    const r = await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = AGDR.permEditor('t', { rega: 've', custos: 'v' }, 'editor'); document.body.appendChild(d); const a = AGDR.permLer(d.querySelector('.perm')); d.querySelector('[data-perm-tudo]').checked = true; const b = AGDR.permLer(d.querySelector('.perm')); d.remove(); return { a, b, m: [AGDR.menuDe('atv', { tipo: 'pulverizacao' }), AGDR.menuDe('custo', {}), AGDR.menuDe('atv', { tipo: 'colheita' }), AGDR.menuDe('presenca', {})] }; });
+    ok(r.a && r.a.rega === 've' && r.a.custos === 'v' && !r.a.clima && r.b === null, 'o editor de permissões lê os menus e o que pode fazer em cada um (ver, editar, exportar)');
+    ok(r.m.join() === 'fitossanidade,custos,atividades,maodeobra', 'cada registo pertence a um menu, como nas regras da base de dados');
+  }
+
   // Página de apresentação para futuros operadores
   {
     const pa = await ctx.newPage(); pa.on('pageerror', (e) => erros.push('erro na apresentação: ' + e.message));
     await pa.goto(base + 'apresentacao.html'); await pa.waitForTimeout(300);
-    ok((await pa.locator('h1').count()) === 1 && (await pa.locator('.ic svg').count()) >= 9 && (await pa.locator('a[href="index.html#conta"]').count()) >= 2 && (await pa.locator('#funcionalidades, #como, #seguranca, #perguntas').count()) === 4, 'a página de apresentação mostra funcionalidades, como começar, segurança e perguntas, com ligações para entrar e criar conta');
+    ok((await pa.locator('h1').count()) === 1 && (await pa.locator('.ic svg').count()) >= 9 && (await pa.locator('a[href="index.html#entrar"]').count()) >= 1 && (await pa.locator('a[href="index.html#criar"]').count()) >= 2 && (await pa.locator('#funcionalidades, #como, #seguranca, #perguntas').count()) === 4, 'a página de apresentação mostra funcionalidades, como começar, segurança e perguntas, com ligações para entrar e criar conta');
     await pa.setViewportSize({ width: 390, height: 844 }); ok((await pa.evaluate(() => document.documentElement.scrollWidth)) <= 391, 'a apresentação cabe no telemóvel');
     await pa.close();
   }

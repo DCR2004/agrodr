@@ -60,6 +60,7 @@
     avatar(); render();
   }
   AGDR.contaPerfil = () => CT.perfil;
+  AGDR.contaRecarregar = carregar;
   AGDR.equipaLista = () => (Array.isArray(CT.equipa) ? CT.equipa : []);
   function avatar() {
     const av = $('#avatar'); if (!av) return;
@@ -117,7 +118,7 @@
   const fld = (n, l, t, v, extra) => '<label>' + l + '<input name="' + n + '" type="' + (t || 'text') + '" value="' + esc(v == null ? '' : v) + '"' + (extra || '') + '></label>';
   const sel = (n, l, xs, v) => '<label>' + l + '<select name="' + n + '"><option value=""></option>' + xs.map((x) => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + (v && !xs.includes(v) ? '<option selected>' + esc(v) + '</option>' : '') + '</select></label>';
   const chk = (n, l, v) => '<label class="chk"><input type="checkbox" name="' + n + '"' + (v ? ' checked' : '') + '> ' + l + '</label>';
-  const ABAS = [['perfil', 'Perfil', 'maodeobra'], ['empresa', 'A minha empresa', 'exploracao'], ['seguranca', 'Segurança', 'alertas'], ['pref', 'Preferências', 'definicoes'], ['equipa', 'Equipa', 'maodeobra'], ['hist', 'Histórico', 'relatorios']];
+  const ABAS = [['perfil', 'Perfil', 'maodeobra'], ['empresa', 'A minha empresa', 'exploracao'], ['seguranca', 'Segurança', 'alertas'], ['pref', 'Preferências', 'definicoes'], ['equipa', 'Equipa e partilha', 'maodeobra'], ['hist', 'Histórico', 'relatorios']];
   function paginaFora(c) {
     const m = CT.modo;
     const tabs = '<div class="chips" style="margin-bottom:14px">' + [['entrar', 'Entrar'], ['criar', 'Criar conta'], ['recuperar', 'Esqueci-me da palavra-passe']].map(([v, t]) => '<button class="chip ' + (m === v ? 'on' : '') + '" data-act="conta-modo" data-v="' + v + '">' + t + '</button>').join('') + '</div>';
@@ -128,21 +129,15 @@
     else f = '<form id="fcrecuperar" class="conta-f">' + fld('email', 'E-mail da conta', 'email', '', ' autocomplete="email" required') + '<p class="mut" style="font-size:13px;margin:6px 0 10px">Enviamos-lhe uma ligação para escolher uma palavra-passe nova. Se o e-mail não chegar, peça ajuda ao administrador.</p><div class="row"><button class="b p" type="submit">Enviar a ligação</button></div></form>';
     return box('Entrar no AgroDR', 'Uma conta para guardar os registos na base de dados e os ter no telemóvel e no computador', tabs + f + (CT.erro ? '<p class="neg">' + esc(CT.erro) + '</p>' : ''));
   }
-  // Página de entrada: quem ainda não entrou vê a apresentação, entra, cria conta ou experimenta a demonstração.
-  const FUNC = [['atividades', 'Caderno de campo', 'Pulverizações, fertilizações, regas, colheitas e operações com produtos, pessoas e máquinas; custo de cada registo calculado sozinho.'],
-    ['fitossanidade', 'Fitossanidade com o SIFITO', 'Todos os produtos autorizados pela DGAV, doses, intervalos de segurança e avisos quando passa o permitido.'],
-    ['rega', 'Rega e fertirrega', 'Setores, balanço hídrico pelo método da FAO e ligação segura ao RegaDR e aos programadores Agrónic.'],
-    ['clima', 'Clima e riscos', 'Previsão, janelas de tratamento, horas de frio, graus-dia e riscos de pedrado, míldio, oídio, bichado e geada.'],
-    ['custos', 'Custos e rentabilidade', 'Custos por subparcela, cultura, pessoa e máquina, vendas, stock e o resultado de cada parcela.'],
-    ['fatura', 'Faturas lidas sozinhas', 'Fotografe ou envie o PDF: o AgroDR lê o código QR e o texto e preenche fornecedor, produtos, IVA e totais.'],
-    ['relatorios', 'Relatórios em PDF e Excel', 'Caderno de campo, fitossanidade, custos e inventário com filtros de datas, parcelas e zonas.'],
-    ['maodeobra', 'Equipa e telemóvel', 'Várias pessoas por exploração, funciona no telemóvel Android e no computador, mesmo sem rede no campo.']];
-  RENDER.entrada = () => ({ t: 'Bem-vindo ao AgroDR', s: 'A gestão da exploração agrícola, simples e completa',
-    h: '<section class="entrada"><div class="ent-hero"><div><h2>O caderno de campo e a gestão da exploração, num só sítio</h2><p>Registe o trabalho no campo, cumpra as regras dos produtos fitofarmacêuticos, controle a rega, os custos e as vendas, e tire os relatórios de que precisa, no telemóvel ou no computador.</p>'
-      + '<div class="row" style="gap:10px;margin-top:14px"><a class="b p" href="#conta" data-act="conta-modo" data-v="criar">Criar conta grátis</a><a class="b" href="#conta" data-act="conta-modo" data-v="entrar">Entrar</a><button class="b" data-act="demo-entrar">Ver a demonstração</button><a class="b" href="apresentacao.html">Conhecer o AgroDR</a></div></div>'
-      + '<div class="ent-conta">' + paginaFora() + '</div></div>'
-      + '<div class="ent-func">' + FUNC.map(([ic, t, d]) => '<div class="ent-f">' + (AGDR.ICON ? AGDR.ICON(ic, 30) : '') + '<h3>' + esc(t) + '</h3><p>' + esc(d) + '</p></div>').join('') + '</div>'
-      + '<p class="mut" style="font-size:13px;text-align:center;margin-top:18px">Os seus dados ficam numa base de dados só sua, protegida por palavra-passe e por regras de acesso; pode exportá-los ou apagar a conta quando quiser. <a href="apresentacao.html#seguranca">Saber mais</a></p></section>' });
+  // Página de entrada (depois da apresentação): entrar, criar conta, recuperar a palavra-passe ou ver a demonstração.
+  RENDER.entrada = () => {
+    const hm = (location.hash || '').slice(1);
+    if (/^(entrar|criar|recuperar)$/.test(hm) && CT.hashModo !== hm) { CT.hashModo = hm; CT.modo = hm; CT.erro = ''; }
+    return { t: 'Bem-vindo ao AgroDR', s: 'A gestão da exploração agrícola, simples e completa',
+      h: '<section class="entrada ent-so"><div class="ent-conta">' + paginaFora() + '</div>'
+        + '<div class="row ent-links"><a class="b" href="apresentacao.html">‹ Conhecer o AgroDR</a><button class="b" data-act="demo-entrar">Ver a demonstração</button></div>'
+        + '<p class="mut" style="font-size:13px;text-align:center;margin-top:14px">Depois de entrar, abre a sua unidade de exploração ou cria uma nova. Os dados ficam protegidos por palavra-passe e por regras de acesso. <a href="apresentacao.html#seguranca">Saber mais</a></p></section>' };
+  };
   RENDER.conta = () => {
     const t = 'A minha conta', c = k();
     if (AG.DEMO) return { t, s: 'Demonstração', h: box('Está na demonstração', 'Os dados de exemplo não se misturam com a sua conta', '<p>Para guardar os seus registos, saia da demonstração e entre ou crie a sua conta.</p><button class="b p" data-act="demo-sair">Sair da demonstração</button>') };
@@ -170,17 +165,33 @@
   function equipaHTML(p, exps) {
     const c = AG.bdConf ? AG.bdConf() : {}, exp = c.exp;
     const minha = exps.find((x) => x.id === exp);
-    let h = '<div class="row" style="align-items:flex-end;gap:10px;margin-bottom:12px"><label style="flex:1;min-width:220px">Exploração neste dispositivo<select id="bd-exp"' + (AG.APOIO ? ' disabled' : '') + '><option value="">— escolher —</option>' + exps.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === exp ? ' selected' : '') + '>' + esc(x.nome) + ' (' + esc(x.papel) + ')</option>').join('') + '</select></label><form id="fbdnova" class="row" style="gap:6px"><input name="nome" placeholder="Nova exploração" style="max-width:220px"><button class="b" type="submit">Criar</button></form></div>';
-    if (!exp) return h + '<p class="mut">Escolha ou crie a exploração para ver e gerir a equipa.</p>';
+    let h = '<div class="row" style="align-items:center;gap:10px;margin-bottom:12px"><span>Unidade de exploração: <b>' + esc((minha && minha.nome) || '—') + '</b>' + (minha ? ' <span class="mut">(' + esc(minha.papel) + ')</span>' : '') + '</span>' + (AG.APOIO ? '' : '<a class="b s" href="#unidades">Mudar ou criar unidade</a>') + '</div>';
+    if (!exp) return h + '<p class="mut">Abra ou crie a unidade de exploração para ver e gerir a equipa.</p>';
     if (CT.equipaExp !== exp) { CT.equipaExp = exp; CT.equipa = null; k().rpc('equipa', { exp }).then((r) => { CT.equipa = r || []; render(); }, (e) => { CT.equipa = { erro: e.message }; render(); }); }
-    const dono = (minha && minha.papel === 'dono') || p.admin;
+    const dono = (minha && minha.papel === 'dono') || p.admin, eu = (k().sessao.user || {}).id;
     if (!CT.equipa) return h + '<p class="mut">A carregar a equipa…</p>';
     if (CT.equipa.erro) return h + '<p class="neg">' + esc(CT.equipa.erro) + '</p>';
-    h += '<div class="scroll"><table class="stack"><thead><tr><th>Pessoa</th><th>Contacto</th><th>Papel</th><th>Último acesso</th>' + (dono ? '<th></th>' : '') + '</tr></thead><tbody>' + CT.equipa.map((m) => '<tr><td><b>' + esc(m.nome || m.email) + '</b>' + (m.profissao ? '<br><span class="mut" style="font-size:12px">' + esc(m.profissao) + '</span>' : '') + '</td><td>' + esc(m.email || '') + (m.telefone ? '<br><span class="mut" style="font-size:12px">' + esc(m.telefone) + '</span>' : '') + '</td><td>' + (dono && m.user_id !== (k().sessao.user || {}).id ? '<select data-equipa="' + esc(m.user_id) + '">' + ['dono', 'editor', 'leitor'].map((x) => '<option' + (x === m.papel ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' : esc(m.papel)) + '</td><td class="d">' + dt(m.ultimo_acesso) + '</td>' + (dono ? '<td class="n">' + (m.user_id !== (k().sessao.user || {}).id ? '<button class="b s d" data-act="equipa-tirar" data-id="' + esc(m.user_id) + '">Retirar acesso</button>' : '') + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>';
-    h += '<p class="mut" style="font-size:13px">Dono: gere tudo, incluindo a equipa · Editor: regista e altera · Leitor: só consulta.</p>';
-    if (dono) h += '<h3>Convidar</h3><form id="fcconvidar" class="row" style="gap:6px;align-items:flex-end"><label style="flex:1;min-width:220px">E-mail<input name="email" type="email" required></label><label style="width:140px">Papel<select name="papel"><option>editor</option><option>leitor</option><option>dono</option></select></label><button class="b p" type="submit">Convidar</button></form><p class="mut" style="font-size:13px">A pessoa tem de ter conta: se ainda não tiver, peça-lhe que a crie em ' + esc(location.origin + location.pathname) + '#conta e volte a convidar.</p>';
+    const MEN = AGDR.PERM_MENUS || [];
+    const menus = (m) => (m.papel === 'dono' ? 'Todos (dono)' : !m.permissoes ? 'Todos' + (m.papel === 'leitor' ? ' (só ver)' : '') : MEN.filter(([x]) => String(m.permissoes[x] || '').includes('v')).map(([x, t]) => t + (String(m.permissoes[x]).includes('e') ? '' : ' (ver)')).join(', ') || 'Nenhum');
+    const ncol = dono ? 6 : 5;
+    h += '<div class="scroll"><table class="stack"><thead><tr><th>Pessoa</th><th>Contacto</th><th>Papel</th><th>Menus a que tem direito</th><th>Último acesso</th>' + (dono ? '<th></th>' : '') + '</tr></thead><tbody>' + CT.equipa.map((m) => {
+      const outro = dono && m.user_id !== eu;
+      return '<tr><td><b>' + esc(m.nome || m.email) + '</b>' + (m.profissao ? '<br><span class="mut" style="font-size:12px">' + esc(m.profissao) + '</span>' : '') + '</td><td>' + esc(m.email || '') + (m.telefone ? '<br><span class="mut" style="font-size:12px">' + esc(m.telefone) + '</span>' : '') + '</td><td>' + (outro ? '<select data-equipa="' + esc(m.user_id) + '">' + ['dono', 'editor', 'leitor'].map((x) => '<option' + (x === m.papel ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' : esc(m.papel)) + '</td><td>' + esc(menus(m)) + '</td><td class="d">' + dt(m.ultimo_acesso) + '</td>'
+        + (dono ? '<td class="n">' + (outro ? (m.papel !== 'dono' ? '<button class="b s" data-act="equipa-perm" data-id="' + esc(m.user_id) + '">Permissões</button> ' : '') + '<button class="b s d" data-act="equipa-tirar" data-id="' + esc(m.user_id) + '">Retirar acesso</button>' : '') + '</td>' : '') + '</tr>'
+        + (outro && CT.permAberta === m.user_id ? '<tr class="perm-l"><td colspan="' + ncol + '"><form id="fcperm" data-id="' + esc(m.user_id) + '"><p style="margin:0 0 6px">Menus a que <b>' + esc(m.nome || m.email) + '</b> tem direito e o que pode fazer em cada um:</p>' + AGDR.permEditor('m' + m.user_id, m.permissoes, m.papel) + '<div class="row" style="margin-top:8px"><button class="b p" type="submit">Guardar permissões</button><button class="b" type="button" data-act="equipa-perm" data-id="">Cancelar</button></div></form></td></tr>' : '');
+    }).join('') + '</tbody></table></div>';
+    h += '<p class="mut" style="font-size:13px">Dono: gere tudo, incluindo a equipa e as permissões · Editor: regista e altera nos menus a que tem direito · Leitor: só consulta. Ver: o menu aparece · Editar: pode criar, alterar e apagar · Exportar: pode tirar relatórios em PDF e Excel.</p>';
+    if (dono) h += '<h3>Partilhar a unidade de exploração</h3><form id="fcconvidar"><div class="row" style="gap:6px;align-items:flex-end"><label style="flex:1;min-width:220px">E-mail da pessoa<input name="email" type="email" required></label><label style="width:140px">Papel<select name="papel" data-papel-conv><option>editor</option><option>leitor</option><option>dono</option></select></label></div>'
+      + '<div style="margin-top:8px">' + AGDR.permEditor('novo', null, 'editor') + '</div><div class="row" style="margin-top:8px"><button class="b p" type="submit">Convidar</button></div></form><p class="mut" style="font-size:13px">A pessoa tem de ter conta: se ainda não tiver, peça-lhe que a crie em ' + esc(location.origin + location.pathname) + '#criar e volte a convidar. Depois de entrar, a unidade aparece-lhe na lista das unidades de exploração.</p>';
     return h;
   }
+  AG.ACTS['equipa-perm'] = (b) => { CT.permAberta = b.dataset.id || ''; render(); };
+  AG.ON.submit.fcperm = async (f) => {
+    const perms = AGDR.permLer(f.querySelector('.perm'));
+    try { toast(await k().rpc('equipa_permissoes', { exp: CT.equipaExp, alvo: f.dataset.id, perms })); CT.permAberta = ''; CT.equipaExp = ''; render(); }
+    catch (e) { toast('Não foi possível: ' + e.message); }
+  };
+  AG.ON.change.push((e) => { if (!e.matches || !e.matches('[data-papel-conv]')) return false; const f = e.closest('form'), el = f.querySelector('.perm'), ps = AGDR.permLer(el); el.outerHTML = AGDR.permEditor('novo', ps, e.value); if (e.value === 'dono') f.querySelector('.perm').hidden = true; return true; });
   function histHTML() {
     if (!CT.aud) { CT.aud = 'a carregar'; k().rest('auditoria?select=em,quem_email,acao,detalhe&order=em.desc&limit=100').then((r) => { CT.aud = r || []; render(); }, (e) => { CT.aud = { erro: e.message }; render(); }); }
     if (CT.aud === 'a carregar') return '<p class="mut">A carregar…</p>';
@@ -189,7 +200,7 @@
   }
   AG.ACTS['conta-modo'] = (b, ev) => { if (ev) ev.preventDefault(); CT.modo = b.dataset.v; CT.erro = ''; render(); };
   AG.ACTS['conta-aba'] = (b) => { CT.aba = b.dataset.v; if (CT.aba === 'hist') CT.aud = null; render(); };
-  AG.ACTS['conta-sair'] = () => { const c = k(); if (c) c.sair(); CT.perfil = null; CT.estado = ''; CT.equipa = null; CT.equipaExp = ''; CT.aud = null; avatar(); toast('Sessão terminada neste dispositivo.'); render(); };
+  AG.ACTS['conta-sair'] = () => { const c = k(); const pend = AG.bdSairLimpo ? AG.bdSairLimpo() : 0; if (pend) toast('Ficaram ' + pend + ' alterações por enviar neste dispositivo: entre de novo com rede para as enviar.'); if (c) c.sair(); CT.perfil = null; CT.estado = ''; CT.equipa = null; CT.equipaExp = ''; CT.aud = null; avatar(); toast('Sessão terminada neste dispositivo.'); render(); };
   AG.ACTS['conta-sair-todos'] = async () => { try { await k().sairTodos(); } catch (e) {} CT.perfil = null; CT.estado = ''; avatar(); toast('Saiu de todos os dispositivos.'); render(); };
   AG.ACTS['equipa-tirar'] = async (b) => { if (b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = 'Confirmar'; return; } try { toast(await k().rpc('equipa_papel', { exp: CT.equipaExp, alvo: b.dataset.id, papel_novo: '' })); } catch (e) { toast('Não foi possível: ' + e.message); } CT.equipaExp = ''; render(); };
   AG.ON.change.push(async (e) => { if (!e.dataset || !e.dataset.equipa) return false; try { toast(await k().rpc('equipa_papel', { exp: CT.equipaExp, alvo: e.dataset.equipa, papel_novo: e.value })); } catch (x) { toast('Não foi possível: ' + x.message); } CT.equipaExp = ''; render(); return true; });
@@ -211,7 +222,7 @@
   AG.ON.submit.fcpref = (f) => guardarPerfil(f, ['idioma', 'unid_temp', 'unid_vento', 'avisos_email', 'recomendacoes_email', 'convites_email', 'novidades_email']);
   AG.ON.submit.fcentrar = async (f) => {
     const email = f.elements.email.value.trim(), senha = f.elements.senha.value;
-    try { await k().entrar(email, senha); CT.erro = ''; CT.estado = ''; toast('Sessão iniciada.'); await carregar(); if (AG.bdAuto) await AG.bdAuto(); if (AG.bdSync) AG.bdSync(true); }
+    try { await k().entrar(email, senha); CT.erro = ''; CT.estado = ''; if (/^#(entrar|criar|recuperar)$/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#painel'); toast('Sessão iniciada.'); await carregar(); if (AG.bdAuto) await AG.bdAuto(); if (AG.bdSync) AG.bdSync(true); }
     catch (e) { CT.erro = traduz(e.message); render(); }
   };
   AG.ON.submit.fccriar = async (f) => {
@@ -224,7 +235,7 @@
     try {
       const j = await k().registar(email, s1, { nome: g('nome'), apelido: g('apelido'), telefone: g('telefone'), termos: true });
       CT.erro = '';
-      if (j && j.access_token) { toast('Conta criada. Bem-vindo!'); CT.estado = ''; await carregar(); if (AG.bdAuto) await AG.bdAuto(); }
+      if (j && j.access_token) { toast('Conta criada. Bem-vindo!'); CT.estado = ''; if (/^#(entrar|criar|recuperar)$/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#painel'); await carregar(); if (AG.bdAuto) await AG.bdAuto(); }
       else { CT.modo = 'entrar'; toast('Conta criada. Abra o e-mail que lhe enviámos para a confirmar e depois entre.'); render(); }
     } catch (e) { CT.erro = traduz(e.message); render(); }
   };
@@ -255,7 +266,12 @@
     catch (e) { toast('Não foi possível: ' + e.message); }
   };
   AG.ON.submit.fcconvidar = async (f) => {
-    try { toast(String((await k().convidar(CT.equipaExp, f.elements.email.value.trim(), f.elements.papel.value)) || 'Feito.')); CT.equipaExp = ''; render(); }
+    const email = f.elements.email.value.trim(), papel = f.elements.papel.value, perms = papel === 'dono' ? null : AGDR.permLer(f.querySelector('.perm'));
+    try {
+      const r = String((await k().convidar(CT.equipaExp, email, papel)) || 'Feito.');
+      if (/feito/i.test(r) && perms) { const eq = (await k().rpc('equipa', { exp: CT.equipaExp })) || []; const m = eq.find((x) => String(x.email || '').toLowerCase() === email.toLowerCase()); if (m) await k().rpc('equipa_permissoes', { exp: CT.equipaExp, alvo: m.user_id, perms }); }
+      toast(r); CT.equipaExp = ''; render();
+    }
     catch (e) { toast('Não foi possível convidar: ' + e.message); }
   };
 

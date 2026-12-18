@@ -273,6 +273,7 @@
     toast('Ficheiro ' + nome + ' descarregado.');
   }
   async function gerarFicheiro(id, fmt, partilhar, y0, txt) {
+    if (window.AGDR && AGDR.podeExportarAqui && !AGDR.podeExportarAqui()) { toast('Não tem permissão para exportar relatórios deste menu nesta unidade de exploração.'); return false; }
     REL_ST.gerando = id + fmt; render(); let feito = false;
     try {
       const rp = relAtual(id, false, y0); let blob, nome;
@@ -424,6 +425,7 @@
   };
   const desenharRM = () => { const w = document.querySelector('.rm-w'); if (!w) return; const sc = (w.querySelector('.rm-corpo') || {}).scrollTop || 0; w.querySelector('.rm').innerHTML = corpoRM(); const cp = w.querySelector('.rm-corpo'); if (cp) cp.scrollTop = sc; w.querySelectorAll('.subsel[data-rm]').forEach((b) => { if (AGDR.msel) AGDR.msel.montar(b); }); };
   AG.relModal = (g) => {
+    if (window.AGDR && AGDR.podeExportar && !AGDR.podeExportar(g)) { toast('Não tem permissão para exportar relatórios deste menu nesta unidade de exploração.'); return; }
     document.querySelectorAll('.rm-w').forEach((x) => x.remove());
     RM.g = g || ''; const ids = GRUPOS[RM.g] || []; if (!RM.id || !REL.LISTA.some((x) => x[0] === RM.id) || (ids.length && !ids.includes(RM.id) && RM.gAnt !== RM.g)) RM.id = ids[0] || 'rentabilidade'; RM.gAnt = RM.g;
     if (!RM.per) { const y = AG.campanhaAtual(); RM.per = C.ePer(y) && (y.de || y.ate) ? { tipo: 'datas', de: y.de, ate: y.ate } : { tipo: '12m' }; }
@@ -544,7 +546,9 @@
       const linhas = await k.puxar(c.exp, desde);
       const n = SB.juntar(linhas, AG.ST.data, AG.ST.tomb, AG.COLS);
       const max = linhas.reduce((m, l) => (String(l.servidor_em) > m ? String(l.servidor_em) : m), desde);
-      const enviar = SB.pendentes(BD.sujos, AG.ST.data, AG.ST.tomb);
+      // só vai para a base de dados o que esta pessoa pode editar (o resto fica neste dispositivo)
+      const pg = (window.AGDR && AGDR.podeGravar) || (() => true), pm = (window.AGDR && AGDR.pode) || (() => true);
+      const enviar = SB.pendentes(BD.sujos, AG.ST.data, AG.ST.tomb).filter((l) => (l.apagado ? pm('', 'e') : pg(l.colecao, l.dados)));
       const enviados = new Set(BD.sujos);
       if (enviar.length) await k.empurrar(c.exp, enviar);
       enviados.forEach((x) => BD.sujos.delete(x)); guardaSujos();
@@ -567,14 +571,34 @@
     try {
       const xs = await k.exploracoes(); BD.exps = xs;
       let exp = null;
+      // Com uma só unidade abre-a logo; sem nenhuma ou com várias, a pessoa escolhe ou cria em «Unidades de exploração».
       if (xs.length === 1) exp = xs[0];
-      else if (!xs.length) { const c = AG.cfg(), p = (window.AGDR && AGDR.contaPerfil && AGDR.contaPerfil()) || {}; const nome = c.nome_exploracao || p.empresa || ('Exploração de ' + ([p.nome, p.apelido].filter(Boolean).join(' ') || (k.sessao.user || {}).email || 'nova')); exp = await k.criarExploracao(nome); toast('Criada a exploração «' + exp.nome + '». A enviar os registos deste dispositivo…'); }
-      if (exp) { const conf = ls.get('sb_conf') || {}; ls.set('sb_conf', { ...conf, url: bdConf().url, chave: bdConf().chave, exp: exp.id }); AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, id) => BD.sujos.add(col + '|' + id))); guardaSujos(); BD.auto = 'feito'; await bdSync(false); }
+      if (exp) { BD.auto = 'feito'; await trocarUnidade(exp.id, { semIr: true }); }
       else BD.auto = 'escolher';
     } catch (e) { BD.auto = 'erro'; BD.erro = e.message; }
     render();
   };
   AG.bdEstado = () => BD.auto;
+  // Abre outra unidade de exploração neste dispositivo. Os registos de outra unidade (ou de outra conta) apagam-se
+  // deste dispositivo antes de receber os da unidade nova, para nunca se misturarem; os registos feitos antes de
+  // ter conta (sem unidade) vão para a primeira unidade que se abrir.
+  async function trocarUnidade(id, op) {
+    op = op || {}; const c = bdConf(); if (AG.APOIO || !id) return;
+    if (c.exp === id && !op.novo) { if (!op.semIr) location.hash = 'painel'; return; }
+    if (c.exp && BD.sujos.size) { await bdSync(true); if (BD.sujos.size) { toast('Ainda há ' + BD.sujos.size + ' alterações por enviar desta unidade. Ligue-se à rede e tente de novo.'); render(); return; } }
+    const dono = ls.get('local_exp'), temDados = AG.COLS.some((col) => AG.ST.data[col].size);
+    if (c.exp || (dono && dono !== id)) { AG.limparLocal(); BD.sujos.clear(); }
+    else if (temDados) AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, x) => BD.sujos.add(col + '|' + x)));
+    guardaSujos();
+    const conf = ls.get('sb_conf') || {};
+    ls.set('sb_conf', { ...conf, url: c.url, chave: c.chave, exp: id }); ls.set('local_exp', id); ls.set('sb_desde_' + id, '');
+    BD.membros = null; BD.exps = null;
+    if (!op.semIr) location.hash = 'painel';
+    await bdSync(true); render();
+  }
+  AG.trocarUnidade = trocarUnidade;
+  // Ao sair da conta: sem alterações por enviar, os registos saem deste dispositivo (outra pessoa pode entrar a seguir).
+  AG.bdSairLimpo = () => { const pend = BD.sujos.size; const conf = ls.get('sb_conf') || {}; ls.set('sb_conf', { url: conf.url, chave: conf.chave }); BD.auto = ''; BD.exps = null; BD.membros = null; if (!pend) { AG.limparLocal(); ls.set('local_exp', null); } return pend; };
   async function bdExps() { const k = cli(); if (!k || !k.sessao) return; try { BD.exps = await k.exploracoes(); const c = bdConf(); if (c.exp) BD.membros = await k.membros(c.exp); } catch (e) { BD.erro = e.message; BD.exps = []; } render(); }
   function cardBD() {
     if (AG.ST.db) return '';
@@ -603,19 +627,17 @@
     catch (e) { BD.erro = /invalid login/i.test(e.message) ? 'E-mail ou palavra-passe errados.' : /not confirmed/i.test(e.message) ? 'Confirme primeiro o e-mail.' : e.message; }
     render();
   };
-  AG.ON.submit.fbdnova = async (f) => { const nome = f.elements.nome.value.trim(); if (!nome || AG.APOIO) return; try { const x = await cli().criarExploracao(nome); const c = ls.get('sb_conf') || {}; ls.set('sb_conf', { ...c, url: bdConf().url, chave: bdConf().chave, exp: x.id }); AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, id) => BD.sujos.add(col + '|' + id))); guardaSujos(); BD.exps = null; toast('Exploração criada. A enviar os registos deste dispositivo…'); await bdSync(false); } catch (e) { BD.erro = e.message; render(); } };
+  AG.ON.submit.fbdnova = async (f) => { const nome = f.elements.nome.value.trim(); if (!nome || AG.APOIO) return; try { const x = await cli().criarExploracao(nome); BD.exps = null; await trocarUnidade(x.id, { novo: true, semIr: true }); toast('Unidade de exploração criada.'); if (window.AGDR && AGDR.contaRecarregar) AGDR.contaRecarregar(); } catch (e) { BD.erro = e.message; render(); } };
   AG.ON.submit.fbdconv = async (f) => { const c = bdConf(); try { const r = await cli().convidar(c.exp, f.elements.email.value.trim(), f.elements.papel.value); toast(String(r || 'Feito.')); BD.membros = await cli().membros(c.exp); } catch (e) { toast('Não foi possível convidar: ' + e.message); } render(); };
   AG.ON.change.push(async (e) => {
     if (e.id !== 'bd-exp') return false;
     if (AG.APOIO) return true;
-    const conf = ls.get('sb_conf') || {}; const c = bdConf();
-    ls.set('sb_conf', { ...conf, url: c.url, chave: c.chave, exp: e.value });
-    if (e.value) { AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, id) => BD.sujos.add(col + '|' + id))); guardaSujos(); BD.membros = null; await bdSync(false); bdExps(); }
+    if (e.value) { await trocarUnidade(e.value, { semIr: true }); bdExps(); }
     return true;
   });
   Object.assign(AG.ACTS, {
     'bd-sync': async () => { await bdSync(false); },
-    'bd-sair': () => { const k = cli(); if (k) k.sair(); BD.exps = null; BD.membros = null; render(); },
+    'bd-sair': () => { const k = cli(); AG.bdSairLimpo(); if (k) k.sair(); render(); },
     'bd-desligar': () => { ls.set('sb_conf', {}); BD.cli = null; BD.exps = null; render(); },
   });
   // Sincroniza ao abrir, ao voltar a ter rede e de 2 em 2 minutos com a página visível.
