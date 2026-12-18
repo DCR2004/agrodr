@@ -96,3 +96,32 @@ test('PDF com jsPDF quando disponível', async (t) => {
   assert.ok(doc.internal.getNumberOfPages() >= 1);
   assert.equal(R.limpa('−1 234 €'), '-1 234 €');
 });
+
+test('filtro de localização: as partes das subparcelas somam o total', () => {
+  const tot = C.rentab(S, y, cfg);
+  const subs = S.sub.map((s) => s.id);
+  let somaRes = 0;
+  subs.forEach((id) => {
+    const rp = R.gerar('rentabilidade', S, { ...cfg, loc_gerais: 'nao' }, y, hoje, { loc: { sub: [id] } });
+    somaRes += rp.kpis.find((k) => k[0] === 'Resultado')[1];
+  });
+  // sem custos gerais repartidos, a soma das subparcelas = resultado total menos os custos gerais
+  assert.ok(Math.abs(somaRes - (tot.resultado + tot.geralTot - tot.outrasGeral)) < 0.05, String(somaRes));
+  let somaG = 0;
+  subs.forEach((id) => { somaG += R.gerar('rentabilidade', S, cfg, y, hoje, { loc: { sub: [id] } }).kpis.find((k) => k[0] === 'Resultado')[1]; });
+  assert.ok(Math.abs(somaG - tot.resultado) < 0.05, 'com custos gerais proporcionais: ' + somaG + ' vs ' + tot.resultado);
+});
+
+test('filtro por parcela, cultura e escolha de secções', () => {
+  const p0 = S.sub[0].parcela;
+  const ids = C.subsDaEscolha(S, { parcela: [p0] });
+  assert.deepEqual(ids, S.sub.filter((s) => s.parcela === p0).map((s) => s.id));
+  assert.equal(C.subsDaEscolha(S, {}), null);
+  const rp = R.gerar('caderno', S, cfg, y, hoje, { loc: { cultura: ['Uva'] } });
+  rp.secoes.filter((s) => s.cols).forEach((s) => s.rows.forEach((r) => assert.ok(!String(r[1]).includes('Pomar'), 'só a vinha')));
+  const full = R.gerar('custos', S, cfg, y, hoje);
+  const menos = R.gerar('custos', S, cfg, y, hoje, { semSecoes: [full.secoes[0].titulo], semKpis: true });
+  assert.equal(menos.secoes.length, full.secoes.length - 1);
+  assert.equal(menos.kpis.length, 0);
+  assert.deepEqual(menos.secoesDisp, full.secoesDisp);
+});

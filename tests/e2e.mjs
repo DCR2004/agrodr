@@ -119,7 +119,17 @@ try {
   await page.getByRole('button', { name: 'Usos' }).first().click();
   await page.waitForSelector('#sif-det table', { timeout: 10000 });
   ok((await page.locator('#sif-det tbody tr').count()) > 3, 'mostra os usos autorizados do produto');
-  await page.getByRole('button', { name: 'Adicionar' }).first().click();
+  ok(/Autorizado|Pode ser aplicado|Não pode/.test(await page.locator('#view tbody tr', { hasText: 'ficha' }).first().innerText()), 'mostra a situação do produto (venda e aplicação)');
+  await page.fill('#sif-q', '');
+  await page.locator('#sif-data').fill('2099-01-01'); await page.locator('#sif-data').dispatchEvent('change');
+  await page.waitForTimeout(400);
+  await page.selectOption('#sif-est', 'proibido');
+  await page.waitForTimeout(400);
+  const nProib = await page.locator('#view tbody tr', { hasText: 'ficha' }).count();
+  ok(nProib > 0 && /Não pode ser aplicado nem vendido/.test(await page.locator('#view tbody tr', { hasText: 'ficha' }).first().innerText()), 'filtro por data e situação: em 2099 os produtos estão proibidos');
+  await page.selectOption('#sif-est', ''); await page.locator('#sif-data').fill(''); await page.locator('#sif-data').dispatchEvent('change');
+  await page.fill('#sif-q', '2382'); await page.waitForTimeout(500);
+  await page.getByRole('button', { name: /Abrir ficha|Atualizar ficha/ }).first().click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(out, '4-sifito.png'), fullPage: true });
   await ir('#stock');
@@ -194,6 +204,23 @@ try {
   await page.waitForTimeout(300);
   const pdf2 = await baixar('PDF');
   ok(/Caderno de campo/.test(pdf2.nome), 'gera o caderno de campo em PDF (' + pdf2.nome + ')');
+  await page.getByRole('button', { name: 'Lucros e prejuízos', exact: true }).click(); await page.waitForTimeout(300);
+  await page.locator('[data-act="rel-abrir"]').click(); await page.waitForTimeout(300);
+  ok((await page.locator('.relf legend', { hasText: /^Parcelas/ }).count()) === 1 && (await page.locator('.relf legend', { hasText: 'Subparcelas' }).count()) === 1 && (await page.locator('.relf legend', { hasText: 'Culturas' }).count()) === 1, 'o relatório tem filtros por parcela, cultura e subparcela');
+  const resAntes = await page.locator('.kpi').first().innerText();
+  await page.locator('.relf input[data-k="sub"]').first().check(); await page.waitForTimeout(400);
+  ok(/Subparcelas:/.test(await page.locator('#view').innerText()) && (await page.locator('.kpi').first().innerText()) !== resAntes, 'filtrar por subparcela muda o relatório e o subtítulo');
+  const pdf3 = await baixar('PDF');
+  ok(pdf3.b.subarray(0, 5).toString() === '%PDF-', 'gera o PDF filtrado por subparcela');
+  const nSec = await page.locator('#view section.card').count();
+  await page.locator('.relf input[data-relf="sec"]').first().uncheck(); await page.waitForTimeout(400);
+  ok((await page.locator('#view section.card').count()) === nSec - 1, 'escolher as secções a incluir');
+  await page.locator('.relf input[data-relf="sec"]').first().check(); await page.waitForTimeout(300);
+  await page.locator('[data-act="rel-limpar"]').click(); await page.waitForTimeout(300);
+  await ir('#rega');
+  await page.locator('#topctl [data-act="rel-grupo"]').click(); await page.waitForTimeout(400);
+  ok(page.url().endsWith('#relatorios') && /Relatórios de Rega/.test(await page.locator('#vsub').innerText()), 'o botão «Relatórios» de cada menu abre os relatórios desse menu');
+  await page.locator('[data-act="rel-grupo"][data-g=""]').click(); await page.waitForTimeout(300);
   await page.screenshot({ path: join(out, '5-relatorios.png'), fullPage: true });
 
   await ir('#rega');
@@ -262,9 +289,16 @@ try {
   const linhaAdubo = await page.locator('#view tr', { hasText: 'Adubo teste' }).first().innerText();
   ok(/20/.test(linhaAdubo) && /100 - 200 kg\/ha/.test(linhaAdubo), 'ficha do fertilizante com composição e doses (' + linhaAdubo.replace(/\s+/g, ' ') + ')');
   await page.locator('.itabs button', { hasText: 'Fitossanitários' }).click();
-  await page.getByRole('button', { name: 'Todo o catálogo SIFITO' }).click();
   await page.waitForTimeout(500);
-  ok((await page.locator('#view tbody tr').count()) > 3, 'o separador dos fitossanitários mostra o catálogo SIFITO');
+  ok((await page.locator('#view tbody tr').count()) > 3 && (await page.locator('#view').innerText()).includes('do SIFITO'), 'os fitossanitários mostram os seus produtos e todo o catálogo SIFITO sem ter de adicionar');
+  const nAntes = await page.locator('#view tbody tr').count();
+  await page.locator('#view .chip', { hasText: 'Os meus produtos' }).click(); await page.waitForTimeout(300);
+  ok((await page.locator('#view tbody tr').count()) < nAntes, '«Os meus produtos» mostra só os seus');
+  await page.locator('#view .chip', { hasText: 'Todos' }).click(); await page.waitForTimeout(300);
+  await page.locator('#view [data-act="cat-sif-abrir"]').first().click(); await page.waitForTimeout(600);
+  ok(await page.locator('#fprod').count() === 1, 'abrir um produto do SIFITO abre logo a ficha');
+  await page.locator('#fprod').getByRole('button', { name: /Cancelar|Fechar/ }).first().click().catch(() => page.keyboard.press('Escape'));
+  await page.waitForTimeout(300);
   await page.screenshot({ path: join(out, '5-catalogos.png'), fullPage: true });
 
   // ---------- fatura de compra com vários produtos, lida do PDF ----------

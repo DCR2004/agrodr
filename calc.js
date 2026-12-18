@@ -96,6 +96,7 @@ C.receitas = (S, y0, cfg, ix) => {
     });
     semColheita += tv - atrib;
   });
+  if (S._loc) { total = Object.values(rec).reduce((t, r) => t + r.rec, 0); semColheita = 0; }
   return { rec, parts, semColheita, total };
 };
 C.amortizacao = (inv, y0, cfg) => {
@@ -292,3 +293,59 @@ C.fromRelatorio = (W) => {
   return { sub, custo, inv, atv, venda, prod };
 };
 if (typeof module !== 'undefined') module.exports = C;
+
+// Filtro de localização para relatórios: fica só com as subparcelas escolhidas.
+// Um registo partilhado com outras subparcelas entra com a parte da área escolhida (quantidades, horas, custos e quilos proporcionais).
+// Custos sem subparcela entram com a parte proporcional à área escolhida, se cfg.loc_gerais !== 'nao'.
+C.filtrarLoc = (S, ids, cfg) => {
+  const sel = new Set(ids || []);
+  if (!sel.size) return S;
+  const ixAll = C.index(S);
+  const areaTot = (S.sub || []).reduce((t, s) => t + C.N(s.area_ha), 0);
+  const areaSel = (S.sub || []).filter((s) => sel.has(s.id)).reduce((t, s) => t + C.N(s.area_ha), 0);
+  const fGeral = (cfg && cfg.loc_gerais === 'nao') ? 0 : (areaTot > 0 ? areaSel / areaTot : 0);
+  const parte = (subs) => {
+    const v = (subs || []).filter((s) => ixAll.sub[s]);
+    if (!v.length) return { f: fGeral, subs: [], geral: true };
+    const dentro = v.filter((s) => sel.has(s));
+    if (!dentro.length) return { f: 0, subs: [] };
+    const A = C.areaSubs(v, ixAll), a = C.areaSubs(dentro, ixAll);
+    return { f: A > 0 ? a / A : dentro.length / v.length, subs: dentro };
+  };
+  const esc = (x, f) => (x == null || x === '' || !Number.isFinite(Number(x)) ? x : Math.round(Number(x) * f * 1e6) / 1e6);
+  const NUM_ATV = ['kg', 'servico', 'm3', 'horas_rega', 'embalagens', 'desperdicio', 'calda_l', 'agua_l', 'custo'];
+  const atv = [];
+  (S.atv || []).forEach((a) => {
+    const p = parte(a.subs);
+    if (!p.f || p.geral) return;
+    if (p.f >= 0.999999) { atv.push(a); return; }
+    const b = { ...a, subs: p.subs, _parte: p.f };
+    NUM_ATV.forEach((k) => { if (k in b) b[k] = esc(b[k], p.f); });
+    if (a.prods) b.prods = a.prods.map((l) => ({ ...l, q: esc(l.q, p.f) }));
+    if (a.trab) b.trab = a.trab.map((l) => ({ ...l, h: esc(l.h, p.f) }));
+    if (a.maq) b.maq = a.maq.map((l) => ({ ...l, h: esc(l.h, p.f) }));
+    atv.push(b);
+  });
+  const porValor = (xs) => (xs || []).flatMap((c) => { const p = parte(c.subs); if (!p.f) return []; return p.f >= 0.999999 ? [c] : [{ ...c, subs: p.subs, valor: esc(c.valor, p.f), residual: esc(c.residual, p.f), _parte: p.f }]; });
+  const sub = (S.sub || []).filter((s) => sel.has(s.id));
+  const culturas = new Set(sub.map((s) => s.fruta || s.cultura).filter(Boolean));
+  const lotes = new Set(atv.filter((a) => a.tipo === 'colheita' && a.lote).map((a) => a.lote));
+  const frutas = new Set(atv.filter((a) => a.tipo === 'colheita').map((a) => a.fruta).filter(Boolean));
+  const venda = (S.venda || []).filter((v) => (v.sub ? sel.has(v.sub) : v.lote ? lotes.has(v.lote) : frutas.has(v.fruta) || culturas.has(v.fruta)));
+  const setor = (S.setor || []).filter((s) => (s.subs || []).some((x) => sel.has(x)));
+  const zona = (S.zona || []).filter((z) => (z.subs || []).some((x) => sel.has(x)));
+  return { ...S, sub, atv, custo: porValor(S.custo), receita: porValor(S.receita), inv: porValor(S.inv), venda, setor, zona, _loc: { ids: [...sel], area: areaSel, areaTot, fGeral } };
+};
+// Junta parcelas, subparcelas, zonas homogéneas e culturas escolhidas numa lista de subparcelas (interseção entre grupos, união dentro de cada grupo).
+C.subsDaEscolha = (S, e) => {
+  e = e || {};
+  let ids = (S.sub || []).map((s) => s.id), algum = false;
+  const corta = (ok) => { algum = true; ids = ids.filter(ok); };
+  const sub = Object.fromEntries((S.sub || []).map((s) => [s.id, s]));
+  if (e.parcela && e.parcela.length) corta((id) => e.parcela.includes(sub[id].parcela));
+  if (e.sub && e.sub.length) corta((id) => e.sub.includes(id));
+  if (e.zona && e.zona.length) { const zs = new Set((S.zona || []).filter((z) => e.zona.includes(z.id)).flatMap((z) => z.subs || [])); corta((id) => zs.has(id)); }
+  if (e.cultura && e.cultura.length) corta((id) => e.cultura.includes(sub[id].cultura));
+  if (e.grupo && e.grupo.length) corta((id) => e.grupo.includes(sub[id].grupo));
+  return algum ? ids : null;
+};

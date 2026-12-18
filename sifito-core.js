@@ -52,7 +52,7 @@
     const nomesC = Object.keys(culturas).sort((a, b) => a.localeCompare(b, 'pt'));
     const usos = {};
     Object.entries(porProduto).forEach(([k, g]) => { const P = produtos[k]; usos[k] = { k, info: { desc: P.desc, cl: P.cl, fr: P.fr, aut: P.aut, lc: P.lc }, dic: g.dic, usos: g.usos }; });
-    lista.forEach((p) => { if (!usos[p.k]) usos[p.k] = { k: p.k, info: { desc: p.desc, cl: p.cl, fr: p.fr, aut: p.aut, lc: p.lc }, dic: [], usos: [] }; delete p.desc; delete p.cl; delete p.fr; delete p.aut; delete p.lc; });
+    lista.forEach((p) => { if (!usos[p.k]) usos[p.k] = { k: p.k, info: { desc: p.desc, cl: p.cl, fr: p.fr, aut: p.aut, lc: p.lc }, dic: [], usos: [] }; delete p.desc; delete p.cl; delete p.fr; delete p.aut; });
     return {
       meta: { fonte: SF.FONTE, atualizado: agora || new Date().toISOString(), produtos: lista.length, usos: usosBrutos.length, culturas: nomesC.length, campos_uso: ['cultura', 'inimigo', 'dose', 'concentracao', 'volume_calda', 'max_aplicacoes', 'is_ir', 'epoca', 'tecnica', 'condicoes', 'ar_livre_protegido', 'uso_menor', 'limite_utilizacao', 'situacao_particular', 'nome_cientifico_inimigo'] },
       produtos: lista,
@@ -114,6 +114,17 @@
   };
   const N = (v) => { const n = Number(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
   const fmt = (v) => String(Math.round(v * 1000) / 1000).replace('.', ',');
+  // Situação de um produto numa data: pode vender-se e aplicar-se; só aplicar (período de escoamento); ou já não pode ser aplicado nem vendido.
+  // Venda até à data-limite de comercialização (ou ao fim da autorização); aplicação até à data-limite de utilização.
+  SF.addMeses = (iso, m) => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString().slice(0, 10); };
+  SF.limites = (p) => { const lc = p.lc || p.val || '', lu = p.lu || (p.val ? SF.addMeses(p.val, 18) : ''); return { venda: lc, uso: lu }; };
+  SF.estado = (p, data) => {
+    const L = SF.limites(p), d = String(data || '').slice(0, 10);
+    if (L.uso && d > L.uso) return { c: 'proibido', t: 'Não pode ser aplicado nem vendido', desde: L.uso };
+    if (L.venda && d > L.venda) return { c: 'escoamento', t: 'Pode ser aplicado, mas já não vendido', ate: L.uso };
+    return { c: 'autorizado', t: 'Autorizado (venda e aplicação)', ate: L.venda };
+  };
+  SF.ESTADOS = [['autorizado', 'Autorizados (venda e aplicação)'], ['escoamento', 'Só aplicação (venda terminada)'], ['proibido', 'Proibidos (nem aplicar nem vender)']];
   SF.N = N;
 
   if (typeof module !== 'undefined' && module.exports) module.exports = SF; else raiz.SF = SF;

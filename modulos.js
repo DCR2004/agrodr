@@ -13,7 +13,7 @@
   const iD = VIEWS.findIndex((v) => v[0] === 'dados'); VIEWS.splice(iD, 1, ['relatorios', 'Relatórios PDF e Excel'], ['dados', 'Importar e cópias']);
 
   // ---------- catálogo SIFITO ----------
-  const SIF = { meta: null, produtos: null, culturas: null, idx: null, usos: {}, erro: '', estado: 'por carregar', q: ls.get('sif_q') || '', cult: ls.get('sif_cult') || '', func: '', validos: true, sel: '', pag: 0 };
+  const SIF = { meta: null, produtos: null, culturas: null, idx: null, usos: {}, erro: '', estado: 'por carregar', q: ls.get('sif_q') || '', cult: ls.get('sif_cult') || '', func: '', validos: true, sel: '', pag: 0, dataEst: '', estF: '' };
   AG.SIF = SIF;
   const sifBase = () => { const c = cfg(); if (c.sifito_url) return String(c.sifito_url).replace(/\/?$/, '/'); if (CONF.sifito_url) return CONF.sifito_url; if (/^https?:$/.test(location.protocol) && !AG.CLAUDE) return new URL('dados/sifito/', location.href).href; return 'https://dcr2004.github.io/agrodr/dados/sifito/'; };
   async function sifCarregar() {
@@ -66,7 +66,8 @@
     if (SIF.estado !== 'pronto') return { t: 'Catálogo SIFITO', s: 'Produtos fitofarmacêuticos autorizados em Portugal (DGAV)', ctl, h: '<div class="card">' + (SIF.estado === 'erro' ? '<p class="neg">Não foi possível ler o catálogo: ' + esc(SIF.erro) + '.</p><p class="mut">O catálogo é descarregado do SIFITO todas as semanas pela ação automática «Catálogo SIFITO» do repositório e publicado com a aplicação. Se acabou de instalar, corra essa ação uma vez no separador Actions do GitHub.</p><button class="b" data-act="sif-tentar">Tentar de novo</button>' : '<p class="mut">A carregar o catálogo…</p>') + '</div>' };
     const cults = cultExp();
     let lista = SIF.produtos;
-    if (SIF.validos) lista = lista.filter((p) => valido(p, h));
+    const dE = SIF.dataEst || h;
+    if (SIF.estF) lista = lista.filter((p) => SF.estado(p, dE).c === SIF.estF);
     if (SIF.cult) { const ks = new Set(SF.compat(SIF.cult).flatMap((c) => [...(SIF.porCult.get(c) || [])])); lista = lista.filter((p) => ks.has(p.k)); }
     if (SIF.func) lista = lista.filter((p) => SF.norm(p.func).includes(SF.norm(SIF.func)));
     if (SIF.q) { const q = SF.norm(SIF.q); lista = lista.filter((p) => SF.norm(p.n + ' ' + p.sa + ' ' + p.num + ' ' + p.tit).includes(q)); }
@@ -80,11 +81,13 @@
         + '<label style="flex:2;min-width:220px">Procurar (nome, substância, n.º, titular)<input id="sif-q" type="search" value="' + esc(SIF.q) + '" placeholder="ex.: cobre, captana, 1860"></label>'
         + '<label style="flex:1;min-width:180px">Cultura<input id="sif-cult" list="sifito-culturas" value="' + esc(SIF.cult) + '" placeholder="todas"></label>'
         + '<label style="flex:1;min-width:160px">Função<select id="sif-func"><option value="">todas</option>' + funcs.map((f) => '<option' + (SIF.func === f ? ' selected' : '') + '>' + f + '</option>').join('') + '</select></label>'
-        + '<label class="row" style="font-size:14px;color:var(--mut);flex:none"><input type="checkbox" id="sif-val" style="width:auto;min-height:0"' + (SIF.validos ? ' checked' : '') + '> Só os que ainda se podem utilizar</label></div>'
+        + '<label style="flex:none;min-width:150px">Situação na data<input id="sif-data" type="date" value="' + esc(dE) + '"></label>'
+        + '<label style="flex:1;min-width:210px">Situação<select id="sif-est"><option value="">Todas</option>' + SF.ESTADOS.map(([k, t]) => '<option value="' + k + '"' + (SIF.estF === k ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label></div>'
+        + (() => { const cnt = { autorizado: 0, escoamento: 0, proibido: 0 }; SIF.produtos.forEach((p) => { cnt[SF.estado(p, dE).c]++; }); return '<p class="mut" style="font-size:13px;margin:8px 0 0">A ' + esc(dE.split('-').reverse().join('/')) + ': <span class="pill ok">' + fmt0.format(cnt.autorizado) + ' autorizados</span> <span class="pill warn">' + fmt0.format(cnt.escoamento) + ' só para aplicar</span> <span class="pill bad">' + fmt0.format(cnt.proibido) + ' proibidos</span>. Venda permitida até à data-limite de comercialização; aplicação até à data-limite de utilização.</p>'; })()
         + (cults.length ? '<div class="chips" style="margin-top:10px"><span class="mut" style="font-size:14px">As suas culturas:</span>' + cults.map((c) => '<button class="chip ' + (SIF.cult === c ? 'on' : '') + '" data-act="sif-cult" data-v="' + esc(c) + '">' + esc(c) + '</button>').join('') + (SIF.cult ? '<button class="chip" data-act="sif-cult" data-v="">Todas</button>' : '') + '</div>' : '')
         + '</div><div class="card"><h2>' + fmt0.format(lista.length) + ' produtos' + (SIF.cult ? ' autorizados em ' + esc(SIF.cult) + (SF.compat(SIF.cult).length > 1 ? ' (inclui ' + esc(SF.compat(SIF.cult).slice(1).join(', ')) + ')' : '') : '') + '</h2>'
-        + (lista.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Substância ativa</th><th>Função</th><th>Titular</th><th>N.º</th><th>Utilizar até</th><th class="n">Culturas</th><th></th></tr></thead><tbody>'
-          + lista.slice(pag * POR, pag * POR + POR).map((p) => '<tr><td><b>' + esc(p.n) + '</b>' + (p.br ? ' <span class="tag">baixo risco</span>' : '') + (p.cs ? ' <span class="tag">candidato a substituição</span>' : '') + (meus.has(p.k) ? ' <span class="tag pos">nos seus produtos</span>' : '') + '<div class="mut" style="font-size:13px">' + esc([p.f, p.teor, p.util].filter(Boolean).join(' · ')) + '</div></td><td>' + esc(p.sa) + '</td><td>' + esc(p.func || '') + '</td><td>' + esc(p.tit) + '</td><td>' + esc(p.t + ' ' + p.num) + '</td><td class="d ' + (valido(p, h) ? '' : 'neg') + '">' + esc((p.lu || '').split('-').reverse().join('/')) + '</td><td class="n">' + fmt0.format(p.nc || 0) + '</td><td class="n"><button class="b s" data-act="sif-ver" data-k="' + esc(p.k) + '">Usos</button> <button class="b s p" data-act="sif-add" data-k="' + esc(p.k) + '">' + (meus.has(p.k) ? 'Atualizar' : 'Adicionar') + '</button></td></tr>').join('') + '</tbody></table></div>'
+        + (lista.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Substância ativa</th><th>Função</th><th>Titular</th><th>N.º</th><th>Venda até</th><th>Aplicar até</th><th>Situação</th><th class="n">Culturas</th><th></th></tr></thead><tbody>'
+          + lista.slice(pag * POR, pag * POR + POR).map((p) => '<tr><td><b>' + esc(p.n) + '</b>' + (p.br ? ' <span class="tag">baixo risco</span>' : '') + (p.cs ? ' <span class="tag">candidato a substituição</span>' : '') + (meus.has(p.k) ? ' <span class="tag pos">nos seus produtos</span>' : '') + '<div class="mut" style="font-size:13px">' + esc([p.f, p.teor, p.util].filter(Boolean).join(' · ')) + '</div></td><td>' + esc(p.sa) + '</td><td>' + esc(p.func || '') + '</td><td>' + esc(p.tit) + '</td><td>' + esc(p.t + ' ' + p.num) + '</td>' + (() => { const L0 = SF.limites(p), e = SF.estado(p, dE); return '<td class="d">' + esc((L0.venda || '').split('-').reverse().join('/')) + '</td><td class="d">' + esc((L0.uso || '').split('-').reverse().join('/')) + '</td><td><span class="pill ' + ({ autorizado: 'ok', escoamento: 'warn', proibido: 'bad' }[e.c]) + '">' + esc(e.t) + '</span></td>'; })() + '<td class="n">' + fmt0.format(p.nc || 0) + '</td><td class="n"><button class="b s" data-act="sif-ver" data-k="' + esc(p.k) + '">Usos</button> <button class="b s p" data-act="sif-add" data-k="' + esc(p.k) + '">' + (meus.has(p.k) ? 'Atualizar ficha' : 'Abrir ficha') + '</button></td></tr>').join('') + '</tbody></table></div>'
           + (lista.length > POR ? '<div class="row" style="margin-top:10px;justify-content:space-between"><button class="b s" data-act="sif-pag" data-v="' + (pag - 1) + '"' + (pag ? '' : ' disabled') + '>‹ Anteriores</button><span class="mut">' + (pag * POR + 1) + '–' + Math.min(lista.length, pag * POR + POR) + ' de ' + fmt0.format(lista.length) + '</span><button class="b s" data-act="sif-pag" data-v="' + (pag + 1) + '"' + (pag * POR + POR < lista.length ? '' : ' disabled') + '>Seguintes ›</button></div>' : '')
           : '<p class="mut">Nenhum produto com estes filtros.</p>') + '</div>'
         + '<p class="mut" style="font-size:13px">Fonte: SIFITO – Sistema de Gestão das Autorizações de Produtos Fitofarmacêuticos, DGAV (sifito.dgav.pt). Confirme sempre o rótulo do produto antes de aplicar.</p>',
@@ -111,7 +114,8 @@
   });
   AG.ON.change.push((e) => {
     if (e.id === 'sif-func') { SIF.func = e.value; SIF.pag = 0; render(); return true; }
-    if (e.id === 'sif-val') { SIF.validos = e.checked; SIF.pag = 0; render(); return true; }
+    if (e.id === 'sif-data') { SIF.dataEst = e.value; SIF.pag = 0; render(); return true; }
+    if (e.id === 'sif-est') { SIF.estF = e.value; SIF.pag = 0; render(); return true; }
     if (e.id === 'sif-cult') { SIF.cult = e.value.trim(); SIF.pag = 0; ls.set('sif_cult', SIF.cult); render(); return true; }
     if (e.name === 'setor' && e.closest && e.closest('#fatv')) { const st = AG.ST.data.setor.get(e.value); if (st) $('#subsel').querySelectorAll('input').forEach((x) => { x.checked = (st.subs || []).includes(x.value); }); return false; }
     return false;
@@ -166,10 +170,26 @@
   };
 
   // ---------- relatórios ----------
-  const REL_ST = { id: ls.get('rel_id') || 'rentabilidade', gerando: '' };
+  let OPC0 = {}; try { OPC0 = JSON.parse(ls.get('rel_opc') || '{}') || {}; } catch (e) { OPC0 = {}; }
+  const REL_ST = { id: ls.get('rel_id') || 'rentabilidade', gerando: '', grupo: ls.get('rel_grupo') || '', opc: { loc: OPC0.loc || {}, reg: OPC0.reg || {}, sem: OPC0.sem || {}, semGraficos: !!OPC0.semGraficos, semKpis: !!OPC0.semKpis, semTotais: !!OPC0.semTotais, orientacao: OPC0.orientacao || '' }, aberto: !!OPC0.aberto };
+  const guardaOpc = () => ls.set('rel_opc', JSON.stringify({ ...REL_ST.opc, aberto: REL_ST.aberto }));
+  // Relatórios de cada menu (o botão «Relatórios» no topo de cada página abre só os do seu menu).
+  const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'maquinas'], definicoes: ['parcelas'], clima: ['fitossanidade', 'rega'] };
+  const NOME_GRUPO = { inicio: 'Início', rega: 'Rega', fertilizacao: 'Fertilização', fitossanidade: 'Fitossanidade', atividades: 'Atividades de campo', custos: 'Custos', catalogos: 'Catálogos', maodeobra: 'Mão de obra', definicoes: 'Exploração', clima: 'Clima' };
+  const secaoDe = (v) => { const M = (window.AGDR && window.AGDR.MENU) || []; const m = M.find((x) => x[2].includes(v)); return m ? m[0] : ''; };
+  AG.relBotao = (v) => { if (v === 'relatorios' || v === 'entrada') return ''; const g = secaoDe(v); return GRUPOS[g] ? ' <button class="b" data-act="rel-grupo" data-g="' + g + '" title="Relatórios de ' + esc(NOME_GRUPO[g] || '') + ' em PDF e Excel">Relatórios</button>' : ''; };
+  // Registos: que tipos de registo e filtros fazem sentido em cada relatório.
+  const REG_DIMS = { caderno: ['tipo', 'prod', 'sa', 'trab', 'maq'], atividades: ['tipo', 'operacao', 'prod', 'trab', 'maq', 'estado'], observacoes: ['operacao', 'trab'], colheitas: ['operacao', 'trab'], fertilizacao: ['tipo', 'prod'], fitossanidade: ['tipo', 'prod', 'sa'], rega: ['tipo', 'operacao'], maodeobra: ['tipo', 'operacao', 'trab'], maquinas: ['tipo', 'operacao', 'maq'], custos: ['tipo', 'operacao'], rentabilidade: [] };
+  const locTxt = (loc) => { const S0 = S(), parts = []; const nz = Object.fromEntries((S0.zona || []).map((z) => [z.id, z.nome])), ns = Object.fromEntries((S0.sub || []).map((x) => [x.id, x.nome]));
+    if ((loc.parcela || []).length) parts.push('Parcelas: ' + loc.parcela.join(', ')); if ((loc.zona || []).length) parts.push('Zonas: ' + loc.zona.map((z) => nz[z] || z).join(', ')); if ((loc.cultura || []).length) parts.push('Culturas: ' + loc.cultura.join(', ')); if ((loc.sub || []).length) parts.push('Subparcelas: ' + loc.sub.map((x) => ns[x] || x).join(', ')); return parts.join(' · '); };
+  const regFiltro = (id) => { const r = REL_ST.opc.reg || {}, dims = (REG_DIMS[id] || []).filter((k) => (r[k] || []).length); if (!dims.length || !window.AGF) return null; const F = window.AGF; const ix = (() => { const S0 = S(), m = (k) => Object.fromEntries((S0[k] || []).map((x) => [x.id, x])); return { sub: m('sub'), zona: m('zona'), zonas: S0.zona || [], trab: m('trab'), maq: m('maq'), prod: m('prod'), ent: m('ent') }; })();
+    return { f: (a) => dims.every((k) => { const vs = F.DIM[k].de(a, ix).map(String); return r[k].some((x) => vs.includes(String(x))); }), txt: dims.map((k) => F.DIM[k].t + ': ' + r[k].map((v) => (F.DIM[k].nome ? F.DIM[k].nome(v, ix) : v)).join(', ')).join(' · ') }; };
   const carregarScript = (src) => new Promise((ok, falha) => { if (document.querySelector('script[data-src="' + src + '"]')) return ok(); const s = document.createElement('script'); s.src = src; s.dataset.src = src; s.onload = ok; s.onerror = () => falha(new Error('não carregou ' + src)); document.head.appendChild(s); });
   async function libsPdf() { if (!window.jspdf) await carregarScript('vendor/jspdf.umd.min.js'); if (!window.autoTable && !(window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable)) await carregarScript('vendor/jspdf.plugin.autotable.min.js'); return [window.jspdf.jsPDF, window.autoTable || null]; }
-  const relAtual = (id) => { const c = cfg(); return REL.gerar(id, S(), c, AG.campanhaAtual(), hoje(), { nomeExploracao: c.nome_exploracao || '', responsavel: c.responsavel || '' }); };
+  const relAtual = (id, puro) => { const c = cfg(), o = REL_ST.opc; const base = { nomeExploracao: c.nome_exploracao || '', responsavel: c.responsavel || '' };
+    if (puro) return REL.gerar(id, S(), c, AG.campanhaAtual(), hoje(), base);
+    const temLoc = Object.values(o.loc || {}).some((x) => x && x.length), rf = regFiltro(id);
+    return REL.gerar(id, S(), { ...c, loc_gerais: o.locGerais === 'nao' ? 'nao' : c.loc_gerais }, AG.campanhaAtual(), hoje(), { ...base, loc: temLoc ? o.loc : null, locTxt: temLoc ? locTxt(o.loc) : '', atvFiltro: rf ? rf.f : null, regTxt: rf ? rf.txt : '', semSecoes: (o.sem || {})[id] || [], semGraficos: o.semGraficos, semKpis: o.semKpis, semTotais: o.semTotais, orientacao: o.orientacao || '' }); };
   async function descarregar(nome, blob) {
     if (AG.CLAUDE) { let dl = null; try { dl = await window.claude.use('downloads'); } catch (e) { dl = null; } if (dl) { try { await dl.save({ filename: nome, data: blob }); toast('Ficheiro ' + nome + ' pronto.'); return; } catch (e) {} } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
@@ -197,18 +217,61 @@
       return '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + (s.nota ? '<p class="mut" style="margin-top:0">' + esc(s.nota) + '</p>' : '') + (s.rows.length ? '<div class="scroll"><table class="stack"><thead><tr>' + s.cols.map((c) => '<th' + (c.f !== 'txt' && c.f !== 'data' ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + s.rows.slice(0, 500).map((r) => '<tr>' + r.map((v, i) => '<td class="' + (s.cols[i].f === 'data' ? 'd' : s.cols[i].f !== 'txt' ? 'n' : '') + '">' + fmtCel(v, s.cols[i].f) + '</td>').join('') + '</tr>').join('') + (s.tot ? '<tr class="tot">' + s.tot.map((v, i) => '<td class="' + (s.cols[i].f !== 'txt' && s.cols[i].f !== 'data' ? 'n' : '') + '"><b>' + fmtCel(v, s.cols[i].f) + '</b></td>').join('') + '</tr>' : '') + '</tbody></table></div>' + (s.rows.length > 500 ? '<p class="mut">Mostro 500 de ' + s.rows.length + ' linhas; o ficheiro tem todas.</p>' : '') : '<p class="mut">Sem registos.</p>') + '</section>';
     }).join('');
   AG.relHtml = (rp) => relHtml(rp);
-  AG.relGerar = (id) => relAtual(id);
+  AG.relGerar = (id) => relAtual(id, true);
   const botoes = (id) => ['pdf', 'xlsx', 'csv'].map((f) => '<button class="b s' + (f === 'pdf' ? ' p' : '') + '" data-act="rel-fich" data-id="' + id + '" data-f="' + f + '"' + (REL_ST.gerando === id + f ? ' disabled' : '') + '>' + (REL_ST.gerando === id + f ? 'A gerar…' : { pdf: 'PDF', xlsx: 'Excel', csv: 'CSV' }[f]) + '</button>').join('') + (navigator.canShare ? '<button class="b s" data-act="rel-part" data-id="' + id + '">Partilhar PDF</button>' : '');
-  RENDER.relatorios = () => {
-    const id = REL.LISTA.some((x) => x[0] === REL_ST.id) ? REL_ST.id : 'rentabilidade';
-    let corpo = ''; try { corpo = relHtml(relAtual(id)); } catch (e) { corpo = '<p class="neg">Erro ao preparar o relatório: ' + esc(e.message) + '</p>'; }
-    const r = REL.LISTA.find((x) => x[0] === id);
-    return { t: 'Relatórios PDF e Excel', s: 'Escolha o relatório, as datas e as parcelas', ctl: AG.campSelect(),
-      h: '<div class="card"><div class="chips">' + REL.LISTA.map(([k, t]) => '<button class="chip ' + (k === id ? 'on' : '') + '" data-act="rel-ver" data-id="' + k + '">' + esc(t) + '</button>').join('') + '</div></div>'
-        + '<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin-bottom:4px">' + esc(r[1]) + '</h2><p class="mut" style="margin:0">' + esc(r[2]) + '</p></div><div class="row">' + botoes(id) + '</div></div></div>' + corpo };
+  const caixa = (grp, k, v, nome, sel, n) => '<label><input type="checkbox" data-relf="' + grp + '" data-k="' + k + '" value="' + esc(v) + '"' + (sel ? ' checked' : '') + '> <span>' + esc(nome) + '</span>' + (n != null ? ' <small>' + n + '</small>' : '') + '</label>';
+  const grupoF = (titulo, grp, k, ops, selArr) => { if (!ops.length) return ''; const sel = new Set((selArr || []).map(String)); return '<fieldset class="fgrp"><legend>' + esc(titulo) + (sel.size ? ' <span class="cnt">' + sel.size + '</span>' : '') + '</legend><div class="fops">' + ops.map((x) => caixa(grp, k, x[0], x[1], sel.has(String(x[0])), x[2])).join('') + '</div></fieldset>'; };
+  const painelFiltros = (id, rp) => {
+    const o = REL_ST.opc, S0 = S(), subs = (S0.sub || []).slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt', { numeric: true }));
+    const uniq = (xs) => [...new Set(xs.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'pt', { numeric: true }));
+    const loc = grupoF('Parcelas', 'loc', 'parcela', uniq(subs.map((x) => x.parcela)).map((p) => [p, p, subs.filter((x) => x.parcela === p).length]), o.loc.parcela)
+      + grupoF('Zonas homogéneas', 'loc', 'zona', (S0.zona || []).map((z) => [z.id, z.nome, (z.subs || []).length]), o.loc.zona)
+      + grupoF('Culturas', 'loc', 'cultura', uniq(subs.map((x) => x.cultura)).map((p) => [p, p, subs.filter((x) => x.cultura === p).length]), o.loc.cultura)
+      + grupoF('Subparcelas', 'loc', 'sub', subs.map((x) => [x.id, x.nome + (x.parcela ? ' (' + x.parcela + ')' : ''), null]), o.loc.sub);
+    let reg = '';
+    const dims = REG_DIMS[id] || [];
+    if (dims.length && window.AGF) {
+      const F = window.AGF, y = AG.campanhaAtual(), c = cfg(), atvs = L('atv').filter((a) => C.inCamp(a.data, y, c));
+      const S1 = S(), m = (k) => Object.fromEntries((S1[k] || []).map((x) => [x.id, x])), ix = { sub: m('sub'), zona: m('zona'), zonas: S1.zona || [], trab: m('trab'), maq: m('maq'), prod: m('prod'), ent: m('ent') };
+      reg = dims.map((k) => { const D = F.DIM[k], cont = {}; atvs.forEach((a) => D.de(a, ix).forEach((v) => { cont[v] = (cont[v] || 0) + 1; })); const vs = Object.keys(cont); if (vs.length < 2 && !((o.reg || {})[k] || []).length) return ''; return grupoF(D.t, 'reg', k, vs.map((v) => [v, D.nome ? D.nome(v, ix) : v, cont[v]]).sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'pt')), (o.reg || {})[k]); }).join('');
+    }
+    const semS = new Set((o.sem || {})[id] || []);
+    const det = '<fieldset class="fgrp"><legend>Secções do relatório</legend><div class="fops">' + (rp.secoesDisp || []).map((t) => caixa('sec', id, t, t, !semS.has(t))).join('') + '</div></fieldset>'
+      + '<fieldset class="fgrp"><legend>Apresentação</legend><div class="fops">' + caixa('apr', 'semKpis', '1', 'Indicadores no topo', !o.semKpis) + caixa('apr', 'semGraficos', '1', 'Gráficos', !o.semGraficos) + caixa('apr', 'semTotais', '1', 'Linhas de totais', !o.semTotais)
+      + '<label style="margin-top:6px">Orientação do PDF <select data-relo="orientacao"><option value="">Automática</option><option value="p"' + (o.orientacao === 'p' ? ' selected' : '') + '>Vertical</option><option value="l"' + (o.orientacao === 'l' ? ' selected' : '') + '>Horizontal</option></select></label>'
+      + (/^(rentabilidade|custos)$/.test(id) ? '<label style="margin-top:6px">Custos sem subparcela <select data-relo="locGerais"><option value="">Parte proporcional à área</option><option value="nao"' + (o.locGerais === 'nao' ? ' selected' : '') + '>Não incluir</option></select></label>' : '') + '</div></fieldset>';
+    const nAtivos = Object.values(o.loc).filter((x) => x && x.length).length + Object.entries(o.reg || {}).filter(([k, x]) => dims.includes(k) && x && x.length).length;
+    return '<div class="card relf"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Filtros e detalhes</h2><div class="row">' + (nAtivos ? '<span class="mut" style="font-size:13px">' + nAtivos + ' filtro' + (nAtivos > 1 ? 's' : '') + ' ativo' + (nAtivos > 1 ? 's' : '') + '</span><button class="b s" data-act="rel-limpar">Limpar filtros</button>' : '') + '<button class="b s' + (REL_ST.aberto ? ' on' : '') + '" data-act="rel-abrir" aria-expanded="' + REL_ST.aberto + '">' + (REL_ST.aberto ? 'Esconder' : 'Mostrar') + '</button></div></div>'
+      + (REL_ST.aberto ? '<p class="mut" style="margin:6px 0 10px">As datas escolhem-se no topo. Sem nada marcado em localização, o relatório inclui toda a exploração. Dentro de cada caixa junta as opções; entre caixas, só ficam as subparcelas que cumprem todas.</p><h3 class="relh">Localização</h3><div class="row fpainel" style="align-items:flex-start">' + loc + '</div>' + (reg ? '<h3 class="relh">Registos</h3><div class="row fpainel" style="align-items:flex-start">' + reg + '</div>' : '') + '<h3 class="relh">Detalhes a incluir</h3><div class="row fpainel" style="align-items:flex-start">' + det + '</div>' : '') + '</div>';
   };
+  RENDER.relatorios = () => {
+    const g = GRUPOS[REL_ST.grupo] ? REL_ST.grupo : '';
+    const lista = g ? REL.LISTA.filter((x) => GRUPOS[g].includes(x[0])) : REL.LISTA;
+    const id = lista.some((x) => x[0] === REL_ST.id) ? REL_ST.id : lista[0][0];
+    let corpo = '', rp = null; try { rp = relAtual(id); corpo = relHtml(rp); } catch (e) { corpo = '<p class="neg">Erro ao preparar o relatório: ' + esc(e.message) + '</p>'; }
+    const r = REL.LISTA.find((x) => x[0] === id);
+    const grupos = '<div class="chips" style="margin-bottom:8px"><button class="chip ' + (!g ? 'on' : '') + '" data-act="rel-grupo" data-g="">Todos</button>' + Object.keys(GRUPOS).map((k) => '<button class="chip ' + (k === g ? 'on' : '') + '" data-act="rel-grupo" data-g="' + k + '" data-fica="1">' + esc(NOME_GRUPO[k]) + '</button>').join('') + '</div>';
+    return { t: 'Relatórios PDF e Excel', s: (g ? 'Relatórios de ' + NOME_GRUPO[g] + ' · ' : '') + 'Escolha o relatório, as datas, a localização e os detalhes', ctl: AG.campSelect(),
+      h: '<div class="card">' + grupos + '<div class="chips">' + lista.map(([k, t]) => '<button class="chip ' + (k === id ? 'on' : '') + '" data-act="rel-ver" data-id="' + k + '">' + esc(t) + '</button>').join('') + '</div></div>'
+        + '<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin-bottom:4px">' + esc(r[1]) + '</h2><p class="mut" style="margin:0">' + esc(r[2]) + '</p>' + (rp ? '<p class="mut" style="margin:4px 0 0;font-size:13px">' + esc(rp.subtitulo) + '</p>' : '') + '</div><div class="row">' + botoes(id) + '</div></div></div>'
+        + (rp ? painelFiltros(id, rp) : '') + corpo };
+  };
+  AG.ON.change.push((e) => {
+    if (e.dataset && e.dataset.relf) {
+      const o = REL_ST.opc, k = e.dataset.k, v = e.value, grp = e.dataset.relf;
+      if (grp === 'loc' || grp === 'reg') { const m = o[grp] = o[grp] || {}; const xs = new Set(m[k] || []); if (e.checked) xs.add(v); else xs.delete(v); m[k] = [...xs]; }
+      else if (grp === 'sec') { const m = o.sem = o.sem || {}; const xs = new Set(m[k] || []); if (e.checked) xs.delete(v); else xs.add(v); m[k] = [...xs]; }
+      else if (grp === 'apr') o[k] = !e.checked;
+      guardaOpc(); render(); return true;
+    }
+    if (e.dataset && e.dataset.relo) { REL_ST.opc[e.dataset.relo] = e.value; guardaOpc(); render(); return true; }
+    return false;
+  });
   Object.assign(AG.ACTS, {
     'rel-ver': (b) => { REL_ST.id = b.dataset.id; ls.set('rel_id', REL_ST.id); render(); },
+    'rel-grupo': (b) => { REL_ST.grupo = b.dataset.g || ''; ls.set('rel_grupo', REL_ST.grupo); const gs = GRUPOS[REL_ST.grupo]; if (gs && !gs.includes(REL_ST.id)) { REL_ST.id = gs[0]; ls.set('rel_id', REL_ST.id); } if (location.hash !== '#relatorios') location.hash = 'relatorios'; else render(); },
+    'rel-abrir': () => { REL_ST.aberto = !REL_ST.aberto; guardaOpc(); render(); },
+    'rel-limpar': () => { REL_ST.opc.loc = {}; REL_ST.opc.reg = {}; guardaOpc(); render(); },
     'rel-fich': async (b) => { await gerarFicheiro(b.dataset.id, b.dataset.f); },
     'rel-part': async (b) => { await gerarFicheiro(b.dataset.id, 'pdf', true); },
   });

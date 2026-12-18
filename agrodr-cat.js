@@ -42,7 +42,7 @@
   // ---------- vista ----------
   const VIEWS = AG.VIEWS;
   if (!VIEWS.some((v) => v[0] === 'catalogos')) { const i = VIEWS.findIndex((v) => v[0] === 'stock'); VIEWS.splice(i + 1, 0, ['catalogos', 'Produtos e catálogos']); }
-  const CT = { tab: ls.get('cat_tab') || 'fito', q: '', cat: '', sif: false, pag: 0 };
+  const CT = { tab: ls.get('cat_tab') || 'fito', q: '', cat: '', ver: '', estF: '', dataEst: '', pag: 0 };
   const catalogos = () => [...new Set(L('prod').flatMap((p) => p.catalogos || []))].sort();
   const stocks = () => C.stock(AG.S());
   const linhaNome = (p) => '<b>' + esc(p.nome) + '</b>' + (p.titular ? '<br><span class="mut" style="font-size:12px">' + esc(p.titular) + '</span>' : '');
@@ -60,18 +60,41 @@
   const filtrar = (xs) => { const q = AGDR.FATURA_NORM(CT.q); return xs.filter((p) => (!CT.cat || (p.catalogos || []).includes(CT.cat)) && (!q || AGDR.FATURA_NORM([p.nome, p.titular, p.substancia, p.ref, p.subtipo, p.func, p.num_aut, ...(p.nomes_fat || [])].join(' ')).includes(q))); };
   AGDR.FATURA_NORM = (s) => (window.FATURA ? window.FATURA.norm(s) : String(s || '').toLowerCase());
 
-  function tabelaSifito() {
+  // Fitossanitários: os seus produtos e todo o catálogo SIFITO numa só lista (não é preciso adicionar nada).
+  // A ficha de um produto do SIFITO é criada sozinha quando a abre ou quando o usa num registo.
+  const SFc = () => window.SF;
+  function tabelaFito(meusFito, st) {
     const SIF = AG.SIF; if (!SIF) return '';
     if (SIF.estado === 'por carregar' && AG.sifCarregar) AG.sifCarregar();
-    if (SIF.estado !== 'pronto') return '<p class="mut">' + (SIF.estado === 'erro' ? 'Não foi possível ler o catálogo SIFITO: ' + esc(SIF.erro) : 'A carregar o catálogo SIFITO…') + '</p>';
-    const q = AGDR.FATURA_NORM(CT.q), h = AG.hoje();
-    const meus = new Map(L('prod').filter((p) => p.sifito_k).map((p) => [p.sifito_k, p]));
-    const xs = SIF.produtos.filter((p) => (!p.lu || p.lu >= h) && (!q || AGDR.FATURA_NORM([p.n, p.sa, p.tit, p.num, p.func].join(' ')).includes(q)));
-    const pag = 50, de = CT.pag * pag;
-    return '<p class="mut" style="margin:4px 0 10px">' + xs.length + ' produtos autorizados no SIFITO (DGAV)' + (SIF.meta && SIF.meta.atualizado ? ', atualizado a ' + esc(SIF.meta.atualizado.slice(0, 10).split('-').reverse().join('-')) : '') + '. «Adicionar» traz a ficha com a substância ativa, o titular, a autorização, o IS e as doses das suas culturas.</p>'
-      + '<div class="scroll"><table class="stack"><thead><tr><th>Nome / Titular</th><th>Autorização / Data limite</th><th>Função</th><th>Formulação / Substâncias ativas</th><th></th></tr></thead><tbody>'
-      + xs.slice(de, de + pag).map((p) => { const m = meus.get(p.k); return '<tr><td><b>' + esc(p.n) + '</b><br><span class="mut" style="font-size:12px">' + esc(p.tit || '') + '</span></td><td>' + esc((p.t || '') + ' ' + (p.num || '')) + (p.lu ? '<br><span class="mut" style="font-size:12px">Utilizar até ' + esc(p.lu.split('-').reverse().join('-')) + '</span>' : '') + '</td><td>' + esc(p.func || '') + '</td><td>' + esc([p.f, p.teor].filter(Boolean).join(' · ')) + '<br><span class="mut" style="font-size:12px">' + esc(p.sa || '') + '</span></td><td class="n">' + (m ? '<span class="pill ok">Nos meus produtos</span> <button class="b s" data-act="cat-edit" data-id="' + esc(m.id) + '">Abrir</button>' : '<button class="b s p" data-act="cat-sif-add" data-k="' + esc(p.k) + '">Adicionar</button>') + ' <button class="b s" data-act="cat-sif-usos" data-k="' + esc(p.k) + '">Usos</button></td></tr>'; }).join('')
-      + '</tbody></table></div>' + (xs.length > pag ? '<div class="row" style="justify-content:center;margin-top:10px"><button class="b s" data-act="cat-pag" data-d="-1"' + (CT.pag ? '' : ' disabled') + '>Anteriores</button><span class="mut">' + (de + 1) + '–' + Math.min(xs.length, de + pag) + ' de ' + xs.length + '</span><button class="b s" data-act="cat-pag" data-d="1"' + (de + pag >= xs.length ? ' disabled' : '') + '>Seguintes</button></div>' : '');
+    const SFx = SFc(), q = AGDR.FATURA_NORM(CT.q), h = AG.hoje(), dE = CT.dataEst || h;
+    const pronto = SIF.estado === 'pronto' && SFx;
+    const ligados = new Set(meusFito.map((p) => p.sifito_k).filter(Boolean));
+    const linhas = meusFito.filter((p) => !CT.cat || (p.catalogos || []).includes(CT.cat)).map((p) => { const sp = p.sifito_k && pronto ? SIF.idx.get(p.sifito_k) : null; return { meu: p, sp, nome: p.nome, txt: [p.nome, p.titular, p.substancia, p.num_aut, p.func, p.formulacao, ...(p.nomes_fat || [])].join(' '), stock: st[p.id] ? st[p.id].stock : 0 }; });
+    if (pronto && !CT.cat && CT.ver !== 'meus') SIF.produtos.forEach((sp) => { if (!ligados.has(sp.k)) linhas.push({ sp, nome: sp.n, txt: [sp.n, sp.tit, sp.sa, sp.t + sp.num, sp.num, sp.func].join(' '), stock: 0 }); });
+    let xs = linhas.filter((x) => !q || AGDR.FATURA_NORM(x.txt).includes(q));
+    if (CT.ver === 'stock') xs = xs.filter((x) => x.stock > 0.0001);
+    const est = (x) => (x.sp && SFx ? SFx.estado(x.sp, dE) : x.meu && x.meu.validade_aut && SFx ? SFx.estado({ lu: x.meu.validade_aut, lc: x.meu.validade_aut }, dE) : null);
+    if (CT.estF) xs = xs.filter((x) => { const e = est(x); return e && e.c === CT.estF; });
+    xs.sort((a, b) => (b.meu ? 1 : 0) - (a.meu ? 1 : 0) || String(a.nome).localeCompare(String(b.nome), 'pt'));
+    const pag = 50, de = Math.min(CT.pag * pag, Math.max(0, xs.length - 1) - (Math.max(0, xs.length - 1) % pag));
+    const cnt = { autorizado: 0, escoamento: 0, proibido: 0 }; linhas.forEach((x) => { const e = est(x); if (e) cnt[e.c]++; });
+    const filtros = '<div class="row" style="gap:10px;align-items:flex-end;margin-bottom:8px">'
+      + '<div class="chips">' + [['', 'Todos'], ['meus', 'Os meus produtos'], ['stock', 'Com stock']].map(([k, t]) => '<button class="chip ' + ((CT.ver || '') === k ? 'on' : '') + '" data-act="cat-ver" data-v="' + k + '">' + t + '</button>').join('') + '</div>'
+      + '<label style="min-width:150px">Situação na data<input id="cat-data" type="date" value="' + esc(dE) + '"></label>'
+      + '<label style="min-width:220px">Situação<select id="cat-est"><option value="">Todas</option>' + (SFx ? SFx.ESTADOS : []).map(([k, t]) => '<option value="' + k + '"' + (CT.estF === k ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label></div>'
+      + '<p class="mut" style="margin:4px 0 10px;font-size:13px">' + xs.length + ' produtos' + (pronto ? ' · os seus e os ' + SIF.produtos.length + ' do SIFITO (DGAV)' + (SIF.meta && SIF.meta.atualizado ? ', atualizado a ' + esc(SIF.meta.atualizado.slice(0, 10).split('-').reverse().join('-')) : '') : SIF.estado === 'erro' ? ' · não foi possível ler o SIFITO: ' + esc(SIF.erro) : ' · a carregar o SIFITO…') + '. A ' + esc(dE.split('-').reverse().join('-')) + ': <span class="pill ok">' + cnt.autorizado + ' autorizados</span> <span class="pill warn">' + cnt.escoamento + ' só para aplicar</span> <span class="pill bad">' + cnt.proibido + ' proibidos</span></p>';
+    const estHtml = (x) => { const e = est(x); return e ? '<br><span class="pill ' + ({ autorizado: 'ok', escoamento: 'warn', proibido: 'bad' }[e.c]) + '">' + esc(e.t) + '</span>' : ''; };
+    const lim = (x) => { if (x.sp && SFx) { const L0 = SFx.limites(x.sp); return '<span class="mut" style="font-size:12px">Venda até ' + esc((L0.venda || '—').split('-').reverse().join('-')) + ' · aplicar até ' + esc((L0.uso || '—').split('-').reverse().join('-')) + '</span>'; } return x.meu && x.meu.validade_aut ? '<span class="mut" style="font-size:12px">Utilizar até ' + esc(x.meu.validade_aut.split('-').reverse().join('-')) + '</span>' : ''; };
+    const tabela = xs.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Nome / Titular</th><th>Autorização / Situação</th><th>Função</th><th>Formulação / Substâncias ativas</th><th class="n">IS (dias)</th><th class="n">Stock</th><th></th></tr></thead><tbody>'
+      + xs.slice(de, de + pag).map((x) => { const p = x.meu, sp = x.sp;
+        return '<tr><td><b>' + esc(x.nome) + '</b>' + (p ? ' <span class="pill ok">meu</span>' : '') + (sp && sp.br ? ' <span class="tag">baixo risco</span>' : '') + '<br><span class="mut" style="font-size:12px">' + esc((p && p.titular) || (sp && sp.tit) || '') + '</span></td>'
+          + '<td>' + esc((p && p.num_aut) || (sp ? sp.t + ' ' + sp.num : '')) + '<br>' + lim(x) + estHtml(x) + '</td><td>' + esc((p && p.func) || (sp && sp.func) || '') + '</td>'
+          + '<td>' + esc((p && p.formulacao) || (sp ? [sp.f, sp.teor].filter(Boolean).join(' · ') : '')) + '<br><span class="mut" style="font-size:12px">' + esc((p && p.substancia) || (sp && sp.sa) || '') + '</span></td>'
+          + '<td class="n">' + esc((p && p.is_dias) || '') + '</td><td class="n">' + (p ? stk(st, p) : '<span class="mut">0</span>') + '</td>'
+          + '<td class="n">' + (p ? editar(p) : '<button class="b s" data-act="cat-sif-abrir" data-k="' + esc(sp.k) + '">Abrir ficha</button>') + (sp ? ' <button class="b s" data-act="cat-sif-usos" data-k="' + esc(sp.k) + '">Usos</button>' : '') + '</td></tr>'; }).join('')
+      + '</tbody></table></div>' + (xs.length > pag ? '<div class="row" style="justify-content:center;margin-top:10px"><button class="b s" data-act="cat-pag" data-d="-1"' + (de ? '' : ' disabled') + '>Anteriores</button><span class="mut">' + (de + 1) + '–' + Math.min(xs.length, de + pag) + ' de ' + xs.length + '</span><button class="b s" data-act="cat-pag" data-d="1"' + (de + pag >= xs.length ? ' disabled' : '') + '>Seguintes</button></div>' : '')
+      : AG.vazio('Nenhum produto com estes filtros', 'Mude a procura, a situação ou a data.');
+    return filtros + tabela;
   }
 
   AG.RENDER.catalogos = () => {
@@ -81,7 +104,6 @@
     const xs = filtrar(por[cat.k]).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
     const cols = COLS[cat.k] || COLS_G;
     const cs = catalogos();
-    const sif = cat.k === 'fito' && CT.sif;
     const tabela = xs.length ? '<div class="scroll"><table class="stack"><thead><tr>' + cols.map((c) => '<th' + (c[2] ? ' class="n"' : '') + '>' + c[0] + '</th>').join('') + '<th></th></tr></thead><tbody>' + xs.map((p) => '<tr>' + cols.map((c) => '<td' + (c[2] ? ' class="n"' : '') + '>' + (c[1] ? c[1](p) : stk(st, p)) + '</td>').join('') + '<td class="n">' + editar(p) + '</td></tr>').join('') + '</tbody></table></div>'
       : AG.vazio('Sem ' + cat.t.toLowerCase() + (CT.q || CT.cat ? ' com este filtro' : ' no seu catálogo'), cat.k === 'fito' ? 'Escolha «Todo o catálogo SIFITO» para procurar os produtos autorizados em Portugal e adicioná-los com um clique.' : 'Crie a ficha com «+ Novo» ou importe a lista (CSV ou a extração do sistema anterior). As fichas também são criadas sozinhas quando lê uma fatura de compra.');
     return { t: 'Produtos e catálogos', s: ps.length + ' produtos nos seus catálogos' + (cs.length ? ' · catálogos: ' + cs.map(esc).join(', ') : '') + ' · a lista de fitofármacos vem do SIFITO (DGAV)',
@@ -89,17 +111,18 @@
       h: '<div class="card" style="padding:0"><div class="itabs">' + CATS.map((c) => '<button class="' + (c.k === cat.k ? 'on' : '') + '" data-act="cat-tab" data-v="' + c.k + '">' + I(c.ic, 30) + '<span>' + c.t + '</span><span class="n">' + por[c.k].length + '</span></button>').join('') + '</div><div style="padding:14px 18px">'
         + '<div class="row" style="margin-bottom:12px"><input id="cat-q" type="search" placeholder="Procurar por nome, fabricante, substância, referência…" value="' + esc(CT.q) + '" style="flex:1;min-width:220px">'
         + (cs.length ? '<select id="cat-c" style="max-width:220px"><option value="">Todos os catálogos</option>' + cs.map((c) => '<option' + (c === CT.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' : '')
-        + (cat.k === 'fito' ? '<div class="chips"><button class="chip ' + (!sif ? 'on' : '') + '" data-act="cat-sif" data-v="">Os meus produtos</button><button class="chip ' + (sif ? 'on' : '') + '" data-act="cat-sif" data-v="1">Todo o catálogo SIFITO</button></div>' : '') + '</div>'
-        + (sif ? tabelaSifito() : tabela) + '</div></div>' };
+        + '</div>'
+        + (cat.k === 'fito' ? tabelaFito(por.fito, st) : tabela) + '</div></div>' };
   };
   AG.ACTS['cat-tab'] = (b) => { CT.tab = b.dataset.v; CT.pag = 0; ls.set('cat_tab', CT.tab); render(); };
-  AG.ACTS['cat-sif'] = (b) => { CT.sif = !!b.dataset.v; CT.pag = 0; render(); };
+  AG.ACTS['cat-ver'] = (b) => { CT.ver = b.dataset.v; CT.pag = 0; render(); };
+  AG.ACTS['cat-sif-abrir'] = async (b) => { b.disabled = true; const id = await AG.sifAdicionar(b.dataset.k, true); const p = id && ST.data.prod.get(id); if (p) abrirProd(p); else render(); };
   AG.ACTS['cat-pag'] = (b) => { CT.pag = Math.max(0, CT.pag + Number(b.dataset.d)); render(); };
   AG.ACTS['cat-sif-add'] = async (b) => { b.disabled = true; const id = await AG.sifAdicionar(b.dataset.k); if (id) render(); };
   AG.ACTS['cat-sif-usos'] = (b) => { const p = AG.SIF && AG.SIF.idx && AG.SIF.idx.get(b.dataset.k); if (AG.SIF && p) { AG.SIF.q = p.num || p.n; AG.SIF.sel = p.k; ls.set('sif_q', AG.SIF.q); } location.hash = '#sifito'; };
   const foco = (id) => { const pos = (document.getElementById(id) || {}).selectionStart; render(); const n = document.getElementById(id); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } };
   AG.ON.input.push((e) => { if (e.id !== 'cat-q') return false; CT.q = e.value; CT.pag = 0; clearTimeout(CT.t); CT.t = setTimeout(() => foco('cat-q'), 250); return true; });
-  AG.ON.change.push((e) => { if (e.id === 'cat-c') { CT.cat = e.value; render(); return true; } if (e.id === 'cat-imp') { importar(e.files[0]); e.value = ''; return true; } return false; });
+  AG.ON.change.push((e) => { if (e.id === 'cat-c') { CT.cat = e.value; render(); return true; } if (e.id === 'cat-data') { CT.dataEst = e.value; CT.pag = 0; render(); return true; } if (e.id === 'cat-est') { CT.estF = e.value; CT.pag = 0; render(); return true; } if (e.id === 'cat-imp') { importar(e.files[0]); e.value = ''; return true; } return false; });
 
   // ---------- ficha do produto ----------
   let atual = null;

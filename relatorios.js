@@ -29,15 +29,37 @@
     ['rega', 'Rega', 'Água aplicada por setor e subparcela (m³ e mm) e fertirregas.'],
     ['maodeobra', 'Mão de obra', 'Horas e custo por trabalhador, por mês, por operação e por subparcela.'],
     ['maquinas', 'Máquinas e alfaias', 'Horas de trabalho, custo e próxima manutenção de cada máquina.'],
+    ['observacoes', 'Observações e estado fenológico', 'Estados fenológicos, pragas, doenças, auxiliares, armadilhas e perdas observadas em cada subparcela.'],
+    ['compras', 'Compras e documentos', 'Faturas e documentos de compra e venda por fornecedor e por produto, com IVA e estado de pagamento.'],
+    ['parcelas', 'Parcelas e subparcelas', 'Ficha de cada parcela, subparcela e zona homogénea: área, cultura, variedade, plantas, compasso e ano de plantação.'],
   ];
 
   R.gerar = (id, S, cfg, y, hoje, opc) => {
-    const ix = C.index(S), st = C.stock(S), lbl = C.label(y), o = opc || {};
+    const o = opc || {}, st = C.stock(S), lbl = C.label(y);
+    // Filtros do operador: localização (parcelas, subparcelas, zonas, culturas) e registos (tipo, operação, produto, pessoa, máquina).
+    const ids = o.loc ? C.subsDaEscolha(S, o.loc) : null;
+    if (ids) S = C.filtrarLoc(S, ids, cfg);
+    const ix = C.index(S);
     const exp = (o.exploracao || (S.cfg || []).find((x) => x.id === 'geral') || {}).nome_exploracao || o.nomeExploracao || '';
     const base = { id, titulo: (R.LISTA.find((x) => x[0] === id) || [])[1] || id, subtitulo: (exp ? exp + ' · ' : '') + (C.ePer(y) ? C.titulo(y) : 'Campanha ' + lbl + ' (' + C.range(y, cfg).map((d) => d.split('-').reverse().join('/')).join(' a ') + ')'), gerado: o.agora || new Date().toISOString(), kpis: [], secoes: [] };
-    const atvs = (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).sort(porData);
+    if (o.locTxt) base.subtitulo += ' · ' + o.locTxt;
+    if (o.regTxt) base.subtitulo += ' · ' + o.regTxt;
+    const atvs = (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg) && (!o.atvFiltro || o.atvFiltro(a))).sort(porData);
+    if (o.atvFiltro) S = { ...S, atv: (S.atv || []).filter((a) => o.atvFiltro(a)) };
     const F = R.FAZ[id]; if (!F) throw new Error('Relatório desconhecido: ' + id);
     F(base, { S, cfg, y, hoje, ix, st, atvs, o });
+    if (ids) {
+      base.avisos = base.avisos || [];
+      if (!ids.length) base.avisos.push('Nenhuma subparcela corresponde à localização escolhida.');
+      else if (S._loc && S._loc.fGeral > 0 && /^(rentabilidade|custos)$/.test(id)) base.avisos.push('Custos sem subparcela entram com a parte proporcional à área escolhida (' + Math.round(S._loc.fGeral * 1000) / 10 + ' % da área). Registos partilhados com outras subparcelas entram só com a parte da área escolhida.');
+      if (id === 'vendas') base.avisos.push('Com uma localização escolhida, a lista mostra as vendas ligadas a essas subparcelas, aos seus lotes ou às suas frutas.');
+    }
+    base.secoesDisp = base.secoes.map((x) => x.titulo);
+    if (o.semSecoes && o.semSecoes.length) base.secoes = base.secoes.filter((x) => !o.semSecoes.includes(x.titulo));
+    if (o.semGraficos) base.secoes = base.secoes.filter((x) => x.tipo !== 'grafico');
+    if (o.semKpis) base.kpis = [];
+    if (o.semTotais) base.secoes.forEach((x) => { delete x.tot; });
+    if (o.orientacao) base.orientacao = o.orientacao;
     return base;
   };
   R.FAZ = {};
@@ -240,6 +262,60 @@
     rp.secoes.push(t1, tab(pm, 'Mês'), tab(po, 'Operação'), tab(ps, 'Subparcela'));
   };
 
+  R.FAZ.observacoes = (rp, { ix, atvs }) => {
+    const obs = atvs.filter((a) => a.tipo === 'observacao');
+    rp.orientacao = 'l';
+    const nm = (xs, k) => (xs || []).map((l) => [l[k || 'nome'], l.nivel || l.fase || l.leitura].filter(Boolean).join(' ')).filter(Boolean).join('; ');
+    const cols = [T('Data', 'data'), T('Subparcela(s)'), T('Cultura'), T('Estado fenológico'), T('Índice %', 'n0', { semTotal: 1 }), T('Pragas'), T('Doenças'), T('Auxiliares'), T('Armadilhas'), T('Perdas'), T('Notas')];
+    const rows = obs.map((a) => { const cu = [...new Set((a.subs || []).map((s) => (ix.sub[s] || {}).cultura).filter(Boolean))].join(', ');
+      return [a.data, nomesSubs(a.subs, ix), cu, a.estado || '', a.estado_pct === '' || a.estado_pct == null ? '' : N(a.estado_pct), [a.praga ? a.praga + (a.nivel ? ' ' + a.nivel : '') : '', nm(a.pragas)].filter(Boolean).join('; '), nm(a.doencas), nm(a.auxiliares), [a.capturas ? a.capturas + ' capturas' : '', nm(a.armadilhas, 'armadilha')].filter(Boolean).join('; '), (a.perdas || []).map((l) => [l.tipo, l.leitura, l.un, l.causa].filter(Boolean).join(' ')).join('; '), a.notas || a.desc || '']; });
+    const fen = {}; obs.forEach((a) => { if (!a.estado) return; (a.subs || []).forEach((s) => { if (!fen[s] || fen[s].data <= a.data) fen[s] = { data: a.data, e: a.estado }; }); });
+    const rf = Object.entries(fen).map(([s, x]) => [(ix.sub[s] || {}).nome || '?', (ix.sub[s] || {}).cultura || '', x.e, x.data]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    rp.kpis = [['Observações', obs.length, 'n'], ['Subparcelas observadas', new Set(obs.flatMap((a) => a.subs || [])).size, 'n'], ['Com pragas ou doenças', obs.filter((a) => a.praga || (a.pragas || []).length || (a.doencas || []).length).length, 'n']];
+    rp.secoes.push({ titulo: 'Último estado fenológico de cada subparcela', cols: [T('Subparcela'), T('Cultura'), T('Estado fenológico'), T('Data', 'data')], rows: rf });
+    rp.secoes.push({ titulo: 'Observações', cols, rows });
+  };
+  R.FAZ.compras = (rp, { S, cfg, y }) => {
+    rp.orientacao = 'l';
+    const docs = (S.doc || []).filter((d) => C.inCamp(d.data, y, cfg)).sort(porData);
+    const cmp = (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg) && !c.doc_id).sort(porData);
+    const pn = (id) => ((S.prod || []).find((p) => p.id === id) || {}).nome || '';
+    const ivaD = (d) => { const ls = (d.linhas || []).concat(d.servicos || []); if (d.iva_total != null && d.iva_total !== '') return N(d.iva_total); if (d.valor_iva != null && d.valor_iva !== '' && d.valor != null) return N(d.valor_iva) - N(d.valor); return ls.reduce((u, l) => u + (l.valor_iva !== '' && l.valor_iva != null ? N(l.valor_iva) - N(l.valor) : N(l.valor) * N(l.iva) / 100), 0); };
+    const totD = (d) => N(d.valor != null && d.valor !== '' ? d.valor : (d.linhas || []).concat(d.servicos || []).reduce((t, l) => t + N(l.valor), 0));
+    const cd = [T('Data', 'data'), T('Movimento'), T('Tipo'), T('Número'), T('Entidade'), T('NIF'), T('Linhas', 'n0'), T('Sem IVA', 'eur'), T('IVA', 'eur'), T('Total', 'eur'), T('Pago'), T('Vencimento', 'data')];
+    const rd = docs.map((d) => { const t = totD(d), iva = ivaD(d); return [d.data, d.mov || '', d.tipo_mov || d.tipo_doc || '', d.codigo || '', d.entidade || '', d.nif || '', (d.linhas || []).length + (d.servicos || []).length, r2(t), r2(iva), r2(t + iva), d.pago || '', d.data_venc || '']; });
+    const ent = {}; docs.forEach((d) => { const k = (d.mov || '') + '|' + (d.entidade || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], k.split('|')[0], 0, 0]); g[2]++; g[3] += totD(d) + ivaD(d); });
+    cmp.forEach((c) => { const k = 'Entrada|' + (c.fornecedor || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], 'Entrada', 0, 0]); g[2]++; g[3] += N(c.valor); });
+    const re = Object.values(ent).map((g) => [g[0], g[1], g[2], r2(g[3])]).sort((a, b) => b[3] - a[3]);
+    const pr = {}; docs.forEach((d) => (d.linhas || []).forEach((l) => { const n = pn(l.p) || l.produto || l.desc || '—'; const k = (d.mov || '') + '|' + n; const g = (pr[k] = pr[k] || [n, d.mov || '', 0, l.unidade || '', 0]); g[2] += N(l.quantidade); g[4] += N(l.valor); }));
+    cmp.forEach((c) => { const n = pn(c.prod) || '—'; const k = 'Entrada|' + n; const g = (pr[k] = pr[k] || [n, 'Entrada', 0, '', 0]); g[2] += N(c.q); g[4] += N(c.valor); });
+    const rpd = Object.values(pr).map((g) => [g[0], g[1], r3(g[2]), g[3], r2(g[4]), g[2] ? r3(g[4] / g[2]) : '']).sort((a, b) => b[4] - a[4]);
+    const ent0 = rd.filter((r) => r[1] === 'Entrada').reduce((t, r) => t + r[9], 0) + cmp.reduce((t, c) => t + N(c.valor), 0), sai0 = rd.filter((r) => r[1] !== 'Entrada').reduce((t, r) => t + r[9], 0);
+    rp.kpis = [['Compras (entradas)', ent0, 'eur'], ['Vendas (saídas)', sai0, 'eur'], ['Documentos', docs.length + cmp.length, 'n'], ['Por pagar ou receber', rd.filter((r) => r[10] === 'Não').reduce((t, r) => t + r[9], 0), 'eur']];
+    const ce = [T('Entidade'), T('Movimento'), T('Documentos', 'n0'), T('Total', 'eur')];
+    rp.secoes.push({ titulo: 'Por fornecedor ou cliente', cols: ce, rows: re, tot: tot(ce, re) });
+    const cp = [T('Produto'), T('Movimento'), T('Quantidade', 'n3', { semTotal: 1 }), T('Un.'), T('Valor', 'eur'), T('Preço médio', 'n3', { semTotal: 1 })];
+    rp.secoes.push({ titulo: 'Por produto', cols: cp, rows: rpd, tot: tot(cp, rpd) });
+    rp.secoes.push({ titulo: 'Documentos', cols: cd, rows: rd, tot: tot(cd, rd) });
+    if (cmp.length) { const cc = [T('Data', 'data'), T('Produto'), T('Fornecedor'), T('Quantidade', 'n3'), T('Lote'), T('Valor', 'eur')]; const rc = cmp.map((c) => [c.data, pn(c.prod), c.fornecedor || '', r3(c.q), c.lote || '', r2(c.valor)]); rp.secoes.push({ titulo: 'Compras registadas sem documento', cols: cc, rows: rc, tot: tot(cc, rc) }); }
+  };
+  R.FAZ.parcelas = (rp, { S }) => {
+    rp.orientacao = 'l';
+    const subs = (S.sub || []).slice().sort((a, b) => String(a.parcela || '').localeCompare(String(b.parcela || '')) || String(a.nome).localeCompare(String(b.nome)));
+    const pa = {}; subs.forEach((s) => { const k = s.parcela || '—'; const g = (pa[k] = pa[k] || [k, 0, 0, new Set()]); g[1]++; g[2] += N(s.area_ha); if (s.cultura) g[3].add(s.cultura); });
+    const parc = Object.fromEntries((S.parc || []).map((p) => [p.nome, p]));
+    const rpa = Object.values(pa).map((g) => [g[0], (parc[g[0]] || {}).parcelario || '', g[1], r3(g[2]), [...g[3]].join(', ')]);
+    const cpa = [T('Parcela'), T('N.º parcelário'), T('Subparcelas', 'n0'), T('Área (ha)', 'n3'), T('Culturas')];
+    rp.kpis = [['Parcelas', rpa.length, 'n'], ['Subparcelas', subs.length, 'n'], ['Área total', r3(subs.reduce((t, s) => t + N(s.area_ha), 0)), 'ha'], ['Plantas', subs.reduce((t, s) => t + N(s.plantas), 0), 'n']];
+    rp.secoes.push({ titulo: 'Parcelas', cols: cpa, rows: rpa, tot: tot(cpa, rpa) });
+    const setN = Object.fromEntries((S.setor || []).map((x) => [x.id, x.nome]));
+    const cs = [T('Parcela'), T('Subparcela'), T('Cultura'), T('Variedade'), T('Grupo'), T('Área (ha)', 'n3'), T('Plantas', 'n0'), T('Compasso (m)'), T('Ano de plantação'), T('Setor de rega'), T('N.º parcelário')];
+    const rs = subs.map((s) => [s.parcela || '', s.nome || '', s.cultura || '', s.variedade || '', s.grupo || '', r3(s.area_ha), N(s.plantas) || '', s.compasso || '', s.ano || '', setN[s.setor] || '', s.parcelario || '']);
+    rp.secoes.push({ titulo: 'Subparcelas', cols: cs, rows: rs, tot: tot(cs, rs) });
+    const zs = (S.zona || []).map((z) => { const ss = subs.filter((s) => (z.subs || []).includes(s.id)); return [z.nome || '', ss.map((s) => s.nome).join(', '), r3(ss.reduce((t, s) => t + N(s.area_ha), 0)), z.notas || '']; });
+    if (zs.length) { const cz = [T('Zona homogénea'), T('Subparcelas'), T('Área (ha)', 'n3'), T('Notas')]; rp.secoes.push({ titulo: 'Zonas homogéneas', cols: cz, rows: zs, tot: tot(cz, zs) }); }
+  };
+
   R.FAZ.maquinas = (rp, { S, ix, atvs }) => {
     const usadasTotal = (m) => N(m.horas_base) + (S.atv || []).reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0);
     const cols = [T('Máquina'), T('Tipo'), T('Horas no período', 'n1'), T('Custo no período', 'eur'), T('Contador total (h)', 'n0', { semTotal: 1 }), T('Próxima manutenção (h)', 'n0', { semTotal: 1 }), T('Faltam (h)', 'n0', { semTotal: 1 })];
@@ -296,7 +372,7 @@
   const limpa = (s) => String(s == null ? '' : s).replace(/[−]/g, '-').replace(/[  ]/g, ' ').replace(/₂/g, '2').replace(/₅/g, '5').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/³/g, '3').replace(/[^\u0000-ÿ€–—‘’“”•…ŒœŠšŸŽžƒˆ˜†‡‰‹›™]/g, '?');
   R.limpa = limpa;
   R.pdf = (rp, jsPDF, autoTable) => {
-    const land = rp.orientacao === 'l' || rp.secoes.some((s) => s.cols && s.cols.length > 8);
+    const land = rp.orientacao === 'l' || (rp.orientacao !== 'p' && rp.secoes.some((s) => s.cols && s.cols.length > 8));
     const doc = new jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
     const VERDE = [47, 107, 72], CINZA = [100, 100, 100], VERM = [176, 58, 46];

@@ -219,7 +219,7 @@
     const out = R(c, h, al);
     $('#vtitle').textContent = out.t;
     $('#vsub').textContent = out.s || '';
-    $('#topctl').innerHTML = out.ctl || '';
+    $('#topctl').innerHTML = (out.ctl || '') + (!portao && AG.relBotao ? AG.relBotao(v) : '');
     const rsc = rascunhos();
     $('#view').innerHTML = out.h;
     repor(rsc);
