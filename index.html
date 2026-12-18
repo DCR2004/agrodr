@@ -215,8 +215,10 @@ td.d{white-space:nowrap}
 .dash .box{margin:0}
 .dash-ini{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;margin-bottom:16px}.dash-ini>.box{height:450px;display:flex;flex-direction:column}.dash-ini>.box>.bb{flex:1;min-height:0;overflow:auto}.dash-ini>.box .map{height:100%;min-height:300px}
 @media(max-width:900px){.dash-ini{grid-template-columns:1fr}.dash-ini>.box{height:auto;max-height:520px}.dash-ini>.box .map{height:320px}}
-.itabs{display:flex;overflow-x:auto;border-bottom:1px solid #e6e6e6;background:#fff}
-.itabs button,.itabs a{flex:1 0 110px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px 12px;border:0;border-right:1px solid #eee;background:#fafafa;cursor:pointer;color:#666;font-size:13px;text-decoration:none;border-top:3px solid transparent}
+.itabs{display:flex;overflow-x:auto;border-bottom:1px solid #e6e6e6;background:#fff;scrollbar-width:thin}
+.itabs::-webkit-scrollbar{height:4px}.itabs::-webkit-scrollbar-thumb{background:#c9dcc9;border-radius:4px}
+@media(max-width:700px){.itabs button,.itabs a{min-width:92px;font-size:12px}}
+.itabs button,.itabs a{flex:1 1 0;min-width:84px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px 12px;border:0;border-right:1px solid #eee;background:#fafafa;cursor:pointer;color:#666;font-size:13px;text-decoration:none;border-top:3px solid transparent}
 .itabs button .ic,.itabs a .ic{color:var(--g);width:30px;height:30px}
 .itabs .on{background:#fff;color:var(--g);font-weight:600;border-top-color:var(--g)}
 .itabs .n{font-size:12px;color:var(--g)}
