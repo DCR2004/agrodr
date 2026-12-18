@@ -234,7 +234,8 @@
     // Ao abrir o site sem sessão aparece a apresentação; «Entrar» e «Criar conta» voltam aqui (#entrar, #criar).
     // A aplicação instalada (ecrã inicial do telemóvel) e as ligações dos e-mails abrem logo a entrada.
     const hs = (location.hash || '').slice(1);
-    if (portao && !/^(entrar|criar|recuperar|conta)$/.test(hs) && !/access_token=|error_description=|type=/.test(hs) && !(window.matchMedia && matchMedia('(display-mode: standalone)').matches) && !/[?&]entrar\b/.test(location.search)) { location.replace('apresentacao.html'); return; }
+    // (o desvio para a apresentação faz-se no início de index.html, antes de a aplicação abrir a base de dados local)
+    if (portao && hs && !/^(entrar|criar|recuperar|conta)$/.test(hs) && !/=/.test(hs)) { history.replaceState(null, '', location.pathname + location.search + '#entrar'); }
     // Com sessão mas sem unidade de exploração aberta neste dispositivo: escolher ou criar a unidade.
     const semUnidade = !portao && !APOIO && !DEMO && !CLAUDE && !ST.db && !!ls.get('sb_sess') && !(ls.get('sb_conf') || {}).exp && !!RENDER.unidades;
     document.body.classList.toggle('portao', portao || semUnidade); document.body.classList.toggle('unid', semUnidade); document.body.classList.toggle('demo', DEMO);
