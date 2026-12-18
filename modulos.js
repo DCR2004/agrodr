@@ -236,6 +236,7 @@
     const a = AG.ST.data.atv && AG.ST.data.atv.get(id); const exp = !(a && (a.exportavel === 'Não' || a.exportavel === false)); const e = esc(id);
     return '<td class="ac"><div class="kebab"><button class="b s ic" data-act="atv-menu" data-id="' + e + '" aria-label="Opções do registo" aria-haspopup="menu">⋮</button><div class="dropmenu" hidden role="menu"><button data-act="edit-atv" data-id="' + e + '">Editar</button><button data-act="dup-atv" data-id="' + e + '">Duplicar</button><button data-act="atv-exp" data-id="' + e + '">' + (exp ? 'Tornar não exportável' : 'Tornar exportável') + '</button><button data-act="atv-rel" data-id="' + e + '">Relatório deste registo (PDF)</button><button class="neg" data-act="atv-apagar" data-id="' + e + '">Apagar</button></div></div><button class="b s bdet" data-act="edit-atv" data-id="' + e + '" title="Ver os detalhes do registo">Detalhes ›</button></td>';
   };
+  AG.acReg = acReg;
   const TIPO_DE = () => Object.fromEntries(Object.entries(typeof C !== 'undefined' ? C.TIPOS : {}).map(([k, t]) => [t, k]));
   const celReg = (v, c, r) => {
     const h = c.h || '';

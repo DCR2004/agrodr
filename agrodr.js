@@ -412,14 +412,42 @@
     return { t: 'Mão de obra', s: 'Horas por trabalhador, operação e subparcela, e presenças · ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new" data-col="presenca">' + I('mais', 18) + 'Presença</button>',
       h: box('Presenças', ps.length + ' registos · ' + fmt1.format(ps.reduce((t, p) => t + horasPres(p), 0)) + ' h', ps.length ? AG.tabelaGen('presenca', ps.slice(0, 200), [['data', 'Data'], [(o) => esc((ST.data.trab.get(o.trab) || {}).nome || '?'), 'Trabalhador'], ['entrada', 'Entrada'], ['saida', 'Saída'], [(o) => fmt1.format(horasPres(o)), 'Horas', 1], ['justificacao', 'Justificação']]) : vazio('Sem presenças', 'Registe entradas e saídas da equipa; as horas das atividades contam sozinhas no custo.')) + AG.relHtml(rp) };
   };
+  // ---------- análises: lista com o design dos registos e os valores em etiquetas ----------
+  const ANF = { tipo: '' };
+  const nfA = (v) => { const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) && String(v).trim() !== '' ? n.toLocaleString('pt-PT', { maximumFractionDigits: 3 }) : String(v); };
+  const valoresAnalise = (a) => {
+    const tipo = a.tipo_analise || 'Solo', lista = (AGDR.AN && AGDR.AN[tipo]) || [], wc = (a.wc && typeof a.wc === 'object') ? a.wc : {};
+    const out = [];
+    lista.forEach(([k, rot]) => { const v = a['an_' + k] != null && a['an_' + k] !== '' ? a['an_' + k] : wc[k]; if (v == null || v === '') return; const m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(rot); const eUn = !!(m && /%|\/|cm|mm|º|kg/.test(m[2])); out.push({ n: eUn ? m[1] : rot, v: nfA(v), u: eUn ? m[2] : '' }); });
+    (a.residuos || []).forEach((r) => { if (!r || !r.sa) return; const v = Number(r.valor), l = Number(r.lmr); out.push({ n: r.sa, v: r.valor === '' || r.valor == null ? '—' : nfA(r.valor), u: 'mg/kg' + (r.lmr ? ' · LMR ' + nfA(r.lmr) : ''), mau: Number.isFinite(v) && Number.isFinite(l) && l > 0 && v > l }); });
+    if (!out.length && a.resultados) String(a.resultados).split(/[;\n]+|,\s+(?=[A-Za-zÀ-ú])/).map((x) => x.trim()).filter(Boolean).forEach((x) => { const m = /^(.+?)\s*[:=]?\s*(-?\d+(?:[.,]\d+)?)\s*(.*)$/.exec(x); out.push(m ? { n: m[1].replace(/[:=]\s*$/, ''), v: m[2].replace('.', ','), u: m[3] } : { n: x, v: '', u: '' }); });
+    return out;
+  };
+  AGDR.valoresAnalise = valoresAnalise;
+  const chipsAnalise = (a, max) => {
+    const vs = valoresAnalise(a); if (!vs.length) return '<span class="mut">Sem valores</span>';
+    const ver = vs.slice(0, max || 8);
+    return '<div class="an-vals">' + ver.map((x) => '<span class="an-v' + (x.mau ? ' mau' : '') + '"' + (x.mau ? ' title="Acima do limite máximo de resíduos (LMR)"' : '') + '><i>' + esc(x.n) + '</i><b>' + esc(x.v) + '</b>' + (x.u ? '<small>' + esc(x.u) + '</small>' : '') + '</span>').join('') + (vs.length > ver.length ? '<button class="an-mais" data-act="edit-atv" data-id="' + esc(a.id) + '">+' + (vs.length - ver.length) + (vs.length - ver.length === 1 ? ' valor' : ' valores') + '</button>' : '') + '</div>';
+  };
+  const analisesHtml = (an) => {
+    const tipos = [...new Set(an.map((a) => a.tipo_analise || 'Solo'))].sort((x, y) => x.localeCompare(y, 'pt'));
+    if (ANF.tipo && !tipos.includes(ANF.tipo)) ANF.tipo = '';
+    const vis = an.filter((a) => !ANF.tipo || (a.tipo_analise || 'Solo') === ANF.tipo);
+    const tabs = tipos.length > 1 ? '<div class="an-tabs" role="tablist">' + [['', 'Todas', an.length]].concat(tipos.map((t) => [t, t, an.filter((a) => (a.tipo_analise || 'Solo') === t).length])).map(([k, t, n]) => '<button role="tab" aria-selected="' + (ANF.tipo === k) + '" class="' + (ANF.tipo === k ? 'on' : '') + '" data-act="an-tipo" data-t="' + esc(k) + '">' + esc(t) + ' <span>' + n + '</span></button>').join('') + '</div>' : '';
+    return tabs + '<div class="scroll"><table class="stack rel-reg an-tab"><thead><tr><th style="width:1%"></th><th>Data</th><th>Tipo</th><th>Subparcelas</th><th>Laboratório</th><th>Resultados</th></tr></thead><tbody>'
+      + vis.map((a) => '<tr class="reg-l" data-id="' + esc(a.id) + '">' + AG.acReg(a.id) + '<td class="d"><b>' + dt(a.data) + '</b></td><td><span class="tp">' + I('analise', 18) + ' ' + esc(a.tipo_analise || 'Solo') + '</span>' + (a.an_ref ? '<div class="mut" style="font-size:12px">Amostra ' + esc(a.an_ref) + '</div>' : '') + '</td><td>' + AG.subsTags(a.subs) + '</td><td>' + esc(a.lab || '—') + '</td><td>' + chipsAnalise(a) + '</td></tr>').join('') + '</tbody></table></div>';
+  };
+  AG.ACTS['an-tipo'] = (b) => { ANF.tipo = b.dataset.t || ''; render(); };
+  const planosHtml = (pl) => '<div class="scroll"><table class="stack rel-reg"><thead><tr><th style="width:1%"></th><th>Data</th><th>Subparcelas</th><th>Produção esperada</th><th>Recomendado N-P₂O₅-K₂O (kg/ha)</th><th>Notas</th></tr></thead><tbody>'
+    + pl.map((a) => { const rec = ['n', 'p', 'k'].map((n) => { const r = a['pf_' + n + '_rec']; if (r != null && r !== '') return N(r); const f = ['minmo', 'org', 'verde', 'agua', 'outros'].reduce((t, k) => t + N(a['pf_' + n + '_' + k]), 0); return Math.max(0, N(a['pf_' + n + '_cons']) - f); }); return '<tr class="reg-l" data-id="' + esc(a.id) + '">' + AG.acReg(a.id) + '<td class="d"><b>' + dt(a.data) + '</b></td><td>' + AG.subsTags(a.subs) + '</td><td>' + (N(a.pf_prod) ? fmt1.format(N(a.pf_prod)) + ' t/ha' : '—') + '</td><td><span class="tp">' + rec.map((v) => fmt0.format(v)).join('-') + '</span></td><td>' + esc(a.notas || '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
   // ---------- fertilização ----------
   RENDER.fertilizacao = () => {
     const y = AG.campanhaAtual(), c = cfg(); const rp = AG.relGerar('fertilizacao');
     const an = L('atv').filter((a) => a.tipo === 'analise').sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const pl = L('atv').filter((a) => a.tipo === 'plano_fert' && C.inCamp(a.data, y, c));
     return { t: 'Fertilização', s: 'Nutrientes aplicados, planos de fertilização e análises · ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="fertilizacao">' + I('mais', 18) + 'Fertilização</button> <button class="b" data-act="new-atv" data-tipo="analise">Análise</button>',
-      h: AG.relHtml(rp) + box('Planos de fertilização', pl.length + ' planos', pl.length ? '<table><tbody>' + pl.map((a) => '<tr><td class="d">' + dt(a.data) + '</td><td>' + AG.subsTags(a.subs) + '</td><td>' + esc(a.notas || '') + '</td><td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Ver</button></td></tr>').join('') + '</tbody></table>' : '<p class="mut">Sem planos neste período.</p>')
-        + box('Análises', an.length + ' análises (todas as datas)', an.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Tipo</th><th>Subparcelas</th><th>Laboratório</th><th>Resultados</th><th></th></tr></thead><tbody>' + an.map((a) => '<tr><td class="d">' + dt(a.data) + '</td><td>' + esc(a.tipo_analise || a.operacao || '') + '</td><td>' + AG.subsTags(a.subs) + '</td><td>' + esc(a.lab || '') + '</td><td style="white-space:pre-wrap;max-width:360px">' + esc(a.resultados || '') + '</td><td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Ver</button></td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Sem análises.</p>') };
+      h: AG.relHtml(rp) + box('Planos de fertilização', pl.length + (pl.length === 1 ? ' plano' : ' planos'), pl.length ? planosHtml(pl) : vazio('Sem planos neste período', 'Crie um plano com o balanço de nutrientes (consumo, fornecimentos e recomendação).'))
+        + box('Análises', an.length + (an.length === 1 ? ' análise' : ' análises') + ' (todas as datas)', an.length ? analisesHtml(an) : vazio('Sem análises', 'Registe as análises de solo, água, folhas, seiva ou fruto com os valores do laboratório.')) };
   };
   // ---------- documentos ----------
   RENDER.documentos = () => {

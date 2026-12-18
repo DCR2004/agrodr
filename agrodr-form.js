@@ -144,6 +144,7 @@
     'Resíduos fitossanitários': [],
     Fruto: [['brix', 'Brix (º)'], ['toughness', 'Dureza (kg/cm²)'], ['starch', 'Índice de amido'], ['acidity', 'Acidez (g/L)'], ['calibre', 'Calibre (mm)'], ['dry_matter', 'Matéria seca (%)']],
   };
+  AGDR.AN = AN;
   function abaAnaliseCampos(a) {
     const tipo = a.tipo_analise || 'Solo', lista = AN[tipo] || [];
     const wc = (a.wc && typeof a.wc === 'object') ? a.wc : {};

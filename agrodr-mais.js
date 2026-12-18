@@ -185,12 +185,64 @@
   const centro = (geo) => { const r = AGDR.coords && AGDR.coords(geo); if (!r || !r[0] || !r[0].length) return null; const p = r[0]; return [p.reduce((t2, x) => t2 + x[0], 0) / p.length, p.reduce((t2, x) => t2 + x[1], 0) / p.length]; };
   const copernicus = (lat, lon) => 'https://browser.dataspace.copernicus.eu/?zoom=16&lat=' + lat.toFixed(5) + '&lng=' + lon.toFixed(5) + '&themeId=DEFAULT-THEME&datasetId=S2_L2A_CDAS&layerId=3_NDVI';
   AG.RENDER.ndvi = () => {
-    const c = AG.cfg(), ps = L('parc').map((p) => ({ p, c: centro(p.geo) })).filter((x) => x.c);
-    const subs = (nome) => L('sub').filter((x) => x.parcela === nome && !x.arquivado).map((x) => x.nome);
-    const geral = N(c.lat) && N(c.lon) ? '<a class="b p" href="' + esc(copernicus(N(c.lat), N(c.lon))) + '" target="_blank" rel="noopener">Abrir o NDVI da exploração</a>' : '';
-    return { t: 'Índice de vegetação (NDVI)', s: 'Imagens do satélite Sentinel-2 (programa Copernicus) para ver o vigor das plantas em cada parcela', ctl: geral,
-      h: box('NDVI por parcela', 'Abre o Copernicus Browser já no NDVI e na parcela; escolha a data no calendário dele', ps.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Parcela</th><th>Subparcelas</th><th class="n">Área</th><th></th></tr></thead><tbody>' + ps.map(({ p, c: cc }) => '<tr><td><b>' + esc(p.nome) + '</b></td><td>' + esc(subs(p.nome).join(', ')) + '</td><td class="n">' + nf(N(p.area_ha), 2) + ' ha</td><td class="n"><a class="b s p" href="' + esc(copernicus(cc[0], cc[1])) + '" target="_blank" rel="noopener">Ver NDVI</a></td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">As parcelas ainda não têm o desenho no mapa. ' + (geral ? 'Pode abrir o NDVI da exploração pelas coordenadas.' : 'Indique as coordenadas da exploração.') + '</p>', { pad: ps.length ? 0 : undefined })
-        + box('Como ler o NDVI', '', '<ul style="margin:0;padding-left:20px;font-size:14px"><li>Vai de −1 a 1: verde-escuro (perto de 0,8) é vegetação vigorosa; tons claros (0,2–0,4) são vegetação fraca, solo ou entrelinha.</li><li>O Sentinel-2 passa a cada poucos dias, com 10 m por píxel; nuvens escondem a imagem, por isso compare datas sem nuvens.</li><li>Use-o para encontrar zonas com menos vigor (rega, nutrição, doença) e confirme no campo antes de decidir.</li><li>O Copernicus Browser é gratuito, mas pede uma conta do Copernicus Data Space Ecosystem.</li></ul><p class="mut" style="font-size:12px">Fonte: ' + fonte('Copernicus Data Space Ecosystem — Browser', 'https://documentation.dataspace.copernicus.eu/Applications/Browser.html') + '.</p>') };
+    const c = AG.cfg(), todas = L('parc').slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
+    const subsDe = (nome) => L('sub').filter((x) => x.parcela === nome && !x.arquivado);
+    const cExp = N(c.lat) && N(c.lon) ? [N(c.lat), N(c.lon)] : null;
+    const geral = cExp ? '<a class="b p" href="' + esc(copernicus(cExp[0], cExp[1])) + '" target="_blank" rel="noopener">' + 'NDVI da exploração</a>' : '';
+    const leit = (p) => (Array.isArray(p.ndvi) ? p.ndvi.filter((x) => x && x.d && Number.isFinite(Number(x.v))).sort((a, b) => String(a.d).localeCompare(String(b.d))) : []);
+    const comGeo = todas.filter((p) => centro(p.geo)).length;
+    const ult = todas.map((p) => leit(p).pop()).filter(Boolean);
+    const media = ult.length ? ult.reduce((t2, x) => t2 + Number(x.v), 0) / ult.length : null;
+    const fracas = ult.filter((x) => Number(x.v) < 0.4).length;
+    const kpis = '<div class="kpis">' + AG.kpi('Parcelas', String(todas.length), nf(todas.reduce((t2, p) => t2 + N(p.area_ha), 0), 2) + ' ha') + AG.kpi('Com limite no mapa', comGeo + ' de ' + todas.length, comGeo < todas.length ? 'desenhe as que faltam' : 'todas prontas') + AG.kpi('NDVI médio', media == null ? '—' : nf(media, 2), media == null ? 'registe a primeira leitura' : ndviClasse(media).t) + AG.kpi('Parcelas com vigor baixo', ult.length ? String(fracas) : '—', 'NDVI abaixo de 0,4 na última leitura', fracas ? 'neg' : '') + '</div>';
+    const cartao = (p) => {
+      const cc = centro(p.geo) || cExp, ls2 = leit(p), u = ls2[ls2.length - 1], ant = ls2[ls2.length - 2], cl = u ? ndviClasse(Number(u.v)) : null;
+      const dif = u && ant ? Number(u.v) - Number(ant.v) : null;
+      const sb = subsDe(p.nome), aberto = NDV.aberto === p.id;
+      return '<article class="nd-c">' + '<div class="nd-forma">' + formaSvg(p.geo, cl ? cl.cor : '#dfe6e1') + '</div>'
+        + '<div class="nd-corpo"><div class="nd-tit"><b>' + esc(p.nome) + '</b><span class="mut">' + nf(N(p.area_ha), 2) + ' ha</span></div>'
+        + '<div class="nd-subs">' + (sb.length ? sb.map((x) => '<span class="tag">' + esc(x.nome) + (x.cultura ? ' · ' + esc(x.cultura) : '') + '</span>').join('') : '<span class="mut" style="font-size:12.5px">Sem subparcelas</span>') + '</div>'
+        + '<div class="nd-val">' + (u ? '<span class="nd-badge" style="background:' + cl.cor + ';color:' + cl.tx + '">' + nf(Number(u.v), 2) + '</span><div><b>' + cl.t + '</b><div class="mut" style="font-size:12px">' + dt(u.d) + (dif != null ? ' · <span class="' + (dif < -0.05 ? 'neg' : dif > 0.05 ? 'pos' : '') + '">' + (dif > 0 ? '▲ +' : dif < 0 ? '▼ ' : '') + nf(dif, 2) + ' desde ' + dt(ant.d) + '</span>' : '') + '</div></div>' : '<span class="nd-badge vazio">—</span><div class="mut" style="font-size:12.5px">Ainda sem leituras registadas</div>') + '</div>'
+        + (ls2.length > 1 ? linhaNdvi(ls2) : '')
+        + (aberto ? '<div class="nd-form"><label class="lbl">Data da imagem<input type="date" id="nd-d" value="' + hoje() + '"></label><label class="lbl">NDVI médio<input type="number" id="nd-v" step="0.01" min="-1" max="1" inputmode="decimal" placeholder="ex.: 0,65"></label><button class="b p" data-act="ndvi-gravar" data-id="' + esc(p.id) + '">Guardar</button><button class="b" data-act="ndvi-reg" data-id="">Cancelar</button></div>' : '')
+        + '<div class="nd-acoes">' + (cc ? '<a class="b s p" href="' + esc(copernicus(cc[0], cc[1])) + '" target="_blank" rel="noopener">Ver imagem NDVI</a>' : '') + (aberto ? '' : '<button class="b s" data-act="ndvi-reg" data-id="' + esc(p.id) + '">Registar leitura</button>') + (centro(p.geo) ? '' : '<button class="b s" data-act="edit" data-col="parc" data-id="' + esc(p.id) + '">Desenhar limite</button>') + (ls2.length ? '<button class="b s" data-act="ndvi-hist" data-id="' + esc(p.id) + '">Histórico (' + ls2.length + ')</button>' : '') + '</div>'
+        + (NDV.hist === p.id && ls2.length ? '<table class="nd-hist"><tbody>' + ls2.slice().reverse().map((x, i) => '<tr><td>' + dt(x.d) + '</td><td class="n"><span class="nd-dot" style="background:' + ndviClasse(Number(x.v)).cor + '"></span>' + nf(Number(x.v), 2) + '</td><td class="n"><button class="b s ic" aria-label="Apagar leitura" data-act="ndvi-apagar" data-id="' + esc(p.id) + '" data-i="' + (ls2.length - 1 - i) + '">✕</button></td></tr>').join('') + '</tbody></table>' : '')
+        + '</div></article>';
+    };
+    const escala = '<div class="nd-escala"><div class="nd-barra"></div><div class="nd-marcas">' + NDVI_CL.map((x) => '<span><i style="background:' + x.cor + '"></i>' + x.int + '<b>' + x.t + '</b></span>').join('') + '</div></div>';
+    return { t: 'Índice de vegetação (NDVI)', s: 'Vigor das plantas em cada parcela, com as imagens do satélite Sentinel-2 (programa Copernicus)', ctl: geral,
+      h: kpis + box('NDVI por parcela', 'Abra a imagem de satélite de cada parcela, leia o valor médio e registe-o para acompanhar a evolução', (todas.length ? escala + '<div class="nd-grid">' + todas.map(cartao).join('') + '</div>' : AG.vazio('Sem parcelas', 'Crie as parcelas em Definições › Unidade de produção e desenhe o limite no mapa.')))
+        + box('Como ler o NDVI', '', '<ol class="nd-passos"><li><b>Ver imagem NDVI</b> abre o Copernicus Browser já na parcela e na camada NDVI.</li><li>No calendário dele, escolha a data mais recente <b>sem nuvens</b> (o Sentinel-2 passa a cada 2 a 5 dias, 10 m por píxel).</li><li>Leia o valor médio da parcela e use <b>Registar leitura</b> para guardar a evolução aqui.</li><li>Zonas com vigor mais baixo do que o resto apontam para falta de água, de nutrientes ou doença: confirme sempre no campo.</li></ol><p class="mut" style="font-size:12px">O NDVI vai de −1 a 1. Rocha, areia ou solo nu ficam perto de 0,1 ou menos; vegetação esparsa ou em senescência entre 0,2 e 0,5; vegetação densa entre 0,6 e 0,9. Fontes: ' + fonte('USGS — Landsat Normalized Difference Vegetation Index', 'https://www.usgs.gov/landsat-missions/landsat-normalized-difference-vegetation-index') + ' · ' + fonte('Copernicus Data Space Ecosystem — Browser', 'https://documentation.dataspace.copernicus.eu/Applications/Browser.html') + '. O Copernicus Browser é gratuito e pede uma conta do Copernicus Data Space Ecosystem.</p>') };
+  };
+  const NDV = { aberto: '', hist: '' };
+  const NDVI_CL = [{ min: -1, int: '< 0,2', t: 'Solo nu ou água', cor: '#c8553d', tx: '#fff' }, { min: 0.2, int: '0,2 – 0,4', t: 'Vigor baixo', cor: '#e9b949', tx: '#3a2a00' }, { min: 0.4, int: '0,4 – 0,6', t: 'Vigor moderado', cor: '#8cc152', tx: '#173a12' }, { min: 0.6, int: '≥ 0,6', t: 'Vigor alto', cor: '#2f7d3a', tx: '#fff' }];
+  const ndviClasse = (v) => NDVI_CL.filter((x) => v >= x.min).pop() || NDVI_CL[0];
+  const formaSvg = (geo, cor) => {
+    const r = AGDR.coords && AGDR.coords(geo);
+    if (!r || !r[0] || r[0].length < 3) return '<svg viewBox="0 0 100 100" width="84" height="84" aria-hidden="true"><rect x="8" y="8" width="84" height="84" rx="10" fill="none" stroke="#c9d3cc" stroke-dasharray="5 4"/><text x="50" y="55" text-anchor="middle" font-size="11" fill="#8a9a8e">sem limite</text></svg>';
+    const pts = r.flat(), la = pts.map((p) => p[0]), lo = pts.map((p) => p[1]);
+    const mnA = Math.min(...la), mxA = Math.max(...la), mnO = Math.min(...lo), mxO = Math.max(...lo);
+    const k = Math.cos(((mnA + mxA) / 2) * Math.PI / 180), w = (mxO - mnO) * k || 1e-9, h = (mxA - mnA) || 1e-9, s = 84 / Math.max(w, h);
+    const ox = 8 + (84 - w * s) / 2, oy = 8 + (84 - h * s) / 2;
+    return '<svg viewBox="0 0 100 100" width="84" height="84" aria-hidden="true">' + r.map((anel) => '<polygon points="' + anel.map((p) => (ox + (p[1] - mnO) * k * s).toFixed(1) + ',' + (oy + (mxA - p[0]) * s).toFixed(1)).join(' ') + '" fill="' + cor + '" fill-opacity=".85" stroke="#2f6b48" stroke-width="1.5" stroke-linejoin="round"/>').join('') + '</svg>';
+  };
+  const linhaNdvi = (ls2) => {
+    const xs = ls2.slice(-12), W = 220, H = 40, v = xs.map((x) => Number(x.v)), mn = Math.min(0, ...v), mx = Math.max(1, ...v);
+    const px = (i) => (xs.length === 1 ? W / 2 : 4 + (i * (W - 8)) / (xs.length - 1)), py = (y) => H - 4 - ((y - mn) / (mx - mn)) * (H - 8);
+    return '<svg class="nd-linha" viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H + '" role="img" aria-label="Evolução do NDVI"><line x1="0" x2="' + W + '" y1="' + py(0.4).toFixed(1) + '" y2="' + py(0.4).toFixed(1) + '" stroke="#e9b949" stroke-dasharray="3 3"/><polyline fill="none" stroke="#2f7d3a" stroke-width="2" points="' + xs.map((x, i) => px(i).toFixed(1) + ',' + py(Number(x.v)).toFixed(1)).join(' ') + '"/>' + xs.map((x, i) => '<circle cx="' + px(i).toFixed(1) + '" cy="' + py(Number(x.v)).toFixed(1) + '" r="2.6" fill="' + ndviClasse(Number(x.v)).cor + '"><title>' + dt(x.d) + ': ' + nf(Number(x.v), 2) + '</title></circle>').join('') + '</svg>';
+  };
+  AG.ACTS['ndvi-reg'] = (b) => { NDV.aberto = b.dataset.id || ''; render(); if (NDV.aberto) setTimeout(() => { const e = document.getElementById('nd-v'); if (e) e.focus(); }, 30); };
+  AG.ACTS['ndvi-hist'] = (b) => { NDV.hist = NDV.hist === b.dataset.id ? '' : b.dataset.id; render(); };
+  AG.ACTS['ndvi-gravar'] = async (b) => {
+    const p = ST.data.parc.get(b.dataset.id); if (!p) return;
+    const d = (document.getElementById('nd-d') || {}).value, v = Number(String((document.getElementById('nd-v') || {}).value || '').replace(',', '.'));
+    if (!d || !Number.isFinite(v) || v < -1 || v > 1 || String((document.getElementById('nd-v') || {}).value).trim() === '') { AG.toast('Indique a data e um valor de NDVI entre −1 e 1.'); return; }
+    const ls2 = (Array.isArray(p.ndvi) ? p.ndvi : []).filter((x) => x.d !== d).concat([{ d, v: Math.round(v * 1000) / 1000 }]).sort((a, b2) => String(a.d).localeCompare(String(b2.d)));
+    await AG.gravar('parc', { ...p, ndvi: ls2 }); NDV.aberto = ''; AG.toast('Leitura de NDVI guardada.'); render();
+  };
+  AG.ACTS['ndvi-apagar'] = async (b) => {
+    const p = ST.data.parc.get(b.dataset.id); if (!p) return; const ls2 = (Array.isArray(p.ndvi) ? p.ndvi : []).filter((x) => x && x.d).sort((a, b2) => String(a.d).localeCompare(String(b2.d)));
+    const i = Number(b.dataset.i); if (!ls2[i] || !(await AGDR.confirmar('Apagar a leitura de ' + dt(ls2[i].d) + '?'))) return; ls2.splice(i, 1); await AG.gravar('parc', { ...p, ndvi: ls2 }); render();
   };
 
   // ---------- Fitossanidade › Armadilhas ----------
