@@ -230,11 +230,26 @@
   };
   AG.descarregar = descarregar;
   const fmtCel = (v, f) => { const t = REL.fmt(v, f); return f === 'eur' && typeof v === 'number' ? '<span class="' + (v < -0.005 ? 'neg' : '') + '">' + esc(t) + '</span>' : esc(t); };
+  // Linhas que vêm de um registo: ⋮ e «Detalhes ›» à esquerda, como na lista de atividades; tipo com ícone, subparcelas em etiquetas, data em destaque.
+  const acReg = (id) => {
+    if (!id) return '<td class="ac"></td>';
+    const a = AG.ST.data.atv && AG.ST.data.atv.get(id); const exp = !(a && (a.exportavel === 'Não' || a.exportavel === false)); const e = esc(id);
+    return '<td class="ac"><div class="kebab"><button class="b s ic" data-act="atv-menu" data-id="' + e + '" aria-label="Opções do registo" aria-haspopup="menu">⋮</button><div class="dropmenu" hidden role="menu"><button data-act="edit-atv" data-id="' + e + '">Editar</button><button data-act="dup-atv" data-id="' + e + '">Duplicar</button><button data-act="atv-exp" data-id="' + e + '">' + (exp ? 'Tornar não exportável' : 'Tornar exportável') + '</button><button data-act="atv-rel" data-id="' + e + '">Relatório deste registo (PDF)</button><button class="neg" data-act="atv-apagar" data-id="' + e + '">Apagar</button></div></div><button class="b s bdet" data-act="edit-atv" data-id="' + e + '" title="Ver os detalhes do registo">Detalhes ›</button></td>';
+  };
+  const TIPO_DE = () => Object.fromEntries(Object.entries(typeof C !== 'undefined' ? C.TIPOS : {}).map(([k, t]) => [t, k]));
+  const celReg = (v, c, r) => {
+    const h = c.h || '';
+    if (c.f === 'data' && v) return '<b>' + fmtCel(v, c.f) + '</b>';
+    if (r && r.id && c.f === 'txt' && /^Subparcela/.test(h) && typeof v === 'string' && v) return v.split(' + ').map((x) => '<span class="tag">' + esc(x) + '</span>').join('');
+    if (c.f === 'txt' && h === 'Tipo' && window.AGDR && AGDR.ICON) { const k = TIPO_DE()[v]; if (k) return '<span class="tp">' + AGDR.ICON(AGDR.TIPO_ICON[k] || 'atividades', 18) + ' ' + esc(v) + '</span>'; }
+    if (c.f === 'txt' && /^N-P-K/.test(h)) return '<span class="tp">' + fmtCel(v, c.f) + '</span>';
+    return fmtCel(v, c.f);
+  };
   const relHtml = (rp) => (rp.kpis.length ? '<div class="kpis">' + rp.kpis.map((k) => kpi(esc(k[0]), esc(REL.kpiTxt(k)), '', typeof k[1] === 'number' && k[2] === 'eur' ? (k[1] < -0.5 ? 'neg' : '') : '')).join('') + '</div>' : '')
     + (rp.avisos || []).map((a) => '<div class="warnbox" style="margin-bottom:12px">' + esc(a) + '</div>').join('')
     + rp.secoes.map((s) => {
       if (s.tipo === 'grafico') return s.itens.length ? '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + AG.barrasDiv(s.itens.filter((x) => Number.isFinite(x[1])), (x) => x[1], (v) => (v > 0.5 && s.un.startsWith('€') ? '+' : '') + fmt0.format(v) + ' ' + s.un, (x) => x[0]) + '</section>' : '';
-      return '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + (s.nota ? '<p class="mut" style="margin-top:0">' + esc(s.nota) + '</p>' : '') + (s.rows.length ? '<div class="scroll"><table class="stack"><thead><tr>' + s.cols.map((c) => '<th' + (c.f !== 'txt' && c.f !== 'data' ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + s.rows.slice(0, 500).map((r) => '<tr>' + r.map((v, i) => '<td class="' + (s.cols[i].f === 'data' ? 'd' : s.cols[i].f !== 'txt' ? 'n' : '') + '">' + fmtCel(v, s.cols[i].f) + '</td>').join('') + '</tr>').join('') + (s.tot ? '<tr class="tot">' + s.tot.map((v, i) => '<td class="' + (s.cols[i].f !== 'txt' && s.cols[i].f !== 'data' ? 'n' : '') + '"><b>' + fmtCel(v, s.cols[i].f) + '</b></td>').join('') + '</tr>' : '') + '</tbody></table></div>' + (s.rows.length > 500 ? '<p class="mut">Mostro 500 de ' + s.rows.length + ' linhas; o ficheiro tem todas.</p>' : '') : '<p class="mut">Sem registos.</p>') + '</section>';
+      return '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + (s.nota ? '<p class="mut" style="margin-top:0">' + esc(s.nota) + '</p>' : '') + (s.rows.length ? '<div class="scroll"><table class="stack' + (s.rows.some((r) => r.id) ? ' rel-reg' : '') + '"><thead><tr>' + (s.rows.some((r) => r.id) ? '<th style="width:1%"></th>' : '') + s.cols.map((c) => '<th' + (c.f !== 'txt' && c.f !== 'data' ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + s.rows.slice(0, 500).map((r) => '<tr' + (r.id ? ' class="reg-l" data-id="' + esc(r.id) + '"' : '') + '>' + (s.rows.some((x) => x.id) ? acReg(r.id) : '') + r.map((v, i) => '<td class="' + (s.cols[i].f === 'data' ? 'd' : s.cols[i].f !== 'txt' ? 'n' : '') + '">' + celReg(v, s.cols[i], r) + '</td>').join('') + '</tr>').join('') + (s.tot ? '<tr class="tot">' + (s.rows.some((r) => r.id) ? '<td></td>' : '') + s.tot.map((v, i) => '<td class="' + (s.cols[i].f !== 'txt' && s.cols[i].f !== 'data' ? 'n' : '') + '"><b>' + fmtCel(v, s.cols[i].f) + '</b></td>').join('') + '</tr>' : '') + '</tbody></table></div>' + (s.rows.length > 500 ? '<p class="mut">Mostro 500 de ' + s.rows.length + ' linhas; o ficheiro tem todas.</p>' : '') : '<p class="mut">Sem registos.</p>') + '</section>';
     }).join('');
   AG.relHtml = (rp) => relHtml(rp);
   AG.relGerar = (id) => relAtual(id, true);
@@ -308,6 +323,17 @@
     const emIS = {};
     L('atv').filter((a) => (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (!p || !N(p.is_dias)) return; const fim = C.addDays(a.data, N(p.is_dias)); if (a.data <= h && fim > h) (a.subs || []).forEach((s) => { if (!emIS[s] || emIS[s].fim < fim) emIS[s] = { fim, p: p.nome, d: a.data }; }); }));
     const subs = L('sub').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+    // lista dos tratamentos registados (uma linha por produto aplicado), com ⋮ e «Detalhes»
+    try {
+      const rc = REL.gerar('caderno', S(), c, y, h, { incluirNaoExp: true });
+      const sc = rc.secoes.find((x) => /aplicações de produtos/i.test(x.titulo || ''));
+      if (sc && sc.rows.length) {
+        const quer = ['Data', 'Subparcela(s)', 'Produto comercial', 'Substância ativa', 'Quantidade', 'Un.', 'Dose/ha', 'Alvo'];
+        const ii = quer.map((q) => sc.cols.findIndex((x) => x.h === q)).filter((i) => i >= 0);
+        const rows = sc.rows.map((r) => { const n = ii.map((i) => r[i]); if (r.id) Object.defineProperty(n, 'id', { value: r.id, enumerable: false }); return n; }).sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+        rp.secoes.unshift({ titulo: 'Tratamentos registados', cols: ii.map((i) => sc.cols[i]), rows });
+      }
+    } catch (e) { console.warn('tratamentos', e); }
     if (SIF.estado === 'por carregar') sifCarregar();
     return { t: 'Fitossanidade', s: 'Intervalos de segurança, substâncias ativas e observações · ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="pulverizacao">+ Pulverização</button> <button class="b" data-act="new-atv" data-tipo="observacao">+ Observação</button>',
       h: '<section class="card"><h2>Pode colher hoje?</h2>' + (subs.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Subparcela</th><th>Cultura no SIFITO</th><th>Situação</th><th>Produto</th></tr></thead><tbody>' + subs.map((s) => { const x = emIS[s.id]; return '<tr><td>' + esc(s.nome) + '</td><td>' + esc(cultSub(s) || '—') + '</td><td class="' + (x ? 'neg' : 'pos') + '">' + (x ? 'Não colher antes de ' + esc(x.fim.split('-').reverse().join('/')) : 'Sem intervalo de segurança em curso') + '</td><td>' + (x ? esc(x.p) + ' (' + esc(x.d.split('-').reverse().join('/')) + ')' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="mut">Sem subparcelas.</p>') + '</section>'

@@ -82,15 +82,15 @@
   ];
   AGDR.SO_ADMIN = ['importados'];
   AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', conta: 'A minha conta', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Horas e presenças', recursos: 'Mão de obra e máquinas', cfgrega: 'Rega', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos', importados: 'Dados importados', dados: 'Importar e cópias', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
-  const aberto = () => { try { return JSON.parse(localStorage.getItem('ag:menu_aberto')) || {}; } catch (e) { return {}; } };
+  // Só o menu aberto mostra os seus submenus; abrir outro fecha o anterior. FECH guarda o menu ativo que o utilizador fechou.
+  let FECH = '';
   AGDR.navs = (VIEWS, v, nAl) => {
     const existe = new Set(VIEWS.map((x) => x[0]));
     const nome = (k) => AGDR.NOMES[k] || (VIEWS.find((x) => x[0] === k) || [k, k])[1];
-    const ab = aberto();
     const html = AGDR.MENU.map(([ic, t, ks]) => {
       const vis = ks.filter((k) => existe.has(k) && (!AGDR.SO_ADMIN.includes(k) || (AG.eAdmin && AG.eAdmin()))); if (!vis.length) return '';
       const sv = AGDR.secDe && /^(relatorios|ficheiros)$/.test(v) ? AGDR.secDe(v) : '';
-      const ativo = vis.includes(v) || sv === ic, exp = ativo || ab[ic];
+      const ativo = vis.includes(v) || sv === ic, exp = ativo && FECH !== ic;
       const sub = vis.length > 1 ? '<div class="subm"' + (exp ? '' : ' hidden') + '>' + vis.map((k) => '<a href="#' + k + '" class="' + (k === v ? 'on' : '') + '">' + nome(k) + '</a>').join('') + '</div>' : '';
       return '<div class="sec' + (ativo ? ' on' : '') + '"><a href="#' + vis[0] + '" class="top-l" data-sec="' + ic + '"' + (vis.length > 1 ? ' data-expand="1"' : '') + '>' + AGDR.ICON(ic) + '<span>' + t + '</span>' + (vis.length > 1 ? '<svg class="chev' + (exp ? ' rot' : '') + '" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>' : '') + '</a>' + sub + '</div>';
     }).join('');
@@ -104,7 +104,11 @@
   };
   document.addEventListener('click', (ev) => {
     const a = ev.target.closest('a.top-l[data-expand]');
-    if (a) { const ab = aberto(); const s = a.dataset.sec; const sub = a.parentElement.querySelector('.subm'); if (sub && !sub.hidden && a.parentElement.classList.contains('on')) { ev.preventDefault(); sub.hidden = true; ab[s] = false; a.querySelector('.chev').classList.remove('rot'); } else { ab[s] = true; } try { localStorage.setItem('ag:menu_aberto', JSON.stringify(ab)); } catch (e) {} }
+    if (a) {
+      const s = a.dataset.sec, sec = a.parentElement, sub = sec.querySelector('.subm');
+      if (sub && sec.classList.contains('on')) { ev.preventDefault(); const abrir = sub.hidden; sub.hidden = !abrir; FECH = abrir ? '' : s; a.querySelector('.chev').classList.toggle('rot', abrir); }
+      else { FECH = ''; document.querySelectorAll('#navlinks .subm').forEach((x) => { if (x !== sub) x.hidden = true; }); document.querySelectorAll('#navlinks .chev').forEach((x) => { if (!sub || !sec.contains(x)) x.classList.remove('rot'); }); }
+    }
     if (ev.target.closest('.dropmenu [data-act]')) document.querySelectorAll('.dropmenu').forEach((m) => { m.hidden = true; });
     const t = ev.target.closest('[data-ui]'); if (!t) { if (!ev.target.closest('.novo') && !ev.target.closest('.kebab')) document.querySelectorAll('.dropmenu').forEach((m) => { m.hidden = true; }); return; }
     const k = t.dataset.ui;

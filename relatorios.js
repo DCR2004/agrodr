@@ -9,6 +9,8 @@
   const r2 = (v) => Math.round(N(v) * 100) / 100;
   const r3 = (v) => Math.round(N(v) * 1000) / 1000;
   const soma = (rows, i) => rows.reduce((t, r) => t + (typeof r[i] === 'number' ? r[i] : 0), 0);
+  // a linha de uma tabela guarda (sem aparecer no PDF/Excel) o registo de onde vem, para o ecrã mostrar ⋮ e «Detalhes»
+  const comId = (r, a) => { if (r && a && a.id) Object.defineProperty(r, 'id', { value: a.id, enumerable: false }); return r; };
   const nomesSubs = (ids, ix) => (ids || []).map((s) => (ix.sub[s] || {}).nome || '?').join(' + ');
   const porData = (a, b) => String(a.data || '').localeCompare(String(b.data || ''));
   const mes = (d) => String(d || '').slice(0, 7);
@@ -76,9 +78,9 @@
         const p = ix.prod[l.p] || {};
         if (a.tipo === 'fertilizacao' && p.tipo !== 'Fitossanitário') return;
         const isd = N(p.is_dias);
-        rows.push([a.data, nomesSubs(a.subs, ix), cult, r3(area), p.nome || '?', p.num_aut || '', p.substancia || '', r3(l.q), p.unidade || '', area ? r3(N(l.q) / area) : '', a.calda ? Math.round(N(a.calda)) : '', a.alvo || '', isd || '', isd ? C.addDays(a.data, isd) : '',
+        rows.push(comId([a.data, nomesSubs(a.subs, ix), cult, r3(area), p.nome || '?', p.num_aut || '', p.substancia || '', r3(l.q), p.unidade || '', area ? r3(N(l.q) / area) : '', a.calda ? Math.round(N(a.calda)) : '', a.alvo || '', isd || '', isd ? C.addDays(a.data, isd) : '',
           (a.trab || []).map((t) => { const w = ix.trab[t.t] || {}; return (w.nome || '?') + (w.num_aplicador ? ' (' + w.num_aplicador + ')' : ''); }).join(', '),
-          (a.maq || []).map((m) => (ix.maq[m.m] || {}).nome || '?').join(', '), [a.temp !== '' && a.temp != null ? a.temp + ' °C' : '', a.vento !== '' && a.vento != null ? a.vento + ' km/h' : '', a.hum !== '' && a.hum != null ? a.hum + ' % HR' : ''].filter(Boolean).join(' · ')]);
+          (a.maq || []).map((m) => (ix.maq[m.m] || {}).nome || '?').join(', '), [a.temp !== '' && a.temp != null ? a.temp + ' °C' : '', a.vento !== '' && a.vento != null ? a.vento + ' km/h' : '', a.hum !== '' && a.hum != null ? a.hum + ' % HR' : ''].filter(Boolean).join(' · ')], a));
       });
     });
     rp.orientacao = 'l';
@@ -120,7 +122,7 @@
     rp.secoes.push({ tipo: 'grafico', titulo: 'Despesa por categoria', itens: totCat, un: '€' });
     rp.secoes.push({ titulo: 'Por categoria', cols: [T('Categoria'), T('Valor', 'eur'), T('Peso', 'pct')], rows: totCat.map((x) => [x[0], x[1], total ? x[1] / total : 0]), tot: ['Total', r2(total), 1] });
     const ca = [T('Data', 'data'), T('Atividade'), T('Operação'), T('Subparcelas'), T('Produtos', 'eur'), T('Mão de obra', 'eur'), T('Máquinas', 'eur'), T('Serviço', 'eur'), T('Total', 'eur')];
-    const ra = atvs.map((a) => { const k = C.custoAtv(a, ix, st, cfg); return [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r2(k.pr), r2(k.mo), r2(k.eq), r2(k.sv), r2(k.total)]; }).filter((x) => x[8]);
+    const ra = atvs.map((a) => { const k = C.custoAtv(a, ix, st, cfg); return [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r2(k.pr), r2(k.mo), r2(k.eq), r2(k.sv), r2(k.total)]; }).map((r, i) => comId(r, atvs[i])).filter((x) => x[8]);
     rp.secoes.push({ titulo: 'Custos das atividades', cols: ca, rows: ra, tot: tot(ca, ra) });
     const cc = [T('Data', 'data'), T('Descrição'), T('Categoria'), T('Subparcelas'), T('Fornecedor'), T('Pago'), T('Valor', 'eur')];
     const rc = (S.custo || []).filter((c) => C.inCamp(c.data, y, cfg)).sort(porData).map((c) => [c.data, c.desc || '', c.cat || '', nomesSubs(c.subs, ix) || 'Geral', c.fornecedor || '', c.pago || '', r2(c.valor)]);
@@ -134,6 +136,7 @@
   R.FAZ.atividades = (rp, { cfg, ix, st, atvs }) => {
     const cols = [T('Data', 'data'), T('Tipo'), T('Operação'), T('Subparcelas'), T('Área (ha)', 'n3'), T('Produtos'), T('Horas MO', 'n1'), T('Horas máq.', 'n1'), T('Custo', 'eur'), T('Notas')];
     const rows = atvs.map((a) => [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r3(C.areaSubs(a.subs, ix)), (a.prods || []).map((l) => ((ix.prod[l.p] || {}).nome || '?') + ' ' + String(r3(l.q)).replace('.', ',') + ' ' + ((ix.prod[l.p] || {}).unidade || '')).join('; '), r2((a.trab || []).reduce((t, l) => t + N(l.h), 0)), r2((a.maq || []).reduce((t, l) => t + N(l.h), 0)), r2(C.custoAtv(a, ix, st, cfg).total), [a.alvo, a.estado, a.praga, a.nivel, a.kg ? a.kg + ' kg' : '', a.lote, a.notas].filter(Boolean).join(' · ')]);
+    rows.forEach((r, i) => comId(r, atvs[i]));
     const t = tot(cols, rows); t[4] = '';
     const porTipo = {}; atvs.forEach((a) => { porTipo[a.tipo] = (porTipo[a.tipo] || 0) + 1; });
     rp.kpis = [['Atividades', String(atvs.length)], ['Custo calculado', soma(rows, 8), 'eur'], ['Horas de mão de obra', soma(rows, 6), 'n1']];
@@ -152,6 +155,7 @@
     rp.secoes.push({ titulo: 'Produção por subparcela', cols: cs, rows: rs, tot: tot(cs, rs) });
     const cl = [T('Data', 'data'), T('Fruta'), T('Subparcelas'), T('Lote'), T('Quilos', 'n0'), T('Embalagens'), T('Brix', 'n1', { semTotal: 1 }), T('Desperdício (kg)', 'n0')];
     const rl = col.map((a) => [a.data, a.fruta || '', nomesSubs(a.subs, ix), a.lote || '', Math.round(N(a.kg)), a.embalagens || '', a.brix !== '' && a.brix != null ? N(a.brix) : '', N(a.desperdicio) ? Math.round(N(a.desperdicio)) : '']);
+    rl.forEach((r, i) => comId(r, col[i]));
     rp.secoes.push({ titulo: 'Registos de colheita', cols: cl, rows: rl, tot: tot(cl, rl) });
   };
 
@@ -209,6 +213,7 @@
     rp.secoes.push({ titulo: 'Unidades fertilizantes por subparcela', cols, rows, tot: tot(cols, rows), nota: 'Calculado com a riqueza (%) de cada produto. Produtos em litros contam como quilos.' });
     const cf = [T('Data', 'data'), T('Tipo'), T('Subparcelas'), T('Produto'), T('Quantidade', 'n3', { semTotal: 1 }), T('Un.'), T('N-P-K (%)')];
     const rf = atvs.filter((a) => a.tipo === 'fertilizacao' || a.tipo === 'rega').flatMap((a) => (a.prods || []).map((l) => { const p = ix.prod[l.p] || {}; return [a.data, C.TIPOS[a.tipo], nomesSubs(a.subs, ix), p.nome || '?', r3(l.q), p.unidade || '', [p.n, p.p2o5, p.k2o].map((v) => N(v)).join('-')]; }));
+    const rfA = atvs.filter((a) => a.tipo === 'fertilizacao' || a.tipo === 'rega').flatMap((a) => (a.prods || []).map(() => a)); rf.forEach((r, i) => comId(r, rfA[i]));
     rp.secoes.push({ titulo: 'Fertilizações e fertirregas', cols: cf, rows: rf });
     rp.orientacao = 'l';
   };
@@ -226,7 +231,7 @@
     rp.kpis = [['Substâncias ativas', String(new Set(rows.map((r) => r[1])).size)], ['Subparcelas em IS hoje', String(new Set(em.map((r) => r[0])).size)], ['Acima do máximo', String(rows.filter((r) => /Acima/.test(r[7])).length)]];
     rp.secoes.push({ titulo: 'Substâncias ativas por subparcela', cols, rows });
     const obs = atvs.filter((a) => a.tipo === 'observacao' && (a.praga || a.nivel || a.capturas));
-    rp.secoes.push({ titulo: 'Observações de pragas e doenças', cols: [T('Data', 'data'), T('Subparcelas'), T('Praga ou doença'), T('Nível'), T('Capturas', 'n0'), T('Estado fenológico')], rows: obs.map((a) => [a.data, nomesSubs(a.subs, ix), a.praga || '', a.nivel || '', N(a.capturas) || '', a.estado || '']) });
+    rp.secoes.push({ titulo: 'Observações de pragas e doenças', cols: [T('Data', 'data'), T('Subparcelas'), T('Praga ou doença'), T('Nível'), T('Capturas', 'n0'), T('Estado fenológico')], rows: obs.map((a) => comId([a.data, nomesSubs(a.subs, ix), a.praga || '', a.nivel || '', N(a.capturas) || '', a.estado || ''], a)) });
     if (SF) rp.nota = 'O número máximo de aplicações e o IS vêm da ficha do produto (catálogo SIFITO quando disponível).';
     rp.orientacao = 'l';
   };
@@ -244,6 +249,7 @@
     rp.secoes.push({ titulo: 'Água por subparcela', cols: cs, rows: rs, tot: tot(cs, rs) });
     const cr = [T('Data', 'data'), T('Setor'), T('Subparcelas'), T('Duração (h)', 'n1'), T('Água (m³)', 'n1'), T('Contador (m³)', 'n1', { semTotal: 1 }), T('Fertirrega')];
     const rr = regas.map((a) => [a.data, (setores[a.setor] || {}).nome || '', nomesSubs(a.subs, ix), N(a.horas_rega) || '', r2(m3de(a)), N(a.contador) || '', (a.prods || []).map((l) => ((ix.prod[l.p] || {}).nome || '?') + ' ' + r3(l.q)).join('; ')]);
+    rr.forEach((r, i) => comId(r, regas[i]));
     rp.secoes.push({ titulo: 'Registos de rega', cols: cr, rows: rr, tot: tot(cr, rr) });
   };
 
@@ -275,6 +281,7 @@
     const rf = Object.entries(fen).map(([s, x]) => [(ix.sub[s] || {}).nome || '?', (ix.sub[s] || {}).cultura || '', x.e, x.data]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     rp.kpis = [['Observações', obs.length, 'n'], ['Subparcelas observadas', new Set(obs.flatMap((a) => a.subs || [])).size, 'n'], ['Com pragas ou doenças', obs.filter((a) => a.praga || (a.pragas || []).length || (a.doencas || []).length).length, 'n']];
     rp.secoes.push({ titulo: 'Último estado fenológico de cada subparcela', cols: [T('Subparcela'), T('Cultura'), T('Estado fenológico'), T('Data', 'data')], rows: rf });
+    rows.forEach((r, i) => comId(r, obs[i]));
     rp.secoes.push({ titulo: 'Observações', cols, rows });
   };
   R.FAZ.compras = (rp, { S, cfg, y }) => {

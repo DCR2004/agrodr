@@ -290,6 +290,16 @@ try {
     await page.selectOption('#atv-por', '25'); await page.waitForTimeout(300);
     ok((await page.locator('#view table.reg tbody tr').count()) === Math.min(25, nReg), 'mudar para 25 mostra mais registos');
     await page.selectOption('#atv-por', '10'); await page.waitForTimeout(200);
+    await ir('#fertilizacao'); await page.waitForTimeout(400);
+    ok((await page.locator('.rel-reg td.ac .bdet').count()) >= 1 && (await page.locator('.rel-reg .tag').count()) >= 1, 'Fertilizações e fertirregas com ⋮, «Detalhes», ícone do tipo e subparcelas em etiquetas');
+    await ir('#fitossanidade'); await page.waitForTimeout(400);
+    ok((await page.locator('h2', { hasText: 'Tratamentos registados' }).count()) === 1 && (await page.locator('.rel-reg td.ac').count()) >= 1, 'Fitossanidade lista os tratamentos registados com «Detalhes»');
+    await ir('#painel'); await page.waitForTimeout(400);
+    const abertos = () => page.evaluate(() => [...document.querySelectorAll('#navlinks .subm')].filter((x) => !x.hidden).map((x) => x.parentElement.querySelector('.top-l').dataset.sec).join(','));
+    const a0 = await abertos();
+    await page.locator('#navlinks a.top-l[data-sec="custos"]').click(); await page.waitForTimeout(500); const a1 = await abertos();
+    await page.locator('#navlinks a.top-l[data-sec="atividades"]').click(); await page.waitForTimeout(500); const a2 = await abertos();
+    ok(a0 === '' && a1 === 'custos' && a2 === 'atividades', 'menu lateral: só o menu aberto mostra os submenus (' + [a0, a1, a2].join(' / ') + ')');
     await ir('#cfgrega'); await page.waitForTimeout(400);
   }
   // Histórico de rega exportado de outro programador (ex.: Agrónic/VEGGA), em CSV espanhol.
