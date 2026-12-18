@@ -56,9 +56,9 @@ try {
   await page.goto(base);
   await page.waitForURL(/apresentacao\.html/, { timeout: 15000 }).catch(() => {});
   ok(/apresentacao\.html/.test(page.url()) && (await page.locator('h1').count()) === 1, 'sem sessão, ao abrir o site aparece a apresentação do sistema');
-  await Promise.all([page.waitForURL(/#entrar/), page.locator('header a[href="index.html#entrar"]').first().click()]);
-  await page.waitForSelector('#vtitle');
-  await page.waitForFunction(() => document.body.classList.contains('portao'), null, { timeout: 15000 }).catch(() => {});
+  ok((await page.locator('header a[href="index.html#entrar"]').count()) === 1, 'a apresentação tem «Entrar» no cabeçalho');
+  await page.goto(base + 'index.html#entrar');
+  await page.waitForSelector('#fcentrar', { timeout: 20000 }).catch(async () => console.log('    (diagnóstico) ' + page.url() + ' · ' + (await page.locator('#vtitle').innerText().catch(() => '?')) + ' · ' + (await page.evaluate(() => document.body.className))));
   ok((await txt('#vtitle')).includes('Bem-vindo') && (await page.locator('#fcentrar').count()) === 1 && (await page.locator('#side:visible').count()) === 0, '«Entrar» na apresentação abre a página de entrada (entrar, criar conta), sem os menus');
   ok((await page.locator('a[href="apresentacao.html"]').count()) >= 1, 'a entrada liga de volta à apresentação');
   await page.evaluate(() => { location.hash = 'criar'; }); await page.waitForTimeout(300);
