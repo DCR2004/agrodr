@@ -125,3 +125,11 @@ test('filtro por parcela, cultura e escolha de secções', () => {
   assert.equal(menos.kpis.length, 0);
   assert.deepEqual(menos.secoesDisp, full.secoesDisp);
 });
+test('novos relatórios: presenças, registo diário, análises e NDVI', () => {
+  const S = { atv: [{ id: '1', tipo: 'analise', data: '2026-03-01', subs: [], tipo_analise: 'Solo', resultados: 'pH 6' }, { id: '2', tipo: 'operacao', operacao: 'Poda', data: '2026-03-02', trab: [{ t: 't1', h: 4 }], subs: [] }], trab: [{ id: 't1', nome: 'Ana', custo_hora: 5 }], presenca: [{ data: '2026-03-02', trab: 't1', entrada: '08:00', saida: '17:00', pausa_min: 60 }], parc: [{ nome: 'P1', area_ha: 2, ndvi: [{ d: '2026-02-01', v: 0.7 }, { d: '2026-03-01', v: 0.35 }] }], sub: [], prod: [], compra: [], doc: [], cfg: [] };
+  const y = C.periodo('tudo', '2026-12-18');
+  const p = R.gerar('presencas', S, {}, y, '2026-12-18', {}); assert.equal(p.secoes[1].rows[0][5], 8);
+  const d = R.gerar('diario', S, {}, y, '2026-12-18', {}); assert.deepEqual(d.secoes[0].rows[0].slice(1), ['Ana', 'Poda', 'Geral', 4, 20]);
+  const a = R.gerar('analises', S, {}, y, '2026-12-18', {}); assert.equal(a.secoes[0].rows[0][4], 'pH 6');
+  const n = R.gerar('ndvi', S, {}, y, '2026-12-18', {}); assert.equal(n.secoes[1].rows[0][3], 0.35); assert.equal(n.secoes[1].rows[0][4], 'Vigor baixo');
+});

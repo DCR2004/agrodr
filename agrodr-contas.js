@@ -60,6 +60,7 @@
     avatar(); render();
   }
   AGDR.contaPerfil = () => CT.perfil;
+  AGDR.equipaLista = () => (Array.isArray(CT.equipa) ? CT.equipa : []);
   function avatar() {
     const av = $('#avatar'); if (!av) return;
     const p = CT.perfil, s = k() && k().sessao;

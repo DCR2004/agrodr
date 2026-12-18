@@ -33,6 +33,10 @@
     ['maquinas', 'Máquinas e alfaias', 'Horas de trabalho, custo e próxima manutenção de cada máquina.'],
     ['observacoes', 'Observações e estado fenológico', 'Estados fenológicos, pragas, doenças, auxiliares, armadilhas e perdas observadas em cada subparcela.'],
     ['compras', 'Compras e documentos', 'Faturas e documentos de compra e venda por fornecedor e por produto, com IVA e estado de pagamento.'],
+    ['presencas', 'Relatório de presenças', 'Entradas, saídas, pausas e justificações de cada trabalhador, com o total de dias e de horas.'],
+    ['diario', 'Registo diário de trabalhadores', 'Horas, operações, subparcelas e custo de cada trabalhador em cada dia.'],
+    ['analises', 'Análises', 'Análises de solo, água, folhas, seiva, fruto e resíduos, com os valores do laboratório.'],
+    ['ndvi', 'Índice de vegetação (NDVI)', 'Leituras de NDVI registadas em cada parcela e vigor da última leitura.'],
     ['parcelas', 'Parcelas e subparcelas', 'Ficha de cada parcela, subparcela e zona homogénea: área, cultura, variedade, plantas, compasso e ano de plantação.'],
   ];
 
@@ -270,6 +274,47 @@
     rp.secoes.push(t1, tab(pm, 'Mês'), tab(po, 'Operação'), tab(ps, 'Subparcela'));
   };
 
+  // Mão de obra: presenças (entradas, saídas, pausas e faltas) e registo diário de cada trabalhador.
+  const horasP = (p) => { const [a, b] = [p.entrada, p.saida].map((x) => (/^\d{1,2}:\d{2}/.test(x || '') ? +x.slice(0, 2) + +x.slice(3, 5) / 60 : null)); return a != null && b != null ? Math.max(0, b - a - N(p.pausa_min) / 60) : 0; };
+  R.FAZ.presencas = (rp, { S, cfg, y, ix }) => {
+    const ps = (S.presenca || []).filter((p) => C.inCamp(p.data, y, cfg)).sort(porData);
+    const cols = [T('Data', 'data'), T('Trabalhador'), T('Entrada'), T('Saída'), T('Pausa (min)', 'n0', { semTotal: 1 }), T('Horas', 'n2'), T('Justificação')];
+    const rows = ps.map((p) => [p.data, (ix.trab[p.trab] || {}).nome || '?', p.entrada || '', p.saida || '', N(p.pausa_min) || '', r2(horasP(p)), p.justificacao || '']);
+    const porT = {}; rows.forEach((r) => { const g = (porT[r[1]] = porT[r[1]] || [r[1], 0, 0, 0]); g[1] += 1; g[2] += r[5]; if (r[6]) g[3] += 1; });
+    const ct = [T('Trabalhador'), T('Dias', 'n0'), T('Horas', 'n1'), T('Faltas / justificações', 'n0')], rt = Object.values(porT).map((g) => [g[0], g[1], r2(g[2]), g[3]]).sort((a, b) => b[2] - a[2]);
+    rp.kpis = [['Presenças', String(rows.length)], ['Horas', soma(rows, 5), 'n1'], ['Trabalhadores', String(rt.length)]];
+    rp.secoes.push({ titulo: 'Resumo por trabalhador', cols: ct, rows: rt, tot: tot(ct, rt) }, { titulo: 'Presenças', cols, rows, tot: tot(cols, rows) });
+  };
+  R.FAZ.diario = (rp, { cfg, ix, atvs }) => {
+    const ch = (t) => (ix.trab[t] && ix.trab[t].custo_hora !== '' && ix.trab[t].custo_hora != null ? N(ix.trab[t].custo_hora) : N(cfg.custo_hora));
+    const m = {};
+    atvs.forEach((a) => (a.trab || []).forEach((l) => { const nm = (ix.trab[l.t] || {}).nome || '?', k = a.data + '|' + nm; const g = (m[k] = m[k] || { d: a.data, nm, h: 0, c: 0, ops: new Set(), subs: new Set() }); g.h += N(l.h); g.c += N(l.h) * ch(l.t); g.ops.add(a.operacao || C.TIPOS[a.tipo] || a.tipo); (a.subs || []).forEach((s) => g.subs.add((ix.sub[s] || {}).nome || '?')); }));
+    const cols = [T('Data', 'data'), T('Trabalhador'), T('Operações'), T('Subparcelas'), T('Horas', 'n2'), T('Custo', 'eur')];
+    const rows = Object.values(m).sort((a, b) => a.d.localeCompare(b.d) || a.nm.localeCompare(b.nm, 'pt')).map((g) => [g.d, g.nm, [...g.ops].join(', '), [...g.subs].join(' + ') || 'Geral', r2(g.h), r2(g.c)]);
+    rp.kpis = [['Dias de trabalho', String(new Set(rows.map((r) => r[0])).size)], ['Horas', soma(rows, 4), 'n1'], ['Custo', soma(rows, 5), 'eur']];
+    rp.secoes.push({ titulo: 'Registo diário de trabalhadores', cols, rows, tot: tot(cols, rows), nota: 'Horas de cada trabalhador em cada dia, a partir das linhas de mão de obra das atividades.' });
+    rp.orientacao = 'l';
+  };
+  // Análises de solo, água, folhas, seiva, fruto e resíduos, com os valores do laboratório.
+  R.FAZ.analises = (rp, { ix, atvs }) => {
+    const an = atvs.filter((a) => a.tipo === 'analise');
+    const AN = (raiz.AGDR && raiz.AGDR.AN) || {};
+    const valores = (a) => { const lst = AN[a.tipo_analise || 'Solo'] || []; const v = lst.filter(([k]) => a['an_' + k] != null && a['an_' + k] !== '').map(([k, l]) => l + ': ' + a['an_' + k]); (a.residuos || []).forEach((r) => { if (r && r.sa) v.push(r.sa + ': ' + (r.valor == null ? '' : r.valor) + ' mg/kg' + (r.lmr ? ' (LMR ' + r.lmr + ')' : '')); }); return v.length ? v.join('; ') : a.resultados || ''; };
+    const tipos = [...new Set(an.map((a) => a.tipo_analise || 'Solo'))].sort();
+    rp.kpis = [['Análises', String(an.length)]].concat(tipos.slice(0, 3).map((t) => [t, String(an.filter((a) => (a.tipo_analise || 'Solo') === t).length)]));
+    if (!tipos.length) rp.secoes.push({ titulo: 'Análises', cols: [T('Data', 'data'), T('Subparcelas'), T('Laboratório'), T('Amostra'), T('Resultados')], rows: [] });
+    tipos.forEach((t) => { const xs = an.filter((a) => (a.tipo_analise || 'Solo') === t); rp.secoes.push({ titulo: 'Análises de ' + t.toLowerCase(), cols: [T('Data', 'data'), T('Subparcelas'), T('Laboratório'), T('Amostra'), T('Resultados')], rows: xs.map((a) => comId([a.data, nomesSubs(a.subs, ix), a.lab || '', a.an_ref || '', valores(a)], a)) }); });
+    rp.orientacao = 'l';
+  };
+  // Índice de vegetação: leituras de NDVI registadas em cada parcela.
+  R.FAZ.ndvi = (rp, { S, cfg, y }) => {
+    const cl = (v) => (v < 0.2 ? 'Solo nu ou água' : v < 0.4 ? 'Vigor baixo' : v < 0.6 ? 'Vigor moderado' : 'Vigor alto');
+    const rows = []; const ult = [];
+    (S.parc || []).slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt')).forEach((p) => { const ls = (Array.isArray(p.ndvi) ? p.ndvi : []).filter((x) => x && x.d && C.inCamp(x.d, y, cfg)).sort((a, b) => a.d.localeCompare(b.d)); ls.forEach((x) => rows.push([x.d, p.nome, r3(p.area_ha), r2(x.v), cl(N(x.v))])); if (ls.length) ult.push([p.nome, r3(p.area_ha), ls[ls.length - 1].d, r2(ls[ls.length - 1].v), cl(N(ls[ls.length - 1].v)), ls.length]); });
+    rp.kpis = [['Leituras', String(rows.length)], ['Parcelas com leituras', String(ult.length)], ['NDVI médio (última)', ult.length ? r2(ult.reduce((t, r) => t + r[3], 0) / ult.length) : '—', 'n2']];
+    rp.secoes.push({ tipo: 'grafico', titulo: 'NDVI da última leitura', itens: ult.map((r) => [r[0], r[3]]), un: '' });
+    rp.secoes.push({ titulo: 'Última leitura por parcela', cols: [T('Parcela'), T('Área (ha)', 'n3'), T('Data', 'data'), T('NDVI', 'n2', { semTotal: 1 }), T('Vigor'), T('Leituras', 'n0')], rows: ult }, { titulo: 'Todas as leituras', cols: [T('Data', 'data'), T('Parcela'), T('Área (ha)', 'n3', { semTotal: 1 }), T('NDVI', 'n2', { semTotal: 1 }), T('Vigor')], rows, nota: 'NDVI de −1 a 1: abaixo de 0,2 solo nu ou água; 0,2–0,4 vigor baixo; 0,4–0,6 moderado; 0,6 ou mais vigor alto (USGS).' });
+  };
   R.FAZ.observacoes = (rp, { ix, atvs }) => {
     const obs = atvs.filter((a) => a.tipo === 'observacao');
     rp.orientacao = 'l';

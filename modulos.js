@@ -242,7 +242,7 @@
   const REL_ST = { id: ls.get('rel_id') || 'rentabilidade', gerando: '', grupo: ls.get('rel_grupo') || '', opc: { loc: OPC0.loc || {}, reg: OPC0.reg || {}, sem: OPC0.sem || {}, semGraficos: !!OPC0.semGraficos, semKpis: !!OPC0.semKpis, semTotais: !!OPC0.semTotais, orientacao: OPC0.orientacao || '' }, aberto: !!OPC0.aberto };
   const guardaOpc = () => ls.set('rel_opc', JSON.stringify({ ...REL_ST.opc, aberto: REL_ST.aberto }));
   // Relatórios de cada menu (o botão «Relatórios» no topo de cada página abre só os do seu menu).
-  const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'maquinas'], definicoes: ['parcelas', 'stock', 'compras'], clima: ['fitossanidade', 'rega'] };
+  const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'analises', 'ndvi', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'presencas', 'diario', 'maquinas'], definicoes: ['parcelas', 'stock', 'compras'], clima: ['fitossanidade', 'rega'] };
   const NOME_GRUPO = { inicio: 'Início', rega: 'Rega', fertilizacao: 'Fertilização', fitossanidade: 'Fitossanidade', atividades: 'Atividades de campo', custos: 'Custos', catalogos: 'Catálogos', maodeobra: 'Mão de obra', definicoes: 'Exploração', clima: 'Clima' };
   const secaoDe = (v) => { const M = (window.AGDR && window.AGDR.MENU) || []; const m = M.find((x) => x[2].includes(v)); return m ? m[0] : ''; };
   AG.REL_GRUPOS = GRUPOS; AG.REL_NOMEG = NOME_GRUPO; AG.relSec = () => REL_ST.grupo || '';
@@ -263,26 +263,26 @@
     return { f: (a) => dims.every((k) => { const vs = F.DIM[k].de(a, ix).map(String); return r[k].some((x) => vs.includes(String(x))); }), txt: dims.map((k) => F.DIM[k].t + ': ' + r[k].map((v) => (F.DIM[k].nome ? F.DIM[k].nome(v, ix) : v)).join(', ')).join(' · ') }; };
   const carregarScript = (src) => new Promise((ok, falha) => { if (document.querySelector('script[data-src="' + src + '"]')) return ok(); const s = document.createElement('script'); s.src = src; s.dataset.src = src; s.onload = ok; s.onerror = () => falha(new Error('não carregou ' + src)); document.head.appendChild(s); });
   async function libsPdf() { if (!window.jspdf) await carregarScript('vendor/jspdf.umd.min.js'); if (!window.autoTable && !(window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable)) await carregarScript('vendor/jspdf.plugin.autotable.min.js'); return [window.jspdf.jsPDF, window.autoTable || null]; }
-  const relAtual = (id, puro) => { const c = cfg(), o = REL_ST.opc; const base = { nomeExploracao: c.nome_exploracao || '', responsavel: c.responsavel || '' };
-    if (puro) return REL.gerar(id, S(), c, AG.campanhaAtual(), hoje(), base);
+  const relAtual = (id, puro, y0) => { const c = cfg(), o = REL_ST.opc; const base = { nomeExploracao: c.nome_exploracao || '', responsavel: c.responsavel || '' }; const yy = y0 || AG.campanhaAtual();
+    if (puro) return REL.gerar(id, S(), c, yy, hoje(), base);
     const temLoc = Object.values(o.loc || {}).some((x) => x && x.length), rf = regFiltro(id);
-    return REL.gerar(id, S(), { ...c, loc_gerais: o.locGerais === 'nao' ? 'nao' : c.loc_gerais }, AG.campanhaAtual(), hoje(), { ...base, loc: temLoc ? o.loc : null, locTxt: temLoc ? locTxt(o.loc) : '', atvFiltro: rf ? rf.f : null, regTxt: rf ? rf.txt : '', semSecoes: (o.sem || {})[id] || [], semGraficos: o.semGraficos, semKpis: o.semKpis, semTotais: o.semTotais, orientacao: o.orientacao || '' }); };
+    return REL.gerar(id, S(), { ...c, loc_gerais: o.locGerais === 'nao' ? 'nao' : c.loc_gerais }, yy, hoje(), { ...base, loc: temLoc ? o.loc : null, locTxt: temLoc ? locTxt(o.loc) : '', atvFiltro: rf ? rf.f : null, regTxt: rf ? rf.txt : '', semSecoes: (o.sem || {})[id] || [], semGraficos: o.semGraficos, semKpis: o.semKpis, semTotais: o.semTotais, orientacao: o.orientacao || '' }); };
   async function descarregar(nome, blob) {
     if (AG.CLAUDE) { let dl = null; try { dl = await window.claude.use('downloads'); } catch (e) { dl = null; } if (dl) { try { await dl.save({ filename: nome, data: blob }); toast('Ficheiro ' + nome + ' pronto.'); return; } catch (e) {} } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
     toast('Ficheiro ' + nome + ' descarregado.');
   }
-  async function gerarFicheiro(id, fmt, partilhar) {
-    REL_ST.gerando = id + fmt; render();
+  async function gerarFicheiro(id, fmt, partilhar, y0, txt) {
+    REL_ST.gerando = id + fmt; render(); let feito = false;
     try {
-      const rp = relAtual(id); let blob, nome;
+      const rp = relAtual(id, false, y0); let blob, nome;
       if (fmt === 'pdf') { const [J, at] = await libsPdf(); const doc = REL.pdf(rp, J, at); blob = doc.output('blob'); nome = REL.nomeFicheiro(rp, 'pdf'); }
       else if (fmt === 'xlsx') { blob = new Blob([REL.xlsx(rp)], { type: XL.MIME }); nome = REL.nomeFicheiro(rp, 'xlsx'); }
       else { blob = new Blob([REL.csv(rp)], { type: 'text/csv;charset=utf-8' }); nome = REL.nomeFicheiro(rp, 'csv'); }
-      if (partilhar && navigator.canShare) { const f = new File([blob], nome, { type: blob.type }); if (navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: rp.titulo }); } catch (e) {} REL_ST.gerando = ''; render(); return; } }
+      if (partilhar && navigator.canShare) { const f = new File([blob], nome, { type: blob.type }); if (navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: (txt && txt.title) || rp.titulo, text: (txt && txt.text) || '' }); feito = true; } catch (e) {} REL_ST.gerando = ''; render(); return feito; } }
       await descarregar(nome, blob);
     } catch (e) { toast('Não foi possível gerar o ficheiro: ' + (e.message || e)); }
-    REL_ST.gerando = ''; render();
+    REL_ST.gerando = ''; render(); return false;
   }
   AG.gerarFicheiro = gerarFicheiro;
   // Relatório de um só registo (menu da linha no caderno de campo).
@@ -366,9 +366,9 @@
       if (grp === 'loc' || grp === 'reg') { const m = o[grp] = o[grp] || {}; const xs = new Set(m[k] || []); if (e.checked) xs.add(v); else xs.delete(v); m[k] = [...xs]; }
       else if (grp === 'sec') { const m = o.sem = o.sem || {}; const xs = new Set(m[k] || []); if (e.checked) xs.delete(v); else xs.add(v); m[k] = [...xs]; }
       else if (grp === 'apr') o[k] = !e.checked;
-      guardaOpc(); render(); return true;
+      guardaOpc(); if (!(e.closest && e.closest('.rm-w'))) render(); return true;
     }
-    if (e.dataset && e.dataset.relo) { REL_ST.opc[e.dataset.relo] = e.value; guardaOpc(); render(); return true; }
+    if (e.dataset && e.dataset.relo) { REL_ST.opc[e.dataset.relo] = e.value; guardaOpc(); if (!(e.closest && e.closest('.rm-w'))) render(); return true; }
     return false;
   });
   Object.assign(AG.ACTS, {
@@ -380,6 +380,88 @@
     'rel-fich': async (b) => { await gerarFicheiro(b.dataset.id, b.dataset.f); },
     'rel-part': async (b) => { await gerarFicheiro(b.dataset.id, 'pdf', true); },
   });
+  // ---------- «Requisitar relatório»: a mesma janela em todos os menus ----------
+  // Relatório (unidade de produção, versão e formato) · Filtro (localização, registos e datas) · Formatação · Partilhar,
+  // com Cancelar, Pré-visualizar, E-mail e Requisitar.
+  const PERS = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', 'Última semana'], ['30d', 'Último mês'], ['12m', 'Último ano'], ['datas', 'Personalizar']];
+  const INTERV = [['tudo', 'Todo o período'], ['ano', 'Este ano'], ['ano_ant', 'Ano anterior'], ['mes', 'Este mês'], ['3m', 'Últimos 3 meses'], ['6m', 'Últimos 6 meses']];
+  const RM = { g: '', id: '', fmt: ls.get('rel_fmt') || 'pdf', per: null, abF: true, abFm: true, abP: true, para: [], texto: '' };
+  const perRM = () => { const p = RM.per || { tipo: 'tudo' }; return C.periodo(p.tipo, hoje(), p.de, p.ate); };
+  const boxMs = (titulo, grp, k, ops, selArr) => { if (!ops.length) return ''; const sel = new Set((selArr || []).map(String)); return '<label class="lbl rm-ms">' + esc(titulo) + '<div class="subsel" data-rm="1">' + ops.map((x) => '<label><input type="checkbox" data-relf="' + grp + '" data-k="' + k + '" value="' + esc(x[0]) + '"' + (sel.has(String(x[0])) ? ' checked' : '') + '> ' + esc(x[1]) + '</label>').join('') + '</div></label>'; };
+  const corpoRM = () => {
+    const c = cfg(), g = RM.g, ids = GRUPOS[g] || [], outros = REL.LISTA.filter((x) => !ids.includes(x[0]));
+    const id = RM.id || ids[0] || 'rentabilidade', r = REL.LISTA.find((x) => x[0] === id) || REL.LISTA[0];
+    const o = REL_ST.opc, S0 = S(), subs = (S0.sub || []).slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt', { numeric: true }));
+    const uniq = (xs) => [...new Set(xs.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'pt', { numeric: true }));
+    let reg = '';
+    const dims = REG_DIMS[id] || [];
+    if (dims.length && window.AGF) {
+      const F = window.AGF, y = perRM(), atvs = L('atv').filter((a) => C.inCamp(a.data, y, c));
+      const m = (k) => Object.fromEntries((S0[k] || []).map((x) => [x.id, x])), ix = { sub: m('sub'), zona: m('zona'), zonas: S0.zona || [], trab: m('trab'), maq: m('maq'), prod: m('prod'), ent: m('ent') };
+      reg = dims.map((k) => { const D = F.DIM[k], cont = {}; atvs.forEach((a) => D.de(a, ix).forEach((v) => { cont[v] = (cont[v] || 0) + 1; })); const vs = Object.keys(cont); if (!vs.length) return ''; return boxMs(D.t, 'reg', k, vs.map((v) => [v, D.nome ? D.nome(v, ix) : v]).sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'pt')), (o.reg || {})[k]); }).join('');
+    }
+    let rp = null; try { rp = relAtual(id, false, perRM()); } catch (e) { rp = null; }
+    const semS = new Set((o.sem || {})[id] || []);
+    const p = RM.per || { tipo: 'tudo' }, emInt = INTERV.some(([k]) => k === p.tipo);
+    const eq = (AGDR.equipaLista && AGDR.equipaLista()) || [];
+    const sec = (ab, chave, ic, tit, corpo) => '<section class="rm-s"><button type="button" class="rm-h" data-act="rm-sec" data-k="' + chave + '" aria-expanded="' + ab + '">' + (AGDR.ICON ? AGDR.ICON(ic, 26, 'duo') : '') + '<span>' + tit + '</span><i>' + (ab ? '⌃' : '⌄') + '</i></button>' + (ab ? '<div class="rm-c">' + corpo + '</div>' : '') + '</section>';
+    return '<header class="rm-top"><h2 id="rm-t">Requisitar relatório</h2><button type="button" class="x" data-act="rm-fechar" aria-label="Fechar">✕</button></header><div class="rm-corpo">'
+      + '<section class="rm-s"><div class="rm-h fixo">' + (AGDR.ICON ? AGDR.ICON('relatorios', 26, 'duo') : '') + '<span>Relatório</span></div><div class="rm-c rm-g2">'
+      + '<div class="lbl">Unidade de produção<b class="rm-up">' + esc(c.nome_exploracao || 'A minha exploração') + '</b></div>'
+      + '<label class="lbl">Versão *<select id="rm-ver">' + (ids.length ? '<optgroup label="' + esc(NOME_GRUPO[g] || 'Este menu') + '">' + ids.map((k) => { const x = REL.LISTA.find((z) => z[0] === k); return x ? '<option value="' + k + '"' + (k === id ? ' selected' : '') + '>' + esc(x[1]) + '</option>' : ''; }).join('') + '</optgroup>' : '') + '<optgroup label="Outros relatórios">' + outros.map((x) => '<option value="' + x[0] + '"' + (x[0] === id ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</optgroup></select><small class="mut">' + esc(r[2]) + '</small></label>'
+      + '<div class="lbl">Formato<div class="rm-fmt" role="radiogroup">' + [['pdf', 'PDF'], ['xlsx', 'Excel'], ['csv', 'CSV']].map(([k, t]) => '<button type="button" role="radio" aria-checked="' + (RM.fmt === k) + '" class="' + (RM.fmt === k ? 'on' : '') + '" data-act="rm-fmt" data-v="' + k + '">' + t + '</button>').join('') + '</div></div></div></section>'
+      + sec(RM.abF, 'abF', 'funil', 'Filtro', '<div class="rm-g3">' + boxMs('Subparcelas', 'loc', 'sub', subs.map((x) => [x.id, x.nome + (x.parcela ? ' (' + x.parcela + ')' : '')]), o.loc.sub) + boxMs('Zonas homogéneas', 'loc', 'zona', (S0.zona || []).map((z) => [z.id, z.nome]), o.loc.zona) + boxMs('Parcelas', 'loc', 'parcela', uniq(subs.map((x) => x.parcela)).map((v) => [v, v]), o.loc.parcela) + boxMs('Culturas', 'loc', 'cultura', uniq(subs.map((x) => x.cultura)).map((v) => [v, v]), o.loc.cultura) + reg + '</div>'
+        + '<div class="lbl" style="margin-top:12px">Data *<div class="rm-dt">' + PERS.map(([k, t]) => '<button type="button" class="' + (p.tipo === k ? 'on' : '') + '" data-act="rm-per" data-v="' + k + '">' + t + '</button>').join('') + '<select id="rm-int" aria-label="Intervalos configurados" class="' + (emInt ? 'on' : '') + '"><option value="">Intervalos configurados</option>' + INTERV.map(([k, t]) => '<option value="' + k + '"' + (p.tipo === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div>'
+        + (p.tipo === 'datas' ? '<div class="rm-g2" style="margin-top:8px"><label class="lbl">De<input type="date" id="rm-de" value="' + esc(p.de || '') + '"></label><label class="lbl">Até<input type="date" id="rm-ate" value="' + esc(p.ate || '') + '"></label></div>' : '')
+        + '<small class="mut">' + esc(C.titulo(perRM())) + (rp ? ' · ' + esc(rp.secoes.reduce((t, s) => t + (s.rows ? s.rows.length : 0), 0)) + ' linhas' : '') + '</small></div>')
+      + sec(RM.abFm, 'abFm', 'definicoes', 'Formatação', '<div class="rm-chk">' + caixa('apr', 'semKpis', '1', 'Indicadores no topo', !o.semKpis) + caixa('apr', 'semGraficos', '1', 'Gráficos', !o.semGraficos) + caixa('apr', 'semTotais', '1', 'Linhas de totais', !o.semTotais) + '</div>'
+        + (rp && (rp.secoesDisp || []).length > 1 ? '<div class="lbl" style="margin-top:10px">Secções<div class="rm-chk">' + rp.secoesDisp.map((t) => caixa('sec', id, t, t, !semS.has(t))).join('') + '</div></div>' : '')
+        + '<div class="rm-g2" style="margin-top:10px"><label class="lbl">Orientação do PDF<select data-relo="orientacao"><option value="">Automática</option><option value="p"' + (o.orientacao === 'p' ? ' selected' : '') + '>Vertical</option><option value="l"' + (o.orientacao === 'l' ? ' selected' : '') + '>Horizontal</option></select></label>'
+        + (/^(rentabilidade|custos)$/.test(id) ? '<label class="lbl">Custos sem subparcela<select data-relo="locGerais"><option value="">Parte proporcional à área</option><option value="nao"' + (o.locGerais === 'nao' ? ' selected' : '') + '>Não incluir</option></select></label>' : '') + '</div>')
+      + sec(RM.abP, 'abP', 'partilhar', 'Partilhar', (eq.length ? '<div class="lbl">Enviar para utilizadores<div class="subsel" data-rm="1">' + eq.filter((m) => m.email).map((m) => '<label><input type="checkbox" data-rmpara value="' + esc(m.email) + '"' + (RM.para.includes(m.email) ? ' checked' : '') + '> ' + esc(m.nome || m.email) + '</label>').join('') + '</div></div>' : '')
+        + '<label class="lbl">Outros destinatários (e-mail)<input id="rm-mail" type="email" multiple placeholder="nome@exemplo.pt, outro@exemplo.pt" value="' + esc(RM.mail || '') + '"></label><label class="lbl">Texto<textarea id="rm-txt" rows="3">' + esc(RM.texto) + '</textarea></label><small class="mut">E-mail prepara o ficheiro e abre o seu programa de e-mail com os destinatários e o texto; no telemóvel pode partilhar o ficheiro diretamente.</small>')
+      + '</div><footer class="rm-pe"><button type="button" class="b" data-act="rm-fechar">Cancelar</button><button type="button" class="b" data-act="rm-ver">Pré-visualizar</button><button type="button" class="b" data-act="rm-mail">E-mail</button><button type="button" class="b p" data-act="rm-pedir">' + (REL_ST.gerando ? 'A gerar…' : 'Requisitar') + '</button></footer>';
+  };
+  const desenharRM = () => { const w = document.querySelector('.rm-w'); if (!w) return; const sc = (w.querySelector('.rm-corpo') || {}).scrollTop || 0; w.querySelector('.rm').innerHTML = corpoRM(); const cp = w.querySelector('.rm-corpo'); if (cp) cp.scrollTop = sc; w.querySelectorAll('.subsel[data-rm]').forEach((b) => { if (AGDR.msel) AGDR.msel.montar(b); }); };
+  AG.relModal = (g) => {
+    document.querySelectorAll('.rm-w').forEach((x) => x.remove());
+    RM.g = g || ''; const ids = GRUPOS[RM.g] || []; if (!RM.id || !REL.LISTA.some((x) => x[0] === RM.id) || (ids.length && !ids.includes(RM.id) && RM.gAnt !== RM.g)) RM.id = ids[0] || 'rentabilidade'; RM.gAnt = RM.g;
+    if (!RM.per) { const y = AG.campanhaAtual(); RM.per = C.ePer(y) && (y.de || y.ate) ? { tipo: 'datas', de: y.de, ate: y.ate } : { tipo: '12m' }; }
+    const w = document.createElement('div'); w.className = 'rm-w'; w.innerHTML = '<div class="rm" role="dialog" aria-modal="true" aria-labelledby="rm-t"></div>'; document.body.appendChild(w); desenharRM();
+    w.addEventListener('mousedown', (e) => { if (e.target === w) w.remove(); });
+    const tecla = (e) => { if (e.key === 'Escape') { w.remove(); document.removeEventListener('keydown', tecla); } }; document.addEventListener('keydown', tecla);
+    setTimeout(() => { const s = w.querySelector('#rm-ver'); if (s) s.focus(); }, 30);
+  };
+  const destinatarios = () => [...new Set(RM.para.concat(String(RM.mail || '').split(/[,;\s]+/).filter((x) => /@/.test(x))))];
+  Object.assign(AG.ACTS, {
+    'rm-fechar': () => document.querySelectorAll('.rm-w').forEach((x) => x.remove()),
+    'rm-sec': (b) => { RM[b.dataset.k] = !RM[b.dataset.k]; desenharRM(); },
+    'rm-fmt': (b) => { RM.fmt = b.dataset.v; ls.set('rel_fmt', RM.fmt); desenharRM(); },
+    'rm-per': (b) => { const y = perRM(); RM.per = b.dataset.v === 'datas' ? { tipo: 'datas', de: y.de || C.addDays(hoje(), -30), ate: y.ate || hoje() } : { tipo: b.dataset.v }; desenharRM(); },
+    'rm-pedir': async () => { await gerarFicheiro(RM.id, RM.fmt, false, perRM()); desenharRM(); },
+    'rm-ver': async () => {
+      const jan = window.open('', '_blank');
+      try { const rp = relAtual(RM.id, false, perRM()); const [J, at] = await libsPdf(); const url = URL.createObjectURL(REL.pdf(rp, J, at).output('blob')); if (jan) jan.location.href = url; else await descarregar(REL.nomeFicheiro(rp, 'pdf'), await (await fetch(url)).blob()); setTimeout(() => URL.revokeObjectURL(url), 120000); } catch (e) { if (jan) jan.close(); toast('Não foi possível pré-visualizar: ' + (e.message || e)); }
+    },
+    'rm-mail': async () => {
+      const rp = relAtual(RM.id, false, perRM()), para = destinatarios();
+      const assunto = rp.titulo + ' · ' + (cfg().nome_exploracao || 'AgroDR'), corpo = (RM.texto ? RM.texto + '\n\n' : '') + rp.titulo + '\n' + rp.subtitulo;
+      const partilhou = await gerarFicheiro(RM.id, RM.fmt, true, perRM(), { title: assunto, text: corpo });
+      if (partilhou) return;
+      location.href = 'mailto:' + para.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent(corpo + '\n\n(O ficheiro foi descarregado: anexe-o a esta mensagem.)');
+    },
+  });
+  AG.ON.change.push((e) => {
+    if (!e.closest || !e.closest('.rm-w')) return false;
+    if (e.id === 'rm-ver') { RM.id = e.value; desenharRM(); return true; }
+    if (e.id === 'rm-int') { if (e.value) RM.per = { tipo: e.value }; desenharRM(); return true; }
+    if (e.id === 'rm-de' || e.id === 'rm-ate') { let de = (document.getElementById('rm-de') || {}).value || '', ate = (document.getElementById('rm-ate') || {}).value || ''; if (de && ate && de > ate) [de, ate] = [ate, de]; RM.per = { tipo: 'datas', de, ate }; desenharRM(); return true; }
+    if (e.dataset && e.dataset.rmpara !== undefined) { const s = new Set(RM.para); if (e.checked) s.add(e.value); else s.delete(e.value); RM.para = [...s]; return true; }
+    if (e.id === 'rm-mail') { RM.mail = e.value; return true; }
+    if (e.id === 'rm-txt') { RM.texto = e.value; return true; }
+    return false;
+  });
+  AG.ON.input.push((e) => { if (e.id === 'rm-txt') { RM.texto = e.value; return true; } if (e.id === 'rm-mail') { RM.mail = e.value; return true; } return false; });
   // Atalhos de relatórios no ecrã «Importar e cópias».
   const dadosBase = RENDER.dados;
   RENDER.dados = (c, h, al) => { const o = dadosBase(c, h, al); o.h = '<section class="card"><h2>Relatórios em PDF e Excel</h2><p class="mut">Caderno de campo, lucros e prejuízos, custos, colheitas, vendas, stock, nutrientes, fitossanidade, rega, mão de obra e máquinas.</p><a class="b p" href="#relatorios" style="display:inline-flex;align-items:center">Abrir relatórios</a></section>' + o.h; o.t = 'Importar e cópias'; return o; };

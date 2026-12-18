@@ -83,7 +83,7 @@
       + (!semBarra && g ? '<a href="#ficheiros" data-act="tool-anx" data-g="' + g + '"><span class="tic">' + I('ficheiros', 20, 'duo') + '</span>Anexos</a>' : '');
     RELAB = false;
   };
-  AG.ACTS['tool-relm'] = (b) => { const w = b.parentElement, p = w.querySelector('.relpop'); if (p) { p.remove(); b.setAttribute('aria-expanded', 'false'); return; } w.insertAdjacentHTML('beforeend', AG.relCaixa(secDe(location.hash.slice(1).split(/[?&]/)[0] || 'painel'))); b.setAttribute('aria-expanded', 'true'); };
+  AG.ACTS['tool-relm'] = () => { AG.relModal(secDe(location.hash.slice(1).split(/[?&]/)[0] || 'painel')); };
   document.addEventListener('click', (e) => { if (!e.target.closest('.relw')) document.querySelectorAll('.relpop').forEach((x) => x.remove()); });
   AG.ACTS['tool-anx'] = (b, ev) => { ev.preventDefault(); FIL.g = b.dataset.g || ''; FIL.sec = ''; if (location.hash !== '#ficheiros') location.hash = 'ficheiros'; else render(); };
 
