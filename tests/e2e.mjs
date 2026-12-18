@@ -49,10 +49,12 @@ try {
   console.log('Página: ' + base);
   await page.goto(base);
   await page.waitForSelector('#vtitle');
-  ok((await txt('#vtitle')).includes('Bem-vindo'), 'abre vazia com a página de boas-vindas');
-
-  await page.getByRole('button', { name: 'Experimentar com dados de exemplo' }).click();
-  await page.waitForFunction(() => document.querySelector('#vtitle').textContent.includes('Painel'));
+  await page.waitForFunction(() => document.body.classList.contains('portao'), null, { timeout: 15000 }).catch(() => {});
+  ok((await txt('#vtitle')).includes('Bem-vindo') && (await page.locator('#fcentrar').count()) === 1 && (await page.locator('#side:visible').count()) === 0, 'sem sessão abre a página de entrada (entrar, criar conta), sem os menus');
+  ok((await page.locator('.ent-f').count()) >= 6 && (await page.locator('a[href="apresentacao.html"]').count()) >= 1, 'a entrada apresenta o AgroDR e liga à página de apresentação');
+  await Promise.all([page.waitForURL(/demo=1/), page.getByRole('button', { name: 'Ver a demonstração' }).click()]);
+  await page.waitForFunction(() => { const t = document.querySelector('#vtitle'); return t && t.textContent.includes('Painel') && window.AG && AG.L('sub').length >= 4 && AG.L('atv').length >= 10; }, null, { timeout: 20000 });
+  ok(/Demonstração/.test(await txt('#banner')), 'a demonstração abre com dados de exemplo e avisa que é uma demonstração');
   const hero = await txt('.hero .big');
   ok(/28\s?\d{3}/.test(hero.replace(/ | /g, ' ')), 'painel mostra o resultado da exploração de exemplo (' + hero + ')');
   ok((await page.locator('.al').count()) >= 3, 'painel mostra alertas automáticos');
@@ -336,8 +338,7 @@ try {
     };
     await ctx3.route(/https:\/\/(api|archive-api)\.open-meteo\.com\/.*/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(/archive-api/.test(route.request().url()) ? { hourly: { time: [] }, daily: { time: [] } } : tempo()) }));
     const p4 = await ctx3.newPage(); p4.on('pageerror', (e) => erros.push('erro na página (menus novos): ' + e.message));
-    await p4.goto(base); await p4.waitForSelector('#vtitle');
-    await p4.getByRole('button', { name: 'Experimentar com dados de exemplo' }).click(); await p4.waitForTimeout(800);
+    await p4.goto(base + '?demo=1'); await p4.waitForSelector('#vtitle'); await p4.waitForFunction(() => window.AG && AG.L('sub').length > 0, null, { timeout: 20000 }); await p4.waitForTimeout(500);
     await p4.evaluate(async () => { const g = AG.ST.data.cfg.get('geral') || { id: 'geral' }; await AG.gravar('cfg', { ...g, id: 'geral', lat: 39.3, lon: -9.04 }); const d0 = C.addDays(AG.hoje(), -20); await AG.gravar('atv', { tipo: 'observacao', data: d0, subs: [AG.L('sub')[0].id], armadilhas: [{ armadilha: 'Delta 1', tipo: 'Leitura', praga: 'Bichado', leitura: 7 }, { armadilha: 'Delta 2', tipo: 'Leitura', praga: 'Bichado', leitura: 2 }] }); });
     const irp = async (h2) => { await p4.evaluate((x) => { location.hash = x; }, h2); await p4.waitForTimeout(700); };
     await irp('#bioclima'); await p4.waitForSelector('svg.graf', { timeout: 10000 });
@@ -478,6 +479,15 @@ try {
 
   await ir('#definicoes');
   ok((await page.locator('#github').count()) === 1, 'mostra a sincronização com o GitHub');
+
+  // Página de apresentação para futuros operadores
+  {
+    const pa = await ctx.newPage(); pa.on('pageerror', (e) => erros.push('erro na apresentação: ' + e.message));
+    await pa.goto(base + 'apresentacao.html'); await pa.waitForTimeout(300);
+    ok((await pa.locator('h1').count()) === 1 && (await pa.locator('.ic svg').count()) >= 9 && (await pa.locator('a[href="index.html#conta"]').count()) >= 2 && (await pa.locator('#funcionalidades, #como, #seguranca, #perguntas').count()) === 4, 'a página de apresentação mostra funcionalidades, como começar, segurança e perguntas, com ligações para entrar e criar conta');
+    await pa.setViewportSize({ width: 390, height: 844 }); ok((await pa.evaluate(() => document.documentElement.scrollWidth)) <= 391, 'a apresentação cabe no telemóvel');
+    await pa.close();
+  }
 
   // Filtros de pesquisa nas listas
   {

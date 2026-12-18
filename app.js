@@ -27,9 +27,12 @@
   // sem tocar nos registos deste dispositivo, e cada alteração vai direta para a conta do utilizador.
   const APOIO = (() => { const m = /[?&]apoio=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:&|$)/i.exec(location.search); return m ? { exp: m[1].toLowerCase() } : null; })();
   const ISOLADO = /^(tomb|sb_sujos|sb_stat|sb_desde_.*|gh|ghstat|local|camp)$/;
-  const lsK = (k) => 'ag:' + (APOIO && ISOLADO.test(k) ? 'apoio_' + APOIO.exp + '_' + k : k);
+  // Demonstração (?demo=1): dados de exemplo à parte, sem conta e sem base de dados; não toca nos registos deste dispositivo.
+  const DEMO = !APOIO && (/[?&]demo=1(?:&|$)/.test(location.search) || (() => { try { return sessionStorage.getItem('ag:demo') === '1'; } catch (e) { return false; } })());
+  if (DEMO) { try { sessionStorage.setItem('ag:demo', '1'); } catch (e) {} }
+  const lsK = (k) => 'ag:' + (DEMO ? 'demo_' + k : APOIO && ISOLADO.test(k) ? 'apoio_' + APOIO.exp + '_' + k : k);
   const ls = { get(k) { try { return JSON.parse(localStorage.getItem(lsK(k))); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(lsK(k), JSON.stringify(v)); } catch (e) {} } };
-  const IDB_LOCAL = APOIO ? 'apoio:' + APOIO.exp : 'local';
+  const IDB_LOCAL = APOIO ? 'apoio:' + APOIO.exp : DEMO ? 'demo' : 'local';
   // Datas mostradas: por omissão as das Definições (normalmente todos os registos); o operador escolhe outras quando quiser.
   let PER = (() => { try { return JSON.parse(sessionStorage.getItem('ag:periodo')) || null; } catch (e) { return null; } })();
   const guardaPer = () => { try { sessionStorage.setItem('ag:periodo', JSON.stringify(PER)); } catch (e) {} };
@@ -53,6 +56,7 @@
     }));
     return n;
   }
+  async function carregarExemplo() { const ex = C.exemplo(hoje()); let n = 0; for (const [k, arr] of Object.entries(ex)) for (const o of arr) { await gravar(k, o); n++; } toast(n + ' registos de exemplo carregados.'); }
   async function iniciar() {
     render();
     let db = null;
@@ -83,6 +87,7 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && tGuardar) { clearTimeout(tGuardar); tGuardar = null; const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); IDB.set(IDB_LOCAL, o).catch(() => {}); } });
     COLS.forEach((c) => { ST.data[c] = new Map(Object.entries(saved[c] || {})); });
     if (limparOrigem()) setTimeout(() => guardarLocal(), 800);
+    if (DEMO && !L('sub').length) setTimeout(async () => { await carregarExemplo(); render(); }, 0);
     ST.tomb = ls.get('tomb') || {};
     render();
     const g = ls.get('gh');
@@ -202,10 +207,14 @@
     const b = $('#banner');
     const gh = ls.get('gh') || {}, gs = ls.get('ghstat');
     const bd = ls.get('sb_sess') && (ls.get('sb_conf') || {}).exp;
-    b.innerHTML = APOIO ? '<div class="banner apoio"><b>Modo de apoio</b> · está a ver e a editar a exploração «' + esc(APOIO.nome || 'do utilizador') + '»' + (APOIO.dono ? ' de ' + esc(APOIO.dono) : '') + '. As alterações gravam-se diretamente na conta do utilizador e ficam registadas. <a href="' + esc(location.pathname) + '#admin" data-act="apoio-sair">Sair do modo de apoio</a></div>' + (APOIO.erro ? '<div class="banner">' + esc(APOIO.erro) + '</div>' : '') : ST.mode === 'local' && bd ? '' : ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Os registos ficam guardados só neste dispositivo. Para os guardar na base de dados e os ter no telemóvel e no computador, entre ou crie a sua conta em <a href="#conta">A minha conta</a>.</div>')
+    b.innerHTML = APOIO ? '<div class="banner apoio"><b>Modo de apoio</b> · está a ver e a editar a exploração «' + esc(APOIO.nome || 'do utilizador') + '»' + (APOIO.dono ? ' de ' + esc(APOIO.dono) : '') + '. As alterações gravam-se diretamente na conta do utilizador e ficam registadas. <a href="' + esc(location.pathname) + '#admin" data-act="apoio-sair">Sair do modo de apoio</a></div>' + (APOIO.erro ? '<div class="banner">' + esc(APOIO.erro) + '</div>' : '') : DEMO ? '<div class="banner"><b>Demonstração</b> · dados de exemplo, só neste separador e sem conta. <a href="#" data-act="demo-sair">Sair da demonstração e entrar ou criar a sua conta</a></div>' : ST.mode === 'local' && bd ? '' : ST.mode === 'local' && ls.get('sb_sess') ? (window.AG && AG.bdEstado && AG.bdEstado() === 'escolher' ? '<div class="banner">A sua conta tem várias explorações: escolha a que quer usar neste dispositivo em <a href="#conta">A minha conta › Equipa</a>.</div>' : window.AG && AG.bdEstado && AG.bdEstado() === 'erro' ? '<div class="banner">Não foi possível preparar a exploração na base de dados. Tente de novo em <a href="#conta">A minha conta › Equipa</a>.</div>' : '<div class="banner">A preparar a sua exploração na base de dados…</div>') : ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Os registos ficam guardados só neste dispositivo. Para os guardar na base de dados e os ter no telemóvel e no computador, entre ou crie a sua conta em <a href="#conta">A minha conta</a>.</div>')
       : ST.mode === 'lento' ? '<div class="banner">A base de dados ainda não respondeu. Os dados podem estar incompletos.</div>'
       : ST.mode === 'erro' ? '<div class="banner">Perdeu-se a ligação à base de dados (' + esc(ST.erro) + '). Recarregue a página mais tarde.</div>' : '';
-    const v = vista();
+    // Sem sessão iniciada, o AgroDR abre na página de entrada (apresentação, entrar, criar conta e demonstração).
+    const portao = !APOIO && !DEMO && !CLAUDE && !ls.get('sb_sess') && !!RENDER.entrada;
+    document.body.classList.toggle('portao', portao); document.body.classList.toggle('demo', DEMO);
+    if (portao) b.innerHTML = '';
+    const v = portao ? 'entrada' : vista();
     const R = RENDER[v];
     const out = R(c, h, al);
     $('#vtitle').textContent = out.t;
@@ -250,7 +259,7 @@
       return '<tr><td class="d">' + esc(a.data) + '</td><td>' + esc(C.TIPOS[a.tipo] || a.tipo) + '</td><td>' + subsTags(a.subs) + '</td><td>' + det + (a.notas ? '<div class="mut" style="font-size:13px">' + esc(a.notas) + '</div>' : '') + '</td><td class="n">' + (k.total ? eur2(k.total) : '—') + '</td>' + (acoes ? '<td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Editar</button> <button class="b s" data-act="dup-atv" data-id="' + esc(a.id) + '">Duplicar</button></td>' : '') + '</tr>';
     }).join('') + '</tbody></table></div>';
   }
-  const DATV = ['parcela', 'sub', 'zona', 'cultura', 'variedade', 'operacao', 'trab', 'maq', 'prod', 'sa', 'estado', 'resp', 'exportavel'];
+  const DATV = ['parcela', 'sub', 'zona', 'cultura', 'variedade', 'operacao', 'trab', 'maquina', 'alfaia', 'prod', 'sa', 'estado', 'resp', 'exportavel', 'origem'];
   RENDER.atividades = (c) => {
     const y = campanhaAtual();
     let rows = L('atv').filter((a) => C.inCamp(a.data, y, c));
@@ -538,7 +547,9 @@
     if (act === 'al-tarefa') { abrirForm('tarefa', { titulo: b.dataset.t, data: hoje() }); return; }
     if (act === 'manut') { const m = ST.data.maq.get(id); if (!m) return; const usadas = N(m.horas_base) + L('atv').reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0); await gravar('maq', { ...m, ultima_manut_h: Math.round(usadas) }); toast('Manutenção registada às ' + Math.round(usadas) + ' h.'); return; }
     if (act === 'meteo') { await pedirMeteo(b); return; }
-    if (act === 'exemplo') { const ex = C.exemplo(hoje()); let n = 0; for (const [k, arr] of Object.entries(ex)) for (const o of arr) { await gravar(k, o); n++; } toast(n + ' registos de exemplo carregados.'); location.hash = '#painel'; render(); return; }
+    if (act === 'exemplo') { await carregarExemplo(); location.hash = '#painel'; render(); return; }
+    if (act === 'demo-entrar') { try { sessionStorage.setItem('ag:demo', '1'); } catch (x) {} location.href = location.pathname + '?demo=1#painel'; return; }
+    if (act === 'demo-sair') { try { sessionStorage.removeItem('ag:demo'); } catch (x) {} location.href = location.pathname + '#conta'; return; }
     if (act === 'apagar-exemplo') { let n = 0; for (const c of COLS) for (const o of L(c)) if (o.fonte === 'Exemplo') { ST.data[c].delete(o.id); if (ST.db) { try { await ST.db.doc(c + '/' + o.id).delete(); } catch (e) {} } else { ST.tomb[c] = ST.tomb[c] || {}; ST.tomb[c][o.id] = new Date().toISOString(); } n++; } if (!ST.db) { ls.set('tomb', ST.tomb); guardarLocal(); autoSync(); } toast(n + ' registos de exemplo apagados.'); render(); return; }
     if (act === 'gh-sync') { await sincronizar(false); return; }
     if (act === 'importar') { await correrImport(); return; }
@@ -726,6 +737,6 @@
     } else for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { await gravar(k, o); I.n++; await new Promise((r) => setTimeout(r, 40)); } }
     I.estado = 'feito'; render(); toast('Importação concluída: ' + I.n + ' registos.');
   }
-  const AG = (window.AG = { APOIO, importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
+  const AG = (window.AG = { APOIO, DEMO, importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
   iniciar();
 }

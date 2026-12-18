@@ -26,7 +26,7 @@
   // Dimensões: t = título, de(o, ix) = valores do registo, nome(v, ix) = texto da opção.
   F.DIM = {
     parcela: { t: 'Parcela', de: (o, ix) => uniq(subsDe(o).map((s) => (ix.sub[s] || {}).parcela)) },
-    sub: { t: 'Subparcela', de: (o) => subsDe(o), nome: nomeDe('sub') },
+    sub: { t: 'Subparcela', de: (o) => { const ss = subsDe(o); return ss.length ? ss : o.area_ha !== undefined ? [] : ['__sem']; }, nome: (v, ix) => (v === '__sem' ? 'Não alocado a subparcelas' : ((ix.sub[v] || {}).nome || 'Subparcela apagada')) },
     zona: { t: 'Zona homogénea', de: (o, ix) => { const ss = subsDe(o); return ix.zonas.filter((z) => (z.subs || []).some((s) => ss.includes(s))).map((z) => z.id); }, nome: nomeDe('zona') },
     cultura: { t: 'Cultura', de: (o, ix) => uniq(subsDe(o).map((s) => (ix.sub[s] || {}).cultura).concat(o.cultura ? [o.cultura] : [])) },
     variedade: { t: 'Variedade', de: (o, ix) => uniq(subsDe(o).map((s) => (ix.sub[s] || {}).variedade).concat(o.variedade ? [o.variedade] : [])) },
@@ -34,6 +34,9 @@
     operacao: { t: 'Operação', de: (o) => uniq([o.operacao]) },
     trab: { t: 'Trabalhador', de: (o) => uniq((o.trab || []).map((l) => l.t)), nome: nomeDe('trab') },
     maq: { t: 'Máquina ou alfaia', de: (o) => uniq((o.maq || []).map((l) => l.m)), nome: nomeDe('maq') },
+    maquina: { t: 'Maquinaria', de: (o, ix) => uniq((o.maq || []).map((l) => l.m).filter((m) => /trator|veículo|veiculo|máquina|maquina|carrinha/i.test((ix.maq[m] || {}).tipo || ''))), nome: nomeDe('maq') },
+    alfaia: { t: 'Alfaias', de: (o, ix) => uniq((o.maq || []).map((l) => l.m).filter((m) => !/trator|veículo|veiculo|máquina|maquina|carrinha/i.test((ix.maq[m] || {}).tipo || ''))), nome: nomeDe('maq') },
+    origem: { t: 'Mostrar', de: (o) => (o.tipo ? [o.rec || o.rec_num ? 'Recomendações aplicadas' : 'Registos'] : []) },
     prod: { t: 'Produto', de: (o) => uniq((o.prods || []).map((l) => l.p).concat(o.prod ? [o.prod] : []).concat((o.linhas || []).map((l) => l.prod || l.produto))), nome: nomeDe('prod') },
     sa: { t: 'Substância ativa', de: (o, ix) => uniq((o.prods || []).concat(o.prod ? [{ p: o.prod }] : []).flatMap((l) => String((ix.prod[l.p] || {}).sa || '').split(/[,;+]/).map((x) => x.trim()))) },
     tipoProd: { t: 'Tipo de produto', de: (o, ix) => uniq([(o.p || ix.prod[o.prod] || o).tipo]) },

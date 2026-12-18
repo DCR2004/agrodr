@@ -1,6 +1,6 @@
 // AgroGestor — funciona sem rede: guarda a aplicação em cache e usa a rede quando há.
-const VERSAO = 'agrodr-v14';
-const FICHEIROS = ['./', './index.html', './config.js', './agrodr-ui.js', './agrodr.js', './agrodr-prod.js', './agrodr-rega.js', './agrodr-form.js', './agrodr-cat.js', './agrodr-docs.js', './agrodr-contas.js', './agrodr-admin.js', './agrodr-mais.js', './agrodr-filtros.js', './agrodr-modelos.js', './agrodr-fatura.js', './agrodr-wc.js', './vendor/leaflet/leaflet.css', './calc.js', './sifito-core.js', './xlsx-lite.js', './relatorios.js', './db-supabase.js', './app.js', './modulos.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const VERSAO = 'agrodr-v15';
+const FICHEIROS = ['./', './index.html', './apresentacao.html', './config.js', './agrodr-ui.js', './agrodr.js', './agrodr-prod.js', './agrodr-rega.js', './agrodr-form.js', './agrodr-cat.js', './agrodr-docs.js', './agrodr-contas.js', './agrodr-admin.js', './agrodr-mais.js', './agrodr-filtros.js', './agrodr-modelos.js', './agrodr-fatura.js', './agrodr-wc.js', './vendor/leaflet/leaflet.css', './calc.js', './sifito-core.js', './xlsx-lite.js', './relatorios.js', './db-supabase.js', './app.js', './modulos.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(FICHEIROS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSAO).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

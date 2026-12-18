@@ -270,7 +270,7 @@
   // Base de dados PostgreSQL (Supabase).
   const BD = { conf: null, cli: null, exps: null, membros: null, estado: '', erro: '', sujos: new Set(ls.get('sb_sujos') || []), a: false };
   const bdConf = () => { const l = ls.get('sb_conf') || {}; const sb = CONF.supabase || {}; return { url: l.url || sb.url || '', chave: l.chave || sb.chave || '', exp: AG.APOIO ? AG.APOIO.exp : l.exp || '' }; };
-  const cli = () => { const c = bdConf(); if (!c.url || !c.chave) return null; if (!BD.cli || BD.cli._u !== c.url + c.chave) { BD.cli = SB.criar({ url: c.url, chave: c.chave, guarda: { ler: () => ls.get('sb_sess'), gravar: (s) => ls.set('sb_sess', s) } }); BD.cli._u = c.url + c.chave; } return BD.cli; };
+  const cli = () => { if (AG.DEMO) return null; const c = bdConf(); if (!c.url || !c.chave) return null; if (!BD.cli || BD.cli._u !== c.url + c.chave) { BD.cli = SB.criar({ url: c.url, chave: c.chave, guarda: { ler: () => ls.get('sb_sess'), gravar: (s) => ls.set('sb_sess', s) } }); BD.cli._u = c.url + c.chave; } return BD.cli; };
   const guardaSujos = () => ls.set('sb_sujos', [...BD.sujos]);
   AG.HOOK.gravou.push((col, id) => { if (AG.ST.db) return; BD.sujos.add(col + '|' + id); guardaSujos(); const c = bdConf(); if (c.exp && ls.get('sb_sess')) { clearTimeout(BD.t); BD.t = setTimeout(() => bdSync(true), 3000); } });
   async function bdSync(silencioso) {
@@ -296,6 +296,23 @@
   }
   AG.bdSync = bdSync;
   AG.bdCli = cli; AG.bdConf = bdConf;
+  // Depois de entrar: se a conta ainda não tem exploração escolhida neste dispositivo, escolhe a única que tem
+  // ou cria uma e envia os registos deste dispositivo. Com várias, pede para escolher em «A minha conta › Equipa».
+  BD.auto = '';
+  AG.bdAuto = async () => {
+    const k = cli(); if (!k || !k.sessao || AG.APOIO || AG.DEMO || bdConf().exp || BD.auto === 'a') return;
+    BD.auto = 'a'; render();
+    try {
+      const xs = await k.exploracoes(); BD.exps = xs;
+      let exp = null;
+      if (xs.length === 1) exp = xs[0];
+      else if (!xs.length) { const c = AG.cfg(), p = (window.AGDR && AGDR.contaPerfil && AGDR.contaPerfil()) || {}; const nome = c.nome_exploracao || p.empresa || ('Exploração de ' + ([p.nome, p.apelido].filter(Boolean).join(' ') || (k.sessao.user || {}).email || 'nova')); exp = await k.criarExploracao(nome); toast('Criada a exploração «' + exp.nome + '». A enviar os registos deste dispositivo…'); }
+      if (exp) { const conf = ls.get('sb_conf') || {}; ls.set('sb_conf', { ...conf, url: bdConf().url, chave: bdConf().chave, exp: exp.id }); AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, id) => BD.sujos.add(col + '|' + id))); guardaSujos(); BD.auto = 'feito'; await bdSync(false); }
+      else BD.auto = 'escolher';
+    } catch (e) { BD.auto = 'erro'; BD.erro = e.message; }
+    render();
+  };
+  AG.bdEstado = () => BD.auto;
   async function bdExps() { const k = cli(); if (!k || !k.sessao) return; try { BD.exps = await k.exploracoes(); const c = bdConf(); if (c.exp) BD.membros = await k.membros(c.exp); } catch (e) { BD.erro = e.message; BD.exps = []; } render(); }
   function cardBD() {
     if (AG.ST.db) return '';

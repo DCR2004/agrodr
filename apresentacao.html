@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgroDR · gestão da exploração agrícola</title>
+<meta name="description" content="AgroDR: caderno de campo, fitossanidade com o SIFITO, rega, clima e riscos, custos, faturas lidas sozinhas e relatórios, no telemóvel e no computador.">
+<meta name="theme-color" content="#37a864">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--g:#37a864;--g2:#2c8f53;--g3:#e7f5ec;--ink:#444;--mut:#6f7671;--line:#e3e6e3;--fundo:#f4f6f4}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 "Open Sans","Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--ink);background:#fff}
+a{color:var(--g2)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 18px}
+header{position:sticky;top:0;z-index:5;background:var(--g);color:#fff}
+header .wrap{display:flex;align-items:center;gap:18px;min-height:60px}
+.marca{display:flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-size:20px}.marca b{font-weight:700}
+header nav{display:flex;gap:16px;margin-left:auto;flex-wrap:wrap}header nav a{color:#fff;text-decoration:none;font-size:15px;opacity:.95}
+.bt{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--g2);background:#fff;color:var(--g2);text-decoration:none;font-weight:600;font-size:15px}
+.bt.p{background:var(--g2);color:#fff}.bt.w{background:#fff;color:var(--g2);border-color:#fff}.bt.o{background:transparent;color:#fff;border-color:#fff}
+.hero{background:linear-gradient(135deg,var(--g) 0%,var(--g2) 100%);color:#fff;padding:56px 0 64px}
+.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:30px;align-items:center}
+.hero h1{font-size:40px;line-height:1.15;margin:0 0 14px;font-weight:600}.hero p{font-size:18px;margin:0 0 22px;opacity:.95}
+.acoes{display:flex;gap:10px;flex-wrap:wrap}
+.ecra{background:#fff;color:var(--ink);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.18);padding:16px}
+.ecra .barra{height:10px;border-radius:5px;background:var(--g3);margin:8px 0}.ecra .barra i{display:block;height:100%;border-radius:5px;background:var(--g)}
+.ecra .kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.ecra .kp div{background:var(--fundo);border-radius:8px;padding:8px;font-size:12px}.ecra .kp b{display:block;font-size:18px;color:var(--g2)}
+section{padding:56px 0}section.cinza{background:var(--fundo)}
+h2{font-size:28px;margin:0 0 8px;font-weight:600;color:#333}.sub{color:var(--mut);margin:0 0 26px;font-size:17px}
+.grelha{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px}
+.card h3{margin:10px 0 6px;font-size:18px;color:#333}.card p{margin:0;font-size:15px;color:#555}.card ul{margin:8px 0 0;padding-left:18px;font-size:14px;color:#555}
+.ic{width:44px;height:44px;border-radius:10px;background:var(--g3);display:grid;place-items:center;color:var(--g2)}
+.passos{counter-reset:p;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.passos .card::before{counter-increment:p;content:counter(p);display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--g);color:#fff;font-weight:700}
+details{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin-bottom:10px}summary{cursor:pointer;font-weight:600;color:#333}
+footer{background:#2f3a33;color:#cfd8d2;padding:28px 0;font-size:14px}footer a{color:#fff}
+@media (max-width:820px){.hero .wrap{grid-template-columns:1fr}.hero h1{font-size:30px}header nav{display:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="marca" href="apresentacao.html"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#fff"/><path d="M9 22c0-8 5-13 14-13-0 9-5 14-14 13z" fill="#37a864"/><path d="M9 22l8-8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M7 25h18" stroke="#2b7a4b" stroke-width="2" stroke-linecap="round"/></svg><span>Agro<b>DR</b></span></a>
+  <nav aria-label="Secções"><a href="#funcionalidades">Funcionalidades</a><a href="#como">Como começar</a><a href="#seguranca">Segurança</a><a href="#perguntas">Perguntas</a></nav>
+  <a class="bt o" href="index.html#conta">Entrar</a>
+</div></header>
+
+<div class="hero"><div class="wrap">
+  <div>
+    <h1>Toda a exploração agrícola num só sítio</h1>
+    <p>O AgroDR junta o caderno de campo, a fitossanidade com o catálogo oficial SIFITO, a rega, o clima, os custos, as faturas e os relatórios. Funciona no telemóvel Android e no computador, mesmo sem rede no campo.</p>
+    <div class="acoes"><a class="bt w" href="index.html#conta">Criar conta grátis</a><a class="bt o" href="index.html?demo=1#painel">Ver a demonstração</a></div>
+  </div>
+  <div class="ecra" aria-hidden="true">
+    <b>Painel da exploração</b><div class="mut" style="font-size:13px;color:#777">Ameixas · Pêras Rocha · Vinha</div>
+    <div class="kp"><div><b>+28 349 €</b>resultado</div><div><b>199 t</b>colhidas</div><div><b>122 kg/h</b>por pessoa</div></div>
+    <div style="font-size:13px;margin-top:12px">Custos por subparcela</div>
+    <div class="barra"><i style="width:82%"></i></div><div class="barra"><i style="width:56%"></i></div><div class="barra"><i style="width:34%"></i></div>
+  </div>
+</div></div>
+
+<section id="funcionalidades"><div class="wrap">
+  <h2>O que o AgroDR faz</h2>
+  <p class="sub">Os mesmos menus que já conhece numa ferramenta de gestão agrícola, mais simples de usar.</p>
+  <div class="grelha">
+    <div class="card"><div class="ic" data-ic="atividades"></div><h3>Caderno de campo</h3><p>Pulverizações, fertilizações, regas, colheitas, análises e operações culturais, com pessoas, máquinas, produtos e anexos.</p><ul><li>Custo de cada registo calculado sozinho</li><li>Guardar e duplicar, desfazer</li><li>Painel, mapa e Gantt das atividades</li></ul></div>
+    <div class="card"><div class="ic" data-ic="fitossanidade"></div><h3>Fitossanidade</h3><p>Todos os produtos autorizados pela DGAV (SIFITO), com doses, intervalos de segurança, número de aplicações e prazos de venda e de utilização.</p><ul><li>Avisos quando passa o autorizado</li><li>«Pode colher hoje?» por subparcela</li><li>Armadilhas e recomendações técnicas</li></ul></div>
+    <div class="card"><div class="ic" data-ic="rega"></div><h3>Rega e fertirrega</h3><p>Setores com caudal, plano de rega, balanço hídrico pelo método FAO-56 e ligação segura ao RegaDR e aos programadores Agrónic.</p></div>
+    <div class="card"><div class="ic" data-ic="clima"></div><h3>Clima e riscos</h3><p>Previsão, janelas de pulverização, horas de frio, unidades de Utah, graus-dia e riscos de pedrado, míldio, oídio, bichado, geada e escaldão.</p></div>
+    <div class="card"><div class="ic" data-ic="custos"></div><h3>Custos e rentabilidade</h3><p>Distribuição de custos por subparcela, entidade, trabalhador, equipamento, produto e operação, vendas, stock e resultado de cada parcela.</p></div>
+    <div class="card"><div class="ic" data-ic="fatura"></div><h3>Faturas lidas sozinhas</h3><p>Fotografe a fatura ou envie o PDF: o AgroDR lê o código QR e o texto e preenche fornecedor, NIF, produtos, IVA e totais.</p></div>
+    <div class="card"><div class="ic" data-ic="relatorios"></div><h3>Relatórios</h3><p>Caderno de campo, fitossanidade, fertilização, custos de produção, inventário e mais, em PDF e Excel, com filtros de datas, parcelas, subparcelas e zonas homogéneas.</p></div>
+    <div class="card"><div class="ic" data-ic="maodeobra"></div><h3>Equipa e administração</h3><p>Várias pessoas por exploração (dono, editor, leitor), perfis com os dados de cada um e um administrador para dar apoio.</p></div>
+    <div class="card"><div class="ic" data-ic="mapa"></div><h3>Mapas e satélite</h3><p>Parcelas no mapa com a última atividade e o índice de vegetação (NDVI) do Sentinel-2 em cada parcela.</p></div>
+  </div>
+</div></section>
+
+<section class="cinza" id="como"><div class="wrap">
+  <h2>Como começar</h2>
+  <p class="sub">Em poucos minutos fica com a exploração pronta.</p>
+  <div class="passos">
+    <div class="card"><h3>Crie a sua conta</h3><p>Nome, e-mail e palavra-passe. Confirme o e-mail na ligação que lhe enviamos.</p></div>
+    <div class="card"><h3>Desenhe a exploração</h3><p>Parcelas, subparcelas, zonas homogéneas, culturas e variedades, ou importe os dados que já tem noutro sistema.</p></div>
+    <div class="card"><h3>Registe no campo</h3><p>No telemóvel, mesmo sem rede: o AgroDR envia os registos quando voltar a ter ligação.</p></div>
+  </div>
+  <p style="margin-top:22px"><a class="bt p" href="index.html#conta">Criar conta grátis</a> <a class="bt" href="index.html?demo=1#painel">Experimentar com dados de exemplo</a></p>
+</div></section>
+
+<section id="seguranca"><div class="wrap">
+  <h2>Os seus dados, protegidos</h2>
+  <div class="grelha">
+    <div class="card"><h3>Só vê quem deve</h3><p>Cada exploração tem regras de acesso na base de dados: só os membros a que deu acesso a podem ver ou alterar.</p></div>
+    <div class="card"><h3>Palavras-passe fortes</h3><p>Palavras-passe com letras e números, sessões que terminam e possibilidade de sair de todos os dispositivos.</p></div>
+    <div class="card"><h3>Seus para sempre</h3><p>Exporte tudo em Excel ou numa cópia de segurança, e apague a conta quando quiser, como prevê o RGPD.</p></div>
+  </div>
+</div></section>
+
+<section class="cinza" id="perguntas"><div class="wrap">
+  <h2>Perguntas frequentes</h2>
+  <details><summary>Preciso de instalar alguma coisa?</summary><p>Não. Abra o AgroDR no navegador; no telemóvel Android pode «Adicionar ao ecrã principal» e fica como uma aplicação.</p></details>
+  <details><summary>Funciona sem rede no campo?</summary><p>Sim. Os registos ficam no telemóvel e seguem para a base de dados quando houver ligação.</p></details>
+  <details><summary>Posso trazer os dados que já tenho?</summary><p>Sim. Em Definições › Importar e cópias importa a extração de outro sistema de gestão agrícola, com configurações, registos e anexos.</p></details>
+  <details><summary>Os produtos fitofarmacêuticos estão atualizados?</summary><p>O catálogo SIFITO da DGAV é atualizado automaticamente e todos os produtos ficam disponíveis nos registos.</p></details>
+</div></section>
+
+<footer><div class="wrap">AgroDR · gestão da exploração agrícola · <a href="index.html#conta">Entrar</a> · <a href="index.html#conta">Criar conta</a></div></footer>
+<script src="agrodr-ui.js"></script>
+<script>document.querySelectorAll('[data-ic]').forEach((e) => { if (window.AGDR && AGDR.ICON) e.innerHTML = AGDR.ICON(e.dataset.ic, 26); });</script>
+</body>
+</html>

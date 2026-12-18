@@ -81,10 +81,11 @@
     await carregar();
     if (r.tipo === 'recovery') pedirNovaSenha('Escolha a palavra-passe nova da sua conta (' + esc(r.user.email) + ').', true);
     else if (r.tipo === 'signup' || r.tipo === 'email_change') toast(r.tipo === 'signup' ? 'Conta confirmada. Bem-vindo ao AgroDR!' : 'E-mail alterado.');
+    if (AG.bdAuto) await AG.bdAuto();
     if (AG.bdSync) AG.bdSync(true);
   }
   setTimeout(ligacaoEmail, 50);
-  setTimeout(() => { if (k() && k().sessao) carregar(); }, 800);
+  setTimeout(async () => { if (k() && k().sessao) { await carregar(); if (AG.bdAuto) AG.bdAuto(); } }, 800);
 
   // Janela para escolher a palavra-passe nova (recuperação ou palavra-passe temporária): não se pode fechar sem a mudar.
   function pedirNovaSenha(texto, obrigatoria) {
@@ -126,8 +127,24 @@
     else f = '<form id="fcrecuperar" class="conta-f">' + fld('email', 'E-mail da conta', 'email', '', ' autocomplete="email" required') + '<p class="mut" style="font-size:13px;margin:6px 0 10px">Enviamos-lhe uma ligação para escolher uma palavra-passe nova. Se o e-mail não chegar, peça ajuda ao administrador.</p><div class="row"><button class="b p" type="submit">Enviar a ligação</button></div></form>';
     return box('Entrar no AgroDR', 'Uma conta para guardar os registos na base de dados e os ter no telemóvel e no computador', tabs + f + (CT.erro ? '<p class="neg">' + esc(CT.erro) + '</p>' : ''));
   }
+  // Página de entrada: quem ainda não entrou vê a apresentação, entra, cria conta ou experimenta a demonstração.
+  const FUNC = [['atividades', 'Caderno de campo', 'Pulverizações, fertilizações, regas, colheitas e operações com produtos, pessoas e máquinas; custo de cada registo calculado sozinho.'],
+    ['fitossanidade', 'Fitossanidade com o SIFITO', 'Todos os produtos autorizados pela DGAV, doses, intervalos de segurança e avisos quando passa o permitido.'],
+    ['rega', 'Rega e fertirrega', 'Setores, balanço hídrico pelo método da FAO e ligação segura ao RegaDR e aos programadores Agrónic.'],
+    ['clima', 'Clima e riscos', 'Previsão, janelas de tratamento, horas de frio, graus-dia e riscos de pedrado, míldio, oídio, bichado e geada.'],
+    ['custos', 'Custos e rentabilidade', 'Custos por subparcela, cultura, pessoa e máquina, vendas, stock e o resultado de cada parcela.'],
+    ['fatura', 'Faturas lidas sozinhas', 'Fotografe ou envie o PDF: o AgroDR lê o código QR e o texto e preenche fornecedor, produtos, IVA e totais.'],
+    ['relatorios', 'Relatórios em PDF e Excel', 'Caderno de campo, fitossanidade, custos e inventário com filtros de datas, parcelas e zonas.'],
+    ['maodeobra', 'Equipa e telemóvel', 'Várias pessoas por exploração, funciona no telemóvel Android e no computador, mesmo sem rede no campo.']];
+  RENDER.entrada = () => ({ t: 'Bem-vindo ao AgroDR', s: 'A gestão da exploração agrícola, simples e completa',
+    h: '<section class="entrada"><div class="ent-hero"><div><h2>O caderno de campo e a gestão da exploração, num só sítio</h2><p>Registe o trabalho no campo, cumpra as regras dos produtos fitofarmacêuticos, controle a rega, os custos e as vendas, e tire os relatórios de que precisa, no telemóvel ou no computador.</p>'
+      + '<div class="row" style="gap:10px;margin-top:14px"><a class="b p" href="#conta" data-act="conta-modo" data-v="criar">Criar conta grátis</a><a class="b" href="#conta" data-act="conta-modo" data-v="entrar">Entrar</a><button class="b" data-act="demo-entrar">Ver a demonstração</button><a class="b" href="apresentacao.html">Conhecer o AgroDR</a></div></div>'
+      + '<div class="ent-conta">' + paginaFora() + '</div></div>'
+      + '<div class="ent-func">' + FUNC.map(([ic, t, d]) => '<div class="ent-f">' + (AGDR.ICON ? AGDR.ICON(ic, 30) : '') + '<h3>' + esc(t) + '</h3><p>' + esc(d) + '</p></div>').join('') + '</div>'
+      + '<p class="mut" style="font-size:13px;text-align:center;margin-top:18px">Os seus dados ficam numa base de dados só sua, protegida por palavra-passe e por regras de acesso; pode exportá-los ou apagar a conta quando quiser. <a href="apresentacao.html#seguranca">Saber mais</a></p></section>' });
   RENDER.conta = () => {
     const t = 'A minha conta', c = k();
+    if (AG.DEMO) return { t, s: 'Demonstração', h: box('Está na demonstração', 'Os dados de exemplo não se misturam com a sua conta', '<p>Para guardar os seus registos, saia da demonstração e entre ou crie a sua conta.</p><button class="b p" data-act="demo-sair">Sair da demonstração</button>') };
     if (!c) return { t, s: 'Contas de utilizador', h: box('Base de dados por ligar', '', '<p>Ligue primeiro a base de dados em <a href="#definicoes">Definições › Automatismos e conta</a>.</p>') };
     if (!c.sessao) return { t, s: 'Entrar ou criar conta', h: paginaFora() };
     if (!CT.estado) carregar();
@@ -193,7 +210,7 @@
   AG.ON.submit.fcpref = (f) => guardarPerfil(f, ['idioma', 'unid_temp', 'unid_vento', 'avisos_email', 'recomendacoes_email', 'convites_email', 'novidades_email']);
   AG.ON.submit.fcentrar = async (f) => {
     const email = f.elements.email.value.trim(), senha = f.elements.senha.value;
-    try { await k().entrar(email, senha); CT.erro = ''; CT.estado = ''; toast('Sessão iniciada.'); await carregar(); if (AG.bdSync) AG.bdSync(true); }
+    try { await k().entrar(email, senha); CT.erro = ''; CT.estado = ''; toast('Sessão iniciada.'); await carregar(); if (AG.bdAuto) await AG.bdAuto(); if (AG.bdSync) AG.bdSync(true); }
     catch (e) { CT.erro = traduz(e.message); render(); }
   };
   AG.ON.submit.fccriar = async (f) => {
@@ -206,7 +223,7 @@
     try {
       const j = await k().registar(email, s1, { nome: g('nome'), apelido: g('apelido'), telefone: g('telefone'), termos: true });
       CT.erro = '';
-      if (j && j.access_token) { toast('Conta criada. Bem-vindo!'); CT.estado = ''; await carregar(); }
+      if (j && j.access_token) { toast('Conta criada. Bem-vindo!'); CT.estado = ''; await carregar(); if (AG.bdAuto) await AG.bdAuto(); }
       else { CT.modo = 'entrar'; toast('Conta criada. Abra o e-mail que lhe enviámos para a confirmar e depois entre.'); render(); }
     } catch (e) { CT.erro = traduz(e.message); render(); }
   };
