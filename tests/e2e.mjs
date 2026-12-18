@@ -71,6 +71,7 @@ try {
   await ir('#atividades');
   await page.getByRole('button', { name: '+ Pulverização' }).click();
   const dlg = page.locator('#dlg');
+  const descartar = async () => { const c = page.locator('.conf-w button[data-r="1"]'); if (await c.isVisible().catch(() => false)) { await c.click(); await page.waitForTimeout(200); } };
   await dlg.locator('#subsel label', { hasText: 'Pomar Sul' }).locator('input').check();
   ok((await dlg.locator('.abas [data-aba]').allInnerTexts()).join('|').replace(/\n/g, '').includes('Produtos'), 'o formulário tem separadores (Produtos, Mão de obra, Equipamentos, Serviços, Anexos)');
   await dlg.locator('.abas [data-aba="produtos"]').click();
@@ -153,7 +154,7 @@ try {
   await page.waitForSelector('#lprods .lp:nth-child(2) .lp-usos', { timeout: 10000 });
   const lp2 = dlg.locator('#lprods .lp').nth(1);
   ok((await lp2.locator('.lp-t').first().innerText()).includes('AV'), 'mostra titular, n.º de autorização e data limite');
-  ok((await lp2.locator('.lp-usos tbody tr').count()) >= 1 && (await lp2.locator('.lp-usos a[data-c="mot"]').count()) > 3, 'mostra os usos autorizados na cultura da subparcela, com os motivos juntos como no Wisecrop');
+  ok((await lp2.locator('.lp-usos tbody tr').count()) >= 1 && (await lp2.locator('.lp-usos a[data-c="mot"]').count()) > 3, 'mostra os usos autorizados na cultura da subparcela, com os motivos juntos');
   await lp2.locator('.lp-usos a[data-c="mot"]').first().click();
   ok((await lp2.locator('.lp-mot').inputValue()) !== '', 'tocar num motivo preenche o motivo');
   const conc = lp2.locator('.lp-usos a[data-c="conc"], .lp-usos a[data-c="dose"]').first();
@@ -163,7 +164,7 @@ try {
   ok(await lp2.locator('.lp-dose').evaluate((e) => e.classList.contains('lp-fora')), 'a dosagem fora do recomendado fica a laranja');
   await lp2.scrollIntoViewIfNeeded();
   await dlg.screenshot({ path: join(out, '4b-pulverizacao-produto.png') });
-  await dlg.getByRole('button', { name: 'Cancelar' }).click();
+  await dlg.getByRole('button', { name: 'Cancelar' }).click(); await descartar();
   // Observação com os separadores Planta e Pragas, doenças e auxiliares (como no Wisecrop).
   await page.getByRole('button', { name: '+ Observação' }).click();
   const abasObs = (await dlg.locator('.abas [data-aba]').evaluateAll((bs) => bs.map((b) => b.dataset.aba))).join(',');
@@ -189,7 +190,7 @@ try {
   await dlg.locator('select[name="tipo_analise"]').selectOption('Água');
   await page.waitForTimeout(150);
   ok((await dlg.locator('input[name="an_sodium_adsorption_ratio"]').count()) === 1 && (await dlg.locator('input[name="an_ph_h2o"]').count()) === 0, 'a análise de água mostra os seus parâmetros (SAR, bicarbonatos…)');
-  await dlg.getByRole('button', { name: 'Cancelar' }).click();
+  await dlg.getByRole('button', { name: 'Cancelar' }).click(); await descartar();
 
   // Relatórios em PDF, Excel e CSV.
   await ir('#relatorios');
@@ -348,7 +349,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#fdoc .dl-l.lida').length >= 2 || /Não consegui/.test((document.querySelector('#fat-est') || {}).textContent || ''), null, { timeout: 180000 });
   const fot = await page.evaluate(() => ({ cod: document.querySelector('#fdoc [name="codigo"]').value, ps: [...document.querySelectorAll('#fdoc .dl-l[data-t="linhas"] [data-k="produto"]')].map((x) => x.value) }));
   ok(fot.cod === 'FT A2026/77' && fot.ps.some((p) => /Cobre 50/.test(p)) && fot.ps.some((p) => /Inseticida X/.test(p)), 'lê a fotografia da fatura (QR e OCR em ' + Math.round((Date.now() - t0) / 1000) + ' s): ' + fot.ps.join(' | '));
-  await page.locator('#fdoc').getByRole('button', { name: 'Cancelar' }).click();
+  await page.locator('#fdoc').getByRole('button', { name: 'Cancelar' }).click(); await descartar();
 
   // ---------- menus que faltavam do Wisecrop: bioclimáticos, balanço hídrico, NDVI, armadilhas, painel/mapa/Gantt, distribuição de custos, performance ----------
   {
@@ -571,6 +572,24 @@ try {
   await page.screenshot({ path: join(out, '3-telemovel.png'), fullPage: true });
 
   await page.setViewportSize({ width: 1280, height: 900 });
+  // registo de custo: tipo de registo, categoria, tipo e valores com IVA ligados; dois itens de uma vez
+  await ir('#custos');
+  await page.locator('#topctl button[data-act="new"][data-col="custo"], button.b.p[data-col="custo"]').first().click();
+  await dlg.locator('[data-act="cc-cats"]').click();
+  ok((await dlg.locator('.cc-card').count()) === 6, 'o custo abre a escolha de categoria com 6 cartões');
+  await dlg.locator('[data-act="cc-cat"][data-c="Serviços"]').click();
+  ok((await dlg.locator('.cc-tipo', { hasText: 'Energia' }).count()) === 1, 'cada categoria mostra os seus tipos de custo');
+  await dlg.locator('.cc-tipo', { hasText: 'Energia' }).click();
+  await dlg.locator('.cc-item [name="valor"]').first().fill('100');
+  ok((await dlg.locator('.cc-item [name="valor_iva"]').first().inputValue()) === '123', 'valor com IVA calcula-se a partir do valor sem IVA (23 %)');
+  await dlg.locator('[data-act="cc-add"]').click();
+  const it2 = dlg.locator('.cc-item').nth(1);
+  await it2.locator('[name="tipo"]').selectOption('Água');
+  await it2.locator('[name="valor_iva"]').fill('61.5');
+  ok((await it2.locator('[name="valor"]').inputValue()) === '50', 'valor sem IVA calcula-se a partir do valor com IVA');
+  await dlg.locator('footer .b.p').click();
+  await page.waitForTimeout(400);
+  ok((await page.locator('#view td', { hasText: 'Energia' }).count()) >= 1 && (await page.locator('#view td', { hasText: 'Água' }).count()) >= 1, 'os dois itens de custo ficam na lista com o tipo');
   await ir('#dados');
   await page.getByRole('button', { name: 'Apagar dados de exemplo' }).click();
   await page.waitForTimeout(300);

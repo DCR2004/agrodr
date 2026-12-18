@@ -44,6 +44,8 @@
     const base = { id, titulo: (R.LISTA.find((x) => x[0] === id) || [])[1] || id, subtitulo: (exp ? exp + ' · ' : '') + (C.ePer(y) ? C.titulo(y) : 'Campanha ' + lbl + ' (' + C.range(y, cfg).map((d) => d.split('-').reverse().join('/')).join(' a ') + ')'), gerado: o.agora || new Date().toISOString(), kpis: [], secoes: [] };
     if (o.locTxt) base.subtitulo += ' · ' + o.locTxt;
     if (o.regTxt) base.subtitulo += ' · ' + o.regTxt;
+    // Registos marcados «não incluir no relatório» ficam de fora (menos no relatório de um só registo).
+    if (!o.incluirNaoExp) S = { ...S, atv: (S.atv || []).filter((a) => !(a.exportavel === 'Não' || a.exportavel === false)) };
     const atvs = (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg) && (!o.atvFiltro || o.atvFiltro(a))).sort(porData);
     if (o.atvFiltro) S = { ...S, atv: (S.atv || []).filter((a) => o.atvFiltro(a)) };
     const F = R.FAZ[id]; if (!F) throw new Error('Relatório desconhecido: ' + id);

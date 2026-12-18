@@ -24,7 +24,7 @@
     maodeobra: [['relatorios', 'Relatório', 'maodeobra'], ['recursos', 'Equipa e máquinas']],
     exploracao: [['importados', 'Dados importados'], ['ficheiros', 'Anexos']],
   };
-  const TIC = { relatorios: 'relatorios', ficheiros: 'ficheiros', definicoes: 'definicoes', sifito: 'livro', recomendacoes: 'recomendacao', custos: 'custos', documentos: 'atividades', clima: 'clima', recursos: 'maodeobra', importados: 'mapa' };
+  const TIC = { relatorios: 'relatorios', ficheiros: 'ficheiros', definicoes: 'definicoes', suporte: 'suporte', sifito: 'livro', recomendacoes: 'recomendacao', custos: 'custos', documentos: 'atividades', clima: 'clima', recursos: 'maodeobra', importados: 'mapa' };
   AGDR.after = (v) => {
     const c = cfg();
     const bl = $('#brandlogo'); if (bl && !bl.innerHTML) bl.innerHTML = AGDR.LOGO;
@@ -33,7 +33,7 @@
     const fm = $('#farm'); if (fm) fm.textContent = c.nome_exploracao || 'A minha exploração';
     const ac = $('#acts'); if (ac && !ac.dataset.ok) { ac.dataset.ok = '1'; ac.innerHTML = '<button class="b blue" data-act="nova-rec">' + I('recomendacao', 18) + '<span>Nova Recomendação</span></button><div class="novo"><button class="b p" data-ui="novo">' + I('mais', 18) + '<span>Novo registo</span></button><div class="dropmenu" id="menunovo" hidden><div class="t">Atividades de Campo</div>' + Object.entries(C.TIPOS).map(([k, t]) => '<button data-act="new-atv" data-tipo="' + k + '">' + I(AGDR.TIPO_ICON[k], 22) + t + '</button>').join('') + '<div class="t">Gestão</div><button data-act="doc-ler" data-mov="Entrada">' + I('ler', 22) + 'Ler fatura (PDF ou foto)</button><button data-act="new" data-col="compra">' + I('fatura', 22) + 'Compra (fatura)</button><button data-act="new" data-col="venda">' + I('colheita', 22) + 'Venda (fatura)</button><button data-act="new" data-col="prod">' + I('catalogos', 22) + 'Produto do catálogo</button><button data-act="new" data-col="custo">' + I('custos', 22) + 'Custo</button><button data-act="new" data-col="presenca">' + I('maodeobra', 22) + 'Presença</button><button data-act="new" data-col="tarefa">' + I('atividades', 22) + 'Tarefa</button></div></div>'; }
     const av = $('#avatar'); if (av) { const s = ls.get('sb_sess'); av.textContent = s && s.user && s.user.email ? s.user.email.slice(0, 2).toUpperCase() : 'DR'; }
-    const tl = $('#tools'); if (tl) tl.innerHTML = (TOOLS[v] || []).map(([k, t, rel]) => '<a href="#' + k + '"' + (rel ? ' data-act="tool-rel" data-id="' + rel + '"' : '') + '><span class="tic">' + I(TIC[k] || 'atividades', 20) + '</span>' + t + '</a>').join('');
+    const tl = $('#tools'); if (tl) tl.innerHTML = (TOOLS[v] || []).map(([k, t, rel]) => '<a href="#' + k + '"' + (rel ? ' data-act="tool-rel" data-id="' + rel + '"' : '') + '><span class="tic">' + I(TIC[k] || 'atividades', 20, 'duo') + '</span>' + t + '</a>').join('');
   };
   AG.ACTS['tool-rel'] = (b, ev) => { ev.preventDefault(); AG.ACTS['rel-ver'](b); location.hash = 'relatorios'; };
 
@@ -183,8 +183,8 @@
     if (!L('sub').length) return base;
     const Sx = S(), ix = C.index(Sx), st = C.stock(Sx), y = AG.campanhaAtual(), r = C.rentab(Sx, y, c);
     // Estado de produção
-    const cul = {}; L('sub').filter((s) => !s.arquivado && s.estado !== 'Inativo').forEach((s) => { const k = SF.culturaSifito(s) || s.cultura || 'Sem cultura'; const g = (cul[k] = cul[k] || { area: 0, n: 0, v: new Set() }); g.area += N(s.area_ha); g.n++; String(s.variedade || '').split(/[,;/]/).map((x) => x.trim()).filter(Boolean).forEach((x) => g.v.add(x)); });
-    const estado = '<div class="crops">' + Object.entries(cul).sort((a, b) => b[1].area - a[1].area).map(([k, g]) => '<div class="crop"><div class="ring">' + esc(k.slice(0, 1)) + '</div><div><div><span class="nm">' + esc(k) + '</span><span class="ha">· ' + fmt2.format(g.area) + ' ha</span></div><div>' + I('parcela', 14) + ' <b>' + g.n + '</b> <small>subparcelas</small></div><small>' + g.v.size + ' variedades</small></div></div>').join('') + '</div>';
+    const cul = {}; L('sub').filter((s) => !s.arquivado && s.estado !== 'Inativo').forEach((s) => { const k = SF.culturaSifito(s) || s.cultura || 'Sem cultura'; const g = (cul[k] = cul[k] || { area: 0, n: 0, v: new Set(), ic: [s.cultura, s.variedade, k].filter(Boolean).join(' ') }); g.area += N(s.area_ha); g.n++; String(s.variedade || '').split(/[,;/]/).map((x) => x.trim()).filter(Boolean).forEach((x) => g.v.add(x)); });
+    const estado = '<div class="crops">' + Object.entries(cul).sort((a, b) => b[1].area - a[1].area).map(([k, g]) => '<div class="crop"><div class="ring">' + (AGDR.FRUTO ? AGDR.FRUTO(g.ic, 44) : esc(k.slice(0, 1))) + '</div><div><div><span class="nm">' + esc(k) + '</span><span class="ha">· ' + fmt2.format(g.area) + ' ha</span></div><div>' + I('parcela', 14) + ' <b>' + g.n + '</b> <small>subparcelas</small></div><small>' + g.v.size + ' variedades</small></div></div>').join('') + '</div>';
     // Previsão
     const mh = ls.get('meteo_h'); meteoH();
     let prev = '<p class="mut">Indique a localidade ou as coordenadas em Automatismos e conta para ver a previsão.</p>';

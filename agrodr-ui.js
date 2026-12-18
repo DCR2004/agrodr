@@ -4,6 +4,9 @@
   // Ícones de traço (24×24). Desenhados para o AgroDR.
   const P = {
     inicio: 'M3 11 12 4l9 7M5 10v10h5v-6h4v6h5V10',
+    casa: 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6M3 11l9-7 9 7',
+    servicos: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9M12 3c-2.5 2.5-3.8 5.5-3.8 9s1.3 6.5 3.8 9',
+    pontos: 'M4.5 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zM10.5 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zM16.5 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z',
     clima: 'M7 18h10a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 7 9.5 4.25 4.25 0 0 0 7 18zM8 21l1-2M12 21l1-2M16 21l1-2',
     rega: 'M12 21v-8M12 13c-3-2-6-2-8-1M12 13c3-2 6-2 8-1M12 13c-1-3-1-6 0-9M12 13c1-3 3-5 6-6M12 13c-1-3-3-5-6-6M4 4l.01 0M20 4l.01 0M2 8l.01 0M22 8l.01 0',
     fertilizacao: 'M7 3h10l2 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8zM5 8h14M9 16c0-3 2-5 6-5-0 4-2 6-6 5zM9 16l3-3',
@@ -41,8 +44,25 @@
     caixa: 'M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9M7.5 5.2l9 4.6',
     fatura: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3.5',
     ler: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 12h10M9 8.5h6M9 15.5h6',
+    suporte: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6',
+    fabrica: 'M3 21V11l5 3v-3l5 3v-3l5 3V4h3v17zM7 18h2M12 18h2',
+    chapeu: 'M7 13c0-5 2-8 5-8s5 3 5 8zM3 14c3 1.5 15 1.5 18 0M8 17c1 2 2.5 3 4 3s3-1 4-3',
   };
-  AGDR.ICON = (k, s, cls) => '<svg class="ic ' + (cls || '') + '" width="' + (s || 22) + '" height="' + (s || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (P[k] || P.atividades) + '"/></svg>';
+  // Duas cores: cada parte do desenho pode ser destaque (a, laranja), água (w, azul) ou preenchida (f, verde claro; fa, laranja claro; fw, azul claro).
+  // As cores só aparecem nos separadores, cartões e menu de novo registo; o menu lateral fica a cinzento.
+  const D = {
+    observacao: { 0: 'f', 2: 'a', 3: 'a' }, operacao: { 0: 'a', 1: 'a', 2: 'f' }, rega: { 1: 'w', 2: 'w', 3: 'w', 4: 'w', 5: 'w', 6: 'w', 7: 'w', 8: 'w', 9: 'w' },
+    fertilizacao: { 0: 'a fa', 1: 'a', 2: 'f' }, fitossanidade: { 0: 'f', 1: 'a', 2: 'a' }, atividades: { 0: 'a fa', 1: 'f' }, custos: { 0: 'a', 1: 'a', 2: 'a' },
+    maodeobra: { 0: 'a', 2: 'a fa' }, relatorios: { 0: 'f', 2: 'a', 3: 'a', 4: 'a' }, definicoes: { 0: 'a', 1: 'f' }, ficheiros: { 0: 'g' }, mapa: { 0: 'f', 1: 'a' },
+    pulverizacao: { 0: 'f', 3: 'w', 4: 'w', 5: 'w', 6: 'a', 7: 'a' }, biologico: { 0: 'a fa' }, analise: { 1: 'f', 2: 'w' }, colheita: { 0: 'f', 1: 'a', 2: 'a', 3: 'a' },
+    plano_fert: { 0: 'f', 1: 'a', 2: 'a' }, tanque: { 0: 'fw', 1: 'w', 2: 'w' }, contador: { 0: 'f', 1: 'a' }, parcela: { 0: 'f' }, zona: { 0: 'f', 1: 'a', 2: 'a' },
+    fatura: { 0: 'f', 1: 'a', 2: 'a', 3: 'a' }, servicos: { 0: 'w fw', 1: 'w', 2: 'w', 3: 'w' }, casa: { 1: 'f', 2: 'a', 3: 'a' }, pontos: { 0: 'a', 1: 'a', 2: 'a' },
+    caixa: { 0: 'f', 3: 'a' }, recomendacao: { 0: 'f', 2: 'a' }, clima: { 0: 'f', 1: 'w', 2: 'w', 3: 'w' }, livro: { 0: 'f', 2: 'a', 3: 'a' }, catalogos: { 0: 'f', 2: 'a fa' },
+    planta: { 1: 'f', 2: 'f', 3: 'a' }, armadilha: { 0: 'a fa' }, ler: { 0: 'a', 1: 'a', 2: 'a', 3: 'a' }, semente: { 0: 'f' }, assistente: { 0: 'f', 1: 'a', 2: 'a' }, sino: { 0: 'f' },
+    inicio: { 1: 'f' }, suporte: { 0: 'f', 2: 'a', 3: 'a', 4: 'a', 5: 'a' }, fabrica: { 0: 'f', 1: 'a', 2: 'a' }, chapeu: { 0: 'a fa' },
+  };
+  const partes = (k) => { const d = P[k] || P.atividades, m = D[k]; if (!m) return '<path d="' + d + '"/>'; return d.split(/(?=M)/).map((x, i) => '<path' + (m[i] ? ' class="' + m[i] + '"' : '') + ' d="' + x + '"/>').join(''); };
+  AGDR.ICON = (k, s, cls) => '<svg class="ic ' + (cls || '') + '" width="' + (s || 22) + '" height="' + (s || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + partes(k) + '</svg>';
   AGDR.LOGO = '<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#fff"/><path d="M9 22c0-8 5-13 14-13-0 9-5 14-14 13z" fill="#37a864"/><path d="M9 22l8-8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M7 25h18" stroke="#2b7a4b" stroke-width="2" stroke-linecap="round"/></svg>';
   AGDR.TIPO_ICON = { observacao: 'observacao', operacao: 'operacao', rega: 'rega', fertilizacao: 'fertilizacao', biologico: 'biologico', pulverizacao: 'pulverizacao', analise: 'analise', colheita: 'colheita', plano_fert: 'plano_fert', tanque: 'tanque', contador: 'contador' };
 
@@ -86,7 +106,7 @@
     const a = ev.target.closest('a.top-l[data-expand]');
     if (a) { const ab = aberto(); const s = a.dataset.sec; const sub = a.parentElement.querySelector('.subm'); if (sub && !sub.hidden && a.parentElement.classList.contains('on')) { ev.preventDefault(); sub.hidden = true; ab[s] = false; a.querySelector('.chev').classList.remove('rot'); } else { ab[s] = true; } try { localStorage.setItem('ag:menu_aberto', JSON.stringify(ab)); } catch (e) {} }
     if (ev.target.closest('.dropmenu [data-act]')) document.querySelectorAll('.dropmenu').forEach((m) => { m.hidden = true; });
-    const t = ev.target.closest('[data-ui]'); if (!t) { if (!ev.target.closest('.novo')) document.querySelectorAll('.dropmenu').forEach((m) => { m.hidden = true; }); return; }
+    const t = ev.target.closest('[data-ui]'); if (!t) { if (!ev.target.closest('.novo') && !ev.target.closest('.kebab')) document.querySelectorAll('.dropmenu').forEach((m) => { m.hidden = true; }); return; }
     const k = t.dataset.ui;
     if (k === 'menu') { document.body.classList.toggle('menu-aberto'); }
     if (k === 'novo') { const m = document.getElementById('menunovo'); m.hidden = !m.hidden; }

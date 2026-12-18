@@ -90,7 +90,7 @@
   // Janela para escolher a palavra-passe nova (recuperação ou palavra-passe temporária): não se pode fechar sem a mudar.
   function pedirNovaSenha(texto, obrigatoria) {
     const d = $('#dlg'); if (!d) return;
-    d.innerHTML = '<form method="dialog" id="fnovasenha"><header><h2 id="dlgt">Nova palavra-passe</h2>' + (obrigatoria ? '' : '<button type="button" class="b s" data-act="fechar">Fechar</button>') + '</header><div class="body"><p class="full" style="margin:0">' + texto + '</p>'
+    d.innerHTML = '<form method="dialog" id="fnovasenha"><header><h2 id="dlgt">Nova palavra-passe</h2>' + (obrigatoria ? '' : '<button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button>') + '</header><div class="body"><p class="full" style="margin:0">' + texto + '</p>'
       + '<label class="full">Palavra-passe nova<input name="senha" type="password" autocomplete="new-password" data-forca="pw-nova" required></label>' + medidor('pw-nova')
       + '<label class="full">Repita a palavra-passe<input name="senha2" type="password" autocomplete="new-password" required></label></div><footer><button type="submit" class="b p">Guardar a palavra-passe</button></footer></form>';
     d.dataset.obrigatorio = obrigatoria ? '1' : '';

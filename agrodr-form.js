@@ -254,6 +254,18 @@
     if (T === 'plano_fert') add('registo', abaPlano(a));
     if (T === 'pulverizacao' || T === 'fertilizacao') add('equip', abaCalib(a));
     if (T === 'colheita') add('registo', escolha('Tipo de embalagem', 'emb_tipo', a, ['Caixa', 'Palote', 'Reboque', 'Saco', 'Granel']) + escolha('Desperdício em', 'desperdicio_un', a, ['kg', '%']) + campo('Destino', 'destino', a) + campo('Dureza (kg/cm²)', 'dureza', a) + campo('Temperatura da fruta (°C)', 'temp_fruta', a, 'number') + escolha('Terminar as subparcelas (fim da cultura)', 'terminar_subs', a, ['Não', 'Sim']));
+    if (T === 'colheita') {
+      add('registo', campo('Peso por embalagem (kg)', 'peso_emb', a, 'number', ' placeholder="ex.: 20"'));
+      // lote: escolher um lote já usado ou criar um novo com designação sugerida
+      const lotes = [...new Set(L('atv').filter((x) => x.tipo === 'colheita' && x.lote).sort((x, y) => String(y.data).localeCompare(String(x.data))).map((x) => x.lote))];
+      const li = paineis.registo.querySelector('input[name="lote"]');
+      if (li) {
+        li.setAttribute('list', 'dl-lotes'); li.placeholder = 'escolher um lote ou escrever um novo';
+        li.insertAdjacentHTML('afterend', '<datalist id="dl-lotes">' + lotes.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist><button type="button" class="b s" data-act="lote-novo" style="margin-top:4px;align-self:flex-start">+ Novo lote</button>');
+      }
+      const kg = paineis.registo.querySelector('input[name="kg"]');
+      if (kg) kg.insertAdjacentHTML('afterend', '<button type="button" class="b s" data-act="kg-emb" title="Peso = embalagens × peso por embalagem" style="margin-top:4px;align-self:flex-start">↻ Calcular pelas embalagens</button>');
+    }
     if (T === 'biologico' || T === 'operacao') add('registo', campo(T === 'biologico' ? 'Alvos (pragas a controlar)' : 'Motivo / finalidade', T === 'biologico' ? 'alvos' : 'motivo', a, '', T === 'biologico' ? ' list="dl-inim2"' : '') + (T === 'biologico' ? '<datalist id="dl-inim2">' + inimigos().map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' : ''));
     // zonas homogéneas: escolher as subparcelas de uma zona com um toque
     const chips = body.querySelector('.chips') || paineis.registo.querySelector('.chips');
@@ -267,6 +279,22 @@
     // «Guardar e duplicar»
     const foot = fm.querySelector('footer');
     if (foot && !foot.querySelector('[data-act="atv-guardar-dup"]')) { const s = foot.querySelector('button[type="submit"]'); if (s) s.insertAdjacentHTML('beforebegin', '<button type="button" class="b" data-act="atv-guardar-dup">Guardar e duplicar</button>'); }
+    // Rodapé como nos registos: «Apagar» à esquerda, interruptor «Incluir no relatório», Cancelar, Guardar e duplicar, Guardar.
+    if (foot && !foot.querySelector('.sw-exp')) {
+      const selE = fm.querySelector('select[name="exportavel"]'); const on = !selE || selE.value !== 'Não';
+      const del = foot.querySelector('[data-act="del-atv"]');
+      const sw = '<label class="sw-exp" title="O registo entra nos relatórios e no caderno de campo"><input type="checkbox" id="sw-exp"' + (on ? ' checked' : '') + '><span class="sw"></span><span>Incluir no relatório</span></label>';
+      if (del) del.insertAdjacentHTML('afterend', sw); else foot.insertAdjacentHTML('afterbegin', sw);
+      if (selE) { const lb = selE.closest('label'); if (lb) lb.hidden = true; }
+    }
+    // Ordem dos campos como nos registos: subparcelas; área trabalhada e datas; operação e campos do tipo; recomendação e responsável; notas.
+    ordenarRegisto(paineis.registo, T);
+    const reqs = fm.querySelectorAll('[required]'); reqs.forEach((i) => { const lb = i.closest('label'); if (lb && !lb.querySelector('.req')) { const t = [...lb.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); if (t) { const w = document.createElement('span'); w.className = 'lbl'; w.textContent = t.textContent; w.insertAdjacentHTML('beforeend', '<span class="req"> *</span>'); t.replaceWith(w); } } });
+    if (!paineis.registo.querySelector('.req-nota')) paineis.registo.insertAdjacentHTML('beforeend', '<p class="full req-nota mut">Campos obrigatórios <span class="req">*</span></p>');
+    const resp = fm.querySelector('input[name="responsavel"]');
+    if (resp && !resp.getAttribute('list')) { const nomes = [...new Set(L('trab').map((t) => t.nome).concat(L('atv').map((x) => x.responsavel)).filter(Boolean))].sort(); resp.setAttribute('list', 'dl-resp'); resp.insertAdjacentHTML('afterend', '<datalist id="dl-resp">' + nomes.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>'); if (!resp.value && !a.id) { const p0 = AGDR.contaPerfil && AGDR.contaPerfil(); if (p0 && p0.nome) resp.value = [p0.nome, p0.apelido].filter(Boolean).join(' '); } }
+    const at = fm.querySelector('input[name="area_trab"]'); if (at && !at.placeholder) at.placeholder = 'área das subparcelas';
+    const tit = $('#dlgt'); if (tit && !/^Registo/.test(tit.textContent)) tit.textContent = 'Registo - ' + (C.TIPOS[T] || tit.textContent) + (a.id ? ' (editar)' : '');
     fm.querySelectorAll('.le').forEach((le) => guardarLE(le));
     somaServicos(); contarAbas(); calcPlano(); calcCalib();
   };
@@ -276,6 +304,18 @@
     d.querySelectorAll('.aba-p').forEach((p) => { p.hidden = p.dataset.aba !== k; });
     if (k === 'local') iniciarMapa();
     const body = d.querySelector('#fatv .body'); if (body) body.scrollTop = 0;
+  };
+  AG.ACTS['kg-emb'] = (b) => {
+    const f = b.closest('form'); const e = f.querySelector('[name="embalagens"]'), p = f.querySelector('[name="peso_emb"]'), k = f.querySelector('[name="kg"]');
+    if (!e || !p || !k) return; if (!N(e.value) || !N(p.value)) { toast('Indique o número de embalagens e o peso por embalagem.'); return; }
+    k.value = Math.round(N(e.value) * N(p.value) * 100) / 100; k.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  AG.ACTS['lote-novo'] = (b) => {
+    const f = b.closest('form'); const li = f.querySelector('[name="lote"]'); if (!li) return;
+    const fr = (f.querySelector('[name="fruta"]') || {}).value || 'Lote', d = (f.querySelector('[name="data"]') || {}).value || AG.hoje();
+    const base = fr.trim() + '-' + String(d).slice(0, 4) + '-'; const usados = new Set(L('atv').map((x) => x.lote).filter(Boolean));
+    let n = 1; while (usados.has(base + String(n).padStart(2, '0'))) n++;
+    li.value = base + String(n).padStart(2, '0'); li.dispatchEvent(new Event('input', { bubbles: true })); li.focus();
   };
   AG.ACTS['zona-sel'] = (b) => {
     const z = AG.ST.data.zona && AG.ST.data.zona.get(b.dataset.z); if (!z) return;
@@ -318,5 +358,49 @@
     if (antes) await antes(o);
   };
   // lista de pragas e doenças do SIFITO para as linhas de pragas
+  const ORDEM = {
+    colheita: ['operacao', 'fruta', 'terminar_subs', '|', 'emb_tipo', 'embalagens', 'peso_emb', 'kg', '|', 'desperdicio', 'desperdicio_un', 'lote', 'destino', '|', 'dureza', 'brix', 'temp_fruta'],
+    pulverizacao: ['operacao', 'alvo', '|', 'calda', 'calda_ha', '|', 'temp', 'vento', 'hum', 'nebulosidade', '|', 'exc_destino', 'exc_q'],
+    operacao: ['operacao', 'motivo'], observacao: ['operacao'], biologico: ['operacao', 'alvos'],
+  };
+  function ordenarRegisto(P, T) {
+    if (!P || P.dataset.ordenado) return; P.dataset.ordenado = '1';
+    const porNome = {}; [...P.children].forEach((c) => { if (c.tagName === 'LABEL') { const i = c.querySelector('[name]'); if (i && !porNome[i.name]) porNome[i.name] = c; } });
+    const sep = () => Object.assign(document.createElement('div'), { className: 'full sep' });
+    const tira = (n) => { const el = porNome[n]; delete porNome[n]; return el; };
+    const blocos = [...P.children].filter((c) => c.tagName !== 'LABEL' && (c.querySelector && (c.querySelector('#subsel') || c.querySelector('.chips'))));
+    const seq = [];
+    blocos.forEach((b) => seq.push(b));
+    seq.push(sep()); ['area_trab', 'data', 'hora_ini', 'data_fim'].forEach((n) => { const el = tira(n); if (el) seq.push(el); });
+    seq.push(sep()); (ORDEM[T] || ['operacao']).forEach((n) => { if (n === '|') seq.push(sep()); else { const el = tira(n); if (el) seq.push(el); } });
+    const fim = ['rec_num', 'responsavel', 'exportavel', 'notas'].map(tira).filter(Boolean);
+    const resto = [...P.children].filter((c) => !seq.includes(c) && !fim.includes(c) && !blocos.includes(c));
+    const frag = document.createDocumentFragment();
+    seq.concat(resto.length ? [sep()].concat(resto) : []).concat([sep()], fim).forEach((el) => frag.appendChild(el));
+    P.innerHTML = ''; P.appendChild(frag);
+    P.querySelectorAll('.sep + .sep').forEach((x) => x.remove());
+    const nt = P.querySelector('textarea[name="notas"]'); if (nt) { const lb = nt.closest('label'); if (lb) lb.classList.add('full'); }
+  }
+  // Fechar um registo com alterações por guardar pede confirmação.
+  document.addEventListener('input', (ev) => { const d = ev.target.closest && ev.target.closest('#dlg'); if (d && ev.target.closest('form')) d.dataset.sujo = '1'; }, true);
+  document.addEventListener('change', (ev) => { const d = ev.target.closest && ev.target.closest('#dlg'); if (d && ev.target.closest('form') && ev.target.id !== 'sw-exp') d.dataset.sujo = '1'; }, true);
+  const confirmar = (titulo, texto) => new Promise((ok) => {
+    const w = document.createElement('div'); w.className = 'conf-w'; w.innerHTML = '<div class="conf" role="alertdialog" aria-modal="true" aria-labelledby="conf-t"><div class="conf-i">!</div><h3 id="conf-t">' + esc(titulo) + '</h3><p>' + esc(texto) + '</p><div class="row" style="justify-content:center"><button type="button" class="b" data-r="0">Não</button><button type="button" class="b p" data-r="1">Sim</button></div></div>';
+    (document.querySelector('#dlg[open]') || document.body).appendChild(w); w.querySelector('[data-r="0"]').focus();
+    w.addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return; e.stopPropagation(); w.remove(); ok(b.dataset.r === '1'); });
+  });
+  AGDR.confirmar = confirmar;
+  const fecharSeguro = async () => { const d = $('#dlg'); if (!d) return; if (d.dataset.sujo === '1' && d.querySelector('form') && !(await confirmar('Tem a certeza?', 'Todas as alterações não guardadas serão perdidas!'))) return; delete d.dataset.sujo; d.close(); };
+  AG.ACTS.fechar = () => fecharSeguro();
+  AG.ACTS['del-atv'] = async () => { const e = AG.edit; if (!e || !e.id) return; if (!(await confirmar('Apagar este registo?', 'O registo sai do caderno de campo e dos relatórios.'))) return; const d = $('#dlg'); delete d.dataset.sujo; d.close(); await AG.apagar('atv', e.id); AG.render(); };
+  document.addEventListener('cancel', (ev) => { const d = $('#dlg'); if (ev.target === d && d.dataset.sujo === '1' && !ev.defaultPrevented) { ev.preventDefault(); fecharSeguro(); } });
+  new MutationObserver(() => { const d = $('#dlg'); if (d && !d.open) delete d.dataset.sujo; }).observe(document.getElementById('dlg') || document.body, { attributes: true, attributeFilter: ['open'] });
+  AG.ON.change.push((e) => {
+    if (e.id !== 'sw-exp') return false;
+    const fm = e.closest('form'); let selE = fm && fm.querySelector('[name="exportavel"]');
+    if (fm && !selE) { fm.querySelector('.body').insertAdjacentHTML('beforeend', '<input type="hidden" name="exportavel">'); selE = fm.querySelector('[name="exportavel"]'); }
+    if (selE) selE.value = e.checked ? 'Sim' : 'Não';
+    return true;
+  });
   AGDR.form = { AN, ABAS };
 })(typeof C !== 'undefined' ? C : null);

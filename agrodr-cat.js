@@ -178,7 +178,7 @@
       anexos: (AG.extraForm ? AG.extraForm('prod', p) : '') || '<p class="mut full">Guarde primeiro a ficha para juntar anexos (ficha técnica, ficha de segurança, rótulo).</p>',
     };
     const subs = SUB[k] || [];
-    $('#dlg').innerHTML = '<form method="dialog" id="fprod"><header><h2 id="dlgt">' + (p.id ? 'Editar ' : 'Novo ') + esc(NOME.produto.toLowerCase()) + (p.id ? ': ' + esc(p.nome) : '') + '</h2><button type="button" class="b s" data-act="fechar">Fechar</button></header>'
+    $('#dlg').innerHTML = '<form method="dialog" id="fprod"><header><h2 id="dlgt">' + (p.id ? 'Editar ' : 'Novo ') + esc(NOME.produto.toLowerCase()) + (p.id ? ': ' + esc(p.nome) : '') + '</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header>'
       + '<nav class="abas" role="tablist">' + abas.map((a, i) => '<button type="button" role="tab" data-act="aba" data-aba="' + a + '" class="' + (i ? '' : 'on') + '">' + I(ICN[a], 22) + '<span>' + esc(NOME[a]) + '</span><i class="aba-n"></i></button>').join('') + '</nav>'
       + '<div class="body">' + abas.map((a, i) => '<div class="aba-p" data-aba="' + a + '"' + (i ? ' hidden' : '') + '>' + painel[a] + '</div>').join('') + '</div>'
       + dl('cat-dl-sub', k === 'fito' ? [...subs, ...L('prod').map((x) => x.func)] : [...subs, ...L('prod').filter((x) => catDe(x) === k).map((x) => x.subtipo)]) + dl('cat-dl-fab', fabricantes) + dl('cat-dl-cats', ['Principal', ...catalogos()]) + dl('cat-dl-form', FORM_FITO) + dl('cat-dl-forma', FORMAS)

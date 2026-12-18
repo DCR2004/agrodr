@@ -177,7 +177,7 @@
   const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'maquinas'], definicoes: ['parcelas'], clima: ['fitossanidade', 'rega'] };
   const NOME_GRUPO = { inicio: 'Início', rega: 'Rega', fertilizacao: 'Fertilização', fitossanidade: 'Fitossanidade', atividades: 'Atividades de campo', custos: 'Custos', catalogos: 'Catálogos', maodeobra: 'Mão de obra', definicoes: 'Exploração', clima: 'Clima' };
   const secaoDe = (v) => { const M = (window.AGDR && window.AGDR.MENU) || []; const m = M.find((x) => x[2].includes(v)); return m ? m[0] : ''; };
-  AG.relBotao = (v) => { if (v === 'relatorios' || v === 'entrada') return ''; const g = secaoDe(v); return GRUPOS[g] ? ' <button class="b" data-act="rel-grupo" data-g="' + g + '" title="Relatórios de ' + esc(NOME_GRUPO[g] || '') + ' em PDF e Excel">Relatórios</button>' : ''; };
+  AG.relBotao = (v) => { if (v === 'relatorios' || v === 'entrada') return ''; const g = secaoDe(v); return GRUPOS[g] ? ' <button class="b" data-act="rel-grupo" data-g="' + g + '" title="Relatórios de ' + esc(NOME_GRUPO[g] || '') + ' em PDF e Excel">' + (window.AGDR && AGDR.ICON ? AGDR.ICON('relatorios', 18, 'duo') : '') + 'Relatórios</button>' : ''; };
   // Registos: que tipos de registo e filtros fazem sentido em cada relatório.
   const REG_DIMS = { caderno: ['tipo', 'prod', 'sa', 'trab', 'maq'], atividades: ['tipo', 'operacao', 'prod', 'trab', 'maq', 'estado'], observacoes: ['operacao', 'trab'], colheitas: ['operacao', 'trab'], fertilizacao: ['tipo', 'prod'], fitossanidade: ['tipo', 'prod', 'sa'], rega: ['tipo', 'operacao'], maodeobra: ['tipo', 'operacao', 'trab'], maquinas: ['tipo', 'operacao', 'maq'], custos: ['tipo', 'operacao'], rentabilidade: [] };
   const locTxt = (loc) => { const S0 = S(), parts = []; const nz = Object.fromEntries((S0.zona || []).map((z) => [z.id, z.nome])), ns = Object.fromEntries((S0.sub || []).map((x) => [x.id, x.nome]));
@@ -208,6 +208,17 @@
     REL_ST.gerando = ''; render();
   }
   AG.gerarFicheiro = gerarFicheiro;
+  // Relatório de um só registo (menu da linha no caderno de campo).
+  AG.gerarRegisto = async (a) => {
+    try {
+      const c = cfg(), y = C.periodo('datas', hoje(), a.data, a.data);
+      const tipoRel = (a.prods || []).length && /pulverizacao|biologico/.test(a.tipo) ? 'caderno' : a.tipo === 'observacao' ? 'observacoes' : 'atividades';
+      const rp = REL.gerar(tipoRel, S(), c, y, hoje(), { nomeExploracao: c.nome_exploracao || '', atvFiltro: (x) => x.id === a.id, incluirNaoExp: true, regTxt: (C.TIPOS[a.tipo] || a.tipo) + ' de ' + a.data.split('-').reverse().join('/') });
+      rp.titulo = 'Registo · ' + (C.TIPOS[a.tipo] || a.tipo);
+      const [J, at] = await libsPdf(); const doc = REL.pdf(rp, J, at);
+      await descarregar(REL.nomeFicheiro(rp, 'pdf'), doc.output('blob'));
+    } catch (e) { toast('Não foi possível gerar o relatório do registo: ' + (e.message || e)); }
+  };
   AG.descarregar = descarregar;
   const fmtCel = (v, f) => { const t = REL.fmt(v, f); return f === 'eur' && typeof v === 'number' ? '<span class="' + (v < -0.005 ? 'neg' : '') + '">' + esc(t) + '</span>' : esc(t); };
   const relHtml = (rp) => (rp.kpis.length ? '<div class="kpis">' + rp.kpis.map((k) => kpi(esc(k[0]), esc(REL.kpiTxt(k)), '', typeof k[1] === 'number' && k[2] === 'eur' ? (k[1] < -0.5 ? 'neg' : '') : '')).join('') + '</div>' : '')
