@@ -300,6 +300,15 @@ try {
     await page.locator('#navlinks a.top-l[data-sec="custos"]').click(); await page.waitForTimeout(500); const a1 = await abertos();
     await page.locator('#navlinks a.top-l[data-sec="atividades"]').click(); await page.waitForTimeout(500); const a2 = await abertos();
     ok(a0 === '' && a1 === 'custos' && a2 === 'atividades', 'menu lateral: só o menu aberto mostra os submenus (' + [a0, a1, a2].join(' / ') + ')');
+    await ir('#maodeobra'); await page.waitForTimeout(500);
+    ok((await page.locator('.mo-tabs button').count()) === 4 && /Total/.test(await page.locator('.mo-painel').innerText()), 'Mão de obra: horas por trabalhadores, subparcelas, operações e equipamentos, com média e total');
+    ok((await page.locator('h2', { hasText: 'Histórico' }).count()) === 1 && (await page.locator('#view td.ac .bdet').count()) >= 1 && /Divisão por área/.test(await page.locator('#view').innerText()), 'histórico de tarefas com as horas repartidas pelas subparcelas');
+    await page.locator('[data-act="mo-hist"][data-v="dias"]').click(); await page.waitForTimeout(400);
+    const vb = page.locator('[data-act="mo-val"]').first(); const temDias = /Horas extra/.test(await page.locator('#view').innerText());
+    await vb.click(); await page.waitForTimeout(400);
+    ok(temDias && (await page.locator('#view .pos', { hasText: '✔' }).count()) >= 1, 'dias de trabalho com pausa, falta, horas extra, fim de semana, banco de horas e validação');
+    await page.locator('[data-act="mo-val"]').first().click(); await page.waitForTimeout(300);
+    await page.locator('[data-act="mo-hist"][data-v="tarefas"]').click(); await page.waitForTimeout(200);
     await ir('#cfgrega'); await page.waitForTimeout(400);
   }
   // Histórico de rega exportado de outro programador (ex.: Agrónic/VEGGA), em CSV espanhol.

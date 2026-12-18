@@ -168,6 +168,7 @@
         + '<label>Hora de fim pré-definida<input name="mo_hora_fim" type="time" value="' + esc(c.mo_hora_fim || '17:00') + '"></label>'
         + '<label>Extra ao sábado (%)<input name="mo_extra_sab" type="number" step="any" min="0" value="' + esc(c.mo_extra_sab || 0) + '"></label>'
         + '<label>Extra ao domingo e feriados (%)<input name="mo_extra_dom" type="number" step="any" min="0" value="' + esc(c.mo_extra_dom || 0) + '"></label>'
+        + '<label>Banco de horas' + sel('mo_banco', ['Não', 'Sim'], c.mo_banco || 'Não') + '</label>'
         + '<label>Verificar horas sobrepostas do mesmo trabalhador' + sel('mo_sobrepor', ['Avisar', 'Não verificar'], c.mo_sobrepor || 'Avisar') + '</label>'
         + '<label class="full">Feriados (datas AAAA-MM-DD separadas por vírgulas)<input name="mo_feriados" value="' + esc(c.mo_feriados || '') + '" placeholder="2026-12-25, 2027-01-01"></label>'
         + '<div class="full"><button class="b p" type="submit">Guardar configurações</button></div></form></div>';
@@ -198,4 +199,108 @@
       e.addEventListener('change', () => { const o = ops.find((x) => x.nome === e.value); const p = fm.querySelector('[name="peso_emb"]'); if (o && p && !p.value && N(o.capacidade)) { p.value = N(o.capacidade); p.dispatchEvent(new Event('input', { bubbles: true })); } });
     }
   }).observe(document.getElementById('dlg') || document.body, { childList: true, subtree: true });
+})();
+
+// ---------- Mão de obra › Horas de trabalho (painel, histórico de tarefas e dias de trabalho) ----------
+(() => {
+  'use strict';
+  const AG = window.AG, AGDR = window.AGDR || {}; if (!AG || typeof C === 'undefined') return;
+  const { esc, L, N, RENDER, ST } = AG;
+  const cfg = () => AG.cfg();
+  const hm = (h) => { const t = Math.round(N(h) * 60), s = t < 0 ? '-' : ''; const a = Math.abs(t); return s + String(Math.floor(a / 60)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + 'h' + String(a % 60).padStart(2, '0'); };
+  const horasDia = () => (cfg().mo_horas_dia !== undefined && cfg().mo_horas_dia !== '' ? N(cfg().mo_horas_dia) : 8);
+  const feriados = () => String(cfg().mo_feriados || '').split(/[,;\s]+/).filter(Boolean);
+  const tipoDia = (d) => { if (feriados().includes(d)) return 'Feriado'; const w = new Date(d + 'T12:00:00').getDay(); return w === 0 ? 'Domingo' : w === 6 ? 'Sábado' : 'Dia útil'; };
+  const addD = (d, n) => C.addDays(d, n);
+  if (window.AGF && AGF.DIM && !AGF.DIM.grupotrab) AGF.DIM.grupotrab = { t: 'Grupo de trabalhadores', de: (o) => [...new Set((o.trab || []).map((l) => (ST.data.trab.get(l.t) || {}).grupo || l.grupo).filter(Boolean))] };
+  const DIMS = ['parcela', 'sub', 'zona', 'cultura', 'trab', 'grupotrab', 'operacao', 'maquina'];
+  const MO = { aba: 'trab', hist: 'tarefas', todos: false };
+
+  // Uma linha por trabalhador em cada registo; as horas repartem-se pelas subparcelas pela área (ou em partes iguais sem área).
+  function linhas() {
+    const y = AG.campanhaAtual(), c = cfg(), ix = C.index(AG.S());
+    let atvs = L('atv').filter((a) => (a.trab || []).length && C.inCamp(a.data, y, c));
+    if (window.AGF) atvs = AGF.aplicar('mo', atvs, DIMS);
+    const out = [];
+    atvs.forEach((a) => {
+      const subs = a.subs || [], areas = subs.map((s) => N((ix.sub[s] || {}).area_ha)), at = areas.reduce((t, x) => t + x, 0);
+      const hMaq = (a.maq || []).reduce((t, l) => t + N(l.h), 0);
+      const maqs = (a.maq || []).map((l) => (ix.maq[l.m] || {}).nome).filter(Boolean);
+      const area = N(a.area_trab) || C.areaSubs(subs, ix);
+      (a.trab || []).forEach((l) => {
+        const w = ix.trab[l.t] || {};
+        const porSub = subs.map((s, i) => [s, N(l.h) * (at ? areas[i] / at : 1 / subs.length)]);
+        out.push({ a, l, w, h: N(l.h), dias: N(l.dias) || 1, pausa: N(l.pausa) * (N(l.dias) || 1), porSub, hMaq, maqs, area: area / Math.max(1, (a.trab || []).length) });
+      });
+    });
+    return out.sort((x, y2) => String(y2.a.data).localeCompare(String(x.a.data)));
+  }
+
+  function painel(ls) {
+    const grupos = {
+      trab: ['Trabalhadores', 'chapeu', (x) => [[x.w.nome || '?', x.h]]],
+      sub: ['Subparcelas', 'parcela', (x) => (x.porSub.length ? x.porSub.map(([s, h]) => [(ST.data.sub.get(s) || {}).nome || '?', h]) : [['Não alocado a subparcelas', x.h]])],
+      oper: ['Operações', 'operacao', (x) => [[x.a.operacao || 'Não definido', x.h]]],
+      equip: ['Equipamentos', 'tanque', (x) => (x.maqs.length ? x.maqs.map((m) => [m, x.h / x.maqs.length]) : [])],
+    };
+    const soma = (k) => { const m = {}; ls.forEach((x) => grupos[k][2](x).forEach(([n, h]) => { m[n] = (m[n] || 0) + h; })); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+    const S = Object.fromEntries(Object.keys(grupos).map((k) => [k, soma(k)]));
+    const tot = ls.reduce((t, x) => t + x.h, 0);
+    const it = S[MO.aba] || [];
+    const mostra = MO.todos ? it : it.slice(0, 5);
+    const barra = '<div class="mo-tabs" role="tablist">' + Object.entries(grupos).map(([k, g]) => '<button type="button" role="tab" data-act="mo-pa" data-v="' + k + '" class="' + (k === MO.aba ? 'on' : '') + '">' + (AGDR.ICON ? AGDR.ICON(g[1], 30) : '') + '<span>' + g[0] + '</span><b>' + S[k].length + '</b></button>').join('') + '</div>';
+    const lista = it.length ? mostra.map(([n, h]) => '<div class="mo-it"><div class="row" style="justify-content:space-between"><b>' + esc(n) + '</b><span>' + hm(h) + ' <small class="mut">' + (tot ? Math.round(h / tot * 100) : 0) + '%</small></span></div><div class="mo-bar"><i style="width:' + (it[0][1] ? Math.max(2, h / it[0][1] * 100) : 0) + '%"></i></div></div>').join('') + (it.length > 5 ? '<div style="text-align:center;margin-top:8px"><button type="button" class="b s" data-act="mo-todos">' + (MO.todos ? 'Mostrar menos' : 'Mostrar todos') + '</button></div>' : '') : '<p class="mut">Sem horas registadas neste período.</p>';
+    const media = it.length ? tot / it.length : 0;
+    return '<section class="card mo-painel"><h2>Horas de trabalho</h2>' + barra + '<div class="mo-lista">' + lista + '</div><div class="mo-tot"><div><span class="mut">Valor médio</span><b>' + hm(media) + '</b></div><div><span class="mut">Total</span><b class="pos">' + hm(tot) + '</b></div></div></section>';
+  }
+
+  const ac = (a) => '<td class="ac"><div class="kebab"><button class="b s ic" data-act="atv-menu" data-id="' + esc(a.id) + '" aria-label="Opções do registo" aria-haspopup="menu">⋮</button><div class="dropmenu" hidden role="menu"><button data-act="edit-atv" data-id="' + esc(a.id) + '">Editar</button><button data-act="dup-atv" data-id="' + esc(a.id) + '">Duplicar</button><button data-act="atv-rel" data-id="' + esc(a.id) + '">Relatório deste registo (PDF)</button></div></div><button class="b s bdet" data-act="edit-atv" data-id="' + esc(a.id) + '">Detalhes ›</button></td>';
+  function tarefas(ls) {
+    if (!ls.length) return '<p class="mut">Não existem registos a apresentar. Faça registos em Atividades de Campo (separador Mão de obra).</p>';
+    const tH = ls.reduce((t, x) => t + x.h, 0), tM = [...new Set(ls.map((x) => x.a.id))].reduce((t, id) => t + (ls.find((x) => x.a.id === id).hMaq), 0);
+    const tA = [...new Set(ls.map((x) => x.a.id))].reduce((t, id) => { const x = ls.find((z) => z.a.id === id); return t + x.area * (x.a.trab || []).length; }, 0);
+    const nT = new Set(ls.map((x) => x.l.t)).size, nO = new Set(ls.map((x) => x.a.operacao || '')).size, nM = new Set(ls.flatMap((x) => x.maqs)).size;
+    return '<div class="scroll"><table class="stack"><thead><tr><th style="width:1%"></th><th>Data</th><th class="n">Duração<br><small>Trabalhadores | Maquinaria</small></th><th>Trabalhador</th><th>Operação</th><th>Subparcelas (horas)</th><th>Maquinaria</th><th class="n">Área trabalhada</th><th>Observações</th><th>Atualizado em</th></tr></thead><tbody>'
+      + '<tr class="tot"><td></td><td></td><td class="n">' + hm(tH) + ' | ' + hm(tM) + '</td><td>' + nT + ' trabalhadores</td><td>' + nO + ' operações</td><td></td><td>' + nM + '</td><td class="n">' + AG.fmt2.format(tA) + ' ha</td><td></td><td></td></tr>'
+      + ls.map((x) => '<tr class="reg-l" data-id="' + esc(x.a.id) + '">' + ac(x.a) + '<td class="d"><b>' + esc(x.a.data) + '</b><div class="mut" style="font-size:12px">' + esc([x.a.hora_ini, x.a.hora_fim].filter(Boolean).join(' - ')) + (x.dias > 1 ? ' · ' + x.dias + ' dias' : '') + '</div></td><td class="n">' + hm(x.h) + (x.hMaq ? ' | ' + hm(x.hMaq) : '') + (x.pausa ? '<div class="mut" style="font-size:12px">pausa ' + hm(x.pausa) + '</div>' : '') + '</td><td>' + esc(x.w.nome || '?') + (x.l.grupo || x.w.grupo ? '<div class="mut" style="font-size:12px">' + esc(x.l.grupo || x.w.grupo) + '</div>' : '') + '</td><td>' + esc(x.a.operacao || 'Não definido') + '</td><td>' + (x.porSub.length ? x.porSub.map(([s, h]) => '<span class="tag">' + esc((ST.data.sub.get(s) || {}).nome || '?') + ' (' + hm(h) + ')</span>').join('') + '<div class="mut" style="font-size:12px">Divisão por área</div>' : '<span class="mut">Não alocado</span>') + '</td><td>' + esc(x.maqs.join(', ') || '-') + '</td><td class="n">' + AG.fmt2.format(x.area) + ' ha</td><td>' + esc(x.a.notas || '') + '</td><td class="mut" style="font-size:12px">' + esc(String(x.a.atualizado || '').slice(0, 16).replace('T', ' ')) + '</td></tr>').join('')
+      + '</tbody></table></div>';
+  }
+
+  // Dias de trabalho: um dia por trabalhador, com pausa, faltas, horas extra, fim de semana e banco de horas.
+  function dias(ls) {
+    const hd = horasDia(), banco = cfg().mo_banco === 'Sim';
+    const m = {};
+    ls.forEach((x) => { const n = x.dias; for (let i = 0; i < n; i++) { const d = addD(x.a.data, i), k = d + '|' + x.l.t; const o = m[k] || (m[k] = { d, t: x.l.t, nome: x.w.nome || '?', ops: new Set(), h: 0, p: 0, f: 0 }); o.h += x.h / n; o.p += x.pausa / n; o.ops.add(x.a.operacao || 'Não definido'); } });
+    const jf = new Set(L('justif').filter((j) => j.tipo === 'Falta').map((j) => j.nome));
+    L('presenca').forEach((p) => { if (!p.trab || !p.data || !jf.has(p.justificacao)) return; const k = p.data + '|' + p.trab; const o = m[k] || (m[k] = { d: p.data, t: p.trab, nome: (ST.data.trab.get(p.trab) || {}).nome || '?', ops: new Set(), h: 0, p: 0, f: 0 }); o.f += Math.max(0, hd - o.h); o.just = p.justificacao; });
+    const rows = Object.values(m).sort((a, b) => b.d.localeCompare(a.d) || a.nome.localeCompare(b.nome));
+    if (!rows.length) return '<p class="mut">Não existem registos a apresentar.</p>';
+    const val = (r) => ST.data.valdia && ST.data.valdia.get(r.d + '_' + r.t);
+    const calc = (r) => { const td = tipoDia(r.d), util = td === 'Dia útil'; return { td, extra: util ? Math.max(0, r.h - hd) : 0, fds: util ? 0 : r.h, banco: banco && util ? r.h + r.f - hd : null }; };
+    const T = rows.reduce((t, r) => { const c = calc(r); t.h += r.h; t.p += r.p; t.f += r.f; t.e += c.extra; t.s += c.fds; t.b += c.banco || 0; return t; }, { h: 0, p: 0, f: 0, e: 0, s: 0, b: 0 });
+    return '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Trabalhador</th><th>Operações</th><th class="n">Duração</th><th class="n">Pausa</th><th class="n">Horas de trabalho</th><th class="n">Falta</th><th class="n">Horas extra</th><th class="n">Fim de semana / feriado</th><th class="n">Banco de horas</th><th>Validado</th></tr></thead><tbody>'
+      + '<tr class="tot"><td>' + rows.length + ' dias</td><td>' + new Set(rows.map((r) => r.t)).size + ' trabalhadores</td><td></td><td class="n">' + hm(T.h + T.p) + '</td><td class="n">' + hm(T.p) + '</td><td class="n">' + hm(T.h) + '</td><td class="n">' + hm(T.f) + '</td><td class="n">' + hm(T.e) + '</td><td class="n">' + hm(T.s) + '</td><td class="n">' + (banco ? hm(T.b) : '-') + '</td><td></td></tr>'
+      + rows.map((r) => { const c = calc(r), v = val(r); return '<tr><td class="d"><b>' + esc(r.d) + '</b><div class="mut" style="font-size:12px">' + c.td + '</div></td><td>' + esc(r.nome) + '</td><td>' + esc([...r.ops].join(', ') || r.just || '') + '</td><td class="n">' + hm(r.h + r.p) + '</td><td class="n">' + hm(r.p) + '</td><td class="n">' + hm(r.h) + '</td><td class="n">' + (r.f ? hm(r.f) + '<div class="mut" style="font-size:12px">' + esc(r.just || '') + '</div>' : hm(0)) + '</td><td class="n">' + hm(c.extra) + '</td><td class="n">' + (c.fds ? hm(c.fds) : '-') + '</td><td class="n ' + (c.banco < 0 ? 'neg' : '') + '">' + (c.banco == null ? '-' : hm(c.banco)) + '</td><td>' + (v ? '<span class="pos">✔ ' + esc(String(v.em || '').slice(0, 10)) + '</span> <button class="b s" data-act="mo-val" data-k="' + esc(r.d + '_' + r.t) + '" data-d="' + esc(r.d) + '" data-t="' + esc(r.t) + '" title="Retirar a validação">×</button>' : '<button class="b s" data-act="mo-val" data-k="' + esc(r.d + '_' + r.t) + '" data-d="' + esc(r.d) + '" data-t="' + esc(r.t) + '">Validar</button>') + '</td></tr>'; }).join('')
+      + '</tbody></table></div>' + '<p class="mut" style="font-size:12px">Horas de trabalho por dia: ' + hd + ' h (Definições › Mão de obra › Configurações). Horas extra: acima disso nos dias úteis. Fim de semana e feriados contam à parte. Banco de horas: ' + (banco ? 'horas trabalhadas menos as ' + hd + ' h de cada dia útil.' : 'desligado (pode ligá-lo nas Configurações).') + ' Falta: presença com uma justificação do tipo «Falta».</p>';
+  }
+
+  const base = RENDER.maodeobra;
+  RENDER.maodeobra = () => {
+    const r = base ? base() : { t: 'Mão de obra', h: '' };
+    let todas = L('atv').filter((a) => (a.trab || []).length && C.inCamp(a.data, AG.campanhaAtual(), cfg()));
+    const ls = linhas();
+    const fb = window.AGF ? AGF.barra('mo', todas, DIMS, { ph: 'Procurar trabalhador, operação, subparcela, máquina…' }) : '';
+    const hist = '<section class="card"><h2>Horas de trabalho › Histórico</h2>' + fb + '<div class="seg mo-hist" role="tablist" style="margin:10px 0"><button type="button" data-act="mo-hist" data-v="tarefas" class="' + (MO.hist === 'tarefas' ? 'on' : '') + '">Tarefas</button><button type="button" data-act="mo-hist" data-v="dias" class="' + (MO.hist === 'dias' ? 'on' : '') + '">Dias de trabalho</button></div>' + (MO.hist === 'dias' ? dias(ls) : tarefas(ls)) + '</section>';
+    // presenças (como antes) ficam por baixo; os resumos por mês continuam no Relatório
+    const pres = (r.h || '').split('<div class="kpis">')[0];
+    return { ...r, t: 'Mão de obra', s: 'Horas de trabalho por trabalhador, subparcela, operação e equipamento · ' + C.label(AG.campanhaAtual()), h: painel(ls) + hist + pres };
+  };
+  AG.ACTS['mo-pa'] = (b) => { MO.aba = b.dataset.v; MO.todos = false; AG.render(); };
+  AG.ACTS['mo-todos'] = () => { MO.todos = !MO.todos; AG.render(); };
+  AG.ACTS['mo-hist'] = (b) => { MO.hist = b.dataset.v; AG.render(); };
+  AG.ACTS['mo-val'] = async (b) => {
+    const k = b.dataset.k, v = ST.data.valdia && ST.data.valdia.get(k);
+    if (v) await AG.apagar('valdia', k); else await AG.gravar('valdia', { id: k, data: b.dataset.d, trab: b.dataset.t, em: new Date().toISOString() });
+    AG.render();
+  };
 })();
