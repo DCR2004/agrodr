@@ -396,14 +396,14 @@ dialog .body .sep{border-top:1px solid #e6ebe7;margin:4px 0;height:0;padding:0}.
 .conf-w{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:1000}.conf{background:#fff;border-radius:6px;padding:26px 30px;max-width:420px;width:calc(100% - 32px);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.25)}.conf-i{width:64px;height:64px;border-radius:50%;border:3px solid #f8bb86;color:#f8bb86;font-size:38px;line-height:58px;margin:0 auto 12px}.conf h3{font-size:24px;margin:0 0 8px;color:#545454}.conf p{color:#666;margin:0 0 18px}.conf .b{min-width:90px}
 .relh{font-size:14px;margin:12px 0 6px;color:#4c5b52}.relf .fpainel{gap:8px}
 .fops{max-height:170px;overflow:auto;display:flex;flex-direction:column;gap:2px}.fops label{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}.fops input{width:16px;min-height:16px;flex:none}.fops small{color:#8a9a8e;margin-left:auto}
-.per{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.per select{max-width:230px}.per input[type=date]{width:148px;min-height:36px}
+.per{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.per select{max-width:230px}.per input[type=date],.per input.dp-in{width:148px;min-height:36px} .dt-par{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:10px;align-items:end}.dt-par>label{min-width:0}
 .toast button{background:none;border:1px solid #fff;color:#fff;border-radius:8px;min-height:36px;padding:0 10px;cursor:pointer}
 /* caixas de seleção com o design do sistema */
 select:not([multiple]):not([hidden]){-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232f8f5b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:16px 16px;padding-right:32px !important;cursor:pointer;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 select:disabled{cursor:not-allowed;opacity:.8}
 select::-ms-expand{display:none}
 select option{padding:6px 8px;font-weight:400}select option:checked{background:#e3f1e8;color:#1b4d30}
-.lbl select,.per select,.top select,.pag-nav select,.ferr select,.card>.row select,.filtros select,select.caixa,.lbl>input:not([type=checkbox]):not([type=radio]),.per input[type=date]{border:1px solid var(--line,#d8ded9);border-radius:8px;padding-left:10px;min-height:40px;background-color:#fff;transition:border-color .15s,box-shadow .15s}
+.lbl select,.per select,.top select,.pag-nav select,.ferr select,.card>.row select,.filtros select,select.caixa,.lbl>input:not([type=checkbox]):not([type=radio]),.per input[type=date],.per input.dp-in{border:1px solid var(--line,#d8ded9);border-radius:8px;padding-left:10px;min-height:40px;background-color:#fff;transition:border-color .15s,box-shadow .15s}
 .lbl select:hover,.per select:hover,.top select:hover,.pag-nav select:hover,.card>.row select:hover,select.caixa:hover{border-color:#a9c9b5}
 .lbl>input:focus,.per input:focus,.lbl select:focus,.per select:focus,.top select:focus,.pag-nav select:focus,.card>.row select:focus,select.caixa:focus{border-color:var(--g);box-shadow:0 0 0 3px rgba(46,125,50,.15);background-color:#fff}
 .pag-nav select{min-height:30px;padding-top:2px;padding-bottom:2px;background-position:right 6px center;padding-right:26px !important}
@@ -437,6 +437,7 @@ select option{padding:6px 8px;font-weight:400}select option:checked{background:#
 
 <script src="config.js"></script>
 <script src="agrodr-ui.js"></script>
+<script src="agrodr-data.js"></script>
 <script src="calc.js"></script>
 <script src="sifito-core.js"></script>
 <script src="xlsx-lite.js"></script>

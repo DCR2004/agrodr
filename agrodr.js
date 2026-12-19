@@ -143,7 +143,7 @@
   });
   // Anexos e campos extra nos formulários.
   AG.extraForm = (col, o) => (col === 'anexo' ? '' : ANX.lista(col, o.id) + wcDetalhes(o));
-  AGDR.extraAtv = (a) => '<label>Hora de início<input name="hora_ini" type="time" value="' + esc(a.hora_ini || '') + '"></label><label>Data de fim<input name="data_fim" type="date" value="' + esc(a.data_fim || '') + '"></label>'
+  AGDR.extraAtv = (a) => '<label>Hora de início<input name="hora_ini" type="time" value="' + esc(a.hora_ini || '') + '"></label><label>Data de fim<input name="data_fim" type="date" value="' + esc(a.data_fim || '') + '"></label><label>Hora de fim<input name="hora_fim" type="time" value="' + esc(a.hora_fim || '') + '"></label>'
     + '<label>N.º de recomendação<input name="rec_num" value="' + esc(a.rec_num || '') + '"></label><label>Responsável pela decisão<input name="responsavel" value="' + esc(a.responsavel || '') + '"></label>'
     + (a.tipo === 'pulverizacao' ? '<label>Nebulosidade<select name="nebulosidade">' + ['', 'Céu limpo', 'Pouco nublado', 'Nublado', 'Céu muito nublado'].map((x) => '<option' + (a.nebulosidade === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label><label>Destino do excedente de calda<input name="exc_destino" value="' + esc(a.exc_destino || '') + '"></label><label>Excedente de calda (L)<input name="exc_q" type="number" step="any" value="' + esc(a.exc_q || '') + '"></label>' : '')
     + '<label>Incluir no relatório<select name="exportavel"><option' + (a.exportavel !== 'Não' ? ' selected' : '') + '>Sim</option><option' + (a.exportavel === 'Não' ? ' selected' : '') + '>Não</option></select></label>'

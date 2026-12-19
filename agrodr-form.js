@@ -236,7 +236,7 @@
   const info = (t) => ' <span class="info" title="' + esc(t) + '" aria-label="' + esc(t) + '">i</span>';
   function montarContador(fm, reg, a) {
     if (!reg || reg.querySelector('.ct')) return;
-    ['area_trab', 'data_fim', 'operacao', 'servico'].forEach((n) => { const e = reg.querySelector('[name="' + n + '"]'); const lb = e && e.closest('label'); if (lb) lb.hidden = true; });
+    ['area_trab', 'data_fim', 'hora_fim', 'operacao', 'servico'].forEach((n) => { const e = reg.querySelector('[name="' + n + '"]'); const lb = e && e.closest('label'); if (lb) lb.hidden = true; });
     const ss = reg.querySelector('#subsel'); if (ss) { let b = ss; while (b.parentElement && b.parentElement !== reg) b = b.parentElement; b.hidden = true; }
     [...reg.querySelectorAll('.sep')].forEach((x, i) => { if (i < 2) x.hidden = true; });
     const hl = reg.querySelector('[name="hora_ini"]'); if (hl) { const t = [...hl.closest('label').childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); if (t) t.textContent = 'Hora'; }
@@ -253,6 +253,8 @@
     reg.insertBefore(bl, reg.firstChild);
     // data e hora da leitura ao lado do contador, como no registo de referência
     const dt = bl.querySelector('.ct-dt'); ['data', 'hora_ini'].forEach((n) => { const e = reg.querySelector('[name="' + n + '"]'); const lb = e && e.closest('label'); if (lb) dt.appendChild(lb); });
+    reg.querySelectorAll('.dt-par').forEach((w) => { if (![...w.children].some((c) => !c.hidden)) w.hidden = true; });
+    { const e = dt.querySelector('[name="data"]'), lb = e && e.closest('label'); if (lb) { const w = document.createTreeWalker(lb, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() ? 1 : 2) }); const t = w.nextNode(); if (t) t.textContent = 'Data'; } }
     const calc = () => {
       const sel = fm.querySelector('[name="contador_id"]'), id = sel.value, u = fm.querySelector('[name="leitura_un"]').value;
       bl.querySelector('.ct-novo').hidden = id !== '__novo'; const nm = fm.querySelector('[name="ct_nome"]'); nm.required = id === '__novo';
@@ -427,7 +429,16 @@
     const blocos = [...P.children].filter((c) => c.tagName !== 'LABEL' && (c.querySelector && (c.querySelector('#subsel') || c.querySelector('.chips'))));
     const seq = [];
     blocos.forEach((b) => seq.push(b));
-    seq.push(sep()); ['area_trab', 'data', 'hora_ini', 'data_fim'].forEach((n) => { const el = tira(n); if (el) seq.push(el); });
+    seq.push(sep()); { const el = tira('area_trab'); if (el) seq.push(el); }
+    // data e hora lado a lado, como «Data de início» e «Data de fim» com hora
+    [['data', 'hora_ini', 'Data de início'], ['data_fim', 'hora_fim', 'Data de fim']].forEach(([d, h, rot]) => {
+      const ld = tira(d), lh = tira(h); if (!ld) return;
+      if (!lh) { seq.push(ld); return; }
+      const w = Object.assign(document.createElement('div'), { className: 'dt-par' });
+      const t = [...ld.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); if (t && d === 'data') t.textContent = rot;
+      const th = [...lh.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); if (th) th.textContent = 'Hora';
+      w.append(ld, lh); seq.push(w);
+    });
     seq.push(sep()); (ORDEM[T] || ['operacao']).forEach((n) => { if (n === '|') seq.push(sep()); else { const el = tira(n); if (el) seq.push(el); } });
     const fim = ['rec_num', 'responsavel', 'exportavel', 'notas'].map(tira).filter(Boolean);
     const resto = [...P.children].filter((c) => !seq.includes(c) && !fim.includes(c) && !blocos.includes(c));

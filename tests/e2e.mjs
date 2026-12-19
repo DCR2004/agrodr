@@ -633,6 +633,17 @@ try {
     await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
   } else ok(false, 'leitura de contador: o formulário tem o contador de rega');
   if (await page.locator('.conf-w').count()) await descartar();
+  // Datas com calendário e hora, como no registo de referência: data de início e de fim, cada uma com a sua hora.
+  await page.evaluate(() => AG.abrirAtv({ tipo: 'operacao', data: '2026-03-10', subs: [], prods: [], trab: [], maq: [] })); await page.waitForTimeout(400);
+  await page.locator('#fatv [name="data"]').click(); await page.waitForTimeout(200);
+  const dp = await page.evaluate(() => { const p = document.querySelector('.dp-pop'); return p ? { mes: p.querySelector('.dp-m').selectedOptions[0].textContent, ano: p.querySelector('.dp-a').value, dias: p.querySelectorAll('.dp-d').length, dom: p.querySelector('.dp-g b').textContent, hora: !!p.querySelector('.dp-hh') } : null; });
+  ok(dp && dp.mes === 'março' && dp.ano === '2026' && dp.dias === 42 && dp.dom === 'Do' && dp.hora, 'o campo de data abre um calendário (mês, ano, semana a começar ao domingo) com a hora');
+  await page.locator('.dp-pop [data-dp-d="2026-03-12"]').click(); await page.selectOption('.dp-pop .dp-hh', '07'); await page.selectOption('.dp-pop .dp-mm', '30'); await page.locator('.dp-pop [data-dp-x="ok"]').click(); await page.waitForTimeout(200);
+  ok((await page.inputValue('#fatv [name="data"]')) === '2026-03-12' && (await page.inputValue('#fatv [name="hora_ini"]')) === '07:30' && (await page.locator('.dp-pop').count()) === 0, 'escolher o dia e a hora no calendário preenche a data e a hora de início');
+  await page.fill('#fatv [name="data_fim"]', '13/03/2026'); await page.locator('#fatv [name="data_fim"]').blur();
+  ok((await page.inputValue('#fatv [name="data_fim"]')) === '2026-03-13' && (await page.locator('#fatv [name="hora_fim"]').count()) === 1, 'a data também se escreve à mão (dd/mm/aaaa passa a aaaa-mm-dd) e há hora de fim');
+  await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
+  if (await page.locator('.conf-w').count()) await descartar();
   // Desenhar uma subparcela no mapa e a área ser calculada logo.
   const areaCalc = await page.evaluate(() => AGDR.areaM2([[39, -9], [39, -8.99], [39.01, -8.99], [39.01, -9]]));
   ok(Math.abs(areaCalc / 10000 - 96.1) < 1.5, 'área geodésica de um polígono desenhado (' + Math.round(areaCalc / 100) / 100 + ' ha)');
@@ -741,10 +752,7 @@ try {
   const atvOT = await page.evaluate(() => AG.L('atv').filter((a) => a.ordem && a.operacao === 'Monda de teste').map((a) => ({ n: (a.trab || []).length, subs: (a.subs || []).length })));
   ok(atvOT.length === 1 && atvOT[0].subs === 1, 'ao terminar, a ordem passa a uma atividade com as subparcelas e a equipa');
   await ir('#dados');
-  await page.getByRole('button', { name: 'Apagar os registos de exemplo antigos' }).click();
-  await page.waitForTimeout(300);
-  await ir('#exploracao');
-  ok((await page.locator('td', { hasText: 'Pomar Norte' }).count()) === 0, 'em Importar e cópias apagam-se de uma vez os registos de exemplo antigos');
+  ok((await page.getByRole('button', { name: 'Apagar os registos de exemplo antigos' }).count()) === 0 && /Está agora na unidade de demonstração/.test(await page.locator('#view').innerText()), 'na unidade de demonstração, Importar e cópias não oferece apagar os registos de exemplo');
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});
