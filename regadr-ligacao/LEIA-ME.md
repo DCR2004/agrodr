@@ -61,6 +61,7 @@ journalctl -u agrodr-ligacao -f                          # registo do agente
 - O painel grava na sua base de dados o bloco `paraAgroDR` (programas com a definição e a versão, e o catálogo de setores, bombas e depósitos de fertirrega); o agente envia-o no estado.
 - O painel regista cada rega por setor (`regasSetores`, sem as pausas, com o volume) e cada fertirrega (`fertirregas`: depósito, setores, tempo e litros estimados). As fertirregas só são enviadas depois de o AgroDR dizer que as aceita (até lá ficam no Raspberry).
 - Alarmes e mudanças de modo já não vão para o AgroDR.
+- (Agente 2.0.1, painel 2026-12-18.3) Os pedidos à espera e as respostas por confirmar ficam em disco: uma falha de energia a meio já não deixa um pedido para sempre «entregue». O painel lembra-se dos pedidos que já fez e nunca faz o mesmo duas vezes.
 
 ## Como funciona
 

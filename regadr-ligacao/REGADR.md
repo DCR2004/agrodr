@@ -2,7 +2,7 @@
 
 **Para o projeto AgroDR** (quem desenvolve este site). Escrito pelo projeto Rega DR, a pedido do dono dos dois sistemas, a 18/12/2026.
 
-Vale para os sistemas de rega do tipo `regadr`: painel RegaDR **2026-12-18.2** ou mais recente e agente `agrodr-ligacao` **2.0.0** ou mais recente. As outras ligações (Agrónic, «Outro sistema») continuam como estão na [INTEGRACAO.md](INTEGRACAO.md).
+Vale para os sistemas de rega do tipo `regadr`: painel RegaDR **2026-12-18.2** ou mais recente e agente `agrodr-ligacao` **2.0.0** ou mais recente. Recomendado: painel **2026-12-18.3** e agente **2.0.1** (secção 3.3: um pedido nunca fica perdido num reinício do Raspberry). As outras ligações (Agrónic, «Outro sistema») continuam como estão na [INTEGRACAO.md](INTEGRACAO.md).
 
 Não mudar este contrato sem combinar com o projeto Rega DR. O painel e o agente são testados juntos com os ficheiros desta pasta (no Rega DR: `testes/t_agrodr.js`).
 
@@ -99,6 +99,22 @@ return jsonb_build_object('ok', true, 'dispositivo', d.id, 'agora', (extract(epo
   - Com o limite de hoje, o agente corta o estado a 60 KB: se não couber, manda os programas sem a definição e marca `programas_incompletos: true`.
   - Nesse caso o AgroDR mostra os programas, mas não os deixa editar.
 - **Cancelar:** acrescentar uma função `rega_cancelar_comando(p_cmd)`. Só o dono a usa, e só num pedido ainda `pendente` (passa a `expirado`). Assim, um pedido à espera do RegaDR pode ser cancelado.
+
+### 3.3 Pedidos «entregues» sem resposta (19/12/2026)
+
+- **No Raspberry (painel 2026-12-18.3 e agente 2.0.1), já está feito:**
+  - o agente guarda em disco (`comandos.json`) os pedidos à espera do painel e as respostas que o AgroDR ainda não confirmou;
+  - o painel lembra-se dos pedidos que já fez (pelo `id` do `rega_comandos`) e, se receber o mesmo pedido outra vez, devolve a mesma resposta, sem o fazer duas vezes.
+
+  Assim, uma falha de energia entre «entregue» e a resposta já não deixa o pedido para sempre «entregue», nem bloqueia o programa no AgroDR (um pedido de cada vez por programa).
+- **No servidor (proposta, por fazer pelo AgroDR):** para o caso raro de o Raspberry perder o disco, um pedido `entregue` sem resposta há mais de **24 horas** deve passar a `expirado`, com o resultado «Sem resposta do RegaDR (o Raspberry pode ter reiniciado): confirme o programa no painel.». Deve acontecer no `rega_sincronizar` e também quando o site lista os pedidos.
+
+  ```sql
+  update public.rega_comandos set estado = 'expirado', atualizado = now(),
+         resultado = 'Sem resposta do RegaDR (o Raspberry pode ter reiniciado): confirme o programa no painel.'
+   where dispositivo = d.id and estado = 'entregue' and atualizado < now() - interval '24 hours';
+  ```
+- **Pormenor no `rega_enviar_comando`:** um pedido sem `acao` passa a primeira verificação, porque `null not in (...)` não é verdadeiro. O Raspberry recusa-o na mesma, mas fica mais limpo com `coalesce(p_pedido->>'acao', '') not in ('programa_gravar', 'programa_apagar')`.
 
 ---
 
@@ -311,15 +327,17 @@ Fertirrega (uma por depósito e por setor; muda o setor, a pausa ou o fim, come�
 - [ ] Um depósito sem litros por minuto: a fertirrega entra só com o tempo.
 - [ ] As fertirregas guardadas no Raspberry antes de o servidor as aceitar entram todas, sem duplicados.
 - [ ] Nenhuma senha do RegaDR chega ao AgroDR.
+- [ ] Desligar o Raspberry logo a seguir a um pedido ser «entregue ao painel»: depois de voltar a ligar, o pedido termina (feito ou recusado) e não fica «entregue».
 
 ---
 
-## 8. Ficheiros desta pasta (versão 2.0.0)
+## 8. Ficheiros desta pasta (versão 2.0.1)
 
-- `agrodr_ligacao.py`:
+- `agrodr_ligacao.py` (2.0.1):
+  - pedidos à espera e respostas por confirmar guardados em `comandos.json` (secção 3.3);
   - estado com `paraAgroDR`;
   - eventos `rega` e `fertirrega`; as fertirregas ficam guardadas em `fila_fertirrega.json` até o servidor as aceitar;
   - pedidos `programa_gravar` e `programa_apagar` (v 2, 7 dias, `def` em texto).
-- `agrodr_ligacao.js`: entrega o pedido ao painel (`window.regaDR.comandoRemoto`); recusa se o painel for antigo (API 1).
+- `agrodr_ligacao.js`: entrega o pedido ao painel (`window.regaDR.comandoRemoto`), com o `id`; reenvia a mesma resposta se o agente voltar a pedir; recusa se o painel for antigo (API 1).
 - `instalar_agrodr.sh`: só o texto da pergunta dos comandos remotos.
 - Testes: `tests/regadr.test.mjs` (agente) e `tests/rega-menu.test.mjs` (menu Rega).
