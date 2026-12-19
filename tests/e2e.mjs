@@ -658,11 +658,25 @@ try {
   ok(rf.estado === 'Faturada em parte' && rf.falta === 200 && rf.v === 1000 && rf.valor === 500, 'a fatura fatura parte da guia (1000 de 1200 kg) e cria a venda com o valor; faltam 200 kg');
   // Ler só o código QR da fatura (com a câmara): preenche o documento.
   await ir('#documentos');
-  await page.locator('#view [data-act="doc-novo"][data-mov="Entrada"]').first().click(); await page.waitForTimeout(400);
+  await page.locator('[data-act="doc-novo"][data-mov="Entrada"]').first().click(); await page.waitForTimeout(400);
   const qv = await page.evaluate(() => { AGDR.usarQR('A:501964843*B:999999990*C:PT*D:FT*E:N*F:20261205*G:FT 2026A/123*H:JJ3MVMKB-123*I1:PT*I3:10.00*I4:0.60*I7:100.00*I8:23.00*N:23.60*O:133.60*Q:Ab1c*R:1234'); return ['codigo', 'data', 'atcud', 'nif'].map((k) => document.querySelector('#fdoc [name="' + k + '"]').value).join('|') + '|' + document.querySelectorAll('#fdoc .dl-l[data-t="linhas"]').length; });
   ok(qv === 'FT 2026A/123|2026-12-05|JJ3MVMKB-123|501964843|2' && (await page.locator('#fdoc [data-act="fat-qr"]').count()) === 1, 'o código QR da fatura (lido com a câmara) preenche número, data, ATCUD, NIF e uma linha por taxa de IVA');
   await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
   if (await page.locator('.conf-w').count()) await descartar();
+  // Subparcela como no registo de referência: um só campo «Cultura» (lista do SIFITO), variedades da cultura e valores por omissão.
+  await ir('#exploracao');
+  await page.evaluate(() => AG.ACTS.new({ dataset: { col: 'sub' } })); await page.waitForTimeout(800);
+  const sf = page.locator('#fgen');
+  ok((await sf.locator('[name="cultura_sifito"]').count()) === 0 && (await sf.locator('[name="protecao"]').inputValue()) === 'Ar livre' && (await sf.locator('[name="sistema"]').inputValue()) === 'Tradicional', 'a subparcela nova tem um só campo «Cultura» e vem com ar livre e sistema tradicional');
+  await sf.locator('[name="nome"]').fill('Pereiras de teste'); await sf.locator('[name="parcela"]').fill('Parcela teste'); await sf.locator('[name="area_ha"]').fill('0.5');
+  await sf.locator('[name="cultura"]').fill('Pereira'); await sf.locator('[name="cultura"]').dispatchEvent('change'); await page.waitForTimeout(200);
+  const nVar = await page.evaluate(() => document.querySelectorAll('#dl-var option').length);
+  await sf.locator('.var-q').fill('Rocha'); await sf.locator('.var-q').press('Enter'); await page.waitForTimeout(200);
+  ok(nVar >= 20 && (await sf.locator('.var-c').count()) === 1, 'escolhida a cultura, aparecem as variedades dessa cultura (' + nVar + ') e escolhe-se uma ou várias');
+  ok((await sf.locator('[name="nome"]').evaluate((i) => !!i.closest('label').querySelector('.req'))) && (await sf.locator('#des-q').count()) === 1, 'campos obrigatórios marcados e pesquisa de localização no mapa');
+  await sf.getByRole('button', { name: 'Guardar', exact: true }).click(); await page.waitForTimeout(800);
+  const ns = await page.evaluate(() => { const s = AG.L('sub').find((x) => x.nome === 'Pereiras de teste'); return s ? [s.cultura, s.cultura_sifito, s.variedade, s.protecao].join('|') : ''; });
+  ok(ns === 'Pereira|Pereira|Rocha|Ar livre', 'guarda a cultura (também para o SIFITO), a variedade e a proteção (' + ns + ')');
   // Datas com calendário e hora, como no registo de referência: data de início e de fim, cada uma com a sua hora.
   await page.evaluate(() => AG.abrirAtv({ tipo: 'operacao', data: '2026-03-10', subs: [], prods: [], trab: [], maq: [] })); await page.waitForTimeout(400);
   await page.locator('#fatv [name="data"]').click(); await page.waitForTimeout(200);

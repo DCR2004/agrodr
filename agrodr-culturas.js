@@ -1,4 +1,4 @@
-// AgroDR — desenhos das culturas (ameixa, pêra, uva, maçã, cereja, pêssego, citrinos, azeitona, amêndoa, kiwi,
+// AgroDR — desenhos das culturas (ameixa, pera, uva, maçã, cereja, pêssego, citrinos, azeitona, amêndoa, kiwi,
 // figo, morango, tomate, milho, cereais, hortícolas, viveiros…). AGDR.FRUTO(nome, tamanho) devolve um SVG.
 (function () {
   const AGDR = (window.AGDR = window.AGDR || {});

@@ -332,6 +332,7 @@
   };
   const DES = { m: null, pts: [], camada: null, marcas: null };
   const desenhoHtml = (col, o) => '<div class="full des"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="lbl2"><b>Limites no mapa</b> · toque no mapa para marcar os cantos da ' + (col === 'parc' ? 'parcela' : 'subparcela') + '</span><span class="row" style="gap:6px"><button type="button" class="b s" data-act="des-desfazer">Desfazer ponto</button><button type="button" class="b s" data-act="des-limpar">Apagar desenho</button><button type="button" class="b s" data-act="des-aqui">A minha localização</button></span></div>'
+    + '<div class="des-proc"><input id="des-q" type="search" autocomplete="off" placeholder="Procurar a localização: localidade, morada ou coordenadas (ex.: Cadaval ou 39.243, -9.103)" aria-label="Procurar a localização no mapa"><button type="button" class="b s p" data-act="des-procurar">Procurar</button></div><div id="des-res" class="des-res" hidden></div>'
     + '<div id="des-mapa" class="des-mapa"></div><p class="mut" style="margin:6px 0 0;font-size:13px" id="des-info">' + (AGDR.coords(o.geo) ? 'Limite desenhado. Pode marcar outra vez para o substituir.' : 'Sem limite desenhado.') + '</p><input type="hidden" id="des-geo"></div>';
   function desenhoAtualizar() {
     const W = window.L, m = DES.m; if (!m) return;
@@ -365,6 +366,28 @@
     m.on('click', (e) => { DES.pts.push([e.latlng.lat, e.latlng.lng]); DES.mudou = true; desenhoAtualizar(); });
     desenhoAtualizar(); setTimeout(() => m.invalidateSize(), 120);
   }
+  // procurar uma localização (localidade, morada ou coordenadas) para o mapa ir lá; pesquisa do OpenStreetMap (Nominatim),
+  // só quando se carrega em Procurar ou Enter (regras de utilização: https://operations.osmfoundation.org/policies/nominatim/)
+  const irPara = (lat, lon, bb) => { if (!DES.m) return; if (bb) DES.m.fitBounds([[+bb[0], +bb[2]], [+bb[1], +bb[3]]], { maxZoom: 18 }); else DES.m.setView([lat, lon], 17); if (DES.alvo) DES.alvo.remove(); DES.alvo = window.L.circleMarker([lat, lon], { radius: 7, color: '#f5b400', weight: 3, fillOpacity: 0 }).addTo(DES.m); };
+  let ultPesq = 0;
+  async function procurarLocal() {
+    const q = ($('#des-q') || {}).value ? $('#des-q').value.trim() : '', box = $('#des-res'); if (!q || !box) return;
+    const c = q.match(/^\s*(-?\d{1,2}(?:[.,]\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*$/);
+    if (c) { const la = +c[1].replace(',', '.'), lo = +c[2].replace(',', '.'); if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) { irPara(la, lo); box.hidden = true; return; } }
+    if (Date.now() - ultPesq < 1100) return; ultPesq = Date.now();
+    box.hidden = false; box.innerHTML = '<span class="mut">A procurar…</span>';
+    try {
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=pt-PT&countrycodes=pt,es&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
+      const xs = r.ok ? await r.json() : [];
+      if (!xs.length) { box.innerHTML = '<span class="mut">Não encontrei «' + esc(q) + '». Experimente o nome da localidade e do concelho, ou as coordenadas.</span>'; return; }
+      if (xs.length === 1) { irPara(+xs[0].lat, +xs[0].lon, xs[0].boundingbox); box.hidden = true; return; }
+      box.innerHTML = xs.map((x, i) => '<button type="button" class="des-r" data-act="des-ir" data-i="' + i + '">' + esc(x.display_name) + '</button>').join('') + '<small class="mut">Pesquisa: © contribuidores do OpenStreetMap</small>';
+      DES.res = xs;
+    } catch (e) { box.innerHTML = '<span class="mut">Sem ligação à pesquisa de localizações. Pode escrever as coordenadas (ex.: 39.243, -9.103) ou usar «A minha localização».</span>'; }
+  }
+  AG.ACTS['des-procurar'] = () => procurarLocal();
+  AG.ACTS['des-ir'] = (b) => { const x = (DES.res || [])[+b.dataset.i]; if (x) irPara(+x.lat, +x.lon, x.boundingbox); const box = $('#des-res'); if (box) box.hidden = true; };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && e.target.id === 'des-q') { e.preventDefault(); procurarLocal(); } });
   AG.ACTS['des-desfazer'] = () => { DES.pts.pop(); DES.mudou = true; desenhoAtualizar(); };
   AG.ACTS['des-limpar'] = () => { DES.pts = []; DES.mudou = true; desenhoAtualizar(); };
   AG.ACTS['des-aqui'] = () => { if (!navigator.geolocation || !DES.m) { toast('Este dispositivo não dá a localização.'); return; } navigator.geolocation.getCurrentPosition((p) => DES.m.setView([p.coords.latitude, p.coords.longitude], 18), () => toast('Não foi possível obter a localização.'), { enableHighAccuracy: true, timeout: 10000 }); };

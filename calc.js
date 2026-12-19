@@ -166,7 +166,7 @@ C.rentab = (S, y0, cfg) => {
   return { rows, culturas, geral, geralTot, modo, receitaVendas: R.total, outrasTotal, outrasGeral, receitaTotal, semColheita: R.semColheita, despesaTotal, resultado, area, res_ha: area > 0 ? resultado / area : 0, margem: receitaTotal > 0 ? resultado / receitaTotal : 0, parts: R.parts,
     prev_rec: rows.reduce((t, r) => t + r.prev_rec, 0), prev_kg: rows.reduce((t, r) => t + r.prev_kg, 0) };
 };
-C.KC = { 'Ameixa': 0.9, 'Pêra Rocha': 0.95, 'Pêra Vitória': 0.95, 'Pêra': 0.95, 'Uva': 0.6, 'Viveiros': 0.8 };
+C.KC = { 'Ameixa': 0.9, 'Pera Rocha': 0.95, 'Pera Vitória': 0.95, 'Pera': 0.95, 'Pêra Rocha': 0.95, 'Pêra Vitória': 0.95, 'Pêra': 0.95, 'Uva': 0.6, 'Viveiros': 0.8 };
 C.rega = (S, meteo, hoje) => {
   const dias = (meteo && Array.isArray(meteo.dias) ? meteo.dias : []).filter((d) => d.data >= hoje);
   const et0 = dias.reduce((t, d) => t + C.N(d.et0), 0), chuva = dias.reduce((t, d) => t + C.N(d.chuva_mm), 0);
@@ -181,7 +181,7 @@ C.exemplo = (hoje) => {
   const d = (m, dd, off) => (off ? y + 1 : y) + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
   const F = 'Exemplo';
   const sub = [
-    { id: 'ex-s1', nome: 'Pomar Norte', parcela: 'Quinta', cultura: 'Pêra Rocha', variedade: 'Rocha', grupo: 'Pomar', area_ha: 1.2, plantas: 3000, prev_kg_ha: 40000, prev_preco: 0.42, fonte: F },
+    { id: 'ex-s1', nome: 'Pomar Norte', parcela: 'Quinta', cultura: 'Pera Rocha', variedade: 'Rocha', grupo: 'Pomar', area_ha: 1.2, plantas: 3000, prev_kg_ha: 40000, prev_preco: 0.42, fonte: F },
     { id: 'ex-s2', nome: 'Pomar Sul', parcela: 'Quinta', cultura: 'Ameixa', variedade: 'Black Diamond', grupo: 'Pomar', area_ha: 0.8, plantas: 800, prev_kg_ha: 25000, prev_preco: 0.5, fonte: F },
     { id: 'ex-s3', nome: 'Vinha Velha', parcela: 'Encosta', cultura: 'Uva', variedade: 'Castelão', area_ha: 1, plantas: 2200, prev_kg_ha: 8000, prev_preco: 0.35, fonte: F },
     { id: 'ex-s4', nome: 'Viveiro', parcela: 'Quinta', cultura: 'Viveiros', area_ha: 0.1, plantas: 500, fonte: F },
@@ -207,14 +207,14 @@ C.exemplo = (hoje) => {
     { id: 'ex-a4', tipo: 'pulverizacao', data: d(5, 5, 1), operacao: 'Pulverização', subs: ['ex-s1'], prods: [{ p: 'ex-p2', q: 0.5 }], calda: 1200, alvo: 'Psila', trab: [{ t: 'ex-t1', h: 2 }], maq: [{ m: 'ex-m1', h: 2 }, { m: 'ex-m2', h: 2 }], fonte: F },
     { id: 'ex-a5', tipo: 'operacao', data: d(5, 20, 1), operacao: 'Monda', subs: ['ex-s2'], trab: [{ t: 'ex-t2', h: 30 }], fonte: F },
     { id: 'ex-a6', tipo: 'colheita', data: d(7, 8, 1), operacao: 'Colheita', subs: ['ex-s2'], fruta: 'Ameixa', lote: 'Ameixa-EX1', kg: 19000, trab: [{ t: 'ex-t1', h: 24 }, { t: 'ex-t2', h: 24 }], maq: [{ m: 'ex-m1', h: 6 }], fonte: F },
-    { id: 'ex-a7', tipo: 'colheita', data: d(8, 18, 1), operacao: 'Colheita', subs: ['ex-s1'], fruta: 'Pêra', lote: 'Pera-EX1', kg: 46000, trab: [{ t: 'ex-t1', h: 40 }, { t: 'ex-t2', h: 40 }], maq: [{ m: 'ex-m1', h: 10 }], fonte: F },
+    { id: 'ex-a7', tipo: 'colheita', data: d(8, 18, 1), operacao: 'Colheita', subs: ['ex-s1'], fruta: 'Pera', lote: 'Pera-EX1', kg: 46000, trab: [{ t: 'ex-t1', h: 40 }, { t: 'ex-t2', h: 40 }], maq: [{ m: 'ex-m1', h: 10 }], fonte: F },
     { id: 'ex-a8', tipo: 'colheita', data: d(9, 15, 1), operacao: 'Vindima', subs: ['ex-s3'], fruta: 'Uva', lote: 'Uva-EX1', kg: 7200, servico: 450, fonte: F },
     { id: 'ex-a10', tipo: 'pulverizacao', data: C.addDays(hoje, -3), operacao: 'Tratamento de inverno', subs: ['ex-s1'], prods: [{ p: 'ex-p1', q: 3 }], calda: 1000, alvo: 'Cancro', trab: [{ t: 'ex-t1', h: 2 }], maq: [{ m: 'ex-m1', h: 2 }, { m: 'ex-m2', h: 2 }], temp: 11, vento: 5, fonte: F },
     { id: 'ex-a9', tipo: 'observacao', data: d(4, 2, 1), operacao: 'Estado fenológico', subs: ['ex-s1'], estado: 'F2 – Plena floração', fonte: F },
   ];
   const venda = [
     { id: 'ex-v1', data: d(7, 10, 1), doc: 'FT EX/1', cliente: 'Central Fruteira (exemplo)', fruta: 'Ameixa', kg: 19000, valor: 9310, lote: 'Ameixa-EX1', pago: 'Sim', fonte: F },
-    { id: 'ex-v2', guia: 'ex-gr1', guia_l: 0, data: d(8, 20, 1), doc: 'FT EX/2', cliente: 'Central Fruteira (exemplo)', fruta: 'Pêra', kg: 46000, valor: 19780, pago: 'Não', fonte: F },
+    { id: 'ex-v2', guia: 'ex-gr1', guia_l: 0, data: d(8, 20, 1), doc: 'FT EX/2', cliente: 'Central Fruteira (exemplo)', fruta: 'Pera', kg: 46000, valor: 19780, pago: 'Não', fonte: F },
     { id: 'ex-v3', data: d(9, 16, 1), doc: 'FT EX/3', cliente: 'Adega (exemplo)', fruta: 'Uva', kg: 7200, valor: 2520, pago: 'Não', fonte: F },
   ];
   const custo = [{ id: 'ex-k1', data: d(10, 15), desc: 'Seguro de colheitas (exemplo)', cat: 'Outros', valor: 480, subs: ['ex-s1', 'ex-s2', 'ex-s3'], fonte: F }, { id: 'ex-k2', data: d(11, 1), desc: 'Eletricidade do poço (exemplo)', cat: 'Outros', valor: 360, subs: [], fonte: F }];
@@ -231,7 +231,7 @@ C.exemplo = (hoje) => {
   atv.push({ id: 'ex-a13', tipo: 'contador', data: d(6, 1, 1), hora_ini: '08:00', operacao: 'Leitura de contador', contador_id: 'ex-ct1', leitura: 1480, leitura_un: 'm³', variacao: '', subs: ['ex-s1', 'ex-s2', 'ex-s3'], fonte: F });
   atv.push({ id: 'ex-a14', tipo: 'contador', data: d(7, 1, 1), hora_ini: '08:00', operacao: 'Leitura de contador', contador_id: 'ex-ct1', leitura: 1612, leitura_un: 'm³', variacao: 132, subs: ['ex-s1', 'ex-s2', 'ex-s3'], fonte: F });
   // guia de remessa ainda por faturar (a fruta já está no armazém do comprador; o preço chega depois)
-  const doc = [{ id: 'ex-gr1', mov: 'Saída', tipo_doc: 'Guia de remessa', tipo_mov: 'Remessa ao comprador', codigo: 'GR 2026/1 (exemplo)', data: d(8, 18, 1), entidade: 'Central Fruteira (exemplo)', origem: 'Armazém da exploração', destino: 'Armazém da Central Fruteira', linhas: [{ produto: 'Pêra', fruta: 'Pêra', quantidade: 46000, unidade: 'kg', lote: 'Pera-EX1', iva: 6 }], servicos: [], fonte: F }];
+  const doc = [{ id: 'ex-gr1', mov: 'Saída', tipo_doc: 'Guia de remessa', tipo_mov: 'Remessa ao comprador', codigo: 'GR 2026/1 (exemplo)', data: d(8, 18, 1), entidade: 'Central Fruteira (exemplo)', origem: 'Armazém da exploração', destino: 'Armazém da Central Fruteira', linhas: [{ produto: 'Pera', fruta: 'Pera', quantidade: 46000, unidade: 'kg', lote: 'Pera-EX1', iva: 6 }], servicos: [], fonte: F }];
   return { sub, prod, compra, trab, maq, atv, venda, custo, inv, receita, tarefa, setor, ent, contador, doc };
 };
 C.alertas = (S, cfg, hoje, meteo) => {
@@ -290,7 +290,7 @@ C.janelas = (meteo, cfg) => (meteo && Array.isArray(meteo.dias) ? meteo.dias : [
   return { ...d, ok: !motivos.length, motivos, gd: Math.max(0, (C.N(d.tmax) + C.N(d.tmin)) / 2 - 10) };
 });
 C.fromRelatorio = (W) => {
-  const cult = (s) => { const n = s.nome || '', c = s.cultura || ''; if (/viveiro/i.test(n)) return 'Viveiros'; if (/^Ameixeira/.test(c)) return 'Ameixa'; if (/^Pereira Rocha/.test(c)) return 'Pêra Rocha'; if (/^Pereira Vit/.test(c)) return 'Pêra Vitória'; if (/^Pereira/.test(c)) return 'Pêra'; if (/^(Vinha|Videira)/.test(c)) return 'Uva'; return c.split(' ')[0] || 'Outra'; };
+  const cult = (s) => { const n = s.nome || '', c = s.cultura || ''; if (/viveiro/i.test(n)) return 'Viveiros'; if (/^Ameixeira/.test(c)) return 'Ameixa'; if (/^Pereira Rocha/.test(c)) return 'Pera Rocha'; if (/^Pereira Vit/.test(c)) return 'Pera Vitória'; if (/^Pereira/.test(c)) return 'Pera'; if (/^(Vinha|Videira)/.test(c)) return 'Uva'; return c.split(' ')[0] || 'Outra'; };
   const grupoDe = {}; (W.grupos || []).forEach((g) => (g.membros || []).forEach((m) => { grupoDe[m] = g.nome; }));
   const sub = (W.subparcelas || []).map((s) => ({ id: 'wc-sub-' + s.id, nome: s.nome, parcela: s.parcela, cultura: cult(s), variedade: s.cultura, area_ha: s.area_ha, plantas: s.plantas || 0, grupo: grupoDe[s.nome] || '', fonte: 'Importação' }));
   const porNome = {}; sub.forEach((s) => { porNome[s.nome] = s.id; });
