@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -259,4 +259,24 @@ print(json.dumps(out))`, { jwk: { x: jwk.x, y: jwk.y }, agora, cmds: [await assi
   assert.equal(r['confirmadas não voltam'], 0);
   assert.deepEqual(r['sem painel'], [['c2', 'recusado', 'O painel do RegaDR não respondeu (está aberto no ecrã?).']]);
   assert.equal(r['nada à espera'], 0);
+});
+
+test('instalador: --atualizar e --comandos põem o agente desta pasta (um Raspberry já ligado não fica com o antigo)', () => {
+  const sh = join(raiz, 'regadr-ligacao', 'instalar_agrodr.sh');
+  execFileSync('bash', ['-n', sh]);
+  const s = readFileSync(sh, 'utf8');
+  const ramo = (nome) => { const i = s.indexOf('\n  ' + nome + ')'); assert.ok(i > 0, 'falta o ' + nome); return s.slice(i, s.indexOf(';;', s.indexOf('exit 0', i))); };
+  const fn = s.slice(s.indexOf('atualizar_agente() {'), s.indexOf('\n}', s.indexOf('atualizar_agente() {')));
+  assert.match(fn, /install -m 0755 -o root -g root "\$AQUI\/agrodr_ligacao\.py" "\$DIR_APP\/agrodr_ligacao\.py"/);
+  assert.match(fn, /ast\.parse/, 'não instala um agente estragado');
+  for (const r of ['--atualizar', '--comandos']) assert.match(ramo(r), /atualizar_agente/, r + ' põe o agente novo');
+  const at = ramo('--atualizar');
+  assert.doesNotMatch(at, /ler_codigo|mudar_cfg|perguntar_comandos/, '--atualizar não muda a configuração nem pergunta');
+  assert.match(at, /ligar_painel/); assert.match(at, /reiniciar/); assert.match(at, /--verificar/);
+  assert.match(s.split('\n').slice(1, 13).join('\n'), /--atualizar/, 'a ajuda mostra o --atualizar');
+  // a versão que o instalador mostra é a do agente
+  const m = /sed -n "(s\/\^VERSAO[^"]+)"/.exec(fn);
+  assert.ok(m, 'falta o sed da versão');
+  const v = execFileSync('sed', ['-n', m[1], join(raiz, 'regadr-ligacao', 'agrodr_ligacao.py')], { encoding: 'utf8' }).trim();
+  assert.equal(v, py("print(json.dumps(A.VERSAO))", {}));
 });

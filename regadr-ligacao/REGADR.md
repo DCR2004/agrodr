@@ -298,15 +298,16 @@ Fertirrega (uma por depósito e por setor; muda o setor, a pausa ou o fim, come�
 
 ## 6. Configurar, passo a passo (para o dono)
 
-1. **Painel RegaDR:** atualizar para **2026-12-18.2**.
+1. **Painel RegaDR:** atualizar para **2026-12-18.3**.
    - Em *Configurações → Depósitos de fertirrega*, preencher os **Litros por minuto** de cada depósito: quanto sai por minuto durante a fertirrega. Mede-se uma vez, por exemplo pela descida do nível num minuto. Com 0, a fertirrega regista-se só com o tempo.
-2. **Raspberry:** copiar o `instalar_agrodr.sh`, o `agrodr_ligacao.py` (2.0.0) e o `agrodr_ligacao.js` deste repositório e correr:
+2. **Raspberry:** copiar o `instalar_agrodr.sh`, o `agrodr_ligacao.py` (2.0.1) e o `agrodr_ligacao.js` deste repositório, todos para a mesma pasta, e correr:
    ```
    sudo bash instalar_agrodr.sh 'AGRODR1.…'
    sudo bash instalar_agrodr.sh --verificar
    ```
    - Responder «sim» aos comandos remotos: sem isso, o AgroDR só vê os programas.
-   - Num Raspberry já ligado basta atualizar o agente: `sudo bash instalar_agrodr.sh --comandos sim`.
+   - **Num Raspberry já ligado**, primeiro o painel e depois o agente: `sudo bash instalar_agrodr.sh --atualizar`. A configuração e as chaves ficam; não pede o código outra vez.
+   - Atenção (corrigido a 19/12/2026): até ao instalador desta versão, o `--comandos sim` **não** punha o agente novo em `/opt/agrodr-ligacao` (só o código `AGRODR1.…` o fazia). Agora o `--atualizar` e o `--comandos` põem sempre o `agrodr_ligacao.py` que está junto do instalador. O `--verificar` mostra a versão que está a funcionar (1.ª linha).
 3. **AgroDR**, em *Definições › Rega*:
    - ligar o sistema (se ainda não estiver);
    - escolher o setor do AgroDR de cada setor do RegaDR;
@@ -327,6 +328,7 @@ Fertirrega (uma por depósito e por setor; muda o setor, a pausa ou o fim, come�
 - [ ] Um depósito sem litros por minuto: a fertirrega entra só com o tempo.
 - [ ] As fertirregas guardadas no Raspberry antes de o servidor as aceitar entram todas, sem duplicados.
 - [ ] Nenhuma senha do RegaDR chega ao AgroDR.
+- [ ] No Raspberry, `sudo bash instalar_agrodr.sh --verificar` mostra `agrodr-ligacao 2.0.1` na 1.ª linha.
 - [ ] Desligar o Raspberry logo a seguir a um pedido ser «entregue ao painel»: depois de voltar a ligar, o pedido termina (feito ou recusado) e não fica «entregue».
 
 ---
@@ -339,5 +341,8 @@ Fertirrega (uma por depósito e por setor; muda o setor, a pausa ou o fim, come�
   - eventos `rega` e `fertirrega`; as fertirregas ficam guardadas em `fila_fertirrega.json` até o servidor as aceitar;
   - pedidos `programa_gravar` e `programa_apagar` (v 2, 7 dias, `def` em texto).
 - `agrodr_ligacao.js`: entrega o pedido ao painel (`window.regaDR.comandoRemoto`), com o `id`; reenvia a mesma resposta se o agente voltar a pedir; recusa se o painel for antigo (API 1).
-- `instalar_agrodr.sh`: só o texto da pergunta dos comandos remotos.
+- `instalar_agrodr.sh`:
+  - novo `--atualizar`: põe o agente desta pasta (e o `agrodr_ligacao.js`, se os comandos estiverem ligados), reinicia e verifica, sem mudar a configuração;
+  - o `--comandos sim` e o `--comandos nao` também põem o agente desta pasta (antes não o faziam: um Raspberry já ligado ficava com o agente antigo);
+  - o texto da pergunta dos comandos remotos.
 - Testes: `tests/regadr.test.mjs` (agente) e `tests/rega-menu.test.mjs` (menu Rega).

@@ -4,6 +4,7 @@
 #   sudo bash instalar_agrodr.sh 'AGRODR1.…'        instalar com o código dado pelo AgroDR (menu Rega)
 #   sudo bash instalar_agrodr.sh --autorizar 'AGRODRK1.…'   autorizar mais um dispositivo a enviar comandos
 #   sudo bash instalar_agrodr.sh --comandos nao      desligar os comandos remotos (o AgroDR só consulta)
+#   sudo bash instalar_agrodr.sh --atualizar         pôr a versão nova do agente (os ficheiros desta pasta), sem mudar a configuração
 #   sudo bash instalar_agrodr.sh --verificar         ver o estado da ligação
 #   sudo bash instalar_agrodr.sh --remover           retirar a ligação deste Raspberry
 #
@@ -88,11 +89,21 @@ PY
 perguntar_comandos() {
   echo
   echo "  Comandos remotos: o AgroDR poderá CRIAR, ALTERAR e APAGAR programas de rega no painel"
-  echo "  (painel RegaDR 2026-12-18.2 ou mais recente) — e nada mais: não pára a rega, não muda o modo"
+  echo "  (painel RegaDR 2026-12-18.3 ou mais recente) — e nada mais: não pára a rega, não muda o modo"
   echo "  nem inicia programas. Cada pedido vai assinado pela chave do dispositivo que o envia; o painel"
   echo "  aplica as regras do formulário de programas."
   read -r -p "  Permitir comandos remotos a partir do AgroDR? [s/N] " r
   [[ "$r" =~ ^[sS] ]]
+}
+
+# (2.0.1) põe em /opt/agrodr-ligacao o agrodr_ligacao.py que está junto deste instalador; a configuração não muda
+atualizar_agente() {
+  [ -f "$AQUI/agrodr_ligacao.py" ] || { aviso "não há agrodr_ligacao.py junto do instalador: o agente fica como está"; return 0; }
+  python3 -I -c "import ast, sys; ast.parse(open(sys.argv[1], encoding='utf-8').read())" "$AQUI/agrodr_ligacao.py" || erro "o agrodr_ligacao.py desta pasta está estragado: o agente fica como está"
+  install -d -m 0755 -o root -g root "$DIR_APP"
+  install -m 0755 -o root -g root "$AQUI/agrodr_ligacao.py" "$DIR_APP/agrodr_ligacao.py"
+  v=$(sed -n "s/^VERSAO = '\(.*\)'.*$/\1/p" "$DIR_APP/agrodr_ligacao.py" | head -n 1)
+  ok "agente: ${v:-versão desconhecida}"
 }
 
 reiniciar() { systemctl daemon-reload; systemctl enable agrodr-ligacao >/dev/null 2>&1; systemctl restart agrodr-ligacao; sleep 2; systemctl is-active --quiet agrodr-ligacao && ok "serviço agrodr-ligacao a funcionar" || aviso "o serviço não arrancou: journalctl -u agrodr-ligacao -n 50"; }
@@ -108,12 +119,20 @@ case "${1:-}" in
     rm -f "$SERVICO"; systemctl daemon-reload
     desligar_painel; rm -rf "$DIR_APP" "$DIR_CFG" /var/lib/agrodr-ligacao
     ok "ligação ao AgroDR retirada (no AgroDR, apague também este sistema de rega)"; exit 0 ;;
+  --atualizar)
+    [ -f "$CFG" ] || erro "A ligação não está instalada: use primeiro o código do AgroDR (sudo bash $0 'AGRODR1.…')."
+    atualizar_agente
+    if python3 -I -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get('comandos') else 1)" "$CFG"; then ligar_painel; fi
+    reiniciar
+    sudo -u agrodr AGRODR_ESTADO=/var/lib/agrodr-ligacao python3 -I "$DIR_APP/agrodr_ligacao.py" --verificar || true
+    exit 0 ;;
   --comandos)
     [ -f "$CFG" ] || erro "A ligação não está instalada."
+    atualizar_agente
     if [ "${2:-}" = sim ]; then
       n=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1])).get('chaves', [])))" "$CFG")
       [ "$n" -gt 0 ] || erro "Nenhum dispositivo autorizado: use --autorizar 'AGRODRK1.…' (código do AgroDR)."
-      perguntar_comandos || { aviso "nada mudou"; exit 0; }
+      perguntar_comandos || { aviso "os comandos ficam como estavam"; reiniciar; exit 0; }
       mudar_cfg "c['comandos'] = True"; ligar_painel
     else mudar_cfg "c['comandos'] = False"; desligar_painel; ok "comandos remotos desligados: o AgroDR só consulta"; fi
     reiniciar; exit 0 ;;
@@ -129,7 +148,7 @@ case "${1:-}" in
     else perguntar_comandos && { mudar_cfg "c['comandos'] = True"; ligar_painel; }; reiniciar; fi
     exit 0 ;;
   AGRODR1.*) ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
 
 echo "AgroDR — ligação segura do RegaDR"
