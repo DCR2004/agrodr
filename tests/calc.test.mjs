@@ -145,3 +145,27 @@ test('alertas: fertirrega do RegaDR sem litros pede os litros até serem indicad
   const al2 = C.alertas({ atv: [{ ...atv, litros_sol: 30 }], sub: [], prod: [], compra: [], venda: [], tarefa: [], maq: [], rec: [] }, {}, '2026-12-19');
   assert.ok(!al2.some((x) => /Fertirrega sem litros/.test(x.t)));
 });
+
+test('colheita → armazém → guias de remessa → faturas (parciais e de várias guias)', () => {
+  const S = {
+    atv: [{ id: 'c1', tipo: 'colheita', data: '2026-08-01', fruta: 'Pera', kg: 10000 }, { id: 'c2', tipo: 'colheita', data: '2026-08-03', fruta: 'Maçã', kg: 2000 }],
+    doc: [
+      { id: 'g1', mov: 'Saída', tipo_doc: 'Guia de remessa', codigo: 'GR 1', data: '2026-08-02', entidade: 'Central', linhas: [{ fruta: 'Pera', quantidade: 4, unidade: 'ton', lote: 'L1' }] },
+      { id: 'g2', mov: 'Saída', tipo_doc: 'Guia de remessa', codigo: 'GR 2', data: '2026-08-04', entidade: 'Central', linhas: [{ fruta: 'Pera', quantidade: 3000, unidade: 'kg' }, { fruta: 'Maçã', quantidade: 1500, unidade: 'kg' }] },
+      // uma fatura que fatura parte da guia 1 e toda a pera da guia 2
+      { id: 'f1', mov: 'Saída', tipo_doc: 'Fatura', tipo_mov: 'Venda', linhas: [{ fruta: 'Pera', quantidade: 2500, unidade: 'kg', guia: 'g1', guia_l: 0 }, { fruta: 'Pera', quantidade: 3000, unidade: 'kg', guia: 'g2', guia_l: 0 }] },
+      { id: 'f2', mov: 'Saída', tipo_doc: 'Fatura', tipo_mov: 'Venda', linhas: [{ fruta: 'Pera', quantidade: 1500, unidade: 'kg', guia: 'g1', guia_l: 0 }] },
+    ],
+    venda: [{ id: 'v1', fruta: 'Maçã', kg: 200, valor: 100 }, { id: 'v2', fruta: 'Pera', kg: 2500, valor: 1000, guia: 'g1', doc_id: 'f1' }, { id: 'v3', fruta: 'Maçã', kg: 500, valor: 300, guia: 'g2', guia_l: 1 }],
+  };
+  const r = C.remessas(S);
+  const g1 = r.guias.find((g) => g.id === 'g1'), g2 = r.guias.find((g) => g.id === 'g2');
+  assert.equal(g1.kg, 4000); assert.equal(g1.estado, 'Faturada'); assert.deepEqual(g1.faturas.sort(), ['f1', 'f2']);
+  assert.equal(g2.estado, 'Faturada em parte'); assert.equal(g2.falta, 1000); // a venda v3, registada à parte, fatura 500 kg da maçã da guia 2
+  const pera = r.armazem.find((x) => x.fruta === 'Pera'), maca = r.armazem.find((x) => x.fruta === 'Maçã');
+  assert.equal(pera.saldo, 3000);
+  const ex = C.remessas(C.exemplo(HOJE)); assert.equal(ex.guias[0].estado, 'Faturada'); assert.ok(ex.armazem.every((x) => x.saldo >= 0), 'na unidade de demonstração não sai mais fruta do que a colhida'); // 10 000 colhidos − 7 000 em guias (as vendas faturadas das guias não contam duas vezes)
+  assert.equal(maca.saldo, 300); // 2 000 − 1 500 em guia − 200 vendidos diretamente
+  const al = C.alertas({ ...S, sub: [], prod: [], compra: [], trab: [], maq: [], cfg: [] }, cfg, HOJE).filter((a) => /Guia de remessa por faturar/.test(a.t));
+  assert.equal(al.length, 1); assert.match(al[0].t, /GR 2.*faltam faturar 1000 de 4500 kg/);
+});

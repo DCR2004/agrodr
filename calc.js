@@ -214,7 +214,7 @@ C.exemplo = (hoje) => {
   ];
   const venda = [
     { id: 'ex-v1', data: d(7, 10, 1), doc: 'FT EX/1', cliente: 'Central Fruteira (exemplo)', fruta: 'Ameixa', kg: 19000, valor: 9310, lote: 'Ameixa-EX1', pago: 'Sim', fonte: F },
-    { id: 'ex-v2', data: d(8, 20, 1), doc: 'FT EX/2', cliente: 'Central Fruteira (exemplo)', fruta: 'Pêra', kg: 46000, valor: 19780, pago: 'Não', fonte: F },
+    { id: 'ex-v2', guia: 'ex-gr1', guia_l: 0, data: d(8, 20, 1), doc: 'FT EX/2', cliente: 'Central Fruteira (exemplo)', fruta: 'Pêra', kg: 46000, valor: 19780, pago: 'Não', fonte: F },
     { id: 'ex-v3', data: d(9, 16, 1), doc: 'FT EX/3', cliente: 'Adega (exemplo)', fruta: 'Uva', kg: 7200, valor: 2520, pago: 'Não', fonte: F },
   ];
   const custo = [{ id: 'ex-k1', data: d(10, 15), desc: 'Seguro de colheitas (exemplo)', cat: 'Outros', valor: 480, subs: ['ex-s1', 'ex-s2', 'ex-s3'], fonte: F }, { id: 'ex-k2', data: d(11, 1), desc: 'Eletricidade do poço (exemplo)', cat: 'Outros', valor: 360, subs: [], fonte: F }];
@@ -230,7 +230,9 @@ C.exemplo = (hoje) => {
   const contador = [{ id: 'ex-ct1', nome: 'Contador geral do furo', codigo: 'CT-01', setores: ['ex-r-s1', 'ex-r-s2'], unidade: 'm³', visivel: 'Sim', fonte: F }];
   atv.push({ id: 'ex-a13', tipo: 'contador', data: d(6, 1, 1), hora_ini: '08:00', operacao: 'Leitura de contador', contador_id: 'ex-ct1', leitura: 1480, leitura_un: 'm³', variacao: '', subs: ['ex-s1', 'ex-s2', 'ex-s3'], fonte: F });
   atv.push({ id: 'ex-a14', tipo: 'contador', data: d(7, 1, 1), hora_ini: '08:00', operacao: 'Leitura de contador', contador_id: 'ex-ct1', leitura: 1612, leitura_un: 'm³', variacao: 132, subs: ['ex-s1', 'ex-s2', 'ex-s3'], fonte: F });
-  return { sub, prod, compra, trab, maq, atv, venda, custo, inv, receita, tarefa, setor, ent, contador };
+  // guia de remessa ainda por faturar (a fruta já está no armazém do comprador; o preço chega depois)
+  const doc = [{ id: 'ex-gr1', mov: 'Saída', tipo_doc: 'Guia de remessa', tipo_mov: 'Remessa ao comprador', codigo: 'GR 2026/1 (exemplo)', data: d(8, 18, 1), entidade: 'Central Fruteira (exemplo)', origem: 'Armazém da exploração', destino: 'Armazém da Central Fruteira', linhas: [{ produto: 'Pêra', fruta: 'Pêra', quantidade: 46000, unidade: 'kg', lote: 'Pera-EX1', iva: 6 }], servicos: [], fonte: F }];
+  return { sub, prod, compra, trab, maq, atv, venda, custo, inv, receita, tarefa, setor, ent, contador, doc };
 };
 C.alertas = (S, cfg, hoje, meteo) => {
   const ix = C.index(S), st = C.stock(S), out = [], A = (cfg && cfg.auto) || {};
@@ -273,6 +275,8 @@ C.alertas = (S, cfg, hoje, meteo) => {
   }
   // vendas de fruta sem valor: a fruta é vendida e só é paga (e o preço conhecido) mais tarde; o aviso fica até se inserir o valor
   (S.venda || []).filter((v) => !(C.N(v.valor) > 0)).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((v) => out.push({ n: 'erro', a: 'Vendas', t: 'Venda sem valor: ' + (v.doc ? v.doc + ', ' : '') + (v.data || '') + (v.cliente ? ', ' + v.cliente : '') + ' · ' + Math.round(C.N(v.kg)) + ' kg de ' + (v.fruta || 'fruta') + '. Insira o valor assim que o souber.', edit: { col: 'venda', id: v.id }, semValor: true }));
+  // fruta entregue com guia de remessa e ainda sem fatura (o preço chega mais tarde)
+  if (C.remessas) C.remessas(S).guias.filter((g) => g.falta > 0 && g.kg > 0).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((g) => out.push({ n: 'aviso', a: 'Vendas', t: 'Guia de remessa por faturar: ' + (g.codigo ? g.codigo + ', ' : '') + (g.data || '') + (g.cliente ? ', ' + g.cliente : '') + ' · faltam faturar ' + Math.round(g.falta) + ' de ' + Math.round(g.kg) + ' kg. Emita a fatura quando souber o preço.', edit: { col: 'doc', id: g.id }, botao: 'Faturar', guia: g.id }));
   // fertirregas do RegaDR sem litros (o painel não tem caudal no depósito): o aviso fica até se indicarem os litros
   (S.atv || []).filter((a) => a.regadr && a.regadr.litros_pendentes && !(C.N(a.litros_sol) > 0)).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((a) => out.push({ n: 'aviso', a: 'Rega', t: 'Fertirrega sem litros: ' + (a.data || '') + ' · ' + (a.regadr.setor || 'setor') + ' · ' + (a.regadr.deposito || 'depósito') + (a.regadr.programa ? ' (' + a.regadr.programa + ')' : '') + '. O RegaDR não mediu a solução gasta: indique os litros para calcular os produtos.', edit: { col: 'atv', id: a.id }, botao: 'Indicar os litros' }));
   const ord = { erro: 0, aviso: 1, info: 2 };
@@ -369,4 +373,37 @@ C.subsDaEscolha = (S, e) => {
   if (e.cultura && e.cultura.length) corta((id) => e.cultura.includes(sub[id].cultura));
   if (e.grupo && e.grupo.length) corta((id) => e.grupo.includes(sub[id].grupo));
   return algum ? ids : null;
+};
+
+// ---------- fruta no armazém e guias de remessa ----------
+// Colheita → armazém próprio → guia de remessa (a fruta vai para o armazém do comprador, ainda sem preço)
+// → uma ou várias faturas, cada linha ligada à linha da guia (guia, guia_l). Uma fatura pode juntar várias guias.
+C.ehGuia = (d) => !!d && d.mov === 'Saída' && /guia/i.test(d.tipo_doc || '');
+C.kgLinha = (l) => { const q = C.N(l.quantidade); const u = l.unidade || 'kg'; return u === 'ton' ? q * 1000 : u === 'g' ? q / 1000 : u === 'kg' ? q : 0; };
+C.remessas = (S) => {
+  const nk = (s) => String(s || '').trim().toLowerCase();
+  const docs = S.doc || [];
+  const guias = docs.filter(C.ehGuia);
+  const fat = {}; // faturado por guia e por linha
+  const soma = (g, li, q, quem) => { const k = g + '|' + (li == null || li === '' ? 0 : li); fat[k] = (fat[k] || 0) + q; fat[g] = (fat[g] || 0) + q; (fat['f:' + g] = fat['f:' + g] || new Set()).add(quem); };
+  docs.filter((d) => d.mov === 'Saída' && !C.ehGuia(d)).forEach((d) => {
+    const s = /nota de cr/i.test((d.tipo_mov || '') + ' ' + (d.tipo_doc || '')) ? -1 : 1;
+    (d.linhas || []).forEach((l) => { if (l.guia) soma(l.guia, l.guia_l, s * C.kgLinha(l), d.id); });
+  });
+  // vendas ligadas a uma guia que não vieram de um destes documentos (registadas à parte)
+  const ids = new Set(docs.map((d) => d.id));
+  (S.venda || []).filter((v) => v.guia && !(v.doc_id && ids.has(v.doc_id))).forEach((v) => soma(v.guia, v.guia_l, C.N(v.kg), 'v:' + v.id));
+  const G = guias.map((g) => {
+    const linhas = (g.linhas || []).map((l, i) => { const kg = C.kgLinha(l), f = Math.max(0, fat[g.id + '|' + i] || 0); return { i, fruta: l.fruta || l.produto || '', lote: l.lote || '', kg, faturado: Math.min(kg, f), falta: Math.max(0, Math.round((kg - f) * 1000) / 1000) }; }).filter((l) => l.kg > 0 || l.fruta);
+    const kg = linhas.reduce((t, l) => t + l.kg, 0), faturado = Math.min(kg, Math.max(0, fat[g.id] || 0));
+    const falta = linhas.reduce((t, l) => t + l.falta, 0);
+    return { id: g.id, doc: g, data: g.data || '', codigo: g.codigo || '', cliente: g.entidade || '', destino: g.destino || '', linhas, kg, faturado, falta, faturas: [...(fat['f:' + g.id] || [])], estado: kg <= 0 ? 'Sem quilos' : falta <= 0.0005 ? 'Faturada' : faturado > 0 ? 'Faturada em parte' : 'Por faturar' };
+  }).sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  const A = {};
+  const ac = (fr) => { const k = nk(fr); if (!k) return null; return (A[k] = A[k] || { fruta: String(fr).trim(), colhido: 0, remetido: 0, vendido: 0, saldo: 0 }); };
+  (S.atv || []).filter((a) => a.tipo === 'colheita').forEach((a) => { const x = ac(a.fruta); if (x) x.colhido += C.N(a.kg); });
+  G.forEach((g) => g.linhas.forEach((l) => { const x = ac(l.fruta); if (x) x.remetido += l.kg; }));
+  (S.venda || []).filter((v) => !v.guia).forEach((v) => { const x = ac(v.fruta); if (x) x.vendido += C.N(v.kg); });
+  const armazem = Object.values(A).map((x) => ({ ...x, saldo: Math.round((x.colhido - x.remetido - x.vendido) * 1000) / 1000 })).sort((a, b) => a.fruta.localeCompare(b.fruta, 'pt'));
+  return { guias: G, armazem };
 };

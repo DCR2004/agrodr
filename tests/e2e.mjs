@@ -633,6 +633,36 @@ try {
     await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
   } else ok(false, 'leitura de contador: o formulário tem o contador de rega');
   if (await page.locator('.conf-w').count()) await descartar();
+  // Colheita → armazém → guia de remessa (sem preço) → fatura a partir da guia.
+  await ir('#vendas');
+  ok(/Fruta no armazém/.test(await page.locator('#view').innerText()) && (await page.locator('#view tr', { hasText: 'GR 2026/1 (exemplo)' }).count()) === 1, 'Vendas mostra a fruta no armazém e as guias de remessa');
+  await page.locator('#view [data-act="guia-nova"]').first().click(); await page.waitForTimeout(400);
+  const gd = page.locator('#fdoc');
+  ok((await gd.locator('[name="tipo_doc"]').inputValue()) === 'Guia de remessa', 'a nova guia de remessa abre como documento de saída do tipo «Guia de remessa»');
+  await gd.locator('.dl-l[data-t="linhas"] [data-k="produto"]').first().fill('Ameixa');
+  await gd.locator('.dl-l[data-t="linhas"] [data-k="quantidade"]').first().fill('1200');
+  await gd.locator('.abas [data-aba="doc"]').click();
+  await gd.locator('[name="codigo"]').fill('GR 2026/99'); await gd.locator('[name="entidade"]').fill('Central Fruteira (exemplo)'); await gd.locator('[name="destino"]').fill('Armazém do comprador');
+  await gd.getByRole('button', { name: 'Guardar', exact: true }).click(); await page.waitForTimeout(1000);
+  const rg = await page.evaluate(() => { const g = AG.L('doc').find((d) => d.codigo === 'GR 2026/99'); return { g: !!g, vendas: AG.L('venda').filter((v) => v.doc_id === (g && g.id)).length, al: C.alertas(AG.S(), {}, AG.hoje()).some((a) => /Guia de remessa por faturar: GR 2026\/99/.test(a.t)) }; });
+  ok(rg.g && rg.vendas === 0 && rg.al, 'a guia não cria venda (ainda sem preço) e fica com alerta «por faturar»');
+  await ir('#vendas');
+  await page.locator('#view tr', { hasText: 'GR 2026/99' }).locator('[data-act="guia-faturar"]').click(); await page.waitForTimeout(600);
+  const fq = await page.evaluate(() => [...document.querySelectorAll('#fdoc .dl-l[data-t="linhas"]')].map((r) => r.querySelector('[data-k="produto"]').value + ':' + r.querySelector('[data-k="quantidade"]').value).join('|'));
+  ok(fq === 'Ameixa:1200' && (await page.locator('#fdoc [name="entidade"]').inputValue()) === 'Central Fruteira (exemplo)', 'faturar a guia abre a fatura com o cliente e os quilos da guia');
+  await page.locator('#fdoc .dl-l[data-t="linhas"] [data-k="quantidade"]').first().fill('1000');
+  await page.locator('#fdoc .dl-l[data-t="linhas"] [data-k="preco"]').first().fill('0.5');
+  await page.locator('#fdoc .abas [data-aba="doc"]').click(); await page.locator('#fdoc [name="codigo"]').fill('FT 2026/99');
+  await page.locator('#fdoc').getByRole('button', { name: 'Guardar', exact: true }).click(); await page.waitForTimeout(1200);
+  const rf = await page.evaluate(() => { const g = AG.L('doc').find((d) => d.codigo === 'GR 2026/99'); const R = C.remessas(AG.S()).guias.find((x) => x.id === g.id); const v = AG.L('venda').find((x) => x.guia === g.id); return { estado: R.estado, falta: R.falta, v: v && v.kg, valor: v && v.valor }; });
+  ok(rf.estado === 'Faturada em parte' && rf.falta === 200 && rf.v === 1000 && rf.valor === 500, 'a fatura fatura parte da guia (1000 de 1200 kg) e cria a venda com o valor; faltam 200 kg');
+  // Ler só o código QR da fatura (com a câmara): preenche o documento.
+  await ir('#documentos');
+  await page.locator('#view [data-act="doc-novo"][data-mov="Entrada"]').first().click(); await page.waitForTimeout(400);
+  const qv = await page.evaluate(() => { AGDR.usarQR('A:501964843*B:999999990*C:PT*D:FT*E:N*F:20261205*G:FT 2026A/123*H:JJ3MVMKB-123*I1:PT*I3:10.00*I4:0.60*I7:100.00*I8:23.00*N:23.60*O:133.60*Q:Ab1c*R:1234'); return ['codigo', 'data', 'atcud', 'nif'].map((k) => document.querySelector('#fdoc [name="' + k + '"]').value).join('|') + '|' + document.querySelectorAll('#fdoc .dl-l[data-t="linhas"]').length; });
+  ok(qv === 'FT 2026A/123|2026-12-05|JJ3MVMKB-123|501964843|2' && (await page.locator('#fdoc [data-act="fat-qr"]').count()) === 1, 'o código QR da fatura (lido com a câmara) preenche número, data, ATCUD, NIF e uma linha por taxa de IVA');
+  await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
+  if (await page.locator('.conf-w').count()) await descartar();
   // Datas com calendário e hora, como no registo de referência: data de início e de fim, cada uma com a sua hora.
   await page.evaluate(() => AG.abrirAtv({ tipo: 'operacao', data: '2026-03-10', subs: [], prods: [], trab: [], maq: [] })); await page.waitForTimeout(400);
   await page.locator('#fatv [name="data"]').click(); await page.waitForTimeout(200);

@@ -17,11 +17,12 @@
   const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 10000) / 10000;
   const dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('-');
 
-  const MOV = { Entrada: ['Compra', 'Nota de crédito', 'Transferência', 'Acerto de stock', 'Colheita', 'Outro'], 'Saída': ['Venda', 'Venda (Indústria)', 'Revenda', 'Nota de crédito', 'Desperdício', 'Transferência', 'Acerto de stock', 'Roubo', 'Outro'] };
+  const MOV = { Entrada: ['Compra', 'Nota de crédito', 'Transferência', 'Acerto de stock', 'Colheita', 'Outro'], 'Saída': ['Venda', 'Venda (Indústria)', 'Revenda', 'Remessa ao comprador', 'Nota de crédito', 'Desperdício', 'Transferência', 'Acerto de stock', 'Roubo', 'Outro'] };
   const TIPO_DOC = ['Fatura', 'Fatura-recibo', 'Fatura simplificada', 'Nota de crédito', 'Nota de débito', 'Guia de transporte', 'Guia de remessa', 'Recibo', 'Outro'];
   const UNS = (AGDR.CAT && AGDR.CAT.UNS) || ['L', 'kg', 'g', 'mL', 'un', 'ton', 'm³', 'm', 'cx', 'emb', 'palote'];
   const UNS_S = ['un', 'h', 'dia', 'ha', 'km', 'm³', 'kWh', 'L', 'kg', 'mês', 'ano', 'serviço'];
-  const CAT_S = ['Serviços', 'Equipamentos', 'Infraestrutura', 'Mão de obra', 'Outros'];
+  const CAT_S = ['Serviços', 'Equipamentos', 'Infraestrutura', 'Mão de obra', 'Outros', 'Investimento: equipamento', 'Investimento: infraestrutura'];
+  const ehInv = (s) => /^Investimento/i.test(s.cat || '');
   const PAG = ['Transferência bancária', 'Multibanco', 'Numerário', 'Cheque', 'Débito direto', 'Cartão', 'Compensação', 'Outro'];
   const TIPOS_NOVO = ['Fitossanitário', 'Fertilizante', 'Combustível', 'Embalagem', 'Semente', 'Planta', 'Auxiliar', 'Armadilha', 'Outro'];
   const SERV_RX = /transporte|portes|frete|m[ãa]o[- ]de[- ]obra|servi[cç]o|aluguer|reparac|repara[cç][ãa]o|manuten|an[áa]lise|desloca|consultoria|assist[eê]ncia|taxa|presta[cç]/i;
@@ -67,12 +68,41 @@
   const lida = (k) => (LIDA && LIDA.campos.has(k) ? ' lida' : '');
   const fld = (k, lbl, html) => '<label class="' + lida(k).trim() + '">' + lbl + html + '</label>';
   const inp = (k, tipo, extra) => '<input name="' + k + '" type="' + (tipo || 'text') + '"' + (tipo === 'number' ? ' step="any"' : '') + ' value="' + esc(D[k] == null ? '' : D[k]) + '"' + (extra || '') + '>';
+  // ---------- guias de remessa a faturar (só nas faturas de venda) ----------
+  function guiasHTML(ent) {
+    if (ent || !C.remessas || C.ehGuia(D)) return '';
+    const S = { doc: L('doc').map((d) => (d.id === D.id ? D : d)), atv: [], venda: [] };
+    const nE = F.norm(D.entidade || '');
+    const gs = C.remessas(S).guias.filter((g) => g.falta > 0 && (!nE || F.norm(g.cliente) === nE));
+    const ja = new Set(D.linhas.filter((l) => l.guia).map((l) => l.guia));
+    if (!gs.length && !ja.size) return '';
+    return '<div class="full guias-f"><b>Guias de remessa por faturar' + (D.entidade ? ' de ' + esc(D.entidade) : '') + '</b> <span class="mut" style="font-size:13px">Junte uma ou várias guias: as linhas passam para a fatura com os quilos que faltam faturar; indique o preço.</span>'
+      + (gs.length ? '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + gs.map((g) => '<button type="button" class="b s' + (ja.has(g.id) ? ' on' : '') + '" data-act="doc-guia" data-id="' + esc(g.id) + '">' + I('mais', 14) + esc((g.codigo || 'Guia') + ' · ' + dt(g.data) + ' · ' + Math.round(g.falta).toLocaleString('pt-PT') + ' kg' + (D.entidade ? '' : ' · ' + g.cliente)) + '</button>').join('') + '</div>' : '<div class="mut" style="font-size:13px;margin-top:4px">Todas as guias juntas já estão faturadas.</div>') + '</div>';
+  }
+  AG.ACTS['doc-guia'] = (b) => {
+    lerDOM(); const g = ST.data.doc.get(b.dataset.id); if (!g || !D) return;
+    const S = { doc: L('doc').map((d) => (d.id === D.id ? D : d)), atv: [], venda: [] };
+    const R = C.remessas(S).guias.find((x) => x.id === g.id); if (!R) return;
+    D.linhas = D.linhas.filter((l) => l.produto || N(l.quantidade) || N(l.valor));
+    R.linhas.filter((l) => l.falta > 0).forEach((l) => { const o = (g.linhas || [])[l.i] || {}; D.linhas.push({ ...linhaVazia(), produto: l.fruta, fruta: l.fruta, quantidade: l.falta, unidade: 'kg', iva: o.iva != null && o.iva !== '' ? o.iva : 6, lote: l.lote, sub: o.sub || '', guia: g.id, guia_l: l.i }); });
+    if (!D.entidade) { D.entidade = g.entidade || ''; D.nif = D.nif || g.nif || ''; }
+    D.guias = [...new Set([...(D.guias || []), g.id])];
+    if (!D.destino && g.destino) D.destino = g.destino;
+    const ref = 'Guia ' + (g.codigo || dt(g.data)); if (!String(D.notas || '').includes(ref)) D.notas = [D.notas, ref].filter(Boolean).join(' · ');
+    ABA = 'prod'; desenhar(); toast('Linhas da guia ' + (g.codigo || '') + ' juntas à fatura. Indique o preço por kg.');
+  };
+  AGDR.faturarGuias = (ids) => {
+    const gs = ids.map((id) => ST.data.doc.get(id)).filter(Boolean); if (!gs.length) return;
+    abrirDoc(novoDoc('Saída', { tipo_mov: 'Venda', entidade: gs[0].entidade || '', nif: gs[0].nif || '' }), { aba: 'prod' });
+    gs.forEach((g) => AG.ACTS['doc-guia']({ dataset: { id: g.id } }));
+  };
+  AGDR.novaGuia = () => abrirDoc(novoDoc('Saída', { tipo_doc: 'Guia de remessa', tipo_mov: 'Remessa ao comprador', pago: '' }), { aba: 'prod' });
   function desenhar() {
     const ent = D.mov === 'Entrada';
     const ents = L('ent').filter((e) => (ent ? e.tipo !== 'Cliente' : e.tipo !== 'Fornecedor')).map((e) => e.nome).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
     const nP = D.linhas.filter((l) => l.produto || N(l.valor)).length, nS = D.servicos.filter((s) => s.desc || N(s.valor)).length;
     const anx = D.id ? AGDR.ANX.de('doc', D.id) : [];
-    const abas = [['doc', 'Documento', 'fatura', ''], ['prod', 'Produtos', ent ? 'fertilizacao' : 'colheita', nP || ''], ['serv', ent ? 'Serviços' : 'Serviços prestados', 'custos', nS || ''], ['anx', 'Anexos', 'ficheiros', anx.length + PEND.length || '']];
+    const abas = [['doc', 'Documento', 'fatura', ''], ['prod', 'Produtos', ent ? 'fertilizacao' : 'colheita', nP || ''], ['serv', ent ? 'Serviços e equipamentos' : 'Serviços prestados', 'custos', nS || ''], ['anx', 'Anexos', 'ficheiros', anx.length + PEND.length || '']];
     const cab = [
       fld('tipo_doc', 'Tipo de documento', '<select name="tipo_doc">' + opt(TIPO_DOC, D.tipo_doc) + '</select>'),
       fld('codigo', 'N.º do documento', inp('codigo', 'text', ' placeholder="FT 2026/123"')),
@@ -85,17 +115,20 @@
       fld('pago', ent ? 'Pago' : 'Recebido', '<select name="pago">' + opt(['Sim', 'Não'], D.pago) + '</select>'),
       fld('data_pag', ent ? 'Data do pagamento' : 'Data do recebimento', inp('data_pag', 'date')),
       fld('meio_pag', 'Meio de pagamento', '<select name="meio_pag">' + opt(PAG, D.meio_pag) + '</select>'),
+      ent ? '' : fld('origem', 'Local de carga (o seu armazém)', inp('origem', 'text', ' placeholder="ex.: armazém da exploração"')),
+      ent ? '' : fld('destino', 'Local de descarga (armazém do comprador)', inp('destino')),
+      ent ? '' : fld('matricula', 'Matrícula da viatura', inp('matricula', 'text', ' maxlength="12"')),
       '<label class="full">Notas<textarea name="notas" rows="2">' + esc(D.notas || '') + '</textarea></label>',
     ].join('');
-    const linhasP = '<div class="full"><div class="dl-tab' + (ent ? '' : ' saida') + '"><div class="dl-cab"><span>' + (ent ? 'Produto' : 'Produto ou fruta') + '</span><span>Qtd.</span><span>Un.</span><span>Preço s/ IVA</span><span>Desc. %</span><span>IVA %</span><span>Total s/ IVA</span><span>Total c/ IVA</span><span>Lote</span><span>' + (ent ? 'Validade' : 'Subparcela') + '</span><span></span></div>'
+    const linhasP = guiasHTML(ent) + '<div class="full"><div class="dl-tab' + (ent ? '' : ' saida') + '"><div class="dl-cab"><span>' + (ent ? 'Produto' : 'Produto ou fruta') + '</span><span>Qtd.</span><span>Un.</span><span>Preço s/ IVA</span><span>Desc. %</span><span>IVA %</span><span>Total s/ IVA</span><span>Total c/ IVA</span><span>Lote</span><span>' + (ent ? 'Validade' : 'Subparcela') + '</span><span></span></div>'
       + D.linhas.map((l, i) => linhaP(l, i, ent)).join('') + '</div><div class="row" style="margin-top:6px"><button type="button" class="b s" data-act="doc-add" data-t="linhas">' + I('mais', 16) + 'Produto</button>' + (D.linhas.length > 1 ? '<span class="mut" style="font-size:13px">' + nP + ' linhas</span>' : '') + '</div></div>';
     const linhasS = '<div class="full"><div class="dl-tab serv"><div class="dl-cab"><span>Categoria</span><span>Descrição</span><span>Qtd.</span><span>Un.</span><span>Valor s/ IVA</span><span>IVA %</span><span>Valor c/ IVA</span><span>Subparcelas</span><span>Início</span><span>Fim</span><span></span></div>'
-      + D.servicos.map((s, i) => linhaS(s, i)).join('') + '</div><div class="row" style="margin-top:6px"><button type="button" class="b s" data-act="doc-add" data-t="servicos">' + I('mais', 16) + 'Serviço</button><span class="mut" style="font-size:13px">' + (ent ? 'Os serviços entram nos custos (por subparcela, se as indicar).' : 'Os serviços prestados entram nas outras receitas.') + '</span></div></div>';
+      + D.servicos.map((s, i) => linhaS(s, i)).join('') + '</div><div class="row" style="margin-top:6px"><button type="button" class="b s" data-act="doc-add" data-t="servicos">' + I('mais', 16) + 'Serviço</button><span class="mut" style="font-size:13px">' + (ent ? 'Os serviços entram nos custos (por subparcela, se as indicar); escolha «Investimento: equipamento» para um trator, um pulverizador ou outra máquina, que entra nos investimentos e é amortizado (10 anos por omissão).' : 'Os serviços prestados entram nas outras receitas.') + '</span></div></div>';
     const anexos = '<div class="full"><div class="anx" style="margin:6px 0">' + anx.map((a) => '<a href="#" data-act="anx-abrir" data-id="' + esc(a.id) + '"><span class="fi">' + I('ficheiros', 30) + '</span>' + esc(a.nome || 'anexo') + '</a>').join('') + PEND.map((f, i) => '<span class="anx-p"><span class="fi">' + I('fatura', 30) + '</span>' + esc(f.name) + ' <i class="mut">(a juntar ao guardar)</i> <button type="button" class="b s" data-act="doc-pend-rm" data-i="' + i + '">Retirar</button></span>').join('') + (!anx.length && !PEND.length ? '<span class="mut" style="font-size:13px">Sem anexos. A fatura que ler fica aqui.</span>' : '') + '</div><label class="b s" style="cursor:pointer">' + I('ficheiros', 16) + 'Juntar ficheiro<input type="file" id="doc-anx" multiple hidden></label></div>';
     $('#dlg').innerHTML = '<form method="dialog" id="fdoc"><header><h2 id="dlgt">' + (D.id ? 'Documento ' : 'Novo documento ') + (ent ? 'de compra (entrada)' : 'de venda (saída)') + '</h2>'
       + (D.id ? '' : '<div class="chips"><button type="button" class="chip' + (ent ? ' on' : '') + '" data-act="doc-mov" data-v="Entrada">Compra</button><button type="button" class="chip' + (!ent ? ' on' : '') + '" data-act="doc-mov" data-v="Saída">Venda</button></div>')
       + '<button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header>'
-      + '<div class="fat-drop" id="fat-drop">' + I('ler', 34) + '<div class="fat-t"><b>Ler a fatura automaticamente</b><span id="fat-est" class="mut">' + estadoTxt() + '</span></div><label class="b p s" style="cursor:pointer">PDF ou fotografia<input type="file" id="fat-file" accept="application/pdf,image/*" hidden></label><label class="b s fat-cam" style="cursor:pointer">Fotografar<input type="file" id="fat-cam" accept="image/*" capture="environment" hidden></label></div>'
+      + '<div class="fat-drop" id="fat-drop">' + I('ler', 34) + '<div class="fat-t"><b>Ler a fatura automaticamente</b><span id="fat-est" class="mut">' + estadoTxt() + '</span></div><label class="b p s" style="cursor:pointer">PDF ou fotografia<input type="file" id="fat-file" accept="application/pdf,image/*" hidden></label><label class="b s fat-cam" style="cursor:pointer">Fotografar<input type="file" id="fat-cam" accept="image/*" capture="environment" hidden></label><button type="button" class="b s" data-act="fat-qr">' + I('ler', 16) + 'Ler o código QR</button></div>'
       + '<nav class="abas" role="tablist">' + abas.map(([k, t, ic, n]) => '<button type="button" role="tab" data-act="aba" data-aba="' + k + '" class="' + (k === ABA ? 'on' : '') + '">' + I(ic, 22) + '<span>' + esc(t) + '</span><i class="aba-n">' + n + '</i></button>').join('') + '</nav>'
       + '<div class="body">' + '<div class="aba-p" data-aba="doc"' + (ABA === 'doc' ? '' : ' hidden') + '>' + cab + '</div><div class="aba-p" data-aba="prod"' + (ABA === 'prod' ? '' : ' hidden') + '>' + linhasP + '</div><div class="aba-p" data-aba="serv"' + (ABA === 'serv' ? '' : ' hidden') + '>' + linhasS + '</div><div class="aba-p" data-aba="anx"' + (ABA === 'anx' ? '' : ' hidden') + '>' + anexos + '</div></div>'
       + '<div class="doc-tot" id="doc-tot">' + totaisHTML() + '</div>'
@@ -103,7 +136,7 @@
       + '<datalist id="doc-dl-prod">' + (ent ? [] : frutas().map((f) => '<option value="' + esc(f) + '" label="Fruta">')).join('') + L('prod').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt')).map((p) => '<option value="' + esc(p.nome) + '" label="' + esc([p.tipo, p.unidade].filter(Boolean).join(' · ')) + '">').join('') + '</datalist>'
       + '<footer>' + (D.id ? '<button type="button" class="b d" data-act="doc-del">Apagar</button>' : '') + (AG.swExp ? AG.swExp(D) : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b" data-novo="1">Guardar e novo</button><button type="submit" class="b p">Guardar</button></footer></form>';
   }
-  const estadoTxt = () => (LIDA ? 'Lido de «' + esc(LIDA.ficheiro) + '» (' + esc(LIDA.fonte) + '). Confirme os campos a amarelo antes de guardar.' : 'Escolha a fatura em PDF ou tire uma fotografia: o AgroDR lê o código QR e as linhas e preenche o documento. A fatura fica anexada.');
+  const estadoTxt = () => (LIDA && LIDA.camara ? 'Código QR lido com a câmara. Confirme os campos a amarelo e indique os produtos antes de guardar.' : LIDA ? 'Lido de «' + esc(LIDA.ficheiro) + '» (' + esc(LIDA.fonte) + '). Confirme os campos a amarelo antes de guardar.' : 'Escolha a fatura em PDF ou tire uma fotografia: o AgroDR lê o código QR e as linhas e preenche o documento. A fatura fica anexada.');
   function linhaP(l, i, ent) {
     const P = l.p && ST.data.prod.get(l.p);
     const sub = L('sub').sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
@@ -231,6 +264,44 @@
     const n = D.linhas.filter((l) => l._lida).length + D.servicos.filter((s) => s._lida).length;
     toast(r.qr || n ? 'Fatura lida: ' + (r.qr ? 'código QR' : 'cabeçalho') + (n ? ' e ' + n + ' linha' + (n > 1 ? 's' : '') : '') + '. Confirme e guarde.' : 'Não encontrei dados nesta fatura. Preencha à mão; o ficheiro fica anexado.');
   }
+  // ---------- ler o código QR da fatura com a câmara (sem tirar fotografia) ----------
+  let CAM = null;
+  function pararCam() { if (!CAM) return; CAM.fim = true; try { CAM.stream.getTracks().forEach((t) => t.stop()); } catch (e) {} if (CAM.box) CAM.box.remove(); CAM = null; }
+  async function lerQRCamara() {
+    if (CAM) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Este dispositivo não deixa usar a câmara aqui. Use «PDF ou fotografia».'); return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }); }
+    catch (e) { toast('Não consegui abrir a câmara (' + (e.name === 'NotAllowedError' ? 'sem autorização' : 'indisponível') + '). Use «PDF ou fotografia».'); return; }
+    const box = document.createElement('div'); box.className = 'qr-cam'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Ler o código QR da fatura');
+    box.innerHTML = '<div class="qr-cam-c"><b>Aponte a câmara para o código QR da fatura</b><div class="qr-cam-v"><video playsinline muted autoplay></video><span class="qr-cam-m" aria-hidden="true"></span></div><p class="mut" style="margin:6px 0 0;font-size:13px">O código QR das faturas portuguesas tem o NIF, a data, o número, o ATCUD e os valores por taxa de IVA. Nada sai do seu dispositivo.</p><div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" class="b" data-act="fat-qr-x">Cancelar</button></div></div>';
+    ($('#dlg') || document.body).appendChild(box);
+    const v = box.querySelector('video'); v.srcObject = stream;
+    CAM = { stream, box, fim: false };
+    const cv = document.createElement('canvas');
+    const ciclo = async () => {
+      if (!CAM || CAM.fim) return;
+      if (v.readyState >= 2 && v.videoWidth) {
+        const k = Math.min(1, 1000 / Math.max(v.videoWidth, v.videoHeight)); cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+        cv.getContext('2d', { willReadFrequently: true }).drawImage(v, 0, 0, cv.width, cv.height);
+        let txt = null; try { txt = await F.lerQR(cv); } catch (e) {}
+        if (txt && CAM && !CAM.fim) { pararCam(); usarQR(txt); return; }
+      }
+      setTimeout(ciclo, 250);
+    };
+    ciclo();
+  }
+  function usarQR(txt) {
+    if (!$('#fdoc') || !D) return;
+    lerDOM(); const r = F.analisar([], txt); r.fonte = '';
+    aplicar(r, 'câmara'); if (LIDA) LIDA.camara = true; desenhar();
+    toast('Código QR lido: ' + [D.codigo, D.entidade || D.nif].filter(Boolean).join(' · ') + '. Indique os produtos e guarde.');
+  }
+  AGDR.usarQR = usarQR;
+  AG.ACTS['fat-qr'] = () => lerQRCamara();
+  AG.ACTS['fat-qr-x'] = () => pararCam();
+  AG.ACTS['doc-qr'] = () => { abrirDoc(novoDoc('Entrada')); lerQRCamara(); };
+  document.addEventListener('close', (e) => { if (e.target && e.target.id === 'dlg') pararCam(); }, true);
   function aplicar(r, nome) {
     const q = r.qr, c = r.cab, campos = new Set();
     const meu = String(AG.cfg().nif || '').replace(/\D/g, '');
@@ -351,7 +422,7 @@
   const prefWc = (id) => { const m = /^wc-doc-(.+)$/.exec(id || ''); return m ? { c: 'wc-compra-' + m[1] + '-', v: 'wc-venda-' + m[1] + '-' } : null; };
   function ligadosExistentes(id) {
     const w = prefWc(id); const out = [];
-    ['compra', 'venda', 'receita', 'custo'].forEach((col) => L(col).forEach((o) => { if (o.doc_id === id || (w && ((col === 'compra' && o.id.startsWith(w.c)) || (col === 'venda' && o.id.startsWith(w.v))))) out.push([col, o]); }));
+    ['compra', 'venda', 'receita', 'custo', 'inv'].forEach((col) => L(col).forEach((o) => { if (o.doc_id === id || (w && ((col === 'compra' && o.id.startsWith(w.c)) || (col === 'venda' && o.id.startsWith(w.v))))) out.push([col, o]); }));
     return out;
   }
   function ligados(doc) {
@@ -365,12 +436,14 @@
       } else {
         if (!/^(Venda|Venda \(Indústria\)|Revenda|Nota de crédito)$/.test(tm)) return;
         if (l.p) { const P = ST.data.prod.get(l.p); out.push(['receita', { id: doc.id + '-r' + i, data: doc.data, desc: 'Venda de ' + ((P && P.nome) || l.produto || 'produto') + (doc.codigo ? ' (' + doc.codigo + ')' : ''), tipo: 'Venda de material', valor: r2(sinal * N(l.valor)), subs: [], pago: doc.pago || 'Não', doc_id: doc.id }]); }
-        else if (l.fruta || l.produto) out.push(['venda', { id: pre.v + i, data: doc.data, doc: doc.codigo || '', cliente: doc.entidade || '', fruta: l.fruta || l.produto, kg: r4(sinal * kgDe(l)), valor: r2(sinal * N(l.valor)), lote: l.lote || '', sub: l.sub || '', pago: doc.pago || 'Não', tipo_venda: tm, doc_id: doc.id }]);
+        else if (C.ehGuia && C.ehGuia(doc)) return; // a guia de remessa só leva a fruta para o comprador: a venda nasce da fatura
+        else if (l.fruta || l.produto) out.push(['venda', { id: pre.v + i, guia: l.guia || '', guia_l: l.guia ? l.guia_l : '', data: doc.data, doc: doc.codigo || '', cliente: doc.entidade || '', fruta: l.fruta || l.produto, kg: r4(sinal * kgDe(l)), valor: r2(sinal * N(l.valor)), lote: l.lote || '', sub: l.sub || '', pago: doc.pago || 'Não', tipo_venda: tm, doc_id: doc.id }]);
       }
     });
     (doc.servicos || []).forEach((s, i) => {
       if (!N(s.valor) && !s.desc) return;
-      if (ent) out.push(['custo', { id: doc.id + '-s' + i, data: s.data_ini || doc.data, desc: s.desc || s.cat || 'Serviço', cat: C.CATS.includes(s.cat) ? s.cat : 'Serviços', valor: r2(sinal * N(s.valor)), subs: s.subs || [], fornecedor: doc.entidade || '', pago: doc.pago || 'Não', doc_id: doc.id }]);
+      if (ent && ehInv(s)) out.push(['inv', { id: doc.id + '-i' + i, data: s.data_ini || doc.data, desc: s.desc || 'Equipamento', cat: /infra/i.test(s.cat) ? 'Infraestrutura' : 'Equipamento', valor: r2(sinal * N(s.valor)), vida: N(s.vida) || 10, residual: '', subs: s.subs || [], fornecedor: doc.entidade || '', doc_id: doc.id }]);
+      else if (ent) out.push(['custo', { id: doc.id + '-s' + i, data: s.data_ini || doc.data, desc: s.desc || s.cat || 'Serviço', cat: C.CATS.includes(s.cat) ? s.cat : 'Serviços', valor: r2(sinal * N(s.valor)), subs: s.subs || [], fornecedor: doc.entidade || '', pago: doc.pago || 'Não', doc_id: doc.id }]);
       else out.push(['receita', { id: doc.id + '-rs' + i, data: doc.data, desc: s.desc || 'Serviço prestado', tipo: 'Serviço prestado', valor: r2(sinal * N(s.valor)), subs: s.subs || [], pago: doc.pago || 'Não', doc_id: doc.id }]);
     });
     // documento fora dos relatórios: as compras, vendas, receitas e custos que dele nascem também ficam de fora
@@ -418,7 +491,7 @@
     const nAnx = (d) => AGDR.ANX.de('doc', d.id).length;
     const linha = (d) => { const ls = d.linhas || []; const itens = ls.map((l) => l.produto).filter(Boolean); const tot = N(d.valor_iva) || N(d.valor); return '<tr><td class="d">' + dt(d.data) + '</td><td><b>' + esc(d.codigo || '—') + '</b><br><span class="mut" style="font-size:12px">' + esc(d.tipo_doc || (d.mov === 'Entrada' ? 'Documento de entrada' : 'Documento de saída')) + '</span></td><td>' + esc(d.entidade || '') + (d.nif ? '<br><span class="mut" style="font-size:12px">NIF ' + esc(d.nif) + '</span>' : '') + '</td><td><span class="pill ' + (d.mov === 'Entrada' ? 'av' : 'ok') + '">' + esc(d.tipo_mov || d.mov || '') + '</span></td><td>' + esc(itens.slice(0, 3).join(', ')) + (itens.length > 3 ? ' <span class="mut">+' + (itens.length - 3) + '</span>' : '') + ((d.servicos || []).length ? '<br><span class="mut" style="font-size:12px">' + d.servicos.length + ' serviço(s)</span>' : '') + '</td><td class="n">' + eur2(N(d.valor)) + '</td><td class="n">' + eur2(tot) + '</td><td>' + (d.pago === 'Sim' ? '<span class="pill ok">' + (d.mov === 'Entrada' ? 'Pago' : 'Recebido') + '</span>' : '<span class="pill no">' + (d.mov === 'Entrada' ? 'Por pagar' : 'Por receber') + '</span>' + (d.data_venc ? '<br><span class="' + (d.data_venc < hoje() ? 'neg' : 'mut') + '" style="font-size:12px">até ' + dt(d.data_venc) + '</span>' : '')) + '</td><td class="n">' + (nAnx(d) ? I('ficheiros', 16) + nAnx(d) : '') + ' <button class="b s" data-act="doc-abrir" data-id="' + esc(d.id) + '">Abrir</button></td></tr>'; };
     return { t: 'Faturas e documentos', s: ent.length + ' de compra e ' + sai.length + ' de venda ' + C.label(y) + ' · cada documento guarda vários produtos e serviços e a fatura anexada',
-      ctl: AG.campSelect() + ' <label class="b" style="cursor:pointer">' + I('ler', 18) + 'Ler fatura<input type="file" id="doc-ler-f" accept="application/pdf,image/*" hidden></label> <button class="b" data-act="doc-novo" data-mov="Saída">+ Venda</button> <button class="b p" data-act="doc-novo" data-mov="Entrada">+ Compra</button>',
+      ctl: AG.campSelect() + ' <label class="b" style="cursor:pointer">' + I('ler', 18) + 'Ler fatura<input type="file" id="doc-ler-f" accept="application/pdf,image/*" hidden></label> <button class="b" data-act="doc-qr">Ler código QR</button> <button class="b" data-act="doc-novo" data-mov="Saída">+ Venda</button> <button class="b p" data-act="doc-novo" data-mov="Entrada">+ Compra</button>',
       h: '<div class="kpis">' + AG.kpi('Compras', eur2(soma(ent, 'valor')), 'sem IVA · ' + ent.length + ' documentos') + AG.kpi('Vendas', eur2(soma(sai, 'valor')), 'sem IVA · ' + sai.length + ' documentos') + AG.kpi('Por pagar', eur2(soma(porPagar, 'valor_iva')), porPagar.length + ' faturas de fornecedores') + AG.kpi('Por receber', eur2(soma(porReceber, 'valor_iva')), porReceber.length + ' faturas a clientes') + '</div>'
         + '<div class="card"><div class="row" style="margin-bottom:12px"><div class="chips">' + [['', 'Todos'], ['Entrada', 'Compras'], ['Saída', 'Vendas']].map(([v, t]) => '<button class="chip ' + (FL.mov === v ? 'on' : '') + '" data-act="doc-f" data-k="mov" data-v="' + v + '">' + t + '</button>').join('') + '</div><div class="chips">' + [['', 'Todos'], ['nao', 'Por pagar/receber'], ['sim', 'Pagos']].map(([v, t]) => '<button class="chip ' + (FL.pago === v ? 'on' : '') + '" data-act="doc-f" data-k="pago" data-v="' + v + '">' + t + '</button>').join('') + '</div><input id="doc-q" type="search" placeholder="Procurar por n.º, entidade, NIF ou produto" value="' + esc(FL.q) + '" style="flex:1;min-width:200px"></div>'
         + (window.AGF ? AGF.barra('doc', ds0, DD, { semTexto: 1, total: ds.length + ' de ' + todos.length + ' documentos' }) : '')
