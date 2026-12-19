@@ -47,6 +47,8 @@
   function guardarLE(le) {
     const cols = JSON.parse(le.querySelector('.le-linhas').dataset.cols);
     const dados = [...le.querySelectorAll('.le-l')].map((r) => { const o = {}; cols.forEach((c) => { const e = r.querySelector('[data-c="' + c.k + '"]'); const v = e ? e.value.trim() : ''; if (v !== '') o[c.k] = c.t === 'number' ? Number(v) : v; }); return o; }).filter((o) => Object.keys(o).length);
+    // serviços pagos à hora (ex.: empresa de trabalho temporário): custo = n.º de trabalhadores × horas × €/hora
+    if (le.dataset.le === 'serv') [...le.querySelectorAll('.le-l')].forEach((r, i) => { const d = dados[i]; const g = (k) => r.querySelector('[data-c="' + k + '"]'); if (!d || !N(d.preco_h) || !N(d.horas)) return; d.custo = Math.round((N(d.trab) || 1) * N(d.horas) * N(d.preco_h) * 100) / 100; const c = g('custo'); if (c) c.value = d.custo; });
     le.querySelector('input[type="hidden"]').value = JSON.stringify(dados);
     if (le.dataset.le === 'serv') somaServicos();
     contarAbas();
@@ -67,10 +69,10 @@
     const ents = L('ent').sort((x, y) => String(x.nome).localeCompare(String(y.nome))).map((e) => [e.id, e.nome]);
     let xs = a.serv;
     if (!Array.isArray(xs) || !xs.length) xs = N(a.servico) ? [{ nome: 'Serviço', custo: N(a.servico) }] : [];
-    const nomes = [...new Set(L('atv').flatMap((x) => (x.serv || []).map((s) => s.nome)).concat(['Pulverização', 'Colheita', 'Poda', 'Transporte', 'Fertilização', 'Mobilização do solo', 'Análise laboratorial']).filter(Boolean))];
+    const nomes = [...new Set(L('atv').flatMap((x) => (x.serv || []).map((s) => s.nome)).concat(['Trabalho temporário', 'Pulverização', 'Colheita', 'Poda', 'Transporte', 'Fertilização', 'Mobilização do solo', 'Análise laboratorial']).filter(Boolean))];
     return '<datalist id="dl-serv">' + nomes.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>'
-      + '<p class="full mut" style="margin:0;font-size:13px">Serviços contratados (prestadores). O custo entra na rentabilidade das subparcelas escolhidas.</p>'
-      + linhas('serv', [{ k: 'nome', l: 'Serviço', dl: 'dl-serv', w: '1.4fr' }, { k: 'ent', l: 'Fornecedor', t: 'select', o: ents, w: '1.4fr' }, { k: 'trab', l: 'N.º trab.', t: 'number', w: '.6fr' }, { k: 'horas', l: 'Horas', t: 'number', w: '.6fr' }, { k: 'custo', l: 'Custo s/ IVA (€)', t: 'number', w: '.8fr' }, { k: 'iva', l: 'IVA %', t: 'number', w: '.5fr' }, { k: 'desc', l: 'Descrição', w: '1.2fr' }], xs, 'Serviço')
+      + '<p class="full mut" style="margin:0;font-size:13px">Serviços contratados (prestadores). Para uma empresa de trabalho temporário, indique o n.º de trabalhadores desse dia, as horas de cada um e o preço por hora: o custo calcula-se automaticamente. O custo entra na rentabilidade das subparcelas escolhidas.</p>'
+      + linhas('serv', [{ k: 'nome', l: 'Serviço', dl: 'dl-serv', w: '1.4fr' }, { k: 'ent', l: 'Fornecedor', t: 'select', o: ents, w: '1.4fr' }, { k: 'trab', l: 'N.º trab.', t: 'number', w: '.6fr' }, { k: 'horas', l: 'Horas', t: 'number', w: '.6fr' }, { k: 'preco_h', l: '€/hora', t: 'number', w: '.6fr' }, { k: 'custo', l: 'Custo s/ IVA (€)', t: 'number', w: '.8fr' }, { k: 'iva', l: 'IVA %', t: 'number', w: '.5fr' }, { k: 'desc', l: 'Descrição', w: '1.2fr' }], xs, 'Serviço')
       + '<div class="full mut" id="serv-tot" style="font-size:13px"></div>';
   }
 

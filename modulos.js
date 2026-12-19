@@ -242,9 +242,12 @@
   const REL_ST = { id: ls.get('rel_id') || 'rentabilidade', gerando: '', grupo: ls.get('rel_grupo') || '', opc: { loc: OPC0.loc || {}, reg: OPC0.reg || {}, sem: OPC0.sem || {}, semGraficos: !!OPC0.semGraficos, semKpis: !!OPC0.semKpis, semTotais: !!OPC0.semTotais, orientacao: OPC0.orientacao || '' }, aberto: !!OPC0.aberto };
   const guardaOpc = () => ls.set('rel_opc', JSON.stringify({ ...REL_ST.opc, aberto: REL_ST.aberto }));
   // Relatórios de cada menu (o botão «Relatórios» no topo de cada página abre só os do seu menu).
-  const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'analises', 'ndvi', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'presencas', 'diario', 'maquinas'], definicoes: ['parcelas', 'stock', 'compras'], clima: ['fitossanidade', 'rega'] };
+  const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'analises', 'ndvi', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'diario', 'maquinas'], definicoes: ['parcelas', 'stock', 'compras'], clima: ['fitossanidade', 'rega'] };
   const NOME_GRUPO = { inicio: 'Início', rega: 'Rega', fertilizacao: 'Fertilização', fitossanidade: 'Fitossanidade', atividades: 'Atividades de campo', custos: 'Custos', catalogos: 'Catálogos', maodeobra: 'Mão de obra', definicoes: 'Exploração', clima: 'Clima' };
   const secaoDe = (v) => { const M = (window.AGDR && window.AGDR.MENU) || []; const m = M.find((x) => x[2].includes(v)); return m ? m[0] : ''; };
+  // todos os relatórios, agrupados pelo menu a que pertencem (Definições › Importar e cópias)
+  const todosOpts = (id) => { const vistos = new Set(); const grp = Object.keys(NOME_GRUPO).map((gg) => { const ks = (GRUPOS[gg] || []).filter((k) => !vistos.has(k) && REL.LISTA.some((z) => z[0] === k)); ks.forEach((k) => vistos.add(k)); return ks.length ? '<optgroup label="' + esc(NOME_GRUPO[gg]) + '">' + ks.map((k) => '<option value="' + k + '"' + (k === id ? ' selected' : '') + '>' + esc(REL.LISTA.find((z) => z[0] === k)[1]) + '</option>').join('') + '</optgroup>' : ''; }).join('');
+    const resto = REL.LISTA.filter((z) => !vistos.has(z[0])); return grp + (resto.length ? '<optgroup label="Outros">' + resto.map((x) => '<option value="' + x[0] + '"' + (x[0] === id ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</optgroup>' : ''); };
   AG.REL_GRUPOS = GRUPOS; AG.REL_NOMEG = NOME_GRUPO; AG.relSec = () => REL_ST.grupo || '';
   // Lista de relatórios de um menu, para a caixa «Relatório» da barra de ferramentas desse menu.
   AG.relCaixa = (g) => {
@@ -263,7 +266,7 @@
     return { f: (a) => dims.every((k) => { const vs = F.DIM[k].de(a, ix).map(String); return r[k].some((x) => vs.includes(String(x))); }), txt: dims.map((k) => F.DIM[k].t + ': ' + r[k].map((v) => (F.DIM[k].nome ? F.DIM[k].nome(v, ix) : v)).join(', ')).join(' · ') }; };
   const carregarScript = (src) => new Promise((ok, falha) => { if (document.querySelector('script[data-src="' + src + '"]')) return ok(); const s = document.createElement('script'); s.src = src; s.dataset.src = src; s.onload = ok; s.onerror = () => falha(new Error('não carregou ' + src)); document.head.appendChild(s); });
   async function libsPdf() { if (!window.jspdf) await carregarScript('vendor/jspdf.umd.min.js'); if (!window.autoTable && !(window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable)) await carregarScript('vendor/jspdf.plugin.autotable.min.js'); return [window.jspdf.jsPDF, window.autoTable || null]; }
-  const relAtual = (id, puro, y0) => { const c = cfg(), o = REL_ST.opc; const base = { nomeExploracao: c.nome_exploracao || '', responsavel: c.responsavel || '' }; const yy = y0 || AG.campanhaAtual();
+  const relAtual = (id, puro, y0) => { const c = cfg(), o = REL_ST.opc; const pf = (window.AGDR && AGDR.contaPerfil && AGDR.contaPerfil()) || {}; const base = { nomeExploracao: c.nome_exploracao || '', responsavel: c.responsavel || '', utilizador: [pf.nome, pf.apelido].filter(Boolean).join(' ') || pf.email || '' }; const yy = y0 || AG.campanhaAtual();
     if (puro) return REL.gerar(id, S(), c, yy, hoje(), base);
     const temLoc = Object.values(o.loc || {}).some((x) => x && x.length), rf = regFiltro(id);
     return REL.gerar(id, S(), { ...c, loc_gerais: o.locGerais === 'nao' ? 'nao' : c.loc_gerais }, yy, hoje(), { ...base, loc: temLoc ? o.loc : null, locTxt: temLoc ? locTxt(o.loc) : '', atvFiltro: rf ? rf.f : null, regTxt: rf ? rf.txt : '', semSecoes: (o.sem || {})[id] || [], semGraficos: o.semGraficos, semKpis: o.semKpis, semTotais: o.semTotais, orientacao: o.orientacao || '' }); };
@@ -303,7 +306,7 @@
   const acReg = (id) => {
     if (!id) return '<td class="ac"></td>';
     const a = AG.ST.data.atv && AG.ST.data.atv.get(id); const exp = !(a && (a.exportavel === 'Não' || a.exportavel === false)); const e = esc(id);
-    return '<td class="ac"><div class="kebab"><button class="b s ic" data-act="atv-menu" data-id="' + e + '" aria-label="Opções do registo" aria-haspopup="menu">⋮</button><div class="dropmenu" hidden role="menu"><button data-act="edit-atv" data-id="' + e + '">Editar</button><button data-act="dup-atv" data-id="' + e + '">Duplicar</button><button data-act="atv-exp" data-id="' + e + '">' + (exp ? 'Tornar não exportável' : 'Tornar exportável') + '</button><button data-act="atv-rel" data-id="' + e + '">Relatório deste registo (PDF)</button><button class="neg" data-act="atv-apagar" data-id="' + e + '">Apagar</button></div></div><button class="b s bdet" data-act="edit-atv" data-id="' + e + '" title="Ver os detalhes do registo">Detalhes ›</button></td>';
+    return '<td class="ac"><div class="kebab"><button class="b s ic" data-act="atv-menu" data-id="' + e + '" aria-label="Opções do registo" aria-haspopup="menu">⋮</button><div class="dropmenu" hidden role="menu"><button data-act="edit-atv" data-id="' + e + '">Editar</button><button data-act="dup-atv" data-id="' + e + '">Duplicar</button><button data-act="atv-exp" data-id="' + e + '">' + (exp ? 'Não incluir no relatório' : 'Incluir no relatório') + '</button><button data-act="atv-rel" data-id="' + e + '">Relatório deste registo (PDF)</button><button class="neg" data-act="atv-apagar" data-id="' + e + '">Apagar</button></div></div><button class="b s bdet" data-act="edit-atv" data-id="' + e + '" title="Ver os detalhes do registo">Detalhes ›</button></td>';
   };
   AG.acReg = acReg;
   const TIPO_DE = () => Object.fromEntries(Object.entries(typeof C !== 'undefined' ? C.TIPOS : {}).map(([k, t]) => [t, k]));
@@ -375,6 +378,7 @@
   Object.assign(AG.ACTS, {
     'rel-ver': (b) => { REL_ST.id = b.dataset.id; ls.set('rel_id', REL_ST.id); render(); },
     'rel-ver-g': (b) => { REL_ST.grupo = b.dataset.g || ''; ls.set('rel_grupo', REL_ST.grupo); REL_ST.id = b.dataset.id; ls.set('rel_id', REL_ST.id); if (location.hash !== '#relatorios') location.hash = 'relatorios'; else render(); },
+    'rel-todos': () => AG.relModal('todos'),
     'rel-grupo': (b) => { REL_ST.grupo = b.dataset.g || ''; ls.set('rel_grupo', REL_ST.grupo); const gs = GRUPOS[REL_ST.grupo]; if (gs && !gs.includes(REL_ST.id)) { REL_ST.id = gs[0]; ls.set('rel_id', REL_ST.id); } if (location.hash !== '#relatorios') location.hash = 'relatorios'; else render(); },
     'rel-abrir': () => { REL_ST.aberto = !REL_ST.aberto; guardaOpc(); render(); },
     'rel-limpar': () => { REL_ST.opc.loc = {}; REL_ST.opc.reg = {}; guardaOpc(); render(); },
@@ -409,7 +413,7 @@
     return '<header class="rm-top"><h2 id="rm-t">Requisitar relatório</h2><button type="button" class="x" data-act="rm-fechar" aria-label="Fechar">✕</button></header><div class="rm-corpo">'
       + '<section class="rm-s"><div class="rm-h fixo">' + (AGDR.ICON ? AGDR.ICON('relatorios', 26, 'duo') : '') + '<span>Relatório</span></div><div class="rm-c rm-g2">'
       + '<div class="lbl">Unidade de produção<b class="rm-up">' + esc(c.nome_exploracao || 'A minha exploração') + '</b></div>'
-      + '<label class="lbl">Versão *<select id="rm-ver">' + (ids.length ? '<optgroup label="' + esc(NOME_GRUPO[g] || 'Este menu') + '">' + ids.map((k) => { const x = REL.LISTA.find((z) => z[0] === k); return x ? '<option value="' + k + '"' + (k === id ? ' selected' : '') + '>' + esc(x[1]) + '</option>' : ''; }).join('') + '</optgroup>' : '') + '<optgroup label="Outros relatórios">' + outros.map((x) => '<option value="' + x[0] + '"' + (x[0] === id ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</optgroup></select><small class="mut">' + esc(r[2]) + '</small></label>'
+      + '<label class="lbl">Versão *<select id="rm-ver">' + (g === 'todos' ? todosOpts(id) : ids.length ? '<optgroup label="' + esc(NOME_GRUPO[g] || 'Este menu') + '">' + ids.map((k) => { const x = REL.LISTA.find((z) => z[0] === k); return x ? '<option value="' + k + '"' + (k === id ? ' selected' : '') + '>' + esc(x[1]) + '</option>' : ''; }).join('') + '</optgroup>' : '') + (g === 'todos' ? '' : '<optgroup label="Outros relatórios">' + outros.map((x) => '<option value="' + x[0] + '"' + (x[0] === id ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</optgroup>') + '</select><small class="mut">' + esc(r[2]) + '</small></label>'
       + '<div class="lbl">Formato<div class="rm-fmt" role="radiogroup">' + [['pdf', 'PDF'], ['xlsx', 'Excel'], ['csv', 'CSV']].map(([k, t]) => '<button type="button" role="radio" aria-checked="' + (RM.fmt === k) + '" class="' + (RM.fmt === k ? 'on' : '') + '" data-act="rm-fmt" data-v="' + k + '">' + t + '</button>').join('') + '</div></div></div></section>'
       + sec(RM.abF, 'abF', 'funil', 'Filtro', '<div class="rm-g3">' + boxMs('Subparcelas', 'loc', 'sub', subs.map((x) => [x.id, x.nome + (x.parcela ? ' (' + x.parcela + ')' : '')]), o.loc.sub) + boxMs('Zonas homogéneas', 'loc', 'zona', (S0.zona || []).map((z) => [z.id, z.nome]), o.loc.zona) + boxMs('Parcelas', 'loc', 'parcela', uniq(subs.map((x) => x.parcela)).map((v) => [v, v]), o.loc.parcela) + boxMs('Culturas', 'loc', 'cultura', uniq(subs.map((x) => x.cultura)).map((v) => [v, v]), o.loc.cultura) + reg + '</div>'
         + '<div class="lbl" style="margin-top:12px">Data *<div class="rm-dt">' + PERS.map(([k, t]) => '<button type="button" class="' + (p.tipo === k ? 'on' : '') + '" data-act="rm-per" data-v="' + k + '">' + t + '</button>').join('') + '<select id="rm-int" aria-label="Intervalos configurados" class="' + (emInt ? 'on' : '') + '"><option value="">Intervalos configurados</option>' + INTERV.map(([k, t]) => '<option value="' + k + '"' + (p.tipo === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div>'
@@ -466,7 +470,7 @@
   AG.ON.input.push((e) => { if (e.id === 'rm-txt') { RM.texto = e.value; return true; } if (e.id === 'rm-mail') { RM.mail = e.value; return true; } return false; });
   // Atalhos de relatórios no ecrã «Importar e cópias».
   const dadosBase = RENDER.dados;
-  RENDER.dados = (c, h, al) => { const o = dadosBase(c, h, al); o.h = '<section class="card"><h2>Relatórios em PDF e Excel</h2><p class="mut">Caderno de campo, lucros e prejuízos, custos, colheitas, vendas, stock, nutrientes, fitossanidade, rega, mão de obra e máquinas.</p><a class="b p" href="#relatorios" style="display:inline-flex;align-items:center">Abrir relatórios</a></section>' + o.h; o.t = 'Importar e cópias'; return o; };
+  RENDER.dados = (c, h, al) => { const o = dadosBase(c, h, al); o.h = '<section class="card"><h2>Relatórios em PDF e Excel</h2><p class="mut">Caderno de campo, lucros e prejuízos, custos, colheitas, vendas, stock, nutrientes, fitossanidade, rega, mão de obra e máquinas.</p><button class="b p" data-act="rel-todos">' + (AGDR.ICON ? AGDR.ICON('relatorios', 18) : '') + ' Requisitar relatório</button></section>' + o.h; o.t = 'Importar e cópias'; return o; };
 
   // ---------- fitossanidade ----------
   RENDER.fitossanidade = () => {
@@ -573,6 +577,8 @@
       let exp = null;
       // Com uma só unidade abre-a logo; sem nenhuma ou com várias, a pessoa escolhe ou cria em «Unidades de exploração».
       if (xs.length === 1) exp = xs[0];
+      // com várias, abre a última em que trabalhou (neste ou noutro dispositivo)
+      if (!exp && xs.length > 1) { let ult = AGDR.ultimaUnidade ? AGDR.ultimaUnidade() : ''; if (!ult) { try { const p = await k.rpc('meu_perfil'); ult = (p && p.ultima_exploracao) || ''; } catch (e) {} } exp = xs.find((x) => x.id === ult) || null; }
       if (exp) { BD.auto = 'feito'; await trocarUnidade(exp.id, { semIr: true }); }
       else BD.auto = 'escolher';
     } catch (e) { BD.auto = 'erro'; BD.erro = e.message; }
@@ -584,7 +590,7 @@
   // ter conta (sem unidade) vão para a primeira unidade que se abrir.
   async function trocarUnidade(id, op) {
     op = op || {}; const c = bdConf(); if (AG.APOIO || !id) return;
-    if (c.exp === id && !op.novo) { if (!op.semIr) location.hash = 'painel'; return; }
+    if (c.exp === id && !op.novo) { if (AGDR.marcarUnidade) AGDR.marcarUnidade(id); if (!op.semIr) location.hash = 'painel'; return; }
     if (c.exp && BD.sujos.size) { await bdSync(true); if (BD.sujos.size) { toast('Ainda há ' + BD.sujos.size + ' alterações por enviar desta unidade. Ligue-se à rede e tente de novo.'); render(); return; } }
     const dono = ls.get('local_exp'), temDados = AG.COLS.some((col) => AG.ST.data[col].size);
     if (c.exp || (dono && dono !== id)) { AG.limparLocal(); BD.sujos.clear(); }
@@ -592,6 +598,7 @@
     guardaSujos();
     const conf = ls.get('sb_conf') || {};
     ls.set('sb_conf', { ...conf, url: c.url, chave: c.chave, exp: id }); ls.set('local_exp', id); ls.set('sb_desde_' + id, '');
+    if (AGDR.marcarUnidade) AGDR.marcarUnidade(id);
     BD.membros = null; BD.exps = null;
     if (!op.semIr) location.hash = 'painel';
     await bdSync(true); render();
@@ -605,7 +612,7 @@
     const c = bdConf(), k = cli(), s = k && k.sessao, st = ls.get('sb_stat');
     const f = (n, l, t, v, ph) => '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)">' + l + '<input name="' + n + '" type="' + (t || 'text') + '" value="' + esc(v || '') + '" placeholder="' + esc(ph || '') + '" autocomplete="' + (t === 'password' ? 'current-password' : t === 'email' ? 'email' : 'off') + '"></label>';
     const tec = !c.url || (AG.eAdmin && AG.eAdmin());
-    let h = tec ? '<section class="card" id="basedados"><h2>Base de dados (PostgreSQL)</h2><p class="mut" style="margin-top:0">Guarda todos os registos numa base de dados PostgreSQL no Supabase, com contas de utilizador, várias pessoas na mesma exploração (dono, editor, leitor) e consultas em SQL. A aplicação continua a funcionar sem rede e envia as alterações quando volta a ligação.</p>' : '<section class="card" id="basedados"><h2>Conta e exploração</h2><p class="mut" style="margin-top:0">Os registos ficam guardados na sua conta e também funcionam sem rede: as alterações são enviadas quando volta a ligação.</p>';
+    let h = tec ? '<section class="card" id="basedados"><h2>Base de dados (PostgreSQL)</h2><p class="mut" style="margin-top:0">Guarda todos os registos numa base de dados PostgreSQL no Supabase, com contas de utilizador, várias pessoas na mesma exploração (proprietário, editor, leitor) e consultas em SQL.</p>' : '<section class="card" id="basedados"><h2>Conta e exploração</h2><p class="mut" style="margin-top:0">Os registos ficam guardados na sua conta, na internet, e a equipa vê sempre os mesmos dados.</p>';
     if (!c.url || !c.chave) return h + '<form id="fbdconf" class="grid2" style="gap:12px">' + f('url', 'Endereço do projeto Supabase', 'url', c.url, 'https://xxxx.supabase.co') + f('chave', 'Chave pública (anon / publishable)', 'text', c.chave, 'eyJ… ou sb_publishable_…') + '<div><button class="b p" type="submit">Ligar</button></div></form><p class="mut" style="font-size:13px">Crie o projeto em supabase.com, corra o ficheiro db/schema.sql no SQL Editor e copie o endereço e a chave pública em Project Settings › API.</p></section>';
     if (tec) h += '<p style="font-size:14px">Projeto: <b>' + esc(c.url.replace(/^https?:\/\//, '')) + '</b> <button class="b s" data-act="bd-desligar">Mudar</button></p>';
     if (!s) return h + '<form id="fbdentrar" class="grid2" style="gap:12px">' + f('email', 'E-mail', 'email') + f('senha', 'Palavra-passe', 'password') + '<div class="row"><button class="b p" type="submit" name="acao" value="entrar">Entrar</button><button class="b" type="submit" name="acao" value="registar">Criar conta</button></div></form>' + (BD.erro ? '<p class="neg">' + esc(BD.erro) + '</p>' : '') + '</section>';
@@ -615,7 +622,7 @@
     h += '<div class="row" style="align-items:flex-end;gap:10px"><label style="flex:1;min-width:220px">Exploração<select id="bd-exp"><option value="">— escolher —</option>' + (BD.exps || []).map((x) => '<option value="' + esc(x.id) + '"' + (x.id === c.exp ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select></label><form id="fbdnova" class="row" style="gap:6px"><input name="nome" placeholder="Nova exploração" style="max-width:220px"><button class="b" type="submit">Criar</button></form></div>';
     if (c.exp) {
       h += '<div class="row" style="margin-top:12px"><button class="b p" data-act="bd-sync"' + (BD.a ? ' disabled' : '') + '>' + (BD.a ? 'A sincronizar…' : 'Sincronizar agora') + '</button><span class="mut" style="font-size:14px">' + (BD.sujos.size ? BD.sujos.size + ' alterações por enviar · ' : '') + (st ? 'última: ' + esc(String(st.at).slice(0, 16).replace('T', ' ')) + (st.ok ? ' (' + st.rec + ' recebidos, ' + st.env + ' enviados)' : ' · falhou: ' + esc(st.msg)) : '') + '</span></div>';
-      h += '<h3 style="margin:16px 0 6px">Pessoas com acesso</h3>' + ((BD.membros || []).length ? '<ul style="margin:0 0 8px;padding-left:20px">' + BD.membros.map((m) => '<li>' + esc(m.email || m.user_id) + ' · ' + esc(m.papel) + '</li>').join('') + '</ul>' : '') + '<form id="fbdconv" class="row" style="gap:6px"><input name="email" type="email" placeholder="e-mail da pessoa" style="max-width:260px"><select name="papel" style="max-width:140px"><option>editor</option><option>leitor</option><option>dono</option></select><button class="b" type="submit">Convidar</button></form>';
+      h += '<h3 style="margin:16px 0 6px">Pessoas com acesso</h3>' + ((BD.membros || []).length ? '<ul style="margin:0 0 8px;padding-left:20px">' + BD.membros.map((m) => '<li>' + esc(m.email || m.user_id) + ' · ' + esc(m.papel === 'dono' ? 'proprietário' : m.papel) + '</li>').join('') + '</ul>' : '') + '<form id="fbdconv" class="row" style="gap:6px"><input name="email" type="email" placeholder="e-mail da pessoa" style="max-width:260px"><select name="papel" style="max-width:140px"><option>editor</option><option>leitor</option><option value="dono">proprietário</option></select><button class="b" type="submit">Convidar</button></form>';
     }
     return h + (BD.erro ? '<p class="neg">' + esc(BD.erro) + '</p>' : '') + '</section>';
   }

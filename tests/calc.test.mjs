@@ -137,3 +137,11 @@ test('produto gasto ao preço da última compra feita até à data da aplicaçã
   perto(C.custoAtv({ data: '2025-12-01', prods: [{ p: 'p', q: 2 }] }, ix, st, cfg).pr, 20);
   perto(C.custoAtv({ data: '2026-04-01', prods: [{ p: 'p', q: 2 }] }, ix, st, { ...cfg, preco_prod: 'medio' }).pr, 25);
 });
+
+test('alertas: fertirrega do RegaDR sem litros pede os litros até serem indicados', () => {
+  const atv = { id: 'f1', tipo: 'fertilizacao', data: '2026-12-18', subs: [], regadr: { litros_pendentes: true, setor: 'Setor 1', deposito: 'Depósito 2' } };
+  const al = C.alertas({ atv: [atv], sub: [], prod: [], compra: [], venda: [], tarefa: [], maq: [], rec: [] }, {}, '2026-12-19');
+  assert.ok(al.some((x) => /Fertirrega sem litros/.test(x.t) && x.edit && x.edit.id === 'f1'));
+  const al2 = C.alertas({ atv: [{ ...atv, litros_sol: 30 }], sub: [], prod: [], compra: [], venda: [], tarefa: [], maq: [], rec: [] }, {}, '2026-12-19');
+  assert.ok(!al2.some((x) => /Fertirrega sem litros/.test(x.t)));
+});

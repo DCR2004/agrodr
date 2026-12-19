@@ -56,7 +56,7 @@
   // ---------- página «As minhas unidades de exploração» ----------
   if (!VIEWS.some((v) => v[0] === 'unidades')) VIEWS.push(['unidades', 'Unidades de exploração']);
   AGDR.NOMES.unidades = 'Unidades de exploração';
-  const PAPEL = { dono: 'Dono', editor: 'Editor', leitor: 'Leitor' };
+  const PAPEL = { dono: 'Proprietário', editor: 'Editor', leitor: 'Leitor' };
   const resumoPerm = (x) => (x.papel === 'dono' ? 'Acesso total' : !x.permissoes ? (x.papel === 'leitor' ? 'Vê todos os menus' : 'Vê e edita todos os menus') : MENUS.filter(([k]) => String(x.permissoes[k] || '').includes('v')).map(([, t]) => t).join(', ') || 'Sem menus');
   RENDER.unidades = () => {
     const p = perfil(), c = conf(), k = AG.bdCli && AG.bdCli();
@@ -71,7 +71,7 @@
       + '<div class="row" style="margin-top:10px"><button class="b p" type="submit">Criar unidade de exploração</button></div></form>';
     return { t, ctl: '<button class="b" data-act="conta-sair">Sair</button>', s: xs.length ? xs.length + (xs.length === 1 ? ' unidade' : ' unidades') + ' na sua conta' : 'Ainda não tem nenhuma unidade de exploração',
       h: '<section class="card"><h2>' + (xs.length ? 'Escolha a unidade de exploração' : 'Bem-vindo ao AgroDR') + '</h2>'
-        + (xs.length ? '<div class="un-l">' + cartoes + '</div>' : '<p>Crie a sua unidade de exploração para começar. Se alguém já partilhou uma consigo, peça-lhe que o convide com o e-mail da sua conta (<b>' + esc(p.email || '') + '</b>) e carregue em «Atualizar».</p>')
+        + (xs.length ? '<div class="un-l" data-pag-lista>' + cartoes + '</div>' : '<p>Crie a sua unidade de exploração para começar. Se alguém já partilhou uma consigo, peça-lhe que o convide com o e-mail da sua conta (<b>' + esc(p.email || '') + '</b>) e carregue em «Atualizar».</p>')
         + '<div class="row" style="margin-top:10px"><button class="b" data-act="un-atualizar">Atualizar</button></div></section><section class="card">' + nova + '</section>' };
   };
   AG.ACTS['un-abrir'] = async (b) => { b.disabled = true; await AG.trocarUnidade(b.dataset.id); };
@@ -87,6 +87,46 @@
       if (AGDR.contaRecarregar) await AGDR.contaRecarregar();
       toast('Unidade de exploração «' + nome + '» criada.');
     } catch (e) { toast('Não foi possível criar: ' + e.message); bt.disabled = false; }
+  };
+
+  // ---------- administrador do site: gestão do sistema separada da operação das unidades ----------
+  // sessionStorage «ag:modo»: 'admin' (administração do site) ou 'unid' (unidades de exploração), por separador.
+  AG.modo = () => { try { return sessionStorage.getItem('ag:modo') || ''; } catch (e) { return ''; } };
+  const definirModo = (m) => { try { if (m) sessionStorage.setItem('ag:modo', m); else sessionStorage.removeItem('ag:modo'); } catch (e) {} };
+  AG.definirModo = definirModo;
+  if (!VIEWS.some((v) => v[0] === 'escolher')) VIEWS.push(['escolher', 'Escolher a área de trabalho']);
+  AGDR.NOMES.escolher = 'Escolher a área de trabalho';
+  RENDER.escolher = () => {
+    const p = perfil(), xs = (p && p.exploracoes) || [], nome = p && p.nome ? ', ' + p.nome : '';
+    const ult = xs.find((x) => x.id === ultimaUnid()) || (xs.length === 1 ? xs[0] : null);
+    return { t: 'Olá' + nome, s: 'Tem acesso de administrador do site. Escolha onde quer trabalhar agora.',
+      h: '<div class="esc-g"><button class="esc-c" data-act="modo-admin">' + I('definicoes', 40) + '<b>Administração do site</b><span>Utilizadores, administradores, unidades de exploração de todas as contas, apoio aos utilizadores, auditoria e sistema.</span></button>'
+        + '<button class="esc-c" data-act="modo-unid">' + I('exploracao', 40) + '<b>As minhas unidades de exploração</b><span>' + (ult ? 'Continuar em «' + esc(ult.nome) + '»' + (xs.length > 1 ? ' ou escolher outra das ' + xs.length + ' unidades.' : '.') : xs.length ? 'Escolher uma das ' + xs.length + ' unidades.' : 'Criar a sua unidade de exploração.') + '</span></button></div>'
+        + '<p class="mut" style="text-align:center;font-size:13px">Pode mudar de área a qualquer momento: em «A minha conta › Administração do site» ou, na administração, em «Unidades de exploração».</p>' };
+  };
+  AG.ACTS['modo-admin'] = () => { definirModo('admin'); location.hash = 'admin'; render(); };
+  AG.ACTS['modo-unid'] = async () => {
+    definirModo('unid');
+    if (conf().exp) { location.hash = 'painel'; render(); return; }
+    const p = perfil(), xs = (p && p.exploracoes) || [], u = xs.find((x) => x.id === ultimaUnid()) || (xs.length === 1 ? xs[0] : null);
+    if (u) await AG.trocarUnidade(u.id); else { location.hash = 'unidades'; render(); }
+  };
+
+  // ---------- última unidade aberta (abre-se sozinha ao entrar, como nos programas de gestão agrícola) ----------
+  const uid = () => { const k = AG.bdCli && AG.bdCli(); return (k && k.sessao && k.sessao.user && k.sessao.user.id) || ''; };
+  function ultimaUnid() { const p = perfil(); let l = ''; try { l = localStorage.getItem('ag:ultima_unid:' + uid()) || ''; } catch (e) {} return l || (p && p.ultima_exploracao) || ''; }
+  AGDR.ultimaUnidade = ultimaUnid;
+  AGDR.marcarUnidade = (id) => {
+    try { localStorage.setItem('ag:ultima_unid:' + uid(), id); } catch (e) {}
+    const k = AG.bdCli && AG.bdCli(); if (k && k.sessao) k.rpc('marcar_unidade', { p_exp: id }).catch(() => {});
+  };
+
+  // ---------- mudar de unidade no cabeçalho (lista suspensa) ----------
+  AGDR.farmHTML = (nm) => {
+    const p = perfil(), xs = (p && p.exploracoes) || [], e = conf().exp;
+    return '<div class="novo farm-m"><button type="button" class="farm-l" data-ui="farm" title="Mudar de unidade de exploração">' + esc(nm) + ' <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>'
+      + '<div class="dropmenu" id="menufarm" hidden><div class="t">Unidades de exploração</div>' + xs.map((x) => '<button data-act="un-abrir" data-id="' + esc(x.id) + '"' + (x.id === e ? ' class="on" disabled' : '') + '>' + I('exploracao', 18) + '<span>' + esc(x.nome) + '</span>' + (x.id === e ? ' <span class="pill ok" style="margin-left:auto">aberta</span>' : '') + '</button>').join('')
+      + '<a href="#unidades">' + I('mais', 18) + '<span>Ver todas ou criar uma unidade</span></a></div></div>';
   };
 
   // ---------- editor de permissões (usado na Equipa) ----------

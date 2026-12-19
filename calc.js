@@ -273,6 +273,8 @@ C.alertas = (S, cfg, hoje, meteo) => {
   }
   // vendas de fruta sem valor: a fruta é vendida e só é paga (e o preço conhecido) mais tarde; o aviso fica até se inserir o valor
   (S.venda || []).filter((v) => !(C.N(v.valor) > 0)).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((v) => out.push({ n: 'erro', a: 'Vendas', t: 'Venda sem valor: ' + (v.doc ? v.doc + ', ' : '') + (v.data || '') + (v.cliente ? ', ' + v.cliente : '') + ' · ' + Math.round(C.N(v.kg)) + ' kg de ' + (v.fruta || 'fruta') + '. Insira o valor assim que o souber.', edit: { col: 'venda', id: v.id }, semValor: true }));
+  // fertirregas do RegaDR sem litros (o painel não tem caudal no depósito): o aviso fica até se indicarem os litros
+  (S.atv || []).filter((a) => a.regadr && a.regadr.litros_pendentes && !(C.N(a.litros_sol) > 0)).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((a) => out.push({ n: 'aviso', a: 'Rega', t: 'Fertirrega sem litros: ' + (a.data || '') + ' · ' + (a.regadr.setor || 'setor') + ' · ' + (a.regadr.deposito || 'depósito') + (a.regadr.programa ? ' (' + a.regadr.programa + ')' : '') + '. O RegaDR não mediu a solução gasta: indique os litros para calcular os produtos.', edit: { col: 'atv', id: a.id }, botao: 'Indicar os litros' }));
   const ord = { erro: 0, aviso: 1, info: 2 };
   return out.sort((a, b) => ord[a.n] - ord[b.n]);
 };

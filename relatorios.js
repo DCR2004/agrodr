@@ -46,8 +46,11 @@
     const ids = o.loc ? C.subsDaEscolha(S, o.loc) : null;
     if (ids) S = C.filtrarLoc(S, ids, cfg);
     const ix = C.index(S);
-    const exp = (o.exploracao || (S.cfg || []).find((x) => x.id === 'geral') || {}).nome_exploracao || o.nomeExploracao || '';
-    const base = { id, titulo: (R.LISTA.find((x) => x[0] === id) || [])[1] || id, subtitulo: (exp ? exp + ' · ' : '') + (C.ePer(y) ? C.titulo(y) : 'Campanha ' + lbl + ' (' + C.range(y, cfg).map((d) => d.split('-').reverse().join('/')).join(' a ') + ')'), gerado: o.agora || new Date().toISOString(), kpis: [], secoes: [] };
+    const geral = (S.cfg || []).find((x) => x.id === 'geral') || {};
+    const exp = (o.exploracao || geral).nome_exploracao || o.nomeExploracao || '';
+    const base = { id, titulo: (R.LISTA.find((x) => x[0] === id) || [])[1] || id, subtitulo: (exp ? exp + ' · ' : '') + (C.ePer(y) ? C.titulo(y) : 'Campanha ' + lbl + ' (' + C.range(y, cfg).map((d) => d.split('-').reverse().join('/')).join(' a ') + ')'), gerado: o.agora || new Date().toISOString(), kpis: [], secoes: [],
+      // cabeçalho e rodapé das páginas
+      cab: { exploracao: exp || cfg.nome_exploracao || '', titular: geral.titular || cfg.titular || '', nif: geral.nif || cfg.nif || '', morada: geral.morada || cfg.morada || '', utilizador: o.utilizador || '' } };
     if (o.locTxt) base.subtitulo += ' · ' + o.locTxt;
     if (o.regTxt) base.subtitulo += ' · ' + o.regTxt;
     // Registos marcados «não incluir no relatório» ficam de fora (menos no relatório de um só registo).
@@ -425,13 +428,24 @@
   // PDF com jsPDF + jspdf-autotable (carregados pela página ou pelo Node).
   const limpa = (s) => String(s == null ? '' : s).replace(/[−]/g, '-').replace(/[  ]/g, ' ').replace(/₂/g, '2').replace(/₅/g, '5').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/³/g, '3').replace(/[^\u0000-ÿ€–—‘’“”•…ŒœŠšŸŽžƒˆ˜†‡‰‹›™]/g, '?');
   R.limpa = limpa;
+  R.hora = (iso) => { const d = new Date(iso); return isNaN(d) ? String(iso || '').slice(11, 16) : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
   R.pdf = (rp, jsPDF, autoTable) => {
     const land = rp.orientacao === 'l' || (rp.orientacao !== 'p' && rp.secoes.some((s) => s.cols && s.cols.length > 8));
     const doc = new jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
     const VERDE = [47, 107, 72], CINZA = [100, 100, 100], VERM = [176, 58, 46];
     const at = (opts) => (autoTable ? autoTable(doc, opts) : doc.autoTable(opts));
-    let y = M + 2;
+    // cabeçalho (todas as páginas): AgroDR à esquerda, unidade de exploração e NIF à direita, filete verde
+    const cab = rp.cab || {};
+    const cabecalho = () => {
+      doc.setFillColor(...VERDE); doc.circle(M + 2.6, M - 2.4, 2.6, 'F'); doc.setFillColor(255, 255, 255); doc.circle(M + 2.6, M - 2.4, 1.1, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...VERDE); doc.text('AgroDR', M + 6.6, M - 1);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...CINZA);
+      const dir = [cab.exploracao, cab.nif ? 'NIF ' + cab.nif : '', cab.titular && cab.titular !== cab.exploracao ? cab.titular : ''].filter(Boolean).join(' · ');
+      if (dir) doc.text(limpa(dir), W - M, M - 1, { align: 'right' });
+      doc.setDrawColor(...VERDE); doc.setLineWidth(0.5); doc.line(M, M + 1.2, W - M, M + 1.2); doc.setLineWidth(0.2);
+    };
+    let y = M + 6;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(...VERDE); doc.text(limpa(rp.titulo), M, y + 5);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...CINZA); doc.text(limpa(rp.subtitulo), M, y + 11);
     y += 17;
@@ -450,7 +464,7 @@
     if (rp.nota) { doc.setFontSize(8.5); doc.setTextColor(...CINZA); const ln = doc.splitTextToSize(limpa(rp.nota), W - 2 * M); doc.text(ln, M, y + 3); y += ln.length * 4 + 2; }
     const tituloSec = (t, nota) => {
       const precisa = 10 + (nota ? 5 : 0);
-      if (y + precisa + 15 > H - M) { doc.addPage(); y = M + 4; }
+      if (y + precisa + 15 > H - M) { doc.addPage(); y = M + 6; }
       doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...VERDE); doc.text(limpa(t), M, y + 5); doc.setFont('helvetica', 'normal'); y += 8;
       if (nota) { doc.setFontSize(8); doc.setTextColor(...CINZA); const ln = doc.splitTextToSize(limpa(nota), W - 2 * M); doc.text(ln, M, y + 2); y += ln.length * 3.6 + 1; }
     };
@@ -459,7 +473,7 @@
         const it = s.itens.filter((x) => Number.isFinite(x[1]));
         if (!it.length) return;
         const lh = it.length > 14 ? 4.6 : 5.6, alt = it.length * lh + 4;
-        if (y + alt + 12 > H - M) { doc.addPage(); y = M + 4; }
+        if (y + alt + 12 > H - M) { doc.addPage(); y = M + 6; }
         tituloSec(s.titulo);
         const lab = Math.min(62, Math.max(28, ...it.map((x) => doc.getStringUnitWidth(limpa(x[0])) * 8 / doc.internal.scaleFactor + 3)));
         const x0 = M + lab, larg = W - 2 * M - lab - 2;
@@ -486,7 +500,7 @@
       if (!s.rows.length) { doc.setFontSize(9); doc.setTextColor(...CINZA); doc.text('Sem registos.', M, y + 3); y += 9; return; }
       const colStyles = {}; s.cols.forEach((c, i) => { if (c.f && c.f !== 'txt') colStyles[i] = { halign: c.f === 'data' ? 'left' : 'right', cellWidth: c.f === 'data' ? 18 : 'auto' }; });
       at({
-        startY: y, margin: { left: M, right: M, top: M + 4, bottom: M + 4 }, theme: 'striped',
+        startY: y, margin: { left: M, right: M, top: M + 6, bottom: M + 4 }, theme: 'striped',
         head: [s.cols.map((c) => limpa(c.h))],
         body: s.rows.map((r) => r.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))),
         foot: s.tot ? [s.tot.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))] : undefined,
@@ -500,9 +514,10 @@
       });
       y = doc.lastAutoTable.finalY + 7;
     });
-    if (rp.assinatura !== undefined && rp.id === 'caderno') { if (y + 22 > H - M) { doc.addPage(); y = M + 4; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text('Responsável: ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text('Assinatura: ______________________________', M + (W - 2 * M) / 2, y + 8); }
+    if (rp.assinatura !== undefined && rp.id === 'caderno') { if (y + 22 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text('Responsável: ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text('Assinatura: ______________________________', M + (W - 2 * M) / 2, y + 8); }
     const n = doc.internal.getNumberOfPages();
-    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa('AgroDR · ' + rp.titulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data') + ' ' + rp.gerado.slice(11, 16)), M, H - 6); doc.text('Página ' + i + ' de ' + n, W - M, H - 6, { align: 'right' }); }
+    // rodapé (todas as páginas): filete, relatório e data em que foi gerado (e por quem), número da página
+    for (let i = 1; i <= n; i++) { doc.setPage(i); cabecalho(); doc.setDrawColor(200, 215, 204); doc.setLineWidth(0.2); doc.line(M, H - 10, W - M, H - 10); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa(rp.titulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data') + ' às ' + R.hora(rp.gerado) + (cab.utilizador ? ' por ' + cab.utilizador : '') + ' · AgroDR'), M, H - 6); doc.text('Página ' + i + ' de ' + n, W - M, H - 6, { align: 'right' }); }
     return doc;
   };
 

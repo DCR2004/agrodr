@@ -84,7 +84,7 @@
   // Importações, cópias e a página de administração (base de dados, sincronização, ligações) só aparecem ao administrador.
   AGDR.SO_ADMIN = ['importados', 'dados', 'admin'];
   AGDR.podeVer = (k) => !AGDR.SO_ADMIN.includes(k) || (window.AG && (AG.DEMO || (AG.eAdmin && AG.eAdmin())));
-  AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', conta: 'A minha conta', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Horas e presenças', recursos: 'Mão de obra e máquinas', cfgrega: 'Rega', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos', importados: 'Dados importados', dados: 'Importar e cópias', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
+  AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', conta: 'A minha conta', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Trabalho e horas', recursos: 'Mão de obra e máquinas', cfgrega: 'Rega', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos', importados: 'Dados importados', dados: 'Importar e cópias', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
   // Só o menu aberto mostra os seus submenus; abrir outro fecha o anterior. FECH guarda o menu ativo que o utilizador fechou.
   let FECH = '';
   AGDR.navs = (VIEWS, v, nAl) => {
@@ -117,7 +117,12 @@
     const k = t.dataset.ui;
     if (k === 'menu') { document.body.classList.toggle('menu-aberto'); }
     if (k === 'novo') { const m = document.getElementById('menunovo'); m.hidden = !m.hidden; }
+    if (k === 'novotrab') { const m = document.getElementById('menutrab'); if (m) m.hidden = !m.hidden; }
+    if (k === 'farm') { const m = document.getElementById('menufarm'); if (m) m.hidden = !m.hidden; }
     if (k === 'recolher') { document.body.classList.toggle('recolhido'); try { localStorage.setItem('ag:recolhido', document.body.classList.contains('recolhido') ? '1' : ''); } catch (e) {} }
   });
   try { if (localStorage.getItem('ag:recolhido')) document.body.classList.add('recolhido'); } catch (e) {}
+  // os menus ⋮ abertos por cima da página fecham-se quando a página ou a caixa se desloca
+  const fecharFixos = (e) => { if (e && e.target && e.target.closest && e.target.closest('.dm-fixo')) return; document.querySelectorAll('.dropmenu.dm-fixo:not([hidden])').forEach((m) => { m.hidden = true; }); };
+  window.addEventListener('scroll', fecharFixos, true); window.addEventListener('resize', fecharFixos);
 })();

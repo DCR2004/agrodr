@@ -275,13 +275,12 @@
     L('presenca').forEach((p) => { if (!p.trab || !p.data || !jf.has(p.justificacao)) return; const k = p.data + '|' + p.trab; const o = m[k] || (m[k] = { d: p.data, t: p.trab, nome: (ST.data.trab.get(p.trab) || {}).nome || '?', ops: new Set(), h: 0, p: 0, f: 0 }); o.f += Math.max(0, hd - o.h); o.just = p.justificacao; });
     const rows = Object.values(m).sort((a, b) => b.d.localeCompare(a.d) || a.nome.localeCompare(b.nome));
     if (!rows.length) return '<p class="mut">Não existem registos a apresentar.</p>';
-    const val = (r) => ST.data.valdia && ST.data.valdia.get(r.d + '_' + r.t);
     const calc = (r) => { const td = tipoDia(r.d), util = td === 'Dia útil'; return { td, extra: util ? Math.max(0, r.h - hd) : 0, fds: util ? 0 : r.h, banco: banco && util ? r.h + r.f - hd : null }; };
     const T = rows.reduce((t, r) => { const c = calc(r); t.h += r.h; t.p += r.p; t.f += r.f; t.e += c.extra; t.s += c.fds; t.b += c.banco || 0; return t; }, { h: 0, p: 0, f: 0, e: 0, s: 0, b: 0 });
-    return '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Trabalhador</th><th>Operações</th><th class="n">Duração</th><th class="n">Pausa</th><th class="n">Horas de trabalho</th><th class="n">Falta</th><th class="n">Horas extra</th><th class="n">Fim de semana / feriado</th><th class="n">Banco de horas</th><th>Validado</th></tr></thead><tbody>'
+    return '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Trabalhador</th><th>Operações</th><th class="n">Duração</th><th class="n">Pausa</th><th class="n">Horas de trabalho</th><th class="n">Falta</th><th class="n">Horas extra</th><th class="n">Fim de semana / feriado</th><th class="n">Banco de horas</th></tr></thead><tbody>'
       + '<tr class="tot"><td>' + rows.length + ' dias</td><td>' + new Set(rows.map((r) => r.t)).size + ' trabalhadores</td><td></td><td class="n">' + hm(T.h + T.p) + '</td><td class="n">' + hm(T.p) + '</td><td class="n">' + hm(T.h) + '</td><td class="n">' + hm(T.f) + '</td><td class="n">' + hm(T.e) + '</td><td class="n">' + hm(T.s) + '</td><td class="n">' + (banco ? hm(T.b) : '-') + '</td><td></td></tr>'
-      + rows.map((r) => { const c = calc(r), v = val(r); return '<tr><td class="d"><b>' + esc(r.d) + '</b><div class="mut" style="font-size:12px">' + c.td + '</div></td><td>' + esc(r.nome) + '</td><td>' + esc([...r.ops].join(', ') || r.just || '') + '</td><td class="n">' + hm(r.h + r.p) + '</td><td class="n">' + hm(r.p) + '</td><td class="n">' + hm(r.h) + '</td><td class="n">' + (r.f ? hm(r.f) + '<div class="mut" style="font-size:12px">' + esc(r.just || '') + '</div>' : hm(0)) + '</td><td class="n">' + hm(c.extra) + '</td><td class="n">' + (c.fds ? hm(c.fds) : '-') + '</td><td class="n ' + (c.banco < 0 ? 'neg' : '') + '">' + (c.banco == null ? '-' : hm(c.banco)) + '</td><td>' + (v ? '<span class="pos">✔ ' + esc(String(v.em || '').slice(0, 10)) + '</span> <button class="b s" data-act="mo-val" data-k="' + esc(r.d + '_' + r.t) + '" data-d="' + esc(r.d) + '" data-t="' + esc(r.t) + '" title="Retirar a validação">×</button>' : '<button class="b s" data-act="mo-val" data-k="' + esc(r.d + '_' + r.t) + '" data-d="' + esc(r.d) + '" data-t="' + esc(r.t) + '">Validar</button>') + '</td></tr>'; }).join('')
-      + '</tbody></table></div>' + '<p class="mut" style="font-size:12px">Horas de trabalho por dia: ' + hd + ' h (Definições › Mão de obra › Configurações). Horas extra: acima disso nos dias úteis. Fim de semana e feriados contam à parte. Banco de horas: ' + (banco ? 'horas trabalhadas menos as ' + hd + ' h de cada dia útil.' : 'desligado (pode ligá-lo nas Configurações).') + ' Falta: presença com uma justificação do tipo «Falta».</p>';
+      + rows.map((r) => { const c = calc(r); return '<tr><td class="d"><b>' + esc(r.d) + '</b><div class="mut" style="font-size:12px">' + c.td + '</div></td><td>' + esc(r.nome) + '</td><td>' + esc([...r.ops].join(', ') || r.just || '') + '</td><td class="n">' + hm(r.h + r.p) + '</td><td class="n">' + hm(r.p) + '</td><td class="n">' + hm(r.h) + '</td><td class="n">' + (r.f ? hm(r.f) + '<div class="mut" style="font-size:12px">' + esc(r.just || '') + '</div>' : hm(0)) + '</td><td class="n">' + hm(c.extra) + '</td><td class="n">' + (c.fds ? hm(c.fds) : '-') + '</td><td class="n ' + (c.banco < 0 ? 'neg' : '') + '">' + (c.banco == null ? '-' : hm(c.banco)) + '</td></tr>'; }).join('')
+      + '</tbody></table></div>' + '<p class="mut" style="font-size:12px">Horas de trabalho por dia: ' + hd + ' h (Definições › Mão de obra › Configurações). Horas extra: acima disso nos dias úteis. Fim de semana e feriados contam à parte. Banco de horas: ' + (banco ? 'horas trabalhadas menos as ' + hd + ' h de cada dia útil.' : 'desligado (pode ligá-lo nas Configurações).') + ' Falta: dia com uma justificação do tipo «Falta». O que o operador regista conta logo, sem validação.</p>';
   }
 
   const base = RENDER.maodeobra;
@@ -291,18 +290,33 @@
     const ls = linhas();
     const fb = window.AGF ? AGF.barra('mo', todas, DIMS, { ph: 'Procurar trabalhador, operação, subparcela, máquina…' }) : '';
     const hist = '<section class="card"><h2>Horas de trabalho › Histórico</h2>' + fb + '<div class="seg mo-hist" role="tablist" style="margin:10px 0"><button type="button" data-act="mo-hist" data-v="tarefas" class="' + (MO.hist === 'tarefas' ? 'on' : '') + '">Tarefas</button><button type="button" data-act="mo-hist" data-v="dias" class="' + (MO.hist === 'dias' ? 'on' : '') + '">Dias de trabalho</button></div>' + (MO.hist === 'dias' ? dias(ls) : tarefas(ls)) + '</section>';
-    // presenças (como antes) ficam por baixo; os resumos por mês continuam no Relatório
-    const pres = (r.h || '').split('<div class="kpis">')[0];
-    return { ...r, t: 'Mão de obra', s: 'Horas de trabalho por trabalhador, subparcela, operação e equipamento · ' + C.label(AG.campanhaAtual()), h: painel(ls) + hist + pres };
+    // o trabalho regista-se como no caderno de campo (um registo com a equipa e as horas); sem presenças nem validação
+    const tipos = Object.entries(C.TIPOS).filter(([k]) => !['contador', 'analise', 'plano_fert', 'tanque'].includes(k));
+    const ctl = '<div class="novo"><button class="b p" data-ui="novotrab">' + (AGDR.ICON ? AGDR.ICON('mais', 18) : '') + '<span>Novo registo de trabalho</span></button><div class="dropmenu" id="menutrab" hidden><div class="t">Que trabalho foi feito?</div>' + tipos.map(([k, t]) => '<button data-act="mo-novo" data-tipo="' + k + '">' + (AGDR.ICON ? AGDR.ICON(AGDR.TIPO_ICON && AGDR.TIPO_ICON[k] || k, 20) : '') + '<span>' + esc(t) + '</span></button>').join('') + '</div></div>';
+    const temp = tempor(todas);
+    return { ...r, t: 'Mão de obra', ctl, s: 'Trabalho registado por trabalhador, subparcela, operação e equipamento · ' + C.label(AG.campanhaAtual()), h: painel(ls) + temp + hist };
   };
   AG.ACTS['mo-pa'] = (b) => { MO.aba = b.dataset.v; MO.todos = false; AG.render(); };
   AG.ACTS['mo-todos'] = () => { MO.todos = !MO.todos; AG.render(); };
   AG.ACTS['mo-hist'] = (b) => { MO.hist = b.dataset.v; AG.render(); };
-  AG.ACTS['mo-val'] = async (b) => {
-    const k = b.dataset.k, v = ST.data.valdia && ST.data.valdia.get(k);
-    if (v) await AG.apagar('valdia', k); else await AG.gravar('valdia', { id: k, data: b.dataset.d, trab: b.dataset.t, em: new Date().toISOString() });
-    AG.render();
+  // novo registo de trabalho: abre o registo do caderno de campo no separador «Mão de obra»
+  AG.ACTS['mo-novo'] = (b) => {
+    const m = document.getElementById('menutrab'); if (m) m.hidden = true;
+    if (AG.abrirAtv) AG.abrirAtv({ tipo: b.dataset.tipo, data: AG.hoje(), subs: [], prods: [], trab: [], maq: [] });
+    setTimeout(() => { const t = document.querySelector('#dlg button[data-act="aba"][data-aba="mao"]'); if (t) t.click(); }, 80);
   };
+  // trabalho temporário: serviços de empresas de trabalho temporário (n.º de trabalhadores por dia, horas e custo)
+  function tempor(todas) {
+    const ett = new Set(L('ent').filter((e) => e.tipo === 'Empresa de trabalho temporário').map((e) => e.id));
+    const xs = L('atv').filter((a) => C.inCamp(a.data, AG.campanhaAtual(), cfg())).flatMap((a) => (a.serv || []).filter((s) => ett.has(s.ent) || /tempor[aá]ri/i.test(s.nome || '')).map((s) => ({ a, s })));
+    if (!xs.length) return '';
+    const porDia = {}; xs.forEach(({ a, s }) => { const k = a.data + '|' + (s.ent || s.nome); const o = porDia[k] || (porDia[k] = { d: a.data, ent: (ST.data.ent.get(s.ent) || {}).nome || s.nome || '', n: 0, h: 0, c: 0, ops: new Set() }); o.n = Math.max(o.n, N(s.trab) || 1); o.h += (N(s.trab) || 1) * N(s.horas); o.c += N(s.custo); o.ops.add(a.operacao || C.TIPOS[a.tipo] || ''); });
+    const rows = Object.values(porDia).sort((a, b) => b.d.localeCompare(a.d));
+    const T = rows.reduce((t, r) => ({ n: t.n + r.n, h: t.h + r.h, c: t.c + r.c }), { n: 0, h: 0, c: 0 });
+    return '<section class="card"><h2>Trabalho temporário</h2><p class="mut" style="margin-top:0;font-size:13px">Trabalhadores das empresas de trabalho temporário, registados no separador «Serviços» de cada registo (n.º de trabalhadores do dia, horas e preço por hora).</p><div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Empresa</th><th>Trabalho</th><th class="n">Trabalhadores</th><th class="n">Horas</th><th class="n">Custo</th></tr></thead><tbody>'
+      + '<tr class="tot"><td>' + rows.length + ' dias</td><td></td><td></td><td class="n">' + T.n + '</td><td class="n">' + hm(T.h) + '</td><td class="n">' + eur2(T.c) + '</td></tr>'
+      + rows.map((r) => '<tr><td class="d">' + esc(r.d) + '</td><td>' + esc(r.ent) + '</td><td>' + esc([...r.ops].filter(Boolean).join(', ')) + '</td><td class="n">' + r.n + '</td><td class="n">' + hm(r.h) + '</td><td class="n">' + eur2(r.c) + '</td></tr>').join('') + '</tbody></table></div></section>';
+  }
 })();
 
 // Páginas técnicas (importações e cópias): só o administrador as abre, mesmo escrevendo o endereço.

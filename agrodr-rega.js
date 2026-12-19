@@ -105,7 +105,9 @@
   async function gravarFert(e) {
     const d = e.dados || {}, ini = String(d.inicio || e.quando || ''), fim = String(d.fim || '');
     const setoresR = (Array.isArray(d.setores) && d.setores.length ? d.setores : ['']).map(String);
-    const temL = d.litros != null && d.litros !== '' && N(d.litros) > 0;
+    let temL = d.litros != null && d.litros !== '' && N(d.litros) > 0, origemL = 'estimado pelo RegaDR';
+    // sem caudal no painel: os litros indicados no programa (no AgroDR); sem esses, ficam por indicar e os alertas pedem-nos
+    if (!temL && d.programa && litrosProg(e.dispositivo, d.programa, d.deposito) > 0) { d.litros = litrosProg(e.dispositivo, d.programa, d.deposito) * Math.max(1, (Array.isArray(d.setores) ? d.setores.length : 1)); temL = true; origemL = 'indicado no programa'; }
     const disp = (ST.disp || []).find((x) => x.id === e.dispositivo), nomeD = (disp && disp.nome) || 'RegaDR';
     let n = 0;
     for (const x of repartir(setoresR, temL ? N(d.litros) : null)) {
@@ -113,11 +115,11 @@
       if (AG.ST.data.atv.has(id)) continue;
       const prods = temL ? prodsDep(e.dispositivo, d.deposito).map((p) => ({ p: p.p, q: Math.round(x.litros * N(p.q) * 1000) / 1000 })) : [];
       const notas = 'Registado pelo ' + nomeD + ': ' + (d.deposito || 'depósito') + (x.nome ? ' · ' + x.nome : '') + (d.programa ? ' · ' + d.programa : '') + ' · ' + hhmm(ini) + '–' + hhmm(fim)
-        + ' (' + num(d.minutos) + ' min' + (temL ? ' · cerca de ' + num(x.litros) + ' L, estimado pelo RegaDR' : ' · sem estimativa de litros') + ')' + (d.vazio ? ' · o depósito ficou vazio' : '')
+        + ' (' + num(d.minutos) + ' min' + (temL ? ' · cerca de ' + num(x.litros) + ' L, ' + origemL : ' · litros por indicar') + ')' + (d.vazio ? ' · o depósito ficou vazio' : '')
         + (temL && !prods.length ? ' · sem produtos configurados para este depósito (Definições › Rega)' : '');
       await AG.gravar('atv', { id, tipo: 'fertilizacao', operacao: 'Fertirrega', data: ini.slice(0, 10) || hoje(), hora_ini: hhmm(ini), data_fim: fim.slice(0, 10),
         setor: x.st ? x.st.id : '', subs: x.st ? x.st.subs || [] : [], ...(prods.length ? { prods } : {}), notas, fonte: 'RegaDR', exportavel: 'Sim',
-        regadr: { dispositivo: e.dispositivo, deposito: d.deposito || '', setores: setoresR, setor: x.nome, programa: d.programa || '', inicio: ini, fim, minutos: N(d.minutos), ...(temL ? { litros: Math.round(x.litros * 100) / 100, litros_total: N(d.litros) } : {}), litros_estimados: true, ...(d.vazio ? { vazio: true } : {}) } });
+        regadr: { dispositivo: e.dispositivo, deposito: d.deposito || '', setores: setoresR, setor: x.nome, programa: d.programa || '', inicio: ini, fim, minutos: N(d.minutos), ...(temL ? { litros: Math.round(x.litros * 100) / 100, litros_total: N(d.litros), origem_litros: origemL } : { litros_pendentes: true }), litros_estimados: true, ...(d.vazio ? { vazio: true } : {}) } });
       n++;
     }
     return n;
@@ -228,6 +230,21 @@
     ST.carregado = 0; setTimeout(() => carregar(true), 1500);
     return true;
   }
+  // Litros de solução por rega indicados no AgroDR, para depósitos sem caudal no painel (litros por minuto = 0).
+  // Guardam-se na configuração «regadr_fert» (litros_prog: { '<disp>|<programa>|<depósito>': litros }).
+  const litrosProg = (disp, prog, dep) => N(((cfgFert().litros_prog) || {})[disp + '|' + prog + '|' + dep]);
+  function litrosProgHTML(P, cat, def) {
+    const sem = (cat.depositos_fert || []).filter((x) => def.fertirrega.depositos.includes(x.nome) && !(N(x.litros_min) > 0));
+    if (!sem.length) return '';
+    return '<div class="warnbox" style="margin-top:8px;font-size:13px"><b>Sem caudal no painel:</b> o RegaDR não consegue estimar os litros de fertirrega destes depósitos. Indique os litros de solução que cada rega gasta (o AgroDR assume-os nos registos; se ficarem em branco, os alertas pedem os litros depois de cada fertirrega).<div class="row" style="gap:10px;margin-top:6px">'
+      + sem.map((x) => '<label style="min-width:180px">' + esc(x.nome) + ' (L por setor, em cada rega)<input type="number" min="0" step="any" data-pf-litros="' + esc(x.nome) + '" value="' + esc(P.litros && P.litros[x.nome] != null ? P.litros[x.nome] : litrosProg(P.d, def.nome || P.atual, x.nome) || '') + '"></label>').join('') + '</div></div>';
+  }
+  async function gravarLitrosProg(P, nome, f) {
+    const xs = [...f.querySelectorAll('[data-pf-litros]')]; if (!xs.length) return;
+    const c = JSON.parse(JSON.stringify(cfgFert())); c.litros_prog = c.litros_prog || {};
+    xs.forEach((i) => { const k = P.d + '|' + nome + '|' + i.dataset.pfLitros; if (N(i.value) > 0) c.litros_prog[k] = N(i.value); else delete c.litros_prog[k]; });
+    await AG.gravar('cfg', c);
+  }
   // formulário (ST.pf: { d: id do dispositivo, atual: nome atual ou '', versao, def, erros })
   function lerForm(f) {
     const P = ST.pf; if (!P || !f) return; const def = P.def, el = f.elements;
@@ -235,6 +252,7 @@
     def.dias = DIAS.map((x, i) => !!(el['dia' + i] && el['dia' + i].checked)); def.execucao = el.execucao.value;
     def.bombas = [...f.querySelectorAll('[data-pf-bomba]:checked')].map((x) => x.value); def.sem_bomba = !!(el.sem_bomba && el.sem_bomba.checked);
     def.fertirrega = { depositos: [...f.querySelectorAll('[data-pf-dep]:checked')].map((x) => x.value), modo: el.modo_fert ? el.modo_fert.value : 'simultaneo' };
+    P.litros = P.litros || {}; f.querySelectorAll('[data-pf-litros]').forEach((i) => { P.litros[i.dataset.pfLitros] = i.value; });
     def.repeticoes = Math.round(N(el.repeticoes.value)) || 1; def.pausa_min = Math.round(N(el.pausa_min.value)); def.limpar_filtros_no_fim = !!(el.limpar && el.limpar.checked && !el.limpar.disabled);
   }
   function desenharForm() {
@@ -254,6 +272,7 @@
       + (!def.bombas.length ? '<label class="chk warnbox" style="margin-top:6px"><input type="checkbox" name="sem_bomba"' + chk(def.sem_bomba) + '> Este programa não tem nenhuma bomba: só rega se a água chegar por gravidade. Gravar assim.</label>' : '') + '</div>'
       + '<div class="full"><span class="lbl">Fertirrega</span><div class="row" style="gap:10px">' + ((cat.depositos_fert || []).map((x) => '<label class="chk"><input type="checkbox" data-pf-dep value="' + esc(x.nome) + '"' + chk(def.fertirrega.depositos.includes(x.nome)) + '> ' + esc(x.nome) + '</label>').join('') || '<span class="mut">O painel não tem depósitos de fertirrega.</span>') + '</div>'
       + (def.fertirrega.depositos.length >= 2 ? '<label style="margin-top:6px">Com vários depósitos<select name="modo_fert">' + [['simultaneo', 'Simultâneo (todos ao mesmo tempo)'], ['sequencial', 'Sequencial (um depois do outro)'], ['esvaziar', 'Esvaziar (um até ficar vazio, depois o seguinte)']].map(([v, t]) => '<option value="' + v + '"' + (def.fertirrega.modo === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' : '')
+      + litrosProgHTML(P, cat, def)
       + (def.fertirrega.depositos.length ? '<p class="mut" style="font-size:13px;margin:6px 0 0">A fertirrega de cada setor começa depois da pré-rega (' + N(cat.prerega_min) + ' min) e acaba antes da pós-rega (' + N(cat.posrega_min) + ' min). Estes tempos mudam-se no painel.</p>' : '') + '</div>'
       + '<label>Número de regas (rega pulsada)<input name="repeticoes" type="number" min="1" max="' + (N((cat.limites || {}).repeticoes) || 10) + '" step="1" value="' + esc(def.repeticoes) + '"></label><label>Pausa entre regas (minutos)<input name="pausa_min" type="number" min="0" step="1" value="' + esc(def.pausa_min) + '"' + (def.repeticoes > 1 ? '' : ' disabled') + '></label>'
       + '<label class="chk full"><input type="checkbox" name="limpar"' + chk(def.limpar_filtros_no_fim && temLimpeza) + (temLimpeza ? '' : ' disabled') + '> Limpar os filtros no fim' + (temLimpeza ? '' : ' <span class="mut">(nenhum setor escolhido tem limpeza de filtros)</span>') + '</label>'
@@ -285,7 +304,7 @@
     P.erros = validarPrograma(def, e.catalogo, (e.programas || []).filter((p) => p.tipo === 'rega' || !p.tipo || true), P.atual);
     if (P.erros.length) { desenharForm(); return; }
     const ok = await pedidoV2(disp, 'programa_gravar', { ...(P.atual ? { programa: P.atual, versao: P.versao } : {}), def: JSON.stringify(def) });
-    if (ok) { document.getElementById('dlg').close(); ST.pf = null; }
+    if (ok) { await gravarLitrosProg(P, def.nome, f); document.getElementById('dlg').close(); ST.pf = null; }
   };
   AG.ACTS['pf-apagar'] = (b) => {
     const disp = (ST.disp || []).find((x) => x.id === b.dataset.d); if (!disp || !podeGerir(disp)) return;
@@ -543,7 +562,7 @@
     if (ST.erro) h += '<p class="warnbox">Não foi possível ler os sistemas de rega' + (tec ? ': ' + esc(ST.erro) + (/rega_dispositivos|does not exist|42P01|PGRST/.test(ST.erro) ? ' — corra outra vez o db/schema.sql no Supabase.' : '') : '. Tente mais tarde ou fale com o administrador.') + '</p>';
     if (!cfgM) { const ds = ST.disp || []; if (!ds.length && !ST.erro) return ''; return h + ds.map((d) => cartaoDisp(d, false)).join('') + '<p style="margin-bottom:0"><button class="b s" data-act="rega-atualizar">Atualizar</button> <a class="mut" style="font-size:13px" href="#cfgrega">Ligações e setores em Definições › Rega</a></p></div></div>'; }
     h += (ST.disp || []).map((d) => cartaoDisp(d, true)).join('') || '<p class="mut" style="margin-top:0">Ainda não há sistemas de rega ligados.</p>';
-    h += '<p style="margin-bottom:0">' + (ST.papel === 'dono' ? '<button class="b p" data-act="rega-novo">+ Ligar um sistema de rega</button> ' : '<span class="mut" style="font-size:13px">Só o dono da exploração liga sistemas de rega e envia comandos.</span> ') + '<button class="b s" data-act="rega-atualizar">Atualizar</button></p>';
+    h += '<p style="margin-bottom:0">' + (ST.papel === 'dono' ? '<button class="b p" data-act="rega-novo">+ Ligar um sistema de rega</button> ' : '<span class="mut" style="font-size:13px">Só o proprietário da exploração liga sistemas de rega e envia comandos.</span> ') + '<button class="b s" data-act="rega-atualizar">Atualizar</button></p>';
     return h + '</div></div>' + cartaoNovo() + cartaoChave() + cartaoCSV();
   }
 
@@ -562,5 +581,14 @@
   };
   // setor de rega: nome do setor no RegaDR
   (function () { const f = AG.SCH.setor && AG.SCH.setor.f; if (f && !f.some((x) => x[0] === 'regadr_nome')) f.splice(1, 0, ['regadr_nome', 'Nome do setor no RegaDR (se for diferente)']); })();
+  // Depois de o operador indicar os litros de uma fertirrega sem caudal: calcula os produtos do depósito e tira o aviso.
+  if (AG.HOOK) AG.HOOK.gravou.push((col, id, apagado) => {
+    if (col !== 'atv' || apagado) return; const a = AG.ST.data.atv.get(id);
+    if (!a || !a.regadr || !a.regadr.litros_pendentes || !(N(a.litros_sol) > 0)) return;
+    const L_ = N(a.litros_sol), r = { ...a.regadr, litros: L_, origem_litros: 'indicado pelo operador' }; delete r.litros_pendentes;
+    const prods = (a.prods || []).length ? a.prods : prodsDep(r.dispositivo, r.deposito).map((p) => ({ p: p.p, q: Math.round(L_ * N(p.q) * 1000) / 1000 }));
+    const notas = String(a.notas || '').replace(' · litros por indicar', ' · ' + num(L_) + ' L, indicado pelo operador');
+    setTimeout(() => AG.gravar('atv', { ...a, regadr: r, notas, ...(prods.length ? { prods } : {}) }).then(() => AG.render()), 0);
+  });
   AGDR.rega = { carregar, ST, validarPrograma, defPorOmissao, gravarFert, repartir, podeGerir, cartaoFert, tabelaProgramas };
 })(typeof C !== 'undefined' ? C : null);

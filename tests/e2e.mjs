@@ -65,7 +65,7 @@ try {
   ok((await page.locator('#fccriar').count()) === 1, '«Criar conta» na apresentação abre o formulário de criar conta');
   await Promise.all([page.waitForURL(/demo=1/), page.getByRole('button', { name: 'Ver a demonstração' }).click()]);
   await page.waitForFunction(() => { const t = document.querySelector('#vtitle'); return t && t.textContent.includes('Painel') && window.AG && AG.L('sub').length >= 4 && AG.L('atv').length >= 10; }, null, { timeout: 20000 });
-  ok(/Demonstração/.test(await txt('#banner')), 'a demonstração abre com dados de exemplo e avisa que é uma demonstração');
+  ok(/demonstração/i.test(await txt('#banner')) && (await page.locator('#avatar:visible').count()) === 0 && (await page.locator('.demo-x:visible').count()) === 1, 'a demonstração abre a unidade de demonstração, avisa e não mostra sessão iniciada no cabeçalho');
   await page.waitForFunction(() => /Ameixa/.test((document.querySelector('.crops') || {}).innerText || ''), null, { timeout: 10000 }).catch(() => {});
   ok((await page.locator('.hero').count()) === 0 && /Ameixa/.test(await txt('.crops')) && /Pera/.test(await txt('.crops')), 'painel sem resultados da campanha e com os nomes dos frutos no estado de produção');
   ok((await page.locator('.al').count()) >= 3, 'painel mostra alertas automáticos');
@@ -316,10 +316,11 @@ try {
     ok((await page.locator('.mo-tabs button').count()) === 4 && /Total/.test(await page.locator('.mo-painel').innerText()), 'Mão de obra: horas por trabalhadores, subparcelas, operações e equipamentos, com média e total');
     ok((await page.locator('h2', { hasText: 'Histórico' }).count()) === 1 && (await page.locator('#view td.ac .bdet').count()) >= 1 && /Divisão por área/.test(await page.locator('#view').innerText()), 'histórico de tarefas com as horas repartidas pelas subparcelas');
     await page.locator('[data-act="mo-hist"][data-v="dias"]').click(); await page.waitForTimeout(400);
-    const vb = page.locator('[data-act="mo-val"]').first(); const temDias = /Horas extra/.test(await page.locator('#view').innerText());
-    await vb.click(); await page.waitForTimeout(400);
-    ok(temDias && (await page.locator('#view .pos', { hasText: '✔' }).count()) >= 1, 'dias de trabalho com pausa, falta, horas extra, fim de semana, banco de horas e validação');
-    await page.locator('[data-act="mo-val"]').first().click(); await page.waitForTimeout(300);
+    const temDias = /Horas extra/.test(await page.locator('#view').innerText());
+    ok(temDias && (await page.locator('[data-act="mo-val"]').count()) === 0 && (await page.locator('[data-ui="novotrab"]').count()) === 1, 'dias de trabalho com pausa, falta, horas extra, fim de semana e banco de horas, sem validação; botão «Novo registo de trabalho»');
+    await page.locator('[data-ui="novotrab"]').click(); await page.locator('#menutrab [data-tipo="colheita"]').click(); await page.waitForTimeout(500);
+    ok((await page.locator('#dlg[open] button[data-aba="mao"].on').count()) === 1, 'o registo de trabalho abre o registo do caderno de campo no separador «Mão de obra»');
+    await page.locator('#dlg[open] [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
     await page.locator('[data-act="mo-hist"][data-v="tarefas"]').click(); await page.waitForTimeout(200);
     await ir('#cfgrega'); await page.waitForTimeout(400);
   }
@@ -568,6 +569,12 @@ try {
     ok(/Fraca/.test(await fc.locator('.pw-m').innerText()), 'mede a força da palavra-passe');
     await fc.locator('[name="senha"]').fill('Pomar-Rocha-2026'); await fc.locator('[name="senha2"]').fill('Pomar-Rocha-2026'); await fc.locator('[name="termos"]').check();
     await fc.getByRole('button', { name: 'Criar conta' }).click();
+    // administrador do site: escolhe entre a administração e as unidades de exploração
+    await p2.waitForSelector('.esc-c', { timeout: 10000 }).catch(() => {});
+    ok((await p2.locator('.esc-c').count()) === 2 && (await p2.locator('nav.side:visible').count()) === 0, 'o administrador, ao entrar, escolhe entre a administração do site e as unidades de exploração');
+    await p2.locator('[data-act="modo-admin"]').first().click(); await p2.waitForTimeout(600);
+    ok((await p2.evaluate(() => document.body.classList.contains('modo-admin'))) && (await p2.locator('nav.side:visible').count()) === 0 && (await p2.locator('[data-act="adm-admin"]').count()) >= 1, 'na administração não aparecem os menus da unidade e pode promover ou despromover administradores');
+    await p2.evaluate(() => { AG.definirModo('unid'); location.hash = '#conta'; }); await p2.waitForTimeout(400);
     await p2.waitForSelector('.conta-cab', { timeout: 10000 });
     const reg = chamadas.find((c) => /signup/.test(c.p));
     ok(reg && reg.corpo.data && reg.corpo.data.nome === 'Ana' && reg.corpo.data.termos === true && reg.corpo.password === 'Pomar-Rocha-2026', 'cria a conta com os dados pessoais e a aceitação dos termos');
@@ -590,7 +597,7 @@ try {
     ok(/Ana Silva/.test(await p2.locator('#view').innerText()), 'mostra a equipa da exploração');
     await p2.screenshot({ path: join(out, '8-conta.png') });
     // administração
-    await p2.evaluate(() => { location.hash = '#admin'; }); await p2.waitForTimeout(800);
+    await p2.evaluate(() => { AG.definirModo('admin'); location.hash = '#admin'; }); await p2.waitForTimeout(800);
     ok((await p2.locator('#view tbody tr', { hasText: 'rui@x.pt' }).count()) === 1 && /Quinta do Rui/.test(await p2.locator('#view').innerText()), 'o administrador vê os utilizadores com os dados pessoais');
     await p2.locator('#view tr', { hasText: 'rui@x.pt' }).getByRole('button', { name: 'Ficha' }).click();
     await p2.locator('#fadmuser .abas [data-aba="seguranca"]').click();
@@ -734,10 +741,10 @@ try {
   const atvOT = await page.evaluate(() => AG.L('atv').filter((a) => a.ordem && a.operacao === 'Monda de teste').map((a) => ({ n: (a.trab || []).length, subs: (a.subs || []).length })));
   ok(atvOT.length === 1 && atvOT[0].subs === 1, 'ao terminar, a ordem passa a uma atividade com as subparcelas e a equipa');
   await ir('#dados');
-  await page.getByRole('button', { name: 'Apagar dados de exemplo' }).click();
+  await page.getByRole('button', { name: 'Apagar os registos de exemplo antigos' }).click();
   await page.waitForTimeout(300);
   await ir('#exploracao');
-  ok((await page.locator('td', { hasText: 'Pomar Norte' }).count()) === 0, 'apaga os dados de exemplo de uma vez');
+  ok((await page.locator('td', { hasText: 'Pomar Norte' }).count()) === 0, 'em Importar e cópias apagam-se de uma vez os registos de exemplo antigos');
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});

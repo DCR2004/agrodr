@@ -200,3 +200,15 @@ test('Definições › Rega: depósitos de fertirrega → produtos, com litros p
   assert.match(h, /sem estimativa de litros: configure no painel \(Configurações → Depósitos de fertirrega → Litros por minuto\)/);
   assert.match(h, /data-act="fert-add" data-k="d1\|Depósito 2"/);
 });
+
+test('fertirrega sem caudal: usa os litros indicados no programa; sem eles, fica por indicar (aviso)', async () => {
+  const ev = (id, prog) => ({ id, dispositivo: 'd1234567-x', chave: 'regadr|g' + id, quando: '2026-12-18T06:05:00+00:00', dados: { deposito: 'Depósito 2', setores: ['Setor 1'], programa: prog, inicio: '2026-12-18T06:05:00+00:00', fim: '2026-12-18T06:16:00+00:00', minutos: 11, litros: 0, litros_min: 0 } });
+  const { AG, R, gravados } = carregarModulo([]);
+  AG.ST.data.sub = new Map(); AG.ST.data.cfg = new Map([['regadr_fert', { id: 'regadr_fert', map: { 'd1234567-x|Depósito 2': [{ p: 'np', q: 0.2 }] }, litros_prog: { 'd1234567-x|Manhã|Depósito 2': 40 } }]]);
+  const rest = AG.bdCli().rest;
+  AG.bdCli = () => ({ sessao: { user: { id: 'u1' } }, rest: async (q) => (q.startsWith('rega_eventos') && q.includes('fertirrega') && q.includes('id=gt.0') ? [ev(1, 'Manhã'), ev(2, 'Tarde')] : rest(q)), rpc: async () => ({}) });
+  await R.carregar(true);
+  const [a, b] = gravados.filter((x) => x.tipo === 'fertilizacao');
+  assert.equal(a.regadr.litros, 40); assert.equal(a.regadr.origem_litros, 'indicado no programa'); assert.deepEqual(J(a.prods), [{ p: 'np', q: 8 }]);
+  assert.equal(b.regadr.litros_pendentes, true, 'sem litros no programa: por indicar'); assert.equal(b.prods, undefined); assert.match(b.notas, /litros por indicar/);
+});

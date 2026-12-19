@@ -59,7 +59,7 @@
       h: '<div class="kpis">' + AG.kpi('Planeadas', String(ativas.filter((o) => (o.estado || 'planeada') === 'planeada').length)) + AG.kpi('Em curso', String(ativas.filter((o) => o.estado === 'em_curso' || o.estado === 'pausa').length), ativas.filter((o) => o.estado === 'pausa').length + ' em pausa') + AG.kpi('Terminadas hoje', String(hojeT.length)) + AG.kpi('Horas registadas hoje', hm(hojeT.reduce((t, o) => t + tempos(o).trab * Math.max(1, (o.trab || []).length), 0)), 'pessoas × horas') + '</div>'
         + (OT.novo ? formNova() : '')
         + '<div class="card"><div class="an-tabs">' + [['ativas', 'Por fazer e em curso', ativas.length], ['terminadas', 'Terminadas', term.length]].map(([k, t, n]) => '<button class="' + (OT.filtro === k ? 'on' : '') + '" data-act="ot-filtro" data-v="' + k + '">' + t + ' <span>' + n + '</span></button>').join('') + '</div>'
-        + (vis.length ? '<div class="ot-grid">' + vis.map(cartao).join('') + '</div>' : AG.vazio(OT.filtro === 'terminadas' ? 'Sem ordens terminadas' : 'Sem ordens por fazer', 'Crie uma ordem com a operação, as subparcelas e a equipa. No campo, abra este menu no telemóvel e carregue em Iniciar.')) + '</div>' };
+        + (vis.length ? '<div class="ot-grid" data-pag-lista>' + vis.map(cartao).join('') + '</div>' : AG.vazio(OT.filtro === 'terminadas' ? 'Sem ordens terminadas' : 'Sem ordens por fazer', 'Crie uma ordem com a operação, as subparcelas e a equipa. No campo, abra este menu no telemóvel e carregue em Iniciar.')) + '</div>' };
   };
   const evento = async (id, tipo, estado) => {
     const o = ST.data.ordem.get(id); if (!o) return null;
