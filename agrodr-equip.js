@@ -1,0 +1,76 @@
+/* AgroDR — equipamentos nos registos, como no caderno de campo de referência:
+   cada linha tem o trabalhador que conduz, a máquina e até três alfaias, com as horas e o custo por hora
+   (das definições da máquina ou único para este registo).
+   Guarda-se uma linha por máquina e por alfaia em atv.maq ({ m, h, t?, ch?, eg, de? }), por isso os custos,
+   as horas de manutenção e os relatórios continuam a ler o mesmo formato. */
+(() => {
+  const AG = window.AG, AGDR = (window.AGDR = window.AGDR || {});
+  if (!AG) return;
+  const { esc, L, N } = AG;
+  let seq = 0;
+  const vis = (o) => o.visivel !== 'Não' && o.ativo !== 'Não';
+  const eAlfaia = (m) => /alfaia|pulverizador|atomizador|grade|fresa|charrua|escarificador|destroçador|triturador|semeador|distribuidor|reboque/i.test(m.tipo || '');
+  const horasDoForm = (box) => {
+    const fm = box.closest('form'); if (!fm) return 8;
+    const v = (n) => (fm.querySelector('[name="' + n + '"]') || {}).value || '';
+    const a = v('data'), b = v('data_fim') || a, hi = v('hora_ini'), hf = v('hora_fim');
+    const dias = a && b && b >= a ? Math.round((new Date(b) - new Date(a)) / 864e5) + 1 : 1;
+    const m = (t) => { const x = String(t).match(/^(\d{1,2}):(\d{2})/); return x ? +x[1] + +x[2] / 60 : null; };
+    const hd = m(hi) != null && m(hf) != null && m(hf) > m(hi) ? m(hf) - m(hi) : 8;
+    return Math.round(dias * hd * 100) / 100;
+  };
+  const opts = (xs, v, vazio) => '<option value="">' + (vazio || '') + '</option>' + xs.map((o) => '<option value="' + esc(o.id) + '"' + (v === o.id ? ' selected' : '') + '>' + esc(o.nome) + '</option>').join('');
+  const nomeCmp = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt');
+  function linhaHtml(eg, l) {
+    const maqs = L('maq').filter((m) => (vis(m) && !eAlfaia(m)) || m.id === l.m).sort(nomeCmp);
+    const alfs = L('maq').filter((m) => (vis(m) && eAlfaia(m)) || (l.alf || []).includes(m.id)).sort(nomeCmp);
+    const trs = L('trab').filter((t) => vis(t) || t.id === l.t).sort(nomeCmp);
+    const unico = l.ch != null && l.ch !== '';
+    return '<div class="lt-cab"><b>Equipamento</b><span class="le-res mut"></span><button type="button" class="b s" data-act="rm-ln" aria-label="Remover linha">Remover</button></div>'
+      + '<div class="lt-grid">'
+      + '<label>Trabalhador<select class="le-t">' + opts(trs, l.t, '— sem trabalhador —') + '</select></label>'
+      + '<label><span class="lbl">Maquinaria<span class="req"> *</span></span><select class="le-m">' + opts(maqs, l.m) + '</select></label>'
+      + '<label>Horas<input type="number" class="le-h" min="0" step="any" value="' + esc(l.h == null ? '' : l.h) + '"></label>'
+      + [0, 1, 2].map((i) => '<label>Alfaia (' + (i + 1) + ')<select class="le-a">' + opts(alfs, (l.alf || [])[i]) + '</select></label>').join('')
+      + '<div class="lt-ch"><span class="mut lt-lb">Custo por hora</span><span class="seg le-seg"><button type="button" data-ch="def"' + (unico ? '' : ' class="on"') + '>Definições da máquina</button><button type="button" data-ch="un"' + (unico ? ' class="on"' : '') + '>Único para este registo</button></span><input type="number" class="le-chv" min="0" step="any" placeholder="€/h da máquina" value="' + esc(unico ? l.ch : '') + '"' + (unico ? '' : ' hidden') + '></div>'
+      + '</div>';
+  }
+  function ler(row) {
+    const m = row.querySelector('.le-m').value; if (!m) return [];
+    const h = N(row.querySelector('.le-h').value), t = row.querySelector('.le-t').value, eg = row.dataset.eg;
+    const un = row.querySelector('.le-seg [data-ch="un"]').classList.contains('on'), ch = row.querySelector('.le-chv').value;
+    const o = { m, h, eg }; if (t) o.t = t; if (un && ch !== '') o.ch = N(ch);
+    const alf = [...row.querySelectorAll('.le-a')].map((s) => s.value).filter(Boolean);
+    return [o].concat(alf.map((a) => ({ m: a, h, eg, de: m, ...(t ? { t } : {}) })));
+  }
+  const eur = (v) => (AG.eur2 || AG.eur)(v);
+  function resumo(row) {
+    const ls = ler(row); const ix = {}; L('maq').forEach((m) => { ix[m.id] = m; });
+    const c = ls.reduce((t, l) => t + N(l.h) * (l.ch != null ? N(l.ch) : N(ix[l.m] && ix[l.m].custo_hora)), 0);
+    const r = row.querySelector('.le-res'); if (r) r.textContent = ls.length ? (ls.length === 1 ? '1 equipamento' : ls.length + ' equipamentos') + ' · ' + AG.fmt1.format(N(ls[0].h)) + ' h · ' + eur(c) : 'escolha a máquina';
+  }
+  function nova(box, l) {
+    const eg = (l && l.eg) || 'e' + Date.now().toString(36) + (seq++);
+    const row = document.createElement('div'); row.className = 'ln lt lm'; row.dataset.k = 'maq'; row.dataset.eg = eg;
+    row.innerHTML = linhaHtml(eg, l || { h: horasDoForm(box) });
+    box.appendChild(row);
+    row.addEventListener('change', () => resumo(row)); row.addEventListener('input', () => resumo(row));
+    resumo(row);
+    return row;
+  }
+  AGDR.addMaq = (box, l) => {
+    if (!l) return nova(box);
+    if (l.de) {
+      const row = l.eg ? box.querySelector('.lm[data-eg="' + CSS.escape(l.eg) + '"]') : null;
+      if (row) { const s = [...row.querySelectorAll('.le-a')].find((x) => !x.value); if (s) { if (![...s.options].some((o) => o.value === l.m)) { const mm = AG.ST.data.maq.get(l.m); s.insertAdjacentHTML('beforeend', '<option value="' + esc(l.m) + '">' + esc((mm && mm.nome) || l.m) + '</option>'); } s.value = l.m; } resumo(row); return row; }
+    }
+    return nova(box, { ...l, alf: [] });
+  };
+  AGDR.lerMaq = ler;
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.le-seg [data-ch]'); if (!b) return;
+    const row = b.closest('.lm'); row.querySelectorAll('.le-seg [data-ch]').forEach((x) => x.classList.toggle('on', x === b));
+    const v = row.querySelector('.le-chv'); v.hidden = b.dataset.ch !== 'un'; if (!v.hidden) v.focus();
+    resumo(row); row.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+})();

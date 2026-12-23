@@ -271,7 +271,7 @@ try {
     const lt = d.locator('.lt').last();
     await lt.locator('.msel-campo').click(); await lt.locator('.lt-trab label').nth(0).locator('input').check(); await lt.locator('.lt-trab label').nth(1).locator('input').check(); await lt.locator('.msel-ok').click();
     await lt.locator('.lt-dias').fill('2'); await lt.locator('.lt-pausa').fill('1');
-    await lt.locator('input[type="radio"][value="un"]').check(); await lt.locator('.lt-chv').fill('10'); await page.waitForTimeout(300);
+    await lt.locator('.lt-seg [data-ch="un"]').click(); await lt.locator('.lt-chv').fill('10'); await page.waitForTimeout(300);
     ok(/2 trabalhadores · 28,0 h · 280/.test(await lt.locator('.lt-res').innerText()), 'linha de mão de obra: vários trabalhadores, dias, pausa e custo por hora único (' + (await lt.locator('.lt-res').innerText()) + ')');
     await d.locator('.abas [data-aba="registo"]').click();
     await d.locator('[name="operacao"]').selectOption('__novo__'); await page.waitForTimeout(200);
@@ -802,6 +802,24 @@ try {
   ok(atvOT.length === 1 && atvOT[0].subs === 1, 'ao terminar, a ordem passa a uma atividade com as subparcelas e a equipa');
   await ir('#dados');
   ok((await page.getByRole('button', { name: 'Apagar os registos de exemplo antigos' }).count()) === 0 && /Está agora na unidade de demonstração/.test(await page.locator('#view').innerText()), 'na unidade de demonstração, Importar e cópias não oferece apagar os registos de exemplo');
+  // equipamentos (trabalhador, máquina e alfaias), serviço com entidade nova sem perder o registo, anexo antes de guardar
+  await page.evaluate(() => AG.abrirAtv({ tipo: 'pulverizacao', data: AG.hoje(), subs: ['ex-s1'], prods: [], trab: [], maq: [] })); await page.waitForTimeout(500);
+  const dq = page.locator('#dlg');
+  await dq.locator('.abas [data-aba="equip"]').click(); await dq.locator('[data-act="add-ln"][data-l="maq"]').click(); await page.waitForTimeout(200);
+  const lm = dq.locator('.lm').last();
+  await lm.locator('.le-t').selectOption('ex-t1'); await lm.locator('.le-m').selectOption('ex-m1'); await lm.locator('.le-h').fill('2'); await lm.locator('.le-a').first().selectOption('ex-m2');
+  await dq.locator('.abas [data-aba="serv"]').click(); await dq.locator('[data-act="le-add"][data-le="serv"]').click(); await page.waitForTimeout(200);
+  await dq.locator('.le-l input[data-c="nome"]').last().fill('Pulverização contratada'); await dq.locator('.le-l select[data-c="ent"]').last().selectOption('__novo__'); await page.waitForTimeout(300);
+  await page.locator('#dlg2 [name="nome"]').fill('Prestador de teste'); await page.locator('#fent2 button[type="submit"]').click(); await page.waitForTimeout(400);
+  ok((await dq.locator('.le-l select[data-c="ent"]').last().evaluate((s) => s.options[s.selectedIndex].text)) === 'Prestador de teste' && (await page.evaluate(() => document.getElementById('dlg').open)), 'criar uma entidade nova no serviço não fecha o registo e escolhe-a');
+  await dq.locator('.le-l input[data-c="custo"]').last().fill('50');
+  await dq.locator('.abas [data-aba="anexos"]').click();
+  await dq.locator('input[type=file][data-pend]').setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('teste') }); await page.waitForTimeout(300);
+  await dq.locator('footer button[type="submit"]').click(); await page.waitForTimeout(900);
+  const rq = await page.evaluate(() => { const a = AG.L('atv').find((x) => (x.serv || []).some((s) => s.nome === 'Pulverização contratada')); const e = AG.L('ent').find((x) => x.nome === 'Prestador de teste'); return a && { maq: a.maq, ent: e && e.funcoes, servEnt: a.serv[0].ent === (e && e.id), anx: AG.L('anexo').filter((n) => n.rid === a.id).length }; });
+  ok(rq && rq.maq.length === 2 && rq.maq[0].t === 'ex-t1' && rq.maq[1].de === 'ex-m1' && rq.maq[1].h === 2, 'equipamento grava a máquina com o trabalhador e a alfaia ligada à máquina');
+  ok(rq && rq.servEnt && /Prestador de serviços/.test(rq.ent || ''), 'a entidade criada no serviço fica com a função de prestador de serviços');
+  ok(rq && rq.anx === 1, 'o anexo escolhido antes de guardar junta-se ao registo gravado');
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});

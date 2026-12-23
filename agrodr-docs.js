@@ -99,7 +99,7 @@
   AGDR.novaGuia = () => abrirDoc(novoDoc('Saída', { tipo_doc: 'Guia de remessa', tipo_mov: 'Remessa ao comprador', pago: '' }), { aba: 'prod' });
   function desenhar() {
     const ent = D.mov === 'Entrada';
-    const ents = L('ent').filter((e) => (ent ? e.tipo !== 'Cliente' : e.tipo !== 'Fornecedor')).map((e) => e.nome).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
+    const ents = L('ent').filter((e) => { const fz = AGDR.funcoesDe ? AGDR.funcoesDe(e) : [e.tipo]; return !fz.length || fz.some((f) => (ent ? f !== 'Cliente' : f !== 'Fornecedor')); }).map((e) => e.nome).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
     const nP = D.linhas.filter((l) => l.produto || N(l.valor)).length, nS = D.servicos.filter((s) => s.desc || N(s.valor)).length;
     const anx = D.id ? AGDR.ANX.de('doc', D.id) : [];
     const abas = [['doc', 'Documento', 'fatura', ''], ['prod', 'Produtos', ent ? 'fertilizacao' : 'colheita', nP || ''], ['serv', ent ? 'Serviços e equipamentos' : 'Serviços prestados', 'custos', nS || ''], ['anx', 'Anexos', 'ficheiros', anx.length + PEND.length || '']];

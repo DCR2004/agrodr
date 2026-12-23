@@ -40,7 +40,7 @@
     d = d || {};
     return '<div class="le-l" style="grid-template-columns:' + cols.map((c) => c.w || '1fr').join(' ') + ' 34px">' + cols.map((c) => {
       const v = d[c.k] == null ? '' : d[c.k];
-      if (c.t === 'select') return '<select data-c="' + c.k + '" aria-label="' + esc(c.l) + '"><option value=""></option>' + (c.o || []).map((o) => { const [val, txt] = Array.isArray(o) ? o : [o, o]; return '<option value="' + esc(val) + '"' + (String(v) === String(val) ? ' selected' : '') + '>' + esc(txt) + '</option>'; }).join('') + '</select>';
+      if (c.t === 'select') { const os = (c.o || []).slice(); if (c.lista === 'ent' && v && !os.some((o) => String(Array.isArray(o) ? o[0] : o) === String(v))) { const e = AG.ST.data.ent.get(v); if (e) os.push([e.id, e.nome]); } return '<select data-c="' + c.k + '" aria-label="' + esc(c.l) + '"' + (c.lista ? ' data-lista="' + esc(c.lista) + '"' + (c.func ? ' data-ent-func="' + esc(c.func) + '"' : '') : '') + '><option value=""></option>' + os.map((o) => { const [val, txt] = Array.isArray(o) ? o : [o, o]; return '<option value="' + esc(val) + '"' + (String(v) === String(val) ? ' selected' : '') + '>' + esc(txt) + '</option>'; }).join('') + (c.lista ? '<option value="__novo__">' + esc(c.novo || '+ Criar nova…') + '</option>' : '') + '</select>'; }
       return '<input data-c="' + c.k + '" aria-label="' + esc(c.l) + '"' + (c.t === 'number' ? ' type="number" step="any" inputmode="decimal"' : '') + (c.dl ? ' list="' + c.dl + '"' : '') + ' value="' + esc(v) + '">';
     }).join('') + '<button type="button" class="b s" data-act="le-rm" aria-label="Remover">×</button></div>';
   }
@@ -66,13 +66,16 @@
     const tot = document.getElementById('serv-tot'); if (tot) tot.textContent = xs.length ? 'Total: ' + nf(xs.reduce((t, x) => t + N(x.custo), 0)) + ' € sem IVA · ' + nf(xs.reduce((t, x) => t + N(x.custo) * (1 + N(x.iva) / 100), 0)) + ' € com IVA (o custo do registo conta sem IVA)' : '';
   }
   function abaServicos(a) {
-    const ents = L('ent').sort((x, y) => String(x.nome).localeCompare(String(y.nome))).map((e) => [e.id, e.nome]);
+    // fornecedores: entidades da unidade com a função de prestador de serviços (ou empresa de trabalho temporário)
+    const fz = (e) => (AGDR.funcoesDe ? AGDR.funcoesDe(e) : [e.tipo]);
+    const prest = L('ent').filter((e) => fz(e).some((f) => /prestador|trabalho tempor/i.test(f || '')));
+    const ents = (prest.length ? prest : L('ent')).sort((x, y) => String(x.nome).localeCompare(String(y.nome))).map((e) => [e.id, e.nome]);
     let xs = a.serv;
     if (!Array.isArray(xs) || !xs.length) xs = N(a.servico) ? [{ nome: 'Serviço', custo: N(a.servico) }] : [];
     const nomes = [...new Set(L('atv').flatMap((x) => (x.serv || []).map((s) => s.nome)).concat(['Trabalho temporário', 'Pulverização', 'Colheita', 'Poda', 'Transporte', 'Fertilização', 'Mobilização do solo', 'Análise laboratorial']).filter(Boolean))];
     return '<datalist id="dl-serv">' + nomes.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>'
       + '<p class="full mut" style="margin:0;font-size:13px">Serviços contratados (prestadores). Para uma empresa de trabalho temporário, indique o n.º de trabalhadores desse dia, as horas de cada um e o preço por hora: o custo calcula-se automaticamente. O custo entra na rentabilidade das subparcelas escolhidas.</p>'
-      + linhas('serv', [{ k: 'nome', l: 'Serviço', dl: 'dl-serv', w: '1.4fr' }, { k: 'ent', l: 'Fornecedor', t: 'select', o: ents, w: '1.4fr' }, { k: 'trab', l: 'N.º trab.', t: 'number', w: '.6fr' }, { k: 'horas', l: 'Horas', t: 'number', w: '.6fr' }, { k: 'preco_h', l: '€/hora', t: 'number', w: '.6fr' }, { k: 'custo', l: 'Custo s/ IVA (€)', t: 'number', w: '.8fr' }, { k: 'iva', l: 'IVA %', t: 'number', w: '.5fr' }, { k: 'desc', l: 'Descrição', w: '1.2fr' }], xs, 'Serviço')
+      + linhas('serv', [{ k: 'nome', l: 'Serviço', dl: 'dl-serv', w: '1.4fr' }, { k: 'ent', l: 'Fornecedor', t: 'select', o: ents, w: '1.4fr', lista: 'ent', func: 'Prestador de serviços', novo: '+ Criar nova entidade…' }, { k: 'trab', l: 'N.º trab.', t: 'number', w: '.6fr' }, { k: 'horas', l: 'Horas', t: 'number', w: '.6fr' }, { k: 'preco_h', l: '€/hora', t: 'number', w: '.6fr' }, { k: 'custo', l: 'Custo s/ IVA (€)', t: 'number', w: '.8fr' }, { k: 'iva', l: 'IVA %', t: 'number', w: '.5fr' }, { k: 'desc', l: 'Descrição', w: '1.2fr' }], xs, 'Serviço')
       + '<div class="full mut" id="serv-tot" style="font-size:13px"></div>';
   }
 

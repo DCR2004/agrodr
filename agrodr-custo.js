@@ -76,7 +76,7 @@
   }
   function desenhar() {
     const g = ITENS[0] || {};
-    const ents = L('ent').filter((e) => e.tipo !== 'Cliente').map((e) => e.nome).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
+    const ents = L('ent').filter((e) => (AGDR.funcoesDe ? AGDR.funcoesDe(e).some((f) => f !== 'Cliente') || !AGDR.funcoesDe(e).length : e.tipo !== 'Cliente')).map((e) => e.nome).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
     $('#dlg').innerHTML = '<form method="dialog" id="fcusto">' + cabeca(EDIT ? 'Registo - Custo (editar)' : 'Registo - Custo', EDIT ? '' : 'cat')
       + '<div class="body cc-form">'
       + '<div class="full cc-doc"><label>Fornecedor<input name="fornecedor" list="dl-cc-ent" value="' + esc(g.fornecedor || '') + '"></label><label>N.º do documento<input name="doc" value="' + esc(g.doc || '') + '"></label>'

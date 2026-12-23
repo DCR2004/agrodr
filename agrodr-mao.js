@@ -50,10 +50,37 @@
       + '<label>Dias de trabalho<input type="number" class="lt-dias" min="0" step="any" value="' + esc(l.dias == null ? 1 : l.dias) + '"></label>'
       + '<label>Horas por dia<input type="number" class="lt-hd" min="0" step="any" value="' + esc(l.hd == null ? horasDia() : l.hd) + '"></label>'
       + '<label>Pausa por dia (h)<input type="number" class="lt-pausa" min="0" step="any" value="' + esc(l.pausa == null ? pausaDia() : l.pausa) + '"></label>'
-      + '<div class="lt-ch"><span class="mut lt-lb">Custo por hora</span><label class="lt-r"><input type="radio" name="ltch-' + g + '" value="def"' + (unico ? '' : ' checked') + '> Usar definições do trabalhador</label><label class="lt-r"><input type="radio" name="ltch-' + g + '" value="un"' + (unico ? ' checked' : '') + '> Único para este registo</label><input type="number" class="lt-chv" min="0" step="any" placeholder="€/h" value="' + esc(unico ? l.ch : '') + '"' + (unico ? '' : ' hidden') + '></div>'
-      + '<label>Ferramentas<input class="lt-ferr" value="' + esc(l.ferr || '') + '" placeholder="ex.: tesouras, escadotes"></label>'
+      + '<div class="lt-ch"><span class="mut lt-lb">Custo por hora</span><span class="seg lt-seg"><button type="button" data-ch="def"' + (unico ? '' : ' class="on"') + '>Definições do trabalhador</button><button type="button" data-ch="un"' + (unico ? ' class="on"' : '') + '>Único para este registo</button></span><span class="vh"><input type="radio" name="ltch-' + g + '" value="def"' + (unico ? '' : ' checked') + ' tabindex="-1" aria-hidden="true"><input type="radio" name="ltch-' + g + '" value="un"' + (unico ? ' checked' : '') + ' tabindex="-1" aria-hidden="true"></span><input type="number" class="lt-chv" min="0" step="any" placeholder="€/h por trabalhador" value="' + esc(unico ? l.ch : '') + '"' + (unico ? '' : ' hidden') + '></div>'
+      + ferrHtml(l.ferr)
       + '</div>';
   }
+  // ferramentas: lista da unidade (Definições › Mão de obra) com etiquetas e «criar nova»
+  const ferrLista = () => (window.AGDR && AGDR.listaValores ? AGDR.listaValores('ferramentas', []) : []);
+  function ferrHtml(v) {
+    const sel = String(v || '').split(/\s*[,;]\s*/).filter(Boolean);
+    const xs = [...new Set(ferrLista().concat(sel))].sort((a, b) => a.localeCompare(b, 'pt'));
+    return '<div class="lt-fw"><span class="mut lt-lb">Ferramentas</span><div class="chips lt-fchips">' + xs.map((x) => '<label class="chip' + (sel.includes(x) ? ' on' : '') + '"><input type="checkbox" value="' + esc(x) + '"' + (sel.includes(x) ? ' checked' : '') + ' hidden>' + esc(x) + '</label>').join('') + '<button type="button" class="chip lt-fnova">+ Nova ferramenta</button></div><input type="hidden" class="lt-ferr" value="' + esc(sel.join(', ')) + '"></div>';
+  }
+  const ferrSync = (row) => { const xs = [...row.querySelectorAll('.lt-fchips input:checked')].map((i) => i.value); row.querySelector('.lt-ferr').value = xs.join(', '); row.querySelectorAll('.lt-fchips label').forEach((lb) => lb.classList.toggle('on', lb.querySelector('input').checked)); };
+  document.addEventListener('click', async (e) => {
+    const sb = e.target.closest && e.target.closest('.lt-seg [data-ch]');
+    if (sb) { const row = sb.closest('.lt'); row.querySelectorAll('.lt-seg [data-ch]').forEach((x) => x.classList.toggle('on', x === sb)); const r = row.querySelector('input[type="radio"][value="' + sb.dataset.ch + '"]'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); return; }
+    const nb = e.target.closest && e.target.closest('.lt-fnova');
+    if (nb) {
+      const row = nb.closest('.lt'); if (row.querySelector('.lt-fbox')) return;
+      nb.insertAdjacentHTML('afterend', '<span class="lt-fbox"><input type="text" maxlength="60" placeholder="Nome da ferramenta" aria-label="Nome da nova ferramenta"><button type="button" class="b p s lt-fok">Adicionar</button></span>');
+      const i = row.querySelector('.lt-fbox input'); i.focus();
+      i.addEventListener('keydown', (k) => { if (k.key === 'Enter') { k.preventDefault(); row.querySelector('.lt-fok').click(); } });
+      return;
+    }
+    const ok = e.target.closest && e.target.closest('.lt-fok');
+    if (ok) {
+      const row = ok.closest('.lt'), v = row.querySelector('.lt-fbox input').value.trim(); if (!v) return;
+      const l = (AG.ST.data.cfg.get('listas')) || {}; if (!(l.ferramentas || []).includes(v)) await AG.gravar('cfg', { ...l, id: 'listas', ferramentas: [...new Set((l.ferramentas || []).concat(v))] });
+      const cur = row.querySelector('.lt-ferr').value; const w = row.querySelector('.lt-fw'); w.outerHTML = ferrHtml([cur, v].filter(Boolean).join(', ')); resumo(row);
+    }
+  });
+  document.addEventListener('change', (e) => { if (e.target.closest && e.target.closest('.lt-fchips')) ferrSync(e.target.closest('.lt')); });
   function resumo(row) {
     const ls = lerTrab(row); const h = ls.reduce((t, x) => t + N(x.h), 0);
     const ix = {}; L('trab').forEach((t) => { ix[t.id] = t; });
@@ -307,7 +334,7 @@
   };
   // trabalho temporário: serviços de empresas de trabalho temporário (n.º de trabalhadores por dia, horas e custo)
   function tempor(todas) {
-    const ett = new Set(L('ent').filter((e) => e.tipo === 'Empresa de trabalho temporário').map((e) => e.id));
+    const ett = new Set(L('ent').filter((e) => (AGDR.temFuncao ? AGDR.temFuncao(e, 'Empresa de trabalho temporário') : e.tipo === 'Empresa de trabalho temporário')).map((e) => e.id));
     const xs = L('atv').filter((a) => C.inCamp(a.data, AG.campanhaAtual(), cfg())).flatMap((a) => (a.serv || []).filter((s) => ett.has(s.ent) || /tempor[aá]ri/i.test(s.nome || '')).map((s) => ({ a, s })));
     if (!xs.length) return '';
     const porDia = {}; xs.forEach(({ a, s }) => { const k = a.data + '|' + (s.ent || s.nome); const o = porDia[k] || (porDia[k] = { d: a.data, ent: (ST.data.ent.get(s.ent) || {}).nome || s.nome || '', n: 0, h: 0, c: 0, ops: new Set() }); o.n = Math.max(o.n, N(s.trab) || 1); o.h += (N(s.trab) || 1) * N(s.horas); o.c += N(s.custo); o.ops.add(a.operacao || C.TIPOS[a.tipo] || ''); });

@@ -77,7 +77,7 @@ C.custoAtv = (a, ix, st, cfg) => {
     const fer = String(cfg.mo_feriados || '').split(/[,;\s]+/).includes(String(a.data).slice(0, 10));
     if (dw === 0 || fer) mo = mo0 * (1 + C.N(cfg.mo_extra_dom) / 100); else if (dw === 6) mo = mo0 * (1 + C.N(cfg.mo_extra_sab) / 100);
   }
-  const eq = (a.maq || []).reduce((t, l) => t + C.N(l.h) * C.N(ix.maq[l.m] && ix.maq[l.m].custo_hora), 0);
+  const eq = (a.maq || []).reduce((t, l) => t + C.N(l.h) * (l.ch != null && l.ch !== '' ? C.N(l.ch) : C.N(ix.maq[l.m] && ix.maq[l.m].custo_hora)), 0);
   const pr = (a.prods || []).reduce((t, l) => t + C.N(l.q) * (st[l.p] ? (cfg && cfg.preco_prod === 'medio' ? st[l.p].pm : C.precoEm(st[l.p], a.data)) : 0), 0);
   const sv = C.N(a.servico);
   return { mo, eq, pr, sv, total: mo + eq + pr + sv };
@@ -212,14 +212,14 @@ C.exemplo = (hoje) => {
   const maq = [{ id: 'ex-m1', nome: 'Trator 4RM', tipo: 'Trator', custo_hora: 12, horas_base: 2400, manut_cada_h: 250, ultima_manut_h: 2420, fonte: F }, { id: 'ex-m2', nome: 'Pulverizador 600 L', tipo: 'Pulverizador', custo_hora: 4, fonte: F }];
   const atv = [
     { id: 'ex-a1', tipo: 'operacao', data: d(1, 15, 1), operacao: 'Poda', subs: ['ex-s1', 'ex-s2'], trab: [{ t: 'ex-t1', h: 40 }, { t: 'ex-t2', h: 40 }], fonte: F },
-    { id: 'ex-a2', tipo: 'pulverizacao', data: d(3, 10, 1), operacao: 'Pulverização', subs: ['ex-s1', 'ex-s2'], prods: [{ p: 'ex-p1', q: 4 }], calda: 2000, alvo: 'Pedrado', trab: [{ t: 'ex-t1', h: 3 }], maq: [{ m: 'ex-m1', h: 3 }, { m: 'ex-m2', h: 3 }], temp: 14, vento: 6, fonte: F },
+    { id: 'ex-a2', tipo: 'pulverizacao', data: d(3, 10, 1), operacao: 'Pulverização', subs: ['ex-s1', 'ex-s2'], prods: [{ p: 'ex-p1', q: 4 }], calda: 2000, alvo: 'Pedrado', trab: [{ t: 'ex-t1', h: 3 }], maq: [{ m: 'ex-m1', h: 3, t: 'ex-t1', eg: 'ex-e2' }, { m: 'ex-m2', h: 3, t: 'ex-t1', eg: 'ex-e2', de: 'ex-m1' }], temp: 14, vento: 6, fonte: F },
     { id: 'ex-a3', tipo: 'fertilizacao', data: d(3, 20, 1), operacao: 'Fertilização do solo', subs: ['ex-s1', 'ex-s2', 'ex-s3'], prods: [{ p: 'ex-p3', q: 450 }], trab: [{ t: 'ex-t1', h: 4 }], maq: [{ m: 'ex-m1', h: 4 }], fonte: F },
-    { id: 'ex-a4', tipo: 'pulverizacao', data: d(5, 5, 1), operacao: 'Pulverização', subs: ['ex-s1'], prods: [{ p: 'ex-p2', q: 0.5 }], calda: 1200, alvo: 'Psila', trab: [{ t: 'ex-t1', h: 2 }], maq: [{ m: 'ex-m1', h: 2 }, { m: 'ex-m2', h: 2 }], fonte: F },
+    { id: 'ex-a4', tipo: 'pulverizacao', data: d(5, 5, 1), operacao: 'Pulverização', subs: ['ex-s1'], prods: [{ p: 'ex-p2', q: 0.5 }], calda: 1200, alvo: 'Psila', trab: [{ t: 'ex-t1', h: 2 }], maq: [{ m: 'ex-m1', h: 2, t: 'ex-t1', eg: 'ex-e1' }, { m: 'ex-m2', h: 2, t: 'ex-t1', eg: 'ex-e1', de: 'ex-m1' }], fonte: F },
     { id: 'ex-a5', tipo: 'operacao', data: d(5, 20, 1), operacao: 'Monda', subs: ['ex-s2'], trab: [{ t: 'ex-t2', h: 30 }], fonte: F },
     { id: 'ex-a6', tipo: 'colheita', data: d(7, 8, 1), operacao: 'Colheita', subs: ['ex-s2'], fruta: 'Ameixa', lote: 'Ameixa-EX1', kg: 19000, trab: [{ t: 'ex-t1', h: 24 }, { t: 'ex-t2', h: 24 }], maq: [{ m: 'ex-m1', h: 6 }], fonte: F },
     { id: 'ex-a7', tipo: 'colheita', data: d(8, 18, 1), operacao: 'Colheita', subs: ['ex-s1'], fruta: 'Pera', lote: 'Pera-EX1', kg: 46000, trab: [{ t: 'ex-t1', h: 40 }, { t: 'ex-t2', h: 40 }], maq: [{ m: 'ex-m1', h: 10 }], fonte: F },
     { id: 'ex-a8', tipo: 'colheita', data: d(9, 15, 1), operacao: 'Vindima', subs: ['ex-s3'], fruta: 'Uva', lote: 'Uva-EX1', kg: 7200, servico: 450, fonte: F },
-    { id: 'ex-a10', tipo: 'pulverizacao', data: C.addDays(hoje, -3), operacao: 'Tratamento de inverno', subs: ['ex-s1'], prods: [{ p: 'ex-p1', q: 3 }], calda: 1000, alvo: 'Cancro', trab: [{ t: 'ex-t1', h: 2 }], maq: [{ m: 'ex-m1', h: 2 }, { m: 'ex-m2', h: 2 }], temp: 11, vento: 5, fonte: F },
+    { id: 'ex-a10', tipo: 'pulverizacao', data: C.addDays(hoje, -3), operacao: 'Tratamento de inverno', subs: ['ex-s1'], prods: [{ p: 'ex-p1', q: 3 }], calda: 1000, alvo: 'Cancro', trab: [{ t: 'ex-t1', h: 2 }], maq: [{ m: 'ex-m1', h: 2, t: 'ex-t1', eg: 'ex-e1' }, { m: 'ex-m2', h: 2, t: 'ex-t1', eg: 'ex-e1', de: 'ex-m1' }], temp: 11, vento: 5, fonte: F },
     { id: 'ex-a9', tipo: 'observacao', data: d(4, 2, 1), operacao: 'Estado fenológico', subs: ['ex-s1'], estado: 'F2 – Plena floração', fonte: F },
   ];
   const venda = [

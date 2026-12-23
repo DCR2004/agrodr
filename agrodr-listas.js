@@ -28,7 +28,7 @@
   document.addEventListener('change', (e) => {
     const s = e.target;
     if (s.tagName !== 'SELECT' || !s.dataset.lista) return;
-    if (s.value === '__novo__') { e.stopImmediatePropagation(); caixa(s); } else s.dataset.prev = s.value;
+    if (s.value === '__novo__') { e.stopImmediatePropagation(); if (s.dataset.lista === 'ent') novaEntidade(s); else caixa(s); } else s.dataset.prev = s.value;
   }, true);
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-ln]'); if (!b) return;
@@ -60,6 +60,42 @@
   // duração em horas:minutos (seletor de hora) guardada em horas decimais no campo escondido
   const durSync = (e) => { const t = e.target; if (!t.dataset || !t.dataset.dur) return; const h = t.form && t.form.querySelector('[name="' + t.dataset.dur + '"]'); if (!h) return; const m = String(t.value || '').match(/^(\d{1,2}):(\d{2})$/); h.value = m ? Math.round((+m[1] + +m[2] / 60) * 10000) / 10000 : ''; h.dispatchEvent(new Event('input', { bubbles: true })); };
   document.addEventListener('change', durSync); document.addEventListener('input', durSync);
-  const css = '.ln-box{grid-column:1/-1;max-width:520px;display:flex;gap:6px;align-items:center;margin:-4px 0 6px}.ln-box input{flex:1;min-width:0}';
+  // ---------- entidades: funções e ficha rápida sem sair do formulário ----------
+  AGDR.FUNCOES = ['Cliente', 'Fornecedor', 'Prestador de serviços', 'Empresa de trabalho temporário', 'Técnico', 'Laboratório', 'Transportador', 'Outro'];
+  AGDR.funcoesDe = (e) => { if (!e) return []; const xs = String(e.funcoes || '').split(/\s*[,;]\s*/).filter(Boolean); if (e.tipo && !xs.includes(e.tipo)) xs.push(e.tipo); return xs; };
+  AGDR.temFuncao = (e, f) => AGDR.funcoesDe(e).some((x) => (f instanceof RegExp ? f.test(x) : x === f));
+  const chipsFuncoes = (k, sel) => '<div class="chips ent-fz">' + AGDR.FUNCOES.map((f) => '<label class="chip' + (sel.includes(f) ? ' on' : '') + '"><input type="checkbox" value="' + esc(f) + '"' + (sel.includes(f) ? ' checked' : '') + ' hidden>' + esc(f) + '</label>').join('') + '</div><input type="hidden" name="' + esc(k) + '" value="' + esc(sel.join(', ')) + '">';
+  AG.ctlExtra = AG.ctlExtra || {};
+  AG.ctlExtra.funcoes = (k, lbl, v, o) => '<div class="full"><span class="lbl2">' + esc(lbl) + '</span>' + chipsFuncoes(k, AGDR.funcoesDe({ funcoes: v, tipo: o && o.tipo })) + '</div>';
+  document.addEventListener('change', (e) => { const c = e.target.closest && e.target.closest('.ent-fz'); if (!c) return; const xs = [...c.querySelectorAll('input:checked')].map((i) => i.value); c.querySelectorAll('label').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked)); const h = c.nextElementSibling; if (h) h.value = xs.join(', '); });
+  const antes = AG.antesGravarGen;
+  AG.antesGravarGen = (col, o) => { if (antes) antes(col, o); if (col === 'ent') { const xs = AGDR.funcoesDe({ funcoes: o.funcoes }); o.tipo = xs[0] || o.tipo || 'Outro'; } };
+  let dlg2 = null, alvo = null;
+  function novaEntidade(sel) {
+    alvo = sel;
+    if (!dlg2) { document.body.insertAdjacentHTML('beforeend', '<dialog id="dlg2" class="dlg2"></dialog>'); dlg2 = document.getElementById('dlg2'); dlg2.addEventListener('close', () => { if (alvo && alvo.value === '__novo__') anterior(alvo); alvo = null; }); }
+    const f0 = sel.dataset.entFunc ? [sel.dataset.entFunc] : [];
+    dlg2.innerHTML = '<form method="dialog" id="fent2"><header><h2>Nova entidade</h2><button type="button" class="b x" data-ent2="x" aria-label="Fechar">×</button></header><div class="body grid2">'
+      + '<label class="full"><span class="lbl">Nome<span class="req"> *</span></span><input name="nome" required maxlength="120"></label>'
+      + '<label>NIF<input name="nif" inputmode="numeric" maxlength="15"></label><label>Telefone<input name="telefone" type="tel"></label>'
+      + '<label class="full">E-mail<input name="email" type="email"></label>'
+      + '<div class="full"><span class="lbl2">Funções (pode ter várias)</span>' + chipsFuncoes('funcoes', f0) + '</div>'
+      + '<p class="full mut" style="font-size:13px;margin:0">O registo que estava a preencher continua aberto. Complete a ficha depois em Definições › Entidades.</p>'
+      + '</div><footer><button type="button" class="b" data-ent2="x">Cancelar</button><button type="submit" class="b p">Guardar entidade</button></footer></form>';
+    dlg2.showModal(); dlg2.querySelector('[name=nome]').focus();
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ent2="x"]'); if (b && dlg2) dlg2.close(); });
+  document.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'fent2') return; e.preventDefault(); e.stopImmediatePropagation();
+    const f = e.target, o = {}; f.querySelectorAll('[name]').forEach((i) => { o[i.name] = i.value.trim(); });
+    if (!o.nome) return;
+    const xs = AGDR.funcoesDe({ funcoes: o.funcoes }); o.tipo = xs[0] || 'Outro';
+    const id = await AG.gravar('ent', o); if (!id) return;
+    const s = alvo; alvo = null; dlg2.close();
+    document.querySelectorAll('select[data-lista="ent"]').forEach((x) => { const nv = x.querySelector('option[value="__novo__"]'); const op = document.createElement('option'); op.value = id; op.textContent = o.nome; x.insertBefore(op, nv); });
+    if (s) { s.value = id; s.dataset.prev = id; s.dispatchEvent(new Event('change', { bubbles: true })); }
+    AG.toast('Entidade «' + o.nome + '» criada.');
+  }, true);
+  const css = '.dlg2{max-width:560px;width:calc(100% - 24px)}.ent-fz label.chip{cursor:pointer}.ent-fz label.chip.on{background:var(--g3);border-color:var(--g);color:var(--g2);font-weight:600}' + '.ln-box{grid-column:1/-1;max-width:520px;display:flex;gap:6px;align-items:center;margin:-4px 0 6px}.ln-box input{flex:1;min-width:0}';
   document.head.insertAdjacentHTML('beforeend', '<style>' + css + '</style>');
 })();
