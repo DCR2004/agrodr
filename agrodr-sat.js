@@ -30,7 +30,7 @@
     if (dp < 0.012) return { erro: 'A imagem desta subparcela é muito uniforme: não se distinguem linhas de plantação.' };
     const xs = new Float32Array(N), ys = new Float32Array(N);
     for (let k = 0; k < N; k++) { xs[k] = idx[k] % w; ys[k] = Math.floor(idx[k] / w); }
-    const pMin = Math.max(1.4 / res, 3), pMax = 9 / res;
+    const pMin = Math.max(1.4 / res, 3), pMax = 12 / res;
     // perfil médio na direção perpendicular às linhas (ângulo t) e a sua periodicidade mais forte
     const perfil = (t, passo) => {
       const c = Math.cos(t), s = Math.sin(t); let lo = Infinity, hi = -Infinity;
@@ -63,7 +63,7 @@
       ang.push({ g, t, ...e });
     }
     const potMax = Math.max(...ang.map((a) => a.pot));
-    const cand = ang.filter((a, i) => { const ant = ang[(i + ang.length - 1) % ang.length], seg = ang[(i + 1) % ang.length]; return a.pot >= ant.pot && a.pot >= seg.pot && a.pot >= potMax * 0.4 && a.rel >= 4; });
+    const cand = ang.filter((a, i) => { const ant = ang[(i + ang.length - 1) % ang.length], seg = ang[(i + 1) % ang.length]; return a.pot >= ant.pot && a.pot >= seg.pot && a.pot >= potMax * 0.15 && a.rel >= 4; });
     let melhor = cand.length ? cand.reduce((x, a) => (a.p > x.p * 1.08 || (a.p > x.p * 0.92 && a.pot > x.pot) ? a : x)) : ang.reduce((x, a) => (a.pot > x.pot ? a : x));
     const g0 = melhor.g, p0 = melhor.p;
     for (let g = g0 - 2; g <= g0 + 2; g += 0.25) {
