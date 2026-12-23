@@ -74,7 +74,7 @@
     };
     const s1 = cand[0];
     const potMed = ang.map((a) => a.pot).sort((a, b) => a - b)[Math.floor(ang.length / 2)] || 0;
-    if (!s1 || s1.rel < 6 || (potMed && potMax / potMed < 3)) return { erro: 'Não se encontrou um padrão regular de linhas nesta subparcela (pode ser cultura sem linhas, terreno lavrado ou imagem com sombras).', confianca: (s1 && s1.rel) || 0, candidatos: candTxt };
+    if (!s1 || s1.rel < 6 || (potMed && potMax / potMed < 3)) return { erro: 'Não se encontrou um padrão regular de linhas nesta subparcela (pode ser cultura sem linhas, terreno lavrado ou imagem com sombras).', confianca: (s1 && s1.rel) || 0, destaque: potMed ? potMax / potMed : 0, candidatos: candTxt };
     const dAng = (a, b) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
     const s2 = cand.find((a) => a !== s1 && dAng(a.g, s1.g) >= 25 && a.pot >= potMax * 0.45 && a.rel >= 8);
     // 2) compasso: com dois padrões fortes as plantas formam uma rede (quadrícula ou quincôncio); a linha de plantação
