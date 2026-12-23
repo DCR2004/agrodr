@@ -79,7 +79,9 @@
       }
     }
     let saved = null;
-    try { saved = await IDB.get(IDB_LOCAL); } catch (e) { saved = null; }
+    // demonstração: ao atualizar a página começa sempre de novo (as alterações feitas antes apagam-se)
+    if (DEMO) { saved = {}; try { Object.keys(localStorage).filter((k) => k.startsWith('ag:demo_') && !/meteo/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {} IDB.del(IDB_LOCAL).catch(() => {}); }
+    else try { saved = await IDB.get(IDB_LOCAL); } catch (e) { saved = null; }
     let migrar = false;
     if (!saved) { saved = ls.get('local') || {}; migrar = Object.keys(saved).length > 0; }
     ST.mode = 'local';
@@ -87,6 +89,8 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && tGuardar) { clearTimeout(tGuardar); tGuardar = null; const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); IDB.set(IDB_LOCAL, o).catch(() => {}); } });
     COLS.forEach((c) => { ST.data[c] = new Map(Object.entries(saved[c] || {})); });
     if (limparOrigem()) setTimeout(() => guardarLocal(), 800);
+    // culturas com o nome da planta (Pera Rocha → Pereira, variedade Rocha; Ameixa → Ameixeira; Uva → Videira)
+    { let n = 0; ST.data.sub.forEach((s, id) => { const p = C.culturaPlanta(s.cultura); if (s.cultura && p.cultura && p.cultura !== s.cultura) { ST.data.sub.set(id, { ...s, cultura: p.cultura, variedade: s.variedade || p.variedade, cultura_sifito: s.cultura_sifito || p.cultura }); n++; } }); if (n && !ST.db) setTimeout(() => guardarLocal(), 900); }
     if (DEMO && !L('sub').length) setTimeout(async () => { await carregarExemplo(); render(); }, 0);
     ST.tomb = ls.get('tomb') || {};
     render();
@@ -226,15 +230,17 @@
     const b = $('#banner');
     const gh = ls.get('gh') || {}, gs = ls.get('ghstat');
     const bd = ls.get('sb_sess') && (ls.get('sb_conf') || {}).exp;
-    b.innerHTML = APOIO ? '<div class="banner apoio"><b>Modo de apoio</b> · está a ver e a editar a exploração «' + esc(APOIO.nome || 'do utilizador') + '»' + (APOIO.dono ? ' de ' + esc(APOIO.dono) : '') + '. As alterações gravam-se diretamente na conta do utilizador e ficam registadas. <a href="' + esc(location.pathname) + '#admin" data-act="apoio-sair">Sair do modo de apoio</a></div>' + (APOIO.erro ? '<div class="banner">' + esc(APOIO.erro) + '</div>' : '') : DEMO ? '<div class="banner"><b>Unidade de demonstração</b> · está a ver uma unidade de exploração fictícia, sem sessão iniciada. O que alterar fica só neste separador. <a href="#" data-act="demo-sair">Sair da demonstração</a></div>' : ST.mode === 'local' && bd ? '' : ST.mode === 'local' && ls.get('sb_sess') ? (window.AG && AG.bdEstado && AG.bdEstado() === 'escolher' ? '<div class="banner">A sua conta tem várias explorações: escolha a que quer usar neste dispositivo em <a href="#conta">A minha conta › Equipa</a>.</div>' : window.AG && AG.bdEstado && AG.bdEstado() === 'erro' ? '<div class="banner">Não foi possível preparar a exploração na base de dados. Tente de novo em <a href="#conta">A minha conta › Equipa</a>.</div>' : '<div class="banner">A preparar a sua exploração na base de dados…</div>') : ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Os registos ficam guardados só neste dispositivo. Para os guardar na base de dados e os ter no telemóvel e no computador, entre ou crie a sua conta em <a href="#conta">A minha conta</a>.</div>')
+    b.innerHTML = APOIO ? '<div class="banner apoio"><b>Modo de apoio</b> · está a ver e a editar a exploração «' + esc(APOIO.nome || 'do utilizador') + '»' + (APOIO.dono ? ' de ' + esc(APOIO.dono) : '') + '. As alterações gravam-se diretamente na conta do utilizador e ficam registadas. <a href="' + esc(location.pathname) + '#admin" data-act="apoio-sair">Sair do modo de apoio</a></div>' + (APOIO.erro ? '<div class="banner">' + esc(APOIO.erro) + '</div>' : '') : DEMO ? '<div class="banner"><b>Unidade de demonstração</b> · está a ver uma unidade de exploração fictícia, sem sessão iniciada. O que alterar apaga-se quando atualizar a página. <a href="#" data-act="demo-sair">Sair da demonstração</a></div>' : ST.mode === 'local' && bd ? '' : ST.mode === 'local' && ls.get('sb_sess') ? (window.AG && AG.bdEstado && AG.bdEstado() === 'escolher' ? '<div class="banner">A sua conta tem várias explorações: escolha a que quer usar neste dispositivo em <a href="#conta">A minha conta › Equipa</a>.</div>' : window.AG && AG.bdEstado && AG.bdEstado() === 'erro' ? '<div class="banner">Não foi possível preparar a exploração na base de dados. Tente de novo em <a href="#conta">A minha conta › Equipa</a>.</div>' : '<div class="banner">A preparar a sua exploração na base de dados…</div>') : ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Os registos ficam guardados só neste dispositivo. Para os guardar na base de dados e os ter no telemóvel e no computador, entre ou crie a sua conta em <a href="#conta">A minha conta</a>.</div>')
       : ST.mode === 'lento' ? '<div class="banner">A base de dados ainda não respondeu. Os dados podem estar incompletos.</div>'
       : ST.mode === 'erro' ? '<div class="banner">Perdeu-se a ligação à base de dados (' + esc(ST.erro) + '). Recarregue a página mais tarde.</div>' : '';
     // Sem sessão iniciada, o AgroDR abre na página de entrada (apresentação, entrar, criar conta e demonstração).
     const portao = !APOIO && !DEMO && !CLAUDE && !ls.get('sb_sess') && !!RENDER.entrada;
     // Ao abrir o site sem sessão aparece a apresentação; «Entrar» e «Criar conta» voltam aqui (#entrar, #criar).
-    // A aplicação instalada (ecrã inicial do telemóvel) e as ligações dos e-mails abrem logo a entrada.
+    // As ligações dos e-mails (#...=...) abrem logo a entrada.
     const hs = (location.hash || '').slice(1);
     // (o desvio para a apresentação faz-se no início de index.html, antes de a aplicação abrir a base de dados local)
+    // sem sessão e sem pedir para entrar: a página inicial é a apresentação (também na aplicação instalada)
+    if (portao && !hs && !/[?&]entrar\b/.test(location.search)) { location.replace(location.pathname.replace(/[^/]*$/, '') + 'apresentacao.html'); return; }
     if (portao && hs && !/^(entrar|criar|recuperar|conta)$/.test(hs) && !/=/.test(hs)) { history.replaceState(null, '', location.pathname + location.search + '#entrar'); }
     // Com sessão mas sem unidade de exploração aberta neste dispositivo: escolher ou criar a unidade.
     const semUnidade = !portao && !APOIO && !DEMO && !CLAUDE && !ST.db && !!ls.get('sb_sess') && !(ls.get('sb_conf') || {}).exp && !!RENDER.unidades;
@@ -351,7 +357,7 @@
   };
 
   // ---------- formulário de atividade ----------
-  const OPS = { plano_fert: ['Plano de fertilização'], tanque: ['Preparação do tanque de fertirrega'], contador: ['Leitura de contador'], pulverizacao: ['Pulverização', 'Tratamento de inverno', 'Herbicida'], fertilizacao: ['Fertilização do solo', 'Fertirrega', 'Adubação foliar'], operacao: ['Poda', 'Monda', 'Limpezas', 'Manutenção de campo', 'Frezar', 'Triturar', 'Plantação', 'Enxertia', 'Ripar', 'Instalação de armadilhas'], colheita: ['Colheita'], rega: ['Rega'], observacao: ['Observação', 'Contagem de armadilhas', 'Estado fenológico'], analise: ['Análise de solo', 'Análise de água', 'Análise foliar', 'Resíduos em fruto'], biologico: ['Largada de auxiliares', 'Confusão sexual'] };
+  const OPS = { plano_fert: ['Plano de fertilização'], tanque: ['Preparação do tanque de fertirrega'], contador: ['Leitura de contador'], pulverizacao: ['Pulverização', 'Tratamento de inverno', 'Herbicida'], fertilizacao: ['Fertilização do solo', 'Fertirrega', 'Adubação foliar', 'Correção do solo (calagem)', 'Correção orgânica (estrume ou composto)'], operacao: ['Poda', 'Monda', 'Limpezas', 'Manutenção de campo', 'Frezar', 'Triturar', 'Plantação', 'Enxertia', 'Ripar', 'Instalação de armadilhas'], colheita: ['Colheita'], rega: ['Rega', 'Fertirrega', 'Rega antigeada', 'Rega de lavagem do solo'], observacao: ['Observação', 'Contagem de armadilhas', 'Estado fenológico'], analise: ['Análise de solo', 'Análise de água', 'Análise foliar', 'Resíduos em fruto'], biologico: ['Largada de auxiliares', 'Confusão sexual'] };
   const FENO = ['A – Repouso', 'B – Gomo inchado', 'C – Ponta verde', 'D – Botões visíveis', 'E – Botões separados', 'F – Início da floração', 'F2 – Plena floração', 'G – Queda das pétalas', 'H – Queda da última pétala', 'I – Vingamento', 'J – Crescimento do fruto', 'Maturação', 'Colheita', 'Pós-colheita', 'Queda da folha'];
   let edit = null;
   function abrirAtv(a) {
@@ -376,7 +382,7 @@
     if (T === 'pulverizacao') h += f('Volume de calda (L)', inp('calda', 'number', 'step="any" min="0"')) + f('Alvo (praga ou doença)', inp('alvo')) + f('Temperatura (°C)', inp('temp', 'number', 'step="any"')) + f('Vento (km/h)', inp('vento', 'number', 'step="any" min="0"')) + f('Humidade (%)', inp('hum', 'number', 'step="any" min="0" max="100"'));
     if (T === 'fertilizacao' && edit.regadr) h += f('Litros de solução aplicados (L)' + (edit.regadr.litros_pendentes ? ' *' : ''), inp('litros_sol', 'number', 'step="any" min="0"' + (edit.regadr.litros_pendentes ? ' required' : '')));
     if (T === 'colheita') h += f('Fruta', '<input name="fruta" list="frutas" value="' + esc(edit.fruta || '') + '" required><datalist id="frutas">' + [...new Set(L('atv').map((x) => x.fruta).concat(L('venda').map((x) => x.fruta)).filter(Boolean))].map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist>') + f('Quilos colhidos', inp('kg', 'number', 'step="any" min="0" required')) + f('Lote', inp('lote', 'text', 'placeholder="ex.: Pera (Rocha-2026)"')) + f('Embalagens', inp('embalagens')) + f('Brix (º)', inp('brix', 'number', 'step="any"')) + f('Desperdício (kg)', inp('desperdicio', 'number', 'step="any" min="0"'));
-    if (T === 'rega') h += f('Setor de rega', '<select name="setor"><option value=""></option>' + L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome))).map((x) => '<option value="' + esc(x.id) + '"' + (edit.setor === x.id ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select>') + f('Duração (h)', inp('horas_rega', 'number', 'step="any" min="0"')) + f('Volume de água (m³) – vazio: horas × caudal do setor', inp('m3', 'number', 'step="any" min="0"')) + f('Leitura do contador (m³)', inp('contador', 'number', 'step="any" min="0"'));
+    if (T === 'rega') h += f('Setor de rega', '<select name="setor"><option value=""></option>' + L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome))).map((x) => '<option value="' + esc(x.id) + '"' + (edit.setor === x.id ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select>') + f('Duração (horas:minutos)', (() => { const hh = N(edit.horas_rega); const t = hh ? String(Math.floor(hh)).padStart(2, '0') + ':' + String(Math.round((hh - Math.floor(hh)) * 60) % 60).padStart(2, '0') : ''; return '<input type="time" data-dur="horas_rega" value="' + t + '" aria-label="Duração da rega"><input type="hidden" data-num="1" name="horas_rega" value="' + esc(edit.horas_rega == null ? '' : edit.horas_rega) + '">'; })()) + f('Volume de água (m³) – vazio: horas × caudal do setor', inp('m3', 'number', 'step="any" min="0"')) + f('Leitura do contador (m³)', inp('contador', 'number', 'step="any" min="0"'));
     if (T === 'observacao') h += f('Estado fenológico', '<select name="estado"><option value=""></option>' + FENO.map((x) => '<option' + (edit.estado === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>') + f('Praga ou doença', inp('praga')) + f('Nível (0 a 3)', '<select name="nivel">' + ['', '0 – ausente', '1 – baixo', '2 – médio', '3 – alto (tratar)'].map((x) => '<option' + (edit.nivel === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>') + f('Capturas em armadilha', inp('capturas', 'number', 'min="0"'));
     if (T === 'analise') h += f('Tipo', '<select name="tipo_analise">' + ['Solo', 'Água', 'Foliar', 'Fruto'].map((x) => '<option' + (edit.tipo_analise === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>') + f('Laboratório', inp('lab')) + f('Resultados (pH, MO, N, P, K…)', '<textarea name="resultados">' + esc(edit.resultados || '') + '</textarea>', true);
     h += '<div class="full"><span class="mut" style="font-size:14px">Mão de obra</span><div class="lines" id="ltrab"></div><button type="button" class="b s" data-act="add-ln" data-l="trab" style="margin-top:6px">+ Adicionar novo</button></div>';
@@ -404,7 +410,7 @@
   }
   function lerForm() {
     const fm = $('#fatv'); const o = { ...edit };
-    fm.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value; });
+    fm.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' || e.dataset.num ? (e.value === '' ? '' : Number(e.value)) : e.value; });
     o.subs = [...fm.querySelectorAll('#subsel input:checked')].map((e) => e.value);
     ['prods', 'trab', 'maq'].forEach((k) => { const key = k === 'prods' ? 'p' : k === 'trab' ? 't' : 'm', qk = k === 'prods' ? 'q' : 'h'; o[k] = [...fm.querySelectorAll('.ln[data-k="' + k + '"]')].flatMap((r) => (r.classList.contains('lt') && window.AGDR && AGDR.lerTrab ? AGDR.lerTrab(r) : r.classList.contains('lp') && window.AGDR && AGDR.lerProd ? AGDR.lerProd(r) : { [key]: r.children[0].value, [qk]: Number(r.children[1].value) || 0 })).filter((x) => x[key]); });
     return o;
@@ -503,6 +509,8 @@
     const ctl = ([k, lbl, type, req]) => {
       const v = o[k] == null ? '' : o[k], r = req ? ' required' : '';
       if (Array.isArray(type)) return '<label>' + lbl + '<select name="' + k + '"><option value=""></option>' + type.map((x) => '<option' + (v === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>';
+      // lista predefinida da unidade com «criar novo» no fim ({ l: chave, o: valores base })
+      if (type && typeof type === 'object' && type.l) { const base = type.l === 'parc' ? [...new Set(L('parc').map((p) => p.nome).concat(L('sub').map((s) => s.parcela)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt')) : (window.AGDR && AGDR.listaValores ? AGDR.listaValores(type.l, type.o || []) : (type.o || [])); const xs = v && !base.includes(v) ? base.concat([v]) : base; return '<label' + (type.full ? ' class="full"' : '') + '>' + lbl + '<select name="' + k + '" data-lista="' + esc(type.l) + '"' + (type.txt ? ' data-lista-txt="' + esc(type.txt) + '"' : '') + r + '><option value=""></option>' + xs.map((x) => '<option' + (v === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '<option value="__novo__">' + esc(type.novo || '+ Criar novo…') + '</option></select></label>'; }
       if (window.AG && AG.ctlExtra && AG.ctlExtra[type]) return AG.ctlExtra[type](k, lbl, v, o);
       if (type === 'tit') return '<h3 class="full sec-t">' + esc(lbl) + '</h3>';
       if (type === 'textarea') return '<label class="full">' + lbl + '<textarea name="' + k + '">' + esc(v) + '</textarea></label>';
@@ -640,7 +648,7 @@
     if (act === 'meteo') { await pedirMeteo(b); return; }
     if (act === 'exemplo') { await carregarExemplo(); location.hash = '#painel'; render(); return; }
     if (act === 'demo-entrar') { try { sessionStorage.setItem('ag:demo', '1'); } catch (x) {} location.href = location.pathname + '?demo=1#painel'; return; }
-    if (act === 'demo-sair') { let s = null; try { sessionStorage.removeItem('ag:demo'); s = localStorage.getItem('ag:sb_sess'); } catch (x) {} location.href = s ? location.pathname + '#unidades' : location.pathname.replace(/[^/]*$/, '') + 'apresentacao.html'; return; }
+    if (act === 'demo-sair') { let s = null; try { sessionStorage.removeItem('ag:demo'); s = JSON.parse(localStorage.getItem('ag:sb_sess') || 'null'); } catch (x) {} location.href = s ? location.pathname + '#unidades' : location.pathname.replace(/[^/]*$/, '') + 'apresentacao.html'; return; }
     if (act === 'apagar-exemplo') { let n = 0; for (const c of COLS) for (const o of L(c)) if (o.fonte === 'Exemplo') { ST.data[c].delete(o.id); if (ST.db) { try { await ST.db.doc(c + '/' + o.id).delete(); } catch (e) {} } else { ST.tomb[c] = ST.tomb[c] || {}; ST.tomb[c][o.id] = new Date().toISOString(); } n++; } if (!ST.db) { ls.set('tomb', ST.tomb); guardarLocal(); autoSync(); } toast(n + ' registos de exemplo apagados.'); render(); return; }
     if (act === 'gh-sync') { await sincronizar(false); return; }
     if (act === 'importar') { await correrImport(); return; }

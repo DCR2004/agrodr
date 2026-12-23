@@ -368,7 +368,8 @@ try {
   await page.reload();
   await page.waitForSelector('#vtitle');
   await ir('#exploracao');
-  ok((await page.locator('td', { hasText: 'Pereiras B' }).count()) === 1, 'os dados ficam guardados depois de recarregar');
+  await page.waitForFunction(() => window.AG && AG.L('sub').length >= 4, null, { timeout: 15000 }).catch(() => {});
+  ok((await page.locator('td', { hasText: 'Pereiras B' }).count()) === 0 && (await page.evaluate(() => AG.L('sub').some((s) => s.id === 'ex-s1' && s.cultura === 'Pereira'))), 'na demonstração, atualizar a página apaga as alterações e repõe a unidade de demonstração (culturas com o nome da planta)');
 
   // ---------- catálogos ----------
   await ir('#catalogos');
@@ -671,7 +672,8 @@ try {
   await page.evaluate(() => AG.ACTS.new({ dataset: { col: 'sub' } })); await page.waitForTimeout(800);
   const sf = page.locator('#fgen');
   ok((await sf.locator('[name="cultura_sifito"]').count()) === 0 && (await sf.locator('[name="protecao"]').inputValue()) === 'Ar livre' && (await sf.locator('[name="sistema"]').inputValue()) === 'Tradicional', 'a subparcela nova tem um só campo «Cultura» e vem com ar livre e sistema tradicional');
-  await sf.locator('[name="nome"]').fill('Pereiras de teste'); await sf.locator('[name="parcela"]').fill('Parcela teste'); await sf.locator('[name="area_ha"]').fill('0.5');
+  await sf.locator('[name="nome"]').fill('Pereiras de teste'); await sf.locator('[name="parcela"]').selectOption('__novo__'); await sf.locator('.ln-box input').fill('Parcela teste'); await sf.locator('.ln-box [data-ln="ok"]').click(); await page.waitForTimeout(300);
+  ok((await sf.locator('[name="parcela"]').inputValue()) === 'Parcela teste' && (await page.evaluate(() => AG.L('parc').some((p) => p.nome === 'Parcela teste'))), '«criar nova parcela» na lista da subparcela cria a parcela e escolhe-a'); await sf.locator('[name="area_ha"]').fill('0.5');
   await sf.locator('[name="cultura"]').fill('Pereira'); await sf.locator('[name="cultura"]').dispatchEvent('change'); await page.waitForTimeout(200);
   const nVar = await page.evaluate(() => document.querySelectorAll('#dl-var option').length);
   await sf.locator('.var-q').fill('Rocha'); await sf.locator('.var-q').press('Enter'); await page.waitForTimeout(200);

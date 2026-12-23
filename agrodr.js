@@ -118,9 +118,12 @@
     },
     async adicionar(file, col, rid, sec) { return this.guardar({ nome: file.name, mime: file.type, col: col || '', rid: rid || '', sec: sec || '', data: hoje(), origem: 'Carregado' }, file); },
     async abrir(id, baixar) { const a = ST.data.anexo.get(id); if (!a) return; try { const b = await this.blob(a); if (baixar) { await AG.descarregar(a.nome || 'anexo', b); return; } const u = URL.createObjectURL(b); window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 60000); } catch (e) { toast('Não foi possível abrir o anexo: ' + e.message); } },
+    // registo ainda por guardar: os ficheiros escolhidos ficam à espera e juntam-se quando o registo for gravado
+    pend: null,
+    pendHtml(col) { const fs = (this.pend && this.pend.files) || []; return '<div class="anx" style="margin:6px 0">' + (fs.length ? fs.map((f, i) => '<span class="anx-p"><span class="fi">' + I('ficheiros', 30) + '</span>' + esc(f.name) + ' <button type="button" class="b s" data-act="anx-pend-x" data-i="' + i + '" aria-label="Retirar ' + esc(f.name) + '">×</button></span>').join('') : '<span class="mut" style="font-size:13px">Sem anexos. Os ficheiros que escolher juntam-se ao registo quando o guardar.</span>') + '</div><input type="file" multiple data-anexo="' + esc(col || '') + '" data-rid="" data-pend="1" style="border:0">'; },
     lista(col, rid) {
       const xs = rid ? this.de(col, rid) : [];
-      return '<div class="full"><span class="mut" style="font-size:13px">' + I('ficheiros', 16) + ' Anexos</span>' + (rid ? '<div class="anx" style="margin:6px 0">' + (xs.length ? xs.map((a) => '<a href="#" data-act="anx-abrir" data-id="' + esc(a.id) + '">' + (/^image\//.test(a.mime || '') && a.url_ext ? '<img src="' + esc(a.url_ext) + '" alt="" loading="lazy">' : '<span class="fi">' + I('ficheiros', 30) + '</span>') + esc(a.nome || 'anexo') + '</a>').join('') : '<span class="mut" style="font-size:13px">Sem anexos.</span>') + '</div><input type="file" multiple data-anexo="' + esc(col) + '" data-rid="' + esc(rid) + '" style="border:0">' : '<div class="mut" style="font-size:13px">Guarde o registo para lhe juntar anexos.</div>') + '</div>';
+      return '<div class="full"><span class="mut" style="font-size:13px">' + I('ficheiros', 16) + ' Anexos</span>' + (rid ? '<div class="anx" style="margin:6px 0">' + (xs.length ? xs.map((a) => '<a href="#" data-act="anx-abrir" data-id="' + esc(a.id) + '">' + (/^image\//.test(a.mime || '') && a.url_ext ? '<img src="' + esc(a.url_ext) + '" alt="" loading="lazy">' : '<span class="fi">' + I('ficheiros', 30) + '</span>') + esc(a.nome || 'anexo') + '</a>').join('') : '<span class="mut" style="font-size:13px">Sem anexos.</span>') + '</div><input type="file" multiple data-anexo="' + esc(col) + '" data-rid="' + esc(rid) + '" style="border:0">' : (ANX.pend = { col: col || '', files: [] }, ANX.pendHtml(col))) + '</div>';
     },
     async copiarExternos(prog) {
       const xs = L('anexo').filter((a) => a.url_ext && !a.idb); let n = 0, f = 0;
@@ -129,6 +132,8 @@
     },
     async enviarPendentes() { const k = AG.bdCli && AG.bdCli(); if (!k || !k.sessao) return 0; let n = 0; for (const a of L('anexo').filter((x) => x.idb && !x.sb)) { try { const b = await AG.IDB.get(a.idb, 'ficheiros'); if (b) { await this.guardar(a, b); n++; } } catch (e) {} } return n; },
   });
+  AG.ACTS['anx-pend-x'] = (b) => { if (!ANX.pend) return; ANX.pend.files.splice(+b.dataset.i, 1); const bx = b.closest('.full'); if (bx) { const cab = bx.querySelector('.mut'); bx.innerHTML = (cab ? cab.outerHTML : '') + ANX.pendHtml(ANX.pend.col); } };
+  AG.HOOK.gravou.push((col, id) => { const p = ANX.pend; if (!p || !p.files.length || col === 'anexo' || (p.col && p.col !== col)) return; ANX.pend = null; (async () => { for (const f of p.files) await ANX.adicionar(f, col, id, ''); toast(p.files.length + (p.files.length === 1 ? ' anexo junto' : ' anexos juntos') + ' ao registo.'); })(); });
   AG.ACTS['anx-abrir'] = (b, ev) => { ev.preventDefault(); ANX.abrir(b.dataset.id); };
   AG.ACTS['anx-baixar'] = (b) => ANX.abrir(b.dataset.id, true);
   AG.ACTS['anx-apagar'] = async (b) => { const a = ST.data.anexo.get(b.dataset.id); if (!a) return; if (a.idb) await AG.IDB.del(a.idb, 'ficheiros'); const k = AG.bdCli && AG.bdCli(); if (a.sb && k && k.sessao) { try { await k.apagarFicheiro(a.sb); } catch (e) {} } await apagar('anexo', a.id); };
@@ -136,6 +141,7 @@
   AG.ON.change.push(async (e) => {
     if (!(e.matches && e.matches('input[type=file][data-anexo]'))) return false;
     const files = [...e.files]; if (!files.length) return true;
+    if (e.dataset.pend && ANX.pend) { ANX.pend.files.push(...files); const bx = e.closest('.full'); if (bx) { const cab = bx.querySelector('.mut'); bx.innerHTML = (cab ? cab.outerHTML : '') + ANX.pendHtml(ANX.pend.col); } return true; }
     for (const f of files) await ANX.adicionar(f, e.dataset.anexo, e.dataset.rid, e.dataset.sec || '');
     toast(files.length + ' anexo(s) guardado(s).');
     const box = e.closest('.full'); if (box) box.outerHTML = ANX.lista(e.dataset.anexo, e.dataset.rid);

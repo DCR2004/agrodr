@@ -117,7 +117,7 @@ test('filtro por parcela, cultura e escolha de secções', () => {
   const ids = C.subsDaEscolha(S, { parcela: [p0] });
   assert.deepEqual(ids, S.sub.filter((s) => s.parcela === p0).map((s) => s.id));
   assert.equal(C.subsDaEscolha(S, {}), null);
-  const rp = R.gerar('caderno', S, cfg, y, hoje, { loc: { cultura: ['Uva'] } });
+  const rp = R.gerar('caderno', S, cfg, y, hoje, { loc: { cultura: ['Videira'] } });
   rp.secoes.filter((s) => s.cols).forEach((s) => s.rows.forEach((r) => assert.ok(!String(r[1]).includes('Pomar'), 'só a vinha')));
   const full = R.gerar('custos', S, cfg, y, hoje);
   const menos = R.gerar('custos', S, cfg, y, hoje, { semSecoes: [full.secoes[0].titulo], semKpis: true });

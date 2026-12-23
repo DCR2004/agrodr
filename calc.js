@@ -166,12 +166,22 @@ C.rentab = (S, y0, cfg) => {
   return { rows, culturas, geral, geralTot, modo, receitaVendas: R.total, outrasTotal, outrasGeral, receitaTotal, semColheita: R.semColheita, despesaTotal, resultado, area, res_ha: area > 0 ? resultado / area : 0, margem: receitaTotal > 0 ? resultado / receitaTotal : 0, parts: R.parts,
     prev_rec: rows.reduce((t, r) => t + r.prev_rec, 0), prev_kg: rows.reduce((t, r) => t + r.prev_kg, 0) };
 };
-C.KC = { 'Ameixa': 0.9, 'Pera Rocha': 0.95, 'Pera Vitória': 0.95, 'Pera': 0.95, 'Pêra Rocha': 0.95, 'Pêra Vitória': 0.95, 'Pêra': 0.95, 'Uva': 0.6, 'Viveiros': 0.8 };
+C.KC = { 'Pereira': 0.95, 'Pereira-nashi': 0.95, 'Macieira': 0.95, 'Ameixeira': 0.9, 'Pessegueiro': 0.9, 'Cerejeira': 0.9, 'Videira': 0.6, 'Viveiro': 0.8, 'Ameixa': 0.9, 'Pera Rocha': 0.95, 'Pera Vitória': 0.95, 'Pera': 0.95, 'Pêra Rocha': 0.95, 'Pêra Vitória': 0.95, 'Pêra': 0.95, 'Uva': 0.6, 'Viveiros': 0.8 };
+// nomes de fruto (ou antigos) → nome da planta, como no catálogo SIFITO da DGAV
+C.PLANTA = [[/^(p[eê]ra|pereira)(?=\s|$)/i, 'Pereira'], [/^(ameixa|ameixeira|ameixoeira)(?=\s|$)/i, 'Ameixeira'], [/^(uva|vinha|videira)(?=\s|$)/i, 'Videira'], [/^(ma[cç][aã]|macieira)(?=\s|$)/i, 'Macieira'], [/^(cereja|cerejeira)(?=\s|$)/i, 'Cerejeira'],
+  [/^(p[eê]ssego|nectarina|pessegueiro)(?=\s|$)/i, 'Pessegueiro'], [/^(damasco|alperce|damasqueiro)(?=\s|$)/i, 'Damasqueiro'], [/^(azeitona|olival|oliveira)(?=\s|$)/i, 'Oliveira'], [/^(am[eê]ndoa|amendoeira)(?=\s|$)/i, 'Amendoeira'], [/^(laranja|laranjeira)(?=\s|$)/i, 'Laranjeira'],
+  [/^(lim[aã]o|limoeiro)(?=\s|$)/i, 'Limoeiro'], [/^(kiwi|actin[ií]dia)(?=\s|$)/i, 'Actinidia (=kiwi)'], [/^(figo|figueira)(?=\s|$)/i, 'Figueira'], [/^(morango|morangueiro)(?=\s|$)/i, 'Morangueiro'], [/^(castanha|castanheiro)(?=\s|$)/i, 'Castanheiro'], [/^(noz|nogueira)(?=\s|$)/i, 'Nogueira'], [/^(marmelo|marmeleiro)(?=\s|$)/i, 'Marmeleiro'], [/^viveiros?(?=\s|$)/i, 'Viveiro']];
+C.culturaPlanta = (txt) => {
+  const t = String(txt || '').trim(); if (!t) return { cultura: '', variedade: '' };
+  for (const [re, p] of C.PLANTA) { const m = t.match(re); if (m) { const r0 = t.slice(m[0].length); if (m[0].toLowerCase() === p.toLowerCase() && /^\s*[(;=]/.test(r0)) return { cultura: t, variedade: '' }; const resto = r0.replace(/^[\s\-–(]+|[)\s]+$/g, ''); return { cultura: p, variedade: resto }; } }
+  return { cultura: t, variedade: '' };
+};
+C.kcDe = (cultura) => { const c = String(cultura || ''); if (C.KC[c]) return C.KC[c]; const p = C.culturaPlanta(c).cultura; return C.KC[p] || 0.8; };
 C.rega = (S, meteo, hoje) => {
   const dias = (meteo && Array.isArray(meteo.dias) ? meteo.dias : []).filter((d) => d.data >= hoje);
   const et0 = dias.reduce((t, d) => t + C.N(d.et0), 0), chuva = dias.reduce((t, d) => t + C.N(d.chuva_mm), 0);
   return (S.sub || []).filter((s) => C.N(s.area_ha) > 0).map((s) => {
-    const kc = C.N(s.kc) || C.KC[s.cultura] || 0.8;
+    const kc = C.N(s.kc) || C.kcDe(s.cultura);
     const mm = Math.max(0, et0 * kc - 0.8 * chuva);
     return { id: s.id, nome: s.nome, cultura: s.cultura || '', kc, et0, chuva, mm, m3: mm * C.N(s.area_ha) * 10 };
   });
@@ -181,9 +191,9 @@ C.exemplo = (hoje) => {
   const d = (m, dd, off) => (off ? y + 1 : y) + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
   const F = 'Exemplo';
   const sub = [
-    { id: 'ex-s1', nome: 'Pomar Norte', parcela: 'Quinta', cultura: 'Pera Rocha', variedade: 'Rocha', grupo: 'Pomar', area_ha: 1.2, plantas: 3000, prev_kg_ha: 40000, prev_preco: 0.42, fonte: F },
-    { id: 'ex-s2', nome: 'Pomar Sul', parcela: 'Quinta', cultura: 'Ameixa', variedade: 'Black Diamond', grupo: 'Pomar', area_ha: 0.8, plantas: 800, prev_kg_ha: 25000, prev_preco: 0.5, fonte: F },
-    { id: 'ex-s3', nome: 'Vinha Velha', parcela: 'Encosta', cultura: 'Uva', variedade: 'Castelão', area_ha: 1, plantas: 2200, prev_kg_ha: 8000, prev_preco: 0.35, fonte: F },
+    { id: 'ex-s1', nome: 'Pomar Norte', parcela: 'Quinta', cultura: 'Pereira', variedade: 'Rocha', grupo: 'Pomar', area_ha: 1.2, plantas: 3000, prev_kg_ha: 40000, prev_preco: 0.42, fonte: F },
+    { id: 'ex-s2', nome: 'Pomar Sul', parcela: 'Quinta', cultura: 'Ameixeira', variedade: 'Black Diamond', grupo: 'Pomar', area_ha: 0.8, plantas: 800, prev_kg_ha: 25000, prev_preco: 0.5, fonte: F },
+    { id: 'ex-s3', nome: 'Vinha Velha', parcela: 'Encosta', cultura: 'Videira', variedade: 'Castelão', area_ha: 1, plantas: 2200, prev_kg_ha: 8000, prev_preco: 0.35, fonte: F },
     { id: 'ex-s4', nome: 'Viveiro', parcela: 'Quinta', cultura: 'Viveiros', area_ha: 0.1, plantas: 500, fonte: F },
   ];
   const prod = [
@@ -290,9 +300,11 @@ C.janelas = (meteo, cfg) => (meteo && Array.isArray(meteo.dias) ? meteo.dias : [
   return { ...d, ok: !motivos.length, motivos, gd: Math.max(0, (C.N(d.tmax) + C.N(d.tmin)) / 2 - 10) };
 });
 C.fromRelatorio = (W) => {
-  const cult = (s) => { const n = s.nome || '', c = s.cultura || ''; if (/viveiro/i.test(n)) return 'Viveiros'; if (/^Ameixeira/.test(c)) return 'Ameixa'; if (/^Pereira Rocha/.test(c)) return 'Pera Rocha'; if (/^Pereira Vit/.test(c)) return 'Pera Vitória'; if (/^Pereira/.test(c)) return 'Pera'; if (/^(Vinha|Videira)/.test(c)) return 'Uva'; return c.split(' ')[0] || 'Outra'; };
+  // cultura com o nome da planta (como no catálogo SIFITO: Pereira, Ameixeira, Videira…); o resto do nome é a variedade
+  const cult = (s) => { const n = s.nome || '', c = C.culturaPlanta(s.cultura || ''); if (/viveiro/i.test(n)) return 'Viveiro'; return c.cultura || 'Outra'; };
+  const varDe = (s) => C.culturaPlanta(s.cultura || '').variedade || '';
   const grupoDe = {}; (W.grupos || []).forEach((g) => (g.membros || []).forEach((m) => { grupoDe[m] = g.nome; }));
-  const sub = (W.subparcelas || []).map((s) => ({ id: 'wc-sub-' + s.id, nome: s.nome, parcela: s.parcela, cultura: cult(s), variedade: s.cultura, area_ha: s.area_ha, plantas: s.plantas || 0, grupo: grupoDe[s.nome] || '', fonte: 'Importação' }));
+  const sub = (W.subparcelas || []).map((s) => ({ id: 'wc-sub-' + s.id, nome: s.nome, parcela: s.parcela, cultura: cult(s), variedade: varDe(s), area_ha: s.area_ha, plantas: s.plantas || 0, grupo: grupoDe[s.nome] || '', fonte: 'Importação' }));
   const porNome = {}; sub.forEach((s) => { porNome[s.nome] = s.id; });
   const membros = {}; (W.grupos || []).forEach((g) => { membros[g.nome] = (g.membros || []).map((m) => porNome[m]).filter(Boolean); });
   const ini = W.start || '';

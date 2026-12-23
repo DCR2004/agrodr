@@ -351,6 +351,26 @@
     const resp = fm.querySelector('input[name="responsavel"]');
     if (resp && !resp.getAttribute('list')) { const nomes = [...new Set(L('trab').map((t) => t.nome).concat(L('atv').map((x) => x.responsavel)).filter(Boolean))].sort(); resp.setAttribute('list', 'dl-resp'); resp.insertAdjacentHTML('afterend', '<datalist id="dl-resp">' + nomes.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>'); if (!resp.value && !a.id) { const p0 = AGDR.contaPerfil && AGDR.contaPerfil(); if (p0 && p0.nome) resp.value = [p0.nome, p0.apelido].filter(Boolean).join(' '); } }
     const at = fm.querySelector('input[name="area_trab"]'); if (at && !at.placeholder) at.placeholder = 'área das subparcelas';
+    // área trabalhada: começa com a área das subparcelas escolhidas; em ha ou em % (10, 50, 100 %) dessa área
+    if (at && !at.dataset.pct) {
+      at.dataset.pct = '1';
+      const baseA = () => { const ix = C.index(AG.S()); return C.areaSubs([...fm.querySelectorAll('#subsel input:checked')].map((e) => e.value), ix); };
+      const r4 = (x) => Math.round(x * 10000) / 10000;
+      at.insertAdjacentHTML('afterend', '<span class="at-pct"><span class="seg"><button type="button" data-un="ha" class="on">ha</button><button type="button" data-un="%">%</button></span><input type="number" class="at-p" min="0" max="100" step="any" aria-label="Percentagem da área das subparcelas" hidden><button type="button" class="chip" data-p="10">10 %</button><button type="button" class="chip" data-p="50">50 %</button><button type="button" class="chip" data-p="100">100 %</button></span>');
+      const box = at.nextElementSibling, ip = box.querySelector('.at-p');
+      let manual = !!(a.id && N(a.area_trab));
+      const mostrar = () => {}; // o texto «x % de y ha» já aparece por baixo (lp-pct)
+      const porPct = (p) => { const b = baseA(); at.value = b ? r4(b * p / 100) : ''; ip.value = p; manual = p !== 100; at.dispatchEvent(new Event('input', { bubbles: true })); mostrar(); };
+      box.addEventListener('click', (e) => {
+        const u = e.target.closest('[data-un]'); if (u) { box.querySelectorAll('[data-un]').forEach((x) => x.classList.toggle('on', x === u)); const pct = u.dataset.un === '%'; ip.hidden = !pct; at.hidden = pct; if (pct) { const b = baseA(); ip.value = b && N(at.value) ? Math.round(N(at.value) / b * 1000) / 10 : 100; ip.focus(); } return; }
+        const c = e.target.closest('[data-p]'); if (c) porPct(N(c.dataset.p));
+      });
+      ip.addEventListener('input', () => { if (ip.value !== '') porPct(N(ip.value)); });
+      at.addEventListener('input', (e) => { if (e.isTrusted) manual = true; mostrar(); });
+      fm.addEventListener('change', (e) => { if (e.target.closest && e.target.closest('#subsel') && !manual) { const b = baseA(); at.value = b ? r4(b) : ''; at.dispatchEvent(new Event('input', { bubbles: true })); } if (e.target.closest && e.target.closest('#subsel')) mostrar(); });
+      if (!a.id && !N(at.value)) { const b = baseA(); if (b) at.value = r4(b); }
+      mostrar();
+    }
     const tit = $('#dlgt'); if (tit && !/^Registo/.test(tit.textContent)) tit.textContent = 'Registo - ' + (C.TIPOS[T] || tit.textContent) + (a.id ? ' (editar)' : '');
     if (T === 'contador') montarContador(fm, paineis.registo, a);
     fm.querySelectorAll('.le').forEach((le) => guardarLE(le));

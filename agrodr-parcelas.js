@@ -18,6 +18,8 @@
   const SISTEMA = ['Tradicional', 'Intensivo', 'Superintensivo'];
   const CULTIVO = ['Permanente', 'Rotação', 'Consociação', 'Sucessão', 'Escalonamento', 'Culturas intercalares'];
   const CONDUCAO = ['Eixo', 'Palmeta', 'Sebe', 'Vaso', 'Outro'];
+  // porta-enxertos mais usados em Portugal (pomóideas, prunóideas e vinha); a unidade junta os seus com «criar novo»
+  const PORTA = ['Franco (pé franco)', 'Marmeleiro BA29', 'Marmeleiro EM-A (MA)', 'Marmeleiro Adams', 'Marmeleiro Sydo', 'OHxF 87', 'Farold 40', 'M9', 'M26', 'MM106', 'MM111', 'GF 677', 'Mirabolano 29C', 'Garnem', 'Colt', 'Gisela 5', 'Gisela 6', 'SO4', '1103 Paulsen', '110 Richter', '99 Richter', '140 Ruggeri', '161-49 Couderc', '196-17 Castel'];
   const COBERTURA = ['Solo desprotegido', 'Enrelvamento espontâneo', 'Enrelvamento semeado', 'Enrelvamento natural', 'Mulching inorgânico (plástico)', 'Mulching orgânico (palha)', 'Enrelvamento e mulching'];
   const MODO = ['Convencional', 'Produção integrada', 'Proteção integrada', 'Agricultura biológica', 'Agricultura biológica (em conversão)'];
 
@@ -56,7 +58,7 @@
   AG.SCH.parc.f = [
     ['', 'Parcela', 'tit'],
     ['nome', 'Nome da parcela', 'text', 1], ['parcelario', 'N.º de parcelário (IFAP)'],
-    ['area_ha', 'Área (ha)', 'number', 1], ['tipo_solo', 'Tipo de solo', SOLOS],
+    ['area_ha', 'Área (ha)', 'number', 1], ['tipo_solo', 'Tipo de solo', { l: 'tipo_solo', o: SOLOS, novo: '+ Criar novo tipo de solo…' }],
     ['codigo', 'Código interno'], ['cor', 'Cor', 'color'],
     ['visivel', 'Visível', SN], ['arquivado', 'Arquivada', NS],
     ['freguesia', 'Freguesia'], ['concelho', 'Concelho'],
@@ -68,24 +70,24 @@
   ];
   AG.SCH.sub.f = [
     ['', 'Geral', 'tit'],
-    ['nome', 'Nome da subparcela', 'text', 1], ['parcela', 'Parcela associada', 'list:dl-parcelas', 1], ['area_ha', 'Área plantada (ha)', 'number', 1],
+    ['nome', 'Nome da subparcela', 'text', 1], ['parcela', 'Parcela associada', { l: 'parc', novo: '+ Criar nova parcela…' }, 1], ['area_ha', 'Área plantada (ha)', 'number', 1],
     ['data_plant', 'Data de plantação / sementeira', 'date'], ['data_remocao', 'Data de remoção da subparcela', 'date'], ['ocupacao', 'N.º de ocupação do solo'],
     ['', 'Cultura', 'tit'],
     ['cultura', 'Cultura', 'list:dl-culturas', 1], ['variedade', 'Variedades', 'variedades'],
-    ['porta_enxerto', 'Porta-enxerto'], ['data_enxertia', 'Data de enxertia', 'date'], ['lote', 'Lote'], ['dias_colheita', 'Dias até à colheita', 'number'],
+    ['porta_enxerto', 'Porta-enxerto', { l: 'porta_enxerto', o: PORTA, novo: '+ Criar novo porta-enxerto…' }], ['data_enxertia', 'Data de enxertia', 'date'], ['lote', 'Lote', { l: 'lote', novo: '+ Criar novo lote…' }], ['dias_colheita', 'Dias até à colheita', 'number'],
     ['', 'Plantação e compasso', 'tit'],
     ['dist_linha', 'Distância entre plantas na linha (m)', 'number'], ['entrelinha', 'Espaçamento da entrelinha (m)', 'number'], ['larg_planta', 'Largura da planta na linha (m)', 'number'],
-    ['plantas', 'N.º de plantas', 'number'], ['plantas_un', 'Contagem das plantas', ['Total', 'Plantas/ha']], ['conducao', 'Sistema de condução', CONDUCAO],
+    ['plantas', 'N.º de plantas', 'number'], ['plantas_un', 'Contagem das plantas', ['Total', 'Plantas/ha']], ['conducao', 'Sistema de condução', { l: 'conducao', o: CONDUCAO, novo: '+ Criar novo sistema…' }],
     ['n_linhas', 'N.º de linhas', 'number'], ['comp_linha', 'Comprimento médio da linha (m)', 'number'], ['prof_cm', 'Profundidade de plantação / sementeira (cm)', 'number'],
     ['', 'Solo, rega e proteção', 'tit'],
-    ['tipo_solo', 'Tipo de solo', SOLOS], ['cobertura', 'Cobertura do solo', COBERTURA], ['setor', 'Setor de rega', 'ref:setor'],
+    ['tipo_solo', 'Tipo de solo', { l: 'tipo_solo', o: SOLOS, novo: '+ Criar novo tipo de solo…' }], ['cobertura', 'Cobertura do solo', { l: 'cobertura', o: COBERTURA, novo: '+ Criar nova cobertura…' }], ['setor', 'Setor de rega', 'ref:setor'],
     ['protecao', 'Tipo de proteção', PROTECAO], ['sistema', 'Tipo de sistema agrícola', SISTEMA], ['cultivo', 'Sistema de cultivo', CULTIVO],
     ['modo_producao', 'Modo de produção', MODO], ['kc', 'Coeficiente cultural Kc (rega)', 'number'],
     ['', 'Produção', 'tit'],
     ['prev_kg_ha', 'Produção esperada (kg/ha)', 'number'], ['prev_preco', 'Preço previsto (€/kg)', 'number'],
     ['', 'Outros', 'tit'],
     ['parcelario', 'N.º de parcelário (IFAP)'], ['codigo', 'Código interno'], ['cor', 'Cor', 'color'],
-    ['viveiro', 'Viveiro', NS], ['arquivado', 'Arquivada', NS], ['notas', 'Notas', 'textarea'],
+    ['viveiro', 'É um viveiro', NS], ['viveiro_origem', 'Plantas vindas do viveiro', 'viveiros'], ['arquivado', 'Arquivada', NS], ['notas', 'Notas', 'textarea'],
   ];
   if (AG.SCH.zona) AG.SCH.zona.f = [['nome', 'Nome', 'text', 1], ['codigo', 'Código interno'], ['subs', 'Subparcelas associadas', 'subs'], ['visivel', 'Visível', SN], ['cor', 'Cor', 'color'], ['notas', 'Notas', 'textarea']];
 
@@ -127,7 +129,7 @@
     const sug = variedadesDe(cultura).filter((v) => !sel.includes(v));
     box.querySelector('.var-chips').innerHTML = sel.map((v, i) => '<span class="var-c">' + esc(v) + '<button type="button" data-var-rm="' + i + '" aria-label="Retirar ' + esc(v) + '">×</button></span>').join('') || '<span class="mut" style="font-size:13px">Nenhuma variedade escolhida.</span>';
     const dl = box.querySelector('datalist'); dl.innerHTML = sug.map((v) => '<option value="' + esc(v) + '">').join('');
-    const q = box.querySelector('.var-q'); q.placeholder = cultura ? (sug.length ? 'Escreva ou escolha (' + sug.length + ' variedades de ' + cultura + ')' : 'Escreva a variedade') : 'Escolha primeiro a cultura';
+    const q = box.querySelector('.var-q'); q.placeholder = cultura ? (sug.length ? 'Escolha (' + sug.length + ' variedades de ' + cultura + ') ou escreva uma nova e carregue em Enter' : 'Escreva a variedade nova e carregue em Enter') : 'Escolha primeiro a cultura';
   }
   document.addEventListener('click', (e) => {
     const b = e.target.closest && e.target.closest('[data-var-rm]'); if (!b) return;
@@ -145,7 +147,9 @@
 
   // o tipo «variedades» do formulário genérico: caixa própria (o valor continua em «variedade», separado por vírgulas)
   AG.ctlExtra = AG.ctlExtra || {};
-  AG.ctlExtra.variedades = (k, lbl, v) => '<div class="full var-box"><span class="lbl2">' + esc(lbl) + '</span><div class="var-chips"></div><input class="var-q" list="dl-var" autocomplete="off" aria-label="Juntar variedade"><datalist id="dl-var"></datalist><input type="hidden" name="' + esc(k) + '" value="' + esc(v || '') + '"></div>';
+  // viveiro de onde vieram as plantas: subparcelas da unidade marcadas como viveiro (atuais ou já removidas)
+  AG.ctlExtra.viveiros = (k, lbl, v, o) => { const xs = L('sub').filter((s) => s.viveiro === 'Sim' && s.id !== o.id).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt')); return '<label>' + esc(lbl) + '<select name="' + esc(k) + '"><option value="">' + (xs.length ? '' : 'Sem viveiros na unidade') + '</option>' + xs.map((s) => '<option value="' + esc(s.id) + '"' + (v === s.id ? ' selected' : '') + '>' + esc(s.nome) + (s.data_remocao || s.arquivado === 'Sim' ? ' (removido)' : '') + '</option>').join('') + '</select></label>'; };
+  AG.ctlExtra.variedades = (k, lbl, v) => '<div class="full var-box"><span class="lbl2">' + esc(lbl) + '</span><div class="var-chips"></div><input class="var-q" list="dl-var" autocomplete="off" aria-label="Juntar variedade"><datalist id="dl-var"></datalist><input type="hidden" name="' + esc(k) + '" value="' + esc(v || '') + '"><span class="mut" style="font-size:12px">Lista do Registo Nacional de Variedades de Fruteiras (DGAV) e as variedades já usadas na unidade. Outras variedades registadas na União Europeia: <a href="https://ec.europa.eu/food/plant-variety-portal/" target="_blank" rel="noopener">Portal Europeu de Variedades Vegetais</a>.</span></div>';
   new MutationObserver(() => {
     const fm = document.getElementById('fgen'); if (!fm || fm.dataset.parcF) return;
     if (fm.querySelector('[name="cultura"]') || fm.querySelector('[name="tipo_solo"]')) montar(fm);

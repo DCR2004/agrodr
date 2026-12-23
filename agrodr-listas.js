@@ -17,7 +17,7 @@
     const lbl = sel.closest('label') || sel;
     let box = lbl.nextElementSibling && lbl.nextElementSibling.classList.contains('ln-box') ? lbl.nextElementSibling : null;
     if (box) { box.querySelector('input').focus(); return; }
-    const txt = sel.dataset.listaTxt || (sel.dataset.lista === 'oper' ? 'Nome da nova operação' : 'Novo valor');
+    const txt = sel.dataset.listaTxt || (sel.dataset.lista === 'oper' ? 'Nome da nova operação' : sel.dataset.lista === 'parc' ? 'Nome da nova parcela (complete-a depois em Parcelas)' : 'Novo valor');
     lbl.insertAdjacentHTML('afterend', '<div class="ln-box' + (lbl.classList.contains('full') ? ' full' : '') + '"><input type="text" maxlength="80" placeholder="' + esc(txt) + '" aria-label="' + esc(txt) + '"><button type="button" class="b p s" data-ln="ok">Adicionar</button><button type="button" class="b s" data-ln="x">Cancelar</button></div>');
     box = lbl.nextElementSibling; box._sel = sel;
     const i = box.querySelector('input'); i.focus();
@@ -42,6 +42,7 @@
       const k = sel.dataset.lista;
       let ok;
       if (k === 'oper') ok = await AG.gravar('oper', { nome: v, tipo: sel.dataset.operTipo || 'Operação geral', visivel: 'Sim' });
+      else if (k === 'parc') ok = await AG.gravar('parc', { nome: v, visivel: 'Sim', arquivado: 'Não', cor: '#f5b400' });
       else { const l = listas(); ok = await AG.gravar('cfg', { ...l, id: 'listas', [k]: [...new Set((l[k] || []).concat(v))] }); }
       if (ok === null) return;
       const nv = sel.querySelector('option[value="__novo__"]');
@@ -56,6 +57,9 @@
   });
   // não deixa gravar com «criar novo» escolhido sem o valor escrito
   document.addEventListener('submit', (e) => { const s = e.target.querySelector && e.target.querySelector('select[data-lista]'); const ss = e.target.querySelectorAll ? [...e.target.querySelectorAll('select[data-lista]')].filter((x) => x.value === '__novo__') : []; if (s && ss.length) { e.preventDefault(); e.stopImmediatePropagation(); caixa(ss[0]); AG.toast('Escreva o novo valor e carregue em «Adicionar».'); } }, true);
+  // duração em horas:minutos (seletor de hora) guardada em horas decimais no campo escondido
+  const durSync = (e) => { const t = e.target; if (!t.dataset || !t.dataset.dur) return; const h = t.form && t.form.querySelector('[name="' + t.dataset.dur + '"]'); if (!h) return; const m = String(t.value || '').match(/^(\d{1,2}):(\d{2})$/); h.value = m ? Math.round((+m[1] + +m[2] / 60) * 10000) / 10000 : ''; h.dispatchEvent(new Event('input', { bubbles: true })); };
+  document.addEventListener('change', durSync); document.addEventListener('input', durSync);
   const css = '.ln-box{grid-column:1/-1;max-width:520px;display:flex;gap:6px;align-items:center;margin:-4px 0 6px}.ln-box input{flex:1;min-width:0}';
   document.head.insertAdjacentHTML('beforeend', '<style>' + css + '</style>');
 })();
