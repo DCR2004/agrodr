@@ -65,9 +65,9 @@
     const potMax = Math.max(...ang.map((a) => a.pot));
     const cand = ang.filter((a, i) => { const ant = ang[(i + ang.length - 1) % ang.length], seg = ang[(i + 1) % ang.length]; return a.pot >= ant.pot && a.pot >= seg.pot && a.pot >= potMax * 0.4 && a.rel >= 4; });
     let melhor = cand.length ? cand.reduce((x, a) => (a.p > x.p * 1.08 || (a.p > x.p * 0.92 && a.pot > x.pot) ? a : x)) : ang.reduce((x, a) => (a.pot > x.pot ? a : x));
-    const g0 = melhor.g;
+    const g0 = melhor.g, p0 = melhor.p;
     for (let g = g0 - 2; g <= g0 + 2; g += 0.25) {
-      const t = (g * Math.PI) / 180, pf = perfil(t, 0.5), e = espetro(pf.prof, 0.5, Math.max(melhor.p * 0.8, pMin), Math.min(melhor.p * 1.2, pMax), 0.02 / res);
+      const t = (g * Math.PI) / 180, pf = perfil(t, 0.5), e = espetro(pf.prof, 0.5, Math.max(p0 * 0.8, pMin), Math.min(p0 * 1.2, pMax), 0.02 / res);
       if (g === g0 - 2 || e.pot > melhor.pot) melhor = { g, t, ...e };
     }
     if (!melhor.p || melhor.rel < 4) return { erro: 'Não se encontrou um padrão regular de linhas nesta subparcela (pode ser cultura sem linhas, terreno lavrado ou imagem com sombras).', confianca: melhor.rel || 0 };
