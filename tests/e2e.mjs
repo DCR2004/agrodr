@@ -372,6 +372,14 @@ try {
   await page.waitForFunction(() => window.AG && AG.L('sub').length >= 4, null, { timeout: 15000 }).catch(() => {});
   ok((await page.locator('td', { hasText: 'Pereiras B' }).count()) === 0 && (await page.evaluate(() => AG.L('sub').some((s) => s.id === 'ex-s1' && s.cultura === 'Pereira'))), 'na demonstração, atualizar a página apaga as alterações e repõe a unidade de demonstração (culturas com o nome da planta)');
 
+  // análise da imagem aérea (o serviço da DGT é simulado: sem rede no teste)
+  await page.evaluate(() => { AG.abrirForm('sub', Object.assign({}, AG.L('sub')[0], { geo: JSON.stringify({ type: 'Polygon', coordinates: [[[-9.16, 39.32], [-9.159, 39.32], [-9.159, 39.321], [-9.16, 39.321], [-9.16, 39.32]]] }) })); });
+  await page.waitForSelector('#des-mapa.leaflet-container', { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(300);
+  await page.evaluate(() => { AGDR.satAnalisar = async (a) => { const cv = document.createElement('canvas'); cv.width = 60; cv.height = 40; return { entrelinha: 3.5, dist: 1.5, n_linhas: 12, comp_medio: 80, comp_total: 960, plantas: 640, azimute: 10, confianca: 30, ano: 2025, res: 0.25, W: 60, H: 40, pts: a[0], img: cv, xy: () => [0, 0], linhasPx: [5, 10], t: 0 }; }; });
+  await page.locator('[data-act="des-sat"]').click();
+  await page.locator('[data-sat="aplicar"]').click();
+  ok(await page.evaluate(() => ['entrelinha', 'dist_linha', 'n_linhas', 'comp_linha', 'plantas'].map((k) => document.querySelector('#fgen [name="' + k + '"]').value).join(' ') === '3.5 1.5 12 80 640'), 'a análise da imagem aérea preenche entrelinha, distância, n.º e comprimento das linhas e plantas');
+  await page.evaluate(() => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); });
   // ---------- catálogos ----------
   await ir('#catalogos');
   ok((await page.locator('.itabs button').count()) === 7, 'catálogos com os 7 separadores do Wisecrop');
