@@ -337,6 +337,7 @@
     const docs = (S.doc || []).filter((d) => C.inCamp(d.data, y, cfg)).sort(porData);
     const cmp = (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg) && !c.doc_id).sort(porData);
     const pn = (id) => ((S.prod || []).find((p) => p.id === id) || {}).nome || '';
+    const pu = (id) => ((S.prod || []).find((p) => p.id === id) || {}).unidade || '';
     const ivaD = (d) => { const ls = (d.linhas || []).concat(d.servicos || []); if (d.iva_total != null && d.iva_total !== '') return N(d.iva_total); if (d.valor_iva != null && d.valor_iva !== '' && d.valor != null) return N(d.valor_iva) - N(d.valor); return ls.reduce((u, l) => u + (l.valor_iva !== '' && l.valor_iva != null ? N(l.valor_iva) - N(l.valor) : N(l.valor) * N(l.iva) / 100), 0); };
     const totD = (d) => N(d.valor != null && d.valor !== '' ? d.valor : (d.linhas || []).concat(d.servicos || []).reduce((t, l) => t + N(l.valor), 0));
     const cd = [T('Data', 'data'), T('Movimento'), T('Tipo'), T('Número'), T('Entidade'), T('NIF'), T('Linhas', 'n0'), T('Sem IVA', 'eur'), T('IVA', 'eur'), T('Total', 'eur'), T('Pago'), T('Vencimento', 'data')];
@@ -344,8 +345,8 @@
     const ent = {}; docs.forEach((d) => { const k = (d.mov || '') + '|' + (d.entidade || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], k.split('|')[0], 0, 0]); g[2]++; g[3] += totD(d) + ivaD(d); });
     cmp.forEach((c) => { const k = 'Entrada|' + (c.fornecedor || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], 'Entrada', 0, 0]); g[2]++; g[3] += N(c.valor); });
     const re = Object.values(ent).map((g) => [g[0], g[1], g[2], r2(g[3])]).sort((a, b) => b[3] - a[3]);
-    const pr = {}; docs.forEach((d) => (d.linhas || []).forEach((l) => { const n = pn(l.p) || l.produto || l.desc || '—'; const k = (d.mov || '') + '|' + n; const g = (pr[k] = pr[k] || [n, d.mov || '', 0, l.unidade || '', 0]); g[2] += N(l.quantidade); g[4] += N(l.valor); }));
-    cmp.forEach((c) => { const n = pn(c.prod) || '—'; const k = 'Entrada|' + n; const g = (pr[k] = pr[k] || [n, 'Entrada', 0, '', 0]); g[2] += N(c.q); g[4] += N(c.valor); });
+    const pr = {}; docs.forEach((d) => (d.linhas || []).forEach((l) => { const n = pn(l.p) || l.produto || l.desc || '—'; const k = (d.mov || '') + '|' + n; const g = (pr[k] = pr[k] || [n, d.mov || '', 0, l.unidade || l.un || pu(l.p) || '', 0]); g[2] += N(l.quantidade); g[4] += N(l.valor); }));
+    cmp.forEach((c) => { const n = pn(c.prod) || '—'; const k = 'Entrada|' + n; const g = (pr[k] = pr[k] || [n, 'Entrada', 0, c.unidade || pu(c.prod) || '', 0]); g[2] += N(c.q); g[4] += N(c.valor); });
     const rpd = Object.values(pr).map((g) => [g[0], g[1], r3(g[2]), g[3], r2(g[4]), g[2] ? r3(g[4] / g[2]) : '']).sort((a, b) => b[4] - a[4]);
     const ent0 = rd.filter((r) => r[1] === 'Entrada').reduce((t, r) => t + r[9], 0) + cmp.reduce((t, c) => t + N(c.valor), 0), sai0 = rd.filter((r) => r[1] !== 'Entrada').reduce((t, r) => t + r[9], 0);
     rp.kpis = [['Compras (entradas)', ent0, 'eur'], ['Vendas (saídas)', sai0, 'eur'], ['Documentos', docs.length + cmp.length, 'n'], ['Por pagar ou receber', rd.filter((r) => r[10] === 'Não').reduce((t, r) => t + r[9], 0), 'eur']];
@@ -510,7 +511,7 @@
         footStyles: { fillColor: [232, 240, 233], textColor: [20, 20, 20], fontStyle: 'bold' },
         alternateRowStyles: { fillColor: [247, 249, 247] },
         columnStyles: colStyles,
-        didParseCell: (d) => { if ((d.section === 'body' || d.section === 'foot') && s.cols[d.column.index] && s.cols[d.column.index].f === 'eur' && /^-/.test(d.cell.raw)) d.cell.styles.textColor = VERM; },
+        didParseCell: (d) => { const cc = s.cols[d.column.index]; if (cc && cc.f && cc.f !== 'txt') d.cell.styles.halign = cc.f === 'data' ? 'left' : 'right'; if ((d.section === 'body' || d.section === 'foot') && s.cols[d.column.index] && s.cols[d.column.index].f === 'eur' && /^-/.test(d.cell.raw)) d.cell.styles.textColor = VERM; },
       });
       y = doc.lastAutoTable.finalY + 7;
     });

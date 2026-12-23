@@ -274,7 +274,10 @@ try {
     await lt.locator('input[type="radio"][value="un"]').check(); await lt.locator('.lt-chv').fill('10'); await page.waitForTimeout(300);
     ok(/2 trabalhadores · 28,0 h · 280/.test(await lt.locator('.lt-res').innerText()), 'linha de mão de obra: vários trabalhadores, dias, pausa e custo por hora único (' + (await lt.locator('.lt-res').innerText()) + ')');
     await d.locator('.abas [data-aba="registo"]').click();
-    await d.locator('[name="operacao"]').fill('Teste mão de obra');
+    await d.locator('[name="operacao"]').selectOption('__novo__'); await page.waitForTimeout(200);
+    await d.locator('.ln-box input').fill('Teste mão de obra'); await d.locator('.ln-box [data-ln="ok"]').click(); await page.waitForTimeout(400);
+    ok((await d.locator('[name="operacao"]').inputValue()) === 'Teste mão de obra', 'nova operação escolhida na lista');
+    ok(await page.evaluate(() => AG.L('oper').some((o) => o.nome === 'Teste mão de obra' && o.tipo === 'Operação geral')), '«criar nova operação» fica nas operações da unidade');
     await d.locator('footer button[type="submit"]').click(); await page.waitForTimeout(700);
     const a = await page.evaluate(() => AG.L('atv').find((x) => x.operacao === 'Teste mão de obra'));
     ok(a && a.subs.length === n1 && a.trab.length === 2 && a.trab.every((l) => l.h === 14 && l.ch === 10 && l.g === a.trab[0].g), 'grava uma linha por trabalhador com as horas, o custo e o grupo da linha');
