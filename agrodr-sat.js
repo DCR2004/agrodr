@@ -55,14 +55,20 @@
       best.rel = n ? best.pot / (tot / n) : 0;
       return best;
     };
-    let melhor = { pot: 0 };
+    // varrimento das direções; num compasso em quadrícula há várias direções fortes (linhas, colunas e diagonais):
+    // a linha de plantação é a direção forte com maior espaçamento (a entrelinha é maior do que a distância na linha)
+    const ang = [];
     for (let g = 0; g < 180; g += 2) {
       const t = (g * Math.PI) / 180, pf = perfil(t, 1), e = espetro(pf.prof, 1, pMin, pMax, Math.max(0.05 / res, 0.15));
-      if (e.pot > melhor.pot) melhor = { g, t, ...e };
+      ang.push({ g, t, ...e });
     }
-    for (let g = melhor.g - 2; g <= melhor.g + 2; g += 0.25) {
-      const t = (g * Math.PI) / 180, pf = perfil(t, 0.5), e = espetro(pf.prof, 0.5, Math.max(melhor.p - 1.5, pMin), Math.min(melhor.p + 1.5, pMax), 0.02 / res);
-      if (e.pot > melhor.pot * 0.999) melhor = { g, t, ...e };
+    const potMax = Math.max(...ang.map((a) => a.pot));
+    const cand = ang.filter((a, i) => { const ant = ang[(i + ang.length - 1) % ang.length], seg = ang[(i + 1) % ang.length]; return a.pot >= ant.pot && a.pot >= seg.pot && a.pot >= potMax * 0.4 && a.rel >= 4; });
+    let melhor = cand.length ? cand.reduce((x, a) => (a.p > x.p * 1.08 || (a.p > x.p * 0.92 && a.pot > x.pot) ? a : x)) : ang.reduce((x, a) => (a.pot > x.pot ? a : x));
+    const g0 = melhor.g;
+    for (let g = g0 - 2; g <= g0 + 2; g += 0.25) {
+      const t = (g * Math.PI) / 180, pf = perfil(t, 0.5), e = espetro(pf.prof, 0.5, Math.max(melhor.p * 0.8, pMin), Math.min(melhor.p * 1.2, pMax), 0.02 / res);
+      if (g === g0 - 2 || e.pot > melhor.pot) melhor = { g, t, ...e };
     }
     if (!melhor.p || melhor.rel < 4) return { erro: 'Não se encontrou um padrão regular de linhas nesta subparcela (pode ser cultura sem linhas, terreno lavrado ou imagem com sombras).', confianca: melhor.rel || 0 };
     // posição de cada linha: máximos do perfil afastados de pelo menos 0,6 × entrelinha
