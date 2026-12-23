@@ -66,7 +66,7 @@ try {
   await Promise.all([page.waitForURL(/demo=1/), page.getByRole('button', { name: 'Ver a demonstração' }).click()]);
   await page.waitForFunction(() => { const t = document.querySelector('#vtitle'); return t && t.textContent.includes('Painel') && window.AG && AG.L('sub').length >= 4 && AG.L('atv').length >= 10; }, null, { timeout: 20000 });
   ok(/demonstração/i.test(await txt('#banner')) && (await page.locator('#avatar:visible').count()) === 0 && (await page.locator('.demo-x:visible').count()) === 1, 'a demonstração abre a unidade de demonstração, avisa e não mostra sessão iniciada no cabeçalho');
-  await page.waitForFunction(() => /Ameixa/.test((document.querySelector('.crops') || {}).innerText || ''), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => /Ameixa/.test((document.querySelector('.crops') || {}).innerText || ''), null, { timeout: 20000 }).catch(() => {});
   ok((await page.locator('.hero').count()) === 0 && /Ameixa/.test(await txt('.crops')) && /Pera/.test(await txt('.crops')), 'painel sem resultados da campanha e com os nomes dos frutos no estado de produção');
   ok((await page.locator('.al').count()) >= 3, 'painel mostra alertas automáticos');
   await page.screenshot({ path: join(out, '1-painel.png'), fullPage: true });
@@ -344,7 +344,8 @@ try {
   await ir('#entidades');
   ok((await page.locator('td', { hasText: 'Central Fruteira' }).count()) >= 1, 'mostra clientes e fornecedores');
   await ir('#definicoes');
-  ok((await page.locator('#basedados input[name="url"], #basedados input[name="email"]').count()) >= 1, 'mostra a ligação à base de dados PostgreSQL');
+  ok((await page.locator('#basedados input[name="url"], #basedados input[name="email"]').count()) === 0, 'na demonstração não mostra a conta nem a ligação à base de dados');
+  ok(await page.evaluate(() => !/#conta"|#admin"|#importados"|#dados"/.test(document.querySelector('nav.side').innerHTML)), 'na demonstração o menu não mostra a conta, a administração nem as cópias');
 
   await ir('#tarefas');
   await page.getByRole('button', { name: 'Feita' }).first().click();

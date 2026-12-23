@@ -409,6 +409,7 @@
     const semS = new Set((o.sem || {})[id] || []);
     const p = RM.per || { tipo: 'tudo' }, emInt = INTERV.some(([k]) => k === p.tipo);
     const eq = (AGDR.equipaLista && AGDR.equipaLista()) || [];
+    const seg = (k, ops, v) => '<div class="rm-fmt" role="radiogroup">' + ops.map(([x, t]) => '<button type="button" role="radio" aria-checked="' + (v === x) + '" class="' + (v === x ? 'on' : '') + '" data-act="rm-opc" data-k="' + k + '" data-v="' + x + '">' + t + '</button>').join('') + '</div>';
     const sec = (ab, chave, ic, tit, corpo) => '<section class="rm-s"><button type="button" class="rm-h" data-act="rm-sec" data-k="' + chave + '" aria-expanded="' + ab + '">' + (AGDR.ICON ? AGDR.ICON(ic, 26, 'duo') : '') + '<span>' + tit + '</span><i>' + (ab ? '⌃' : '⌄') + '</i></button>' + (ab ? '<div class="rm-c">' + corpo + '</div>' : '') + '</section>';
     return '<header class="rm-top"><h2 id="rm-t">Requisitar relatório</h2><button type="button" class="x" data-act="rm-fechar" aria-label="Fechar">✕</button></header><div class="rm-corpo">'
       + '<section class="rm-s"><div class="rm-h fixo">' + (AGDR.ICON ? AGDR.ICON('relatorios', 26, 'duo') : '') + '<span>Relatório</span></div><div class="rm-c rm-g2">'
@@ -419,10 +420,10 @@
         + '<div class="lbl" style="margin-top:12px">Data *<div class="rm-dt">' + PERS.map(([k, t]) => '<button type="button" class="' + (p.tipo === k ? 'on' : '') + '" data-act="rm-per" data-v="' + k + '">' + t + '</button>').join('') + '<select id="rm-int" aria-label="Intervalos configurados" class="' + (emInt ? 'on' : '') + '"><option value="">Intervalos configurados</option>' + INTERV.map(([k, t]) => '<option value="' + k + '"' + (p.tipo === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div>'
         + (p.tipo === 'datas' ? '<div class="rm-g2" style="margin-top:8px"><label class="lbl">De<input type="date" id="rm-de" value="' + esc(p.de || '') + '"></label><label class="lbl">Até<input type="date" id="rm-ate" value="' + esc(p.ate || '') + '"></label></div>' : '')
         + '<small class="mut">' + esc(C.titulo(perRM())) + (rp ? ' · ' + esc(rp.secoes.reduce((t, s) => t + (s.rows ? s.rows.length : 0), 0)) + ' linhas' : '') + '</small></div>')
-      + sec(RM.abFm, 'abFm', 'definicoes', 'Formatação', '<div class="rm-chk">' + caixa('apr', 'semKpis', '1', 'Indicadores no topo', !o.semKpis) + caixa('apr', 'semGraficos', '1', 'Gráficos', !o.semGraficos) + caixa('apr', 'semTotais', '1', 'Linhas de totais', !o.semTotais) + '</div>'
-        + (rp && (rp.secoesDisp || []).length > 1 ? '<div class="lbl" style="margin-top:10px">Secções<div class="rm-chk">' + rp.secoesDisp.map((t) => caixa('sec', id, t, t, !semS.has(t))).join('') + '</div></div>' : '')
-        + '<div class="rm-g2" style="margin-top:10px"><label class="lbl">Orientação do PDF<select data-relo="orientacao"><option value="">Automática</option><option value="p"' + (o.orientacao === 'p' ? ' selected' : '') + '>Vertical</option><option value="l"' + (o.orientacao === 'l' ? ' selected' : '') + '>Horizontal</option></select></label>'
-        + (/^(rentabilidade|custos)$/.test(id) ? '<label class="lbl">Custos sem subparcela<select data-relo="locGerais"><option value="">Parte proporcional à área</option><option value="nao"' + (o.locGerais === 'nao' ? ' selected' : '') + '>Não incluir</option></select></label>' : '') + '</div>')
+      + sec(RM.abFm, 'abFm', 'definicoes', 'Formatação', '<div class="rm-chk rm-tg">' + caixa('apr', 'semKpis', '1', 'Indicadores no topo', !o.semKpis) + caixa('apr', 'semGraficos', '1', 'Gráficos', !o.semGraficos) + caixa('apr', 'semTotais', '1', 'Linhas de totais', !o.semTotais) + '</div>'
+        + (rp && (rp.secoesDisp || []).length > 1 ? '<div class="lbl" style="margin-top:12px">Secções<div class="rm-chk rm-tg">' + rp.secoesDisp.map((t) => caixa('sec', id, t, t, !semS.has(t))).join('') + '</div></div>' : '')
+        + '<div class="rm-g2" style="margin-top:12px"><div class="lbl">Orientação do PDF' + seg('orientacao', [['', 'Automática'], ['p', 'Vertical'], ['l', 'Horizontal']], o.orientacao || '') + '</div>'
+        + (/^(rentabilidade|custos)$/.test(id) ? '<div class="lbl">Custos sem subparcela' + seg('locGerais', [['', 'Parte proporcional à área'], ['nao', 'Não incluir']], o.locGerais || '') + '</div>' : '') + '</div>')
       + sec(RM.abP, 'abP', 'partilhar', 'Partilhar', (eq.length ? '<div class="lbl">Enviar para utilizadores<div class="subsel" data-rm="1">' + eq.filter((m) => m.email).map((m) => '<label><input type="checkbox" data-rmpara value="' + esc(m.email) + '"' + (RM.para.includes(m.email) ? ' checked' : '') + '> ' + esc(m.nome || m.email) + '</label>').join('') + '</div></div>' : '')
         + '<label class="lbl">Outros destinatários (e-mail)<input id="rm-mail" type="email" multiple placeholder="nome@exemplo.pt, outro@exemplo.pt" value="' + esc(RM.mail || '') + '"></label><label class="lbl">Texto<textarea id="rm-txt" rows="3">' + esc(RM.texto) + '</textarea></label><small class="mut">E-mail prepara o ficheiro e abre o seu programa de e-mail com os destinatários e o texto; no telemóvel pode partilhar o ficheiro diretamente.</small>')
       + '</div><footer class="rm-pe"><button type="button" class="b" data-act="rm-fechar">Cancelar</button><button type="button" class="b" data-act="rm-ver">Pré-visualizar</button><button type="button" class="b" data-act="rm-mail">E-mail</button><button type="button" class="b p" data-act="rm-pedir">' + (REL_ST.gerando ? 'A gerar…' : 'Requisitar') + '</button></footer>';
@@ -442,6 +443,7 @@
   Object.assign(AG.ACTS, {
     'rm-fechar': () => document.querySelectorAll('.rm-w').forEach((x) => x.remove()),
     'rm-sec': (b) => { RM[b.dataset.k] = !RM[b.dataset.k]; desenharRM(); },
+    'rm-opc': (b) => { REL_ST.opc[b.dataset.k] = b.dataset.v; guardaOpc(); desenharRM(); },
     'rm-fmt': (b) => { RM.fmt = b.dataset.v; ls.set('rel_fmt', RM.fmt); desenharRM(); },
     'rm-per': (b) => { const y = perRM(); RM.per = b.dataset.v === 'datas' ? { tipo: 'datas', de: y.de || C.addDays(hoje(), -30), ate: y.ate || hoje() } : { tipo: b.dataset.v }; desenharRM(); },
     'rm-pedir': async () => { await gerarFicheiro(RM.id, RM.fmt, false, perRM()); desenharRM(); },
@@ -608,7 +610,7 @@
   AG.bdSairLimpo = () => { const pend = BD.sujos.size; const conf = ls.get('sb_conf') || {}; ls.set('sb_conf', { url: conf.url, chave: conf.chave }); BD.auto = ''; BD.exps = null; BD.membros = null; if (!pend) { AG.limparLocal(); ls.set('local_exp', null); } return pend; };
   async function bdExps() { const k = cli(); if (!k || !k.sessao) return; try { BD.exps = await k.exploracoes(); const c = bdConf(); if (c.exp) BD.membros = await k.membros(c.exp); } catch (e) { BD.erro = e.message; BD.exps = []; } render(); }
   function cardBD() {
-    if (AG.ST.db) return '';
+    if (AG.ST.db || AG.DEMO) return '';
     const c = bdConf(), k = cli(), s = k && k.sessao, st = ls.get('sb_stat');
     const f = (n, l, t, v, ph) => '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)">' + l + '<input name="' + n + '" type="' + (t || 'text') + '" value="' + esc(v || '') + '" placeholder="' + esc(ph || '') + '" autocomplete="' + (t === 'password' ? 'current-password' : t === 'email' ? 'email' : 'off') + '"></label>';
     const tec = !c.url || (AG.eAdmin && AG.eAdmin());
