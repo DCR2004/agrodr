@@ -55,24 +55,48 @@
       best.rel = n ? best.pot / (tot / n) : 0;
       return best;
     };
-    // varrimento das direções; num compasso em quadrícula há várias direções fortes (linhas, colunas e diagonais):
-    // a linha de plantação é a direção forte com maior espaçamento (a entrelinha é maior do que a distância na linha)
+    // 1) varrimento das direções (de 2 em 2 graus) e afinação dos picos mais fortes
     const ang = [];
     for (let g = 0; g < 180; g += 2) {
       const t = (g * Math.PI) / 180, pf = perfil(t, 1), e = espetro(pf.prof, 1, pMin, pMax, Math.max(0.05 / res, 0.15));
       ang.push({ g, t, ...e });
     }
     const potMax = Math.max(...ang.map((a) => a.pot));
-    const cand = ang.filter((a, i) => { const ant = ang[(i + ang.length - 1) % ang.length], seg = ang[(i + 1) % ang.length]; return a.pot >= ant.pot && a.pot >= seg.pot && a.pot >= potMax * 0.15 && a.rel >= 4; });
-    let melhor = cand.length ? cand.reduce((x, a) => (a.p > x.p * 1.08 || (a.p > x.p * 0.92 && a.pot > x.pot) ? a : x)) : ang.reduce((x, a) => (a.pot > x.pot ? a : x));
-    const g0 = melhor.g, p0 = melhor.p, relC = melhor.rel;
+    const cand = ang.filter((a, i) => { const ant = ang[(i + ang.length - 1) % ang.length], seg = ang[(i + 1) % ang.length]; return a.pot >= ant.pot && a.pot >= seg.pot && a.pot >= potMax * 0.15 && a.rel >= 4; }).sort((a, b) => b.pot - a.pot);
     const candTxt = cand.map((a) => ({ g: a.g, p: Math.round(a.p * res * 100) / 100, pot: Math.round((a.pot / potMax) * 100) / 100, rel: Math.round(a.rel * 10) / 10 }));
-    for (let g = g0 - 2; g <= g0 + 2; g += 0.25) {
-      const t = (g * Math.PI) / 180, pf = perfil(t, 0.5), e = espetro(pf.prof, 0.5, Math.max(p0 * 0.8, pMin), Math.min(p0 * 1.2, pMax), 0.02 / res);
-      if (g === g0 - 2 || e.pot > melhor.pot) melhor = { g, t, ...e };
+    const afinar = (a) => {
+      let m = null;
+      for (let g = a.g - 2; g <= a.g + 2; g += 0.25) {
+        const t = (g * Math.PI) / 180, pf = perfil(t, 0.5), e = espetro(pf.prof, 0.5, Math.max(a.p * 0.85, pMin), Math.min(a.p * 1.15, pMax), 0.02 / res);
+        if (!m || e.pot > m.pot) m = { g, t, p: e.p, pot: e.pot };
+      }
+      return { ...m, rel: a.rel };
+    };
+    const s1 = cand[0];
+    if (!s1 || s1.rel < 6) return { erro: 'Não se encontrou um padrão regular de linhas nesta subparcela (pode ser cultura sem linhas, terreno lavrado ou imagem com sombras).', confianca: (s1 && s1.rel) || 0, candidatos: candTxt };
+    const dAng = (a, b) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
+    const s2 = cand.find((a) => a !== s1 && dAng(a.g, s1.g) >= 15 && a.pot >= potMax * 0.45 && a.rel >= 8);
+    // 2) compasso: com dois padrões fortes as plantas formam uma rede (quadrícula ou quincôncio); a linha de plantação
+    //    segue o vetor mais curto da rede (distância na linha) e a entrelinha é a área por planta a dividir por essa distância
+    let tR, pR, distPx = 0, rede = false;
+    const a1 = afinar(s1);
+    if (s2) {
+      const a2 = afinar(s2);
+      const k1 = [Math.cos(a1.t) / a1.p, Math.sin(a1.t) / a1.p], k2 = [Math.cos(a2.t) / a2.p, Math.sin(a2.t) / a2.p];
+      const det = k1[0] * k2[1] - k1[1] * k2[0];
+      if (Math.abs(det) > 1e-9) {
+        let u = [k2[1] / det, -k2[0] / det], v = [-k1[1] / det, k1[0] / det];
+        const n2 = (x) => x[0] * x[0] + x[1] * x[1];
+        for (let it = 0; it < 20; it++) { if (n2(v) < n2(u)) [u, v] = [v, u]; const m = Math.round((u[0] * v[0] + u[1] * v[1]) / n2(u)); if (!m) break; v = [v[0] - m * u[0], v[1] - m * u[1]]; }
+        const du = Math.sqrt(n2(u)), area = Math.abs(u[0] * v[1] - u[1] * v[0]), ent = area / du;
+        if (du * res >= 0.5 && du * res <= 8 && ent * res >= 1.4 && ent * res <= 12 && ent >= du * 0.95) {
+          tR = Math.atan2(u[0], -u[1]); if (tR < 0) tR += Math.PI; if (tR >= Math.PI) tR -= Math.PI;
+          pR = ent; distPx = du; rede = true;
+        }
+      }
     }
-    melhor.rel = relC;
-    if (!melhor.p || melhor.rel < 4) return { erro: 'Não se encontrou um padrão regular de linhas nesta subparcela (pode ser cultura sem linhas, terreno lavrado ou imagem com sombras).', confianca: melhor.rel || 0, candidatos: candTxt };
+    if (!rede) { tR = a1.t; pR = a1.p; }
+    const melhor = { t: tR, p: pR, rel: s1.rel };
     // posição de cada linha: máximos do perfil afastados de pelo menos 0,6 × entrelinha
     const pf = perfil(melhor.t, 0.5), P = melhor.p / 0.5, prof = pf.prof, nb = prof.length;
     const lis = new Float64Array(nb), r = Math.max(1, Math.round(P / 6));
@@ -112,6 +136,7 @@
       const best = pot.reduce((a, x) => (x[1] > a[1] ? x : a), [0, 0]);
       confD = med ? best[1] / med : 0;
       if (confD >= 3) dist = best[0] * res;
+      if (rede) { dist = distPx * res; confD = Math.max(confD, 10); }
     }
     const entrelinha = melhor.p * res;
     const total = compL.reduce((a, x) => a + x, 0);
