@@ -99,7 +99,6 @@
   AGDR.novaGuia = () => abrirDoc(novoDoc('Saída', { tipo_doc: 'Guia de remessa', tipo_mov: 'Remessa ao comprador', pago: '' }), { aba: 'prod' });
   function desenhar() {
     const ent = D.mov === 'Entrada';
-    const ents = L('ent').filter((e) => { const fz = AGDR.funcoesDe ? AGDR.funcoesDe(e) : [e.tipo]; return !fz.length || fz.some((f) => (ent ? f !== 'Cliente' : f !== 'Fornecedor')); }).map((e) => e.nome).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
     const nP = D.linhas.filter((l) => l.produto || N(l.valor)).length, nS = D.servicos.filter((s) => s.desc || N(s.valor)).length;
     const anx = D.id ? AGDR.ANX.de('doc', D.id) : [];
     const abas = [['doc', 'Documento', 'fatura', ''], ['prod', 'Produtos', ent ? 'fertilizacao' : 'colheita', nP || ''], ['serv', ent ? 'Serviços e equipamentos' : 'Serviços prestados', 'custos', nS || ''], ['anx', 'Anexos', 'ficheiros', anx.length + PEND.length || '']];
@@ -107,7 +106,7 @@
       fld('tipo_doc', 'Tipo de documento', '<select name="tipo_doc">' + opt(TIPO_DOC, D.tipo_doc) + '</select>'),
       fld('codigo', 'N.º do documento', inp('codigo', 'text', ' placeholder="FT 2026/123"')),
       fld('data', 'Data', inp('data', 'date', ' required')),
-      fld('entidade', ent ? 'Fornecedor' : 'Cliente', inp('entidade', 'text', ' list="doc-dl-ent" autocomplete="off"')),
+      fld('entidade', ent ? 'Fornecedor' : 'Cliente', AGDR.entSelect('entidade', D.entidade, ent ? 'Fornecedor' : 'Cliente')),
       fld('nif', 'NIF', inp('nif', 'text', ' inputmode="numeric" maxlength="12"')),
       fld('tipo_mov', 'Tipo de movimento', '<select name="tipo_mov">' + opt(MOV[D.mov], D.tipo_mov) + '</select>'),
       fld('atcud', 'ATCUD', inp('atcud')),
@@ -132,7 +131,6 @@
       + '<nav class="abas" role="tablist">' + abas.map(([k, t, ic, n]) => '<button type="button" role="tab" data-act="aba" data-aba="' + k + '" class="' + (k === ABA ? 'on' : '') + '">' + I(ic, 22) + '<span>' + esc(t) + '</span><i class="aba-n">' + n + '</i></button>').join('') + '</nav>'
       + '<div class="body">' + '<div class="aba-p" data-aba="doc"' + (ABA === 'doc' ? '' : ' hidden') + '>' + cab + '</div><div class="aba-p" data-aba="prod"' + (ABA === 'prod' ? '' : ' hidden') + '>' + linhasP + '</div><div class="aba-p" data-aba="serv"' + (ABA === 'serv' ? '' : ' hidden') + '>' + linhasS + '</div><div class="aba-p" data-aba="anx"' + (ABA === 'anx' ? '' : ' hidden') + '>' + anexos + '</div></div>'
       + '<div class="doc-tot" id="doc-tot">' + totaisHTML() + '</div>'
-      + '<datalist id="doc-dl-ent">' + ents.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>'
       + '<datalist id="doc-dl-prod">' + (ent ? [] : frutas().map((f) => '<option value="' + esc(f) + '" label="Fruta">')).join('') + L('prod').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt')).map((p) => '<option value="' + esc(p.nome) + '" label="' + esc([p.tipo, p.unidade].filter(Boolean).join(' · ')) + '">').join('') + '</datalist>'
       + '<footer>' + (D.id ? '<button type="button" class="b d" data-act="doc-del">Apagar</button>' : '') + (AG.swExp ? AG.swExp(D) : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b" data-novo="1">Guardar e novo</button><button type="submit" class="b p">Guardar</button></footer></form>';
   }

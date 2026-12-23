@@ -655,7 +655,7 @@ try {
   await gd.locator('.dl-l[data-t="linhas"] [data-k="produto"]').first().fill('Ameixa');
   await gd.locator('.dl-l[data-t="linhas"] [data-k="quantidade"]').first().fill('1200');
   await gd.locator('.abas [data-aba="doc"]').click();
-  await gd.locator('[name="codigo"]').fill('GR 2026/99'); await gd.locator('[name="entidade"]').fill('Central Fruteira (exemplo)'); await gd.locator('[name="destino"]').fill('Armazém do comprador');
+  await gd.locator('[name="codigo"]').fill('GR 2026/99'); await gd.locator('[name="entidade"]').selectOption('Central Fruteira (exemplo)'); await gd.locator('[name="destino"]').fill('Armazém do comprador');
   await gd.getByRole('button', { name: 'Guardar', exact: true }).click(); await page.waitForTimeout(1000);
   const rg = await page.evaluate(() => { const g = AG.L('doc').find((d) => d.codigo === 'GR 2026/99'); return { g: !!g, vendas: AG.L('venda').filter((v) => v.doc_id === (g && g.id)).length, al: C.alertas(AG.S(), {}, AG.hoje()).some((a) => /Guia de remessa por faturar: GR 2026\/99/.test(a.t)) }; });
   ok(rg.g && rg.vendas === 0 && rg.al, 'a guia não cria venda (ainda sem preço) e fica com alerta «por faturar»');

@@ -58,6 +58,12 @@
       perfil: () => rest('rpc/meu_perfil', { method: 'POST', body: {} }),
       guardarPerfil: async (dados) => { const id = sess && sess.user && sess.user.id; if (!id) throw new Error('sem sessão'); return rest('perfis?user_id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: dados, headers: { Prefer: 'return=representation' } }); },
       rpc: (nome, args) => rest('rpc/' + nome, { method: 'POST', body: args || {} }),
+      // Funções do servidor (Edge Functions), por exemplo a consulta do NIF no VIES
+      funcao: async (nome, corpo) => {
+        const r = await F(url + '/functions/v1/' + nome, { method: 'POST', headers: { apikey: chave, Authorization: 'Bearer ' + (await token()), 'Content-Type': 'application/json' }, body: JSON.stringify(corpo || {}) });
+        if (!r.ok) throw await erro(r);
+        return r.json();
+      },
       rest: (caminho, o) => rest(caminho, o),
       // Cria a conta de outra pessoa (administrador) sem mudar a sessão de quem está ligado.
       criarConta: async (email, senha, dados) => { const r = await F(url + '/auth/v1/signup', { method: 'POST', headers: { apikey: chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha, ...(dados ? { data: dados } : {}) }) }); if (!r.ok) throw await erro(r); const j = await r.json(); return (j.user && j.user.id) || j.id; },

@@ -69,6 +69,10 @@
   AG.ctlExtra.funcoes = (k, lbl, v, o) => '<div class="full"><span class="lbl2">' + esc(lbl) + '</span>' + chipsFuncoes(k, AGDR.funcoesDe({ funcoes: v, tipo: o && o.tipo })) + '</div>';
   document.addEventListener('change', (e) => { const c = e.target.closest && e.target.closest('.ent-fz'); if (!c) return; const xs = [...c.querySelectorAll('input:checked')].map((i) => i.value); c.querySelectorAll('label').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked)); const h = c.nextElementSibling; if (h) h.value = xs.join(', '); });
   const antes = AG.antesGravarGen;
+  // nomes das entidades para as listas de compras, vendas e custos: primeiro as que têm a função pedida, depois as outras
+  AGDR.entNomes = (func) => { const es = (AG.L('ent') || []).filter((e) => e.nome && !e.arquivado); const tem = (e) => !func || AGDR.temFuncao(e, func); const cmp = (a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'); return [...new Set(es.filter(tem).sort(cmp).concat(es.filter((e) => !tem(e)).sort(cmp)).map((e) => e.nome))]; };
+  // lista de entidades com «criar nova» no fim (o valor guardado é o nome, como nos registos antigos)
+  AGDR.entSelect = (nome, valor, func, extra) => { const xs = AGDR.entNomes(func), v = valor || ''; const ys = v && !xs.includes(v) ? xs.concat([v]) : xs; return '<select name="' + nome + '" data-lista="ent" data-ent-val="nome"' + (func ? ' data-ent-func="' + func + '"' : '') + (extra || '') + '><option value=""></option>' + ys.map((x) => '<option' + (x === v ? ' selected' : '') + '>' + AG.esc(x) + '</option>').join('') + '<option value="__novo__">+ Criar nova entidade…</option></select>'; };
   AG.antesGravarGen = (col, o) => { if (antes) antes(col, o); if (col === 'ent') { const xs = AGDR.funcoesDe({ funcoes: o.funcoes }); o.tipo = xs[0] || o.tipo || 'Outro'; } };
   let dlg2 = null, alvo = null;
   function novaEntidade(sel) {
@@ -77,7 +81,7 @@
     const f0 = sel.dataset.entFunc ? [sel.dataset.entFunc] : [];
     dlg2.innerHTML = '<form method="dialog" id="fent2"><header><h2>Nova entidade</h2><button type="button" class="b x" data-ent2="x" aria-label="Fechar">×</button></header><div class="body grid2">'
       + '<label class="full"><span class="lbl">Nome<span class="req"> *</span></span><input name="nome" required maxlength="120"></label>'
-      + '<label>NIF<input name="nif" inputmode="numeric" maxlength="15"></label><label>Telefone<input name="telefone" type="tel"></label>'
+      + (AG.ctlExtra.nifbox ? AG.ctlExtra.nifbox('nif', 'NIF', '') : '<label>NIF<input name="nif" inputmode="numeric" maxlength="15"></label>') + '<label>Telefone<input name="telefone" type="tel"></label>'
       + '<label class="full">E-mail<input name="email" type="email"></label>'
       + '<div class="full"><span class="lbl2">Funções (pode ter várias)</span>' + chipsFuncoes('funcoes', f0) + '</div>'
       + '<p class="full mut" style="font-size:13px;margin:0">O registo que estava a preencher continua aberto. Complete a ficha depois em Definições › Entidades.</p>'
@@ -92,8 +96,8 @@
     const xs = AGDR.funcoesDe({ funcoes: o.funcoes }); o.tipo = xs[0] || 'Outro';
     const id = await AG.gravar('ent', o); if (!id) return;
     const s = alvo; alvo = null; dlg2.close();
-    document.querySelectorAll('select[data-lista="ent"]').forEach((x) => { const nv = x.querySelector('option[value="__novo__"]'); const op = document.createElement('option'); op.value = id; op.textContent = o.nome; x.insertBefore(op, nv); });
-    if (s) { s.value = id; s.dataset.prev = id; s.dispatchEvent(new Event('change', { bubbles: true })); }
+    document.querySelectorAll('select[data-lista="ent"]').forEach((x) => { const nv = x.querySelector('option[value="__novo__"]'); const op = document.createElement('option'); op.value = x.dataset.entVal === 'nome' ? o.nome : id; op.textContent = o.nome; x.insertBefore(op, nv); });
+    if (s) { const v = s.dataset.entVal === 'nome' ? o.nome : id; s.value = v; s.dataset.prev = v; s.dispatchEvent(new Event('change', { bubbles: true })); }
     AG.toast('Entidade «' + o.nome + '» criada.');
   }, true);
   const css = '.dlg2{max-width:560px;width:calc(100% - 24px)}.ent-fz label.chip{cursor:pointer}.ent-fz label.chip.on{background:var(--g3);border-color:var(--g);color:var(--g2);font-weight:600}' + '.ln-box{grid-column:1/-1;max-width:520px;display:flex;gap:6px;align-items:center;margin:-4px 0 6px}.ln-box input{flex:1;min-width:0}';
