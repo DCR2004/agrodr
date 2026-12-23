@@ -389,7 +389,7 @@
     const fm = $('#fatv'); if (!fm) return;
     const c = cfg(), m = AG.meteo && AG.meteo();
     const lat = N(c.lat) || (m && N(m.lat)), lon = N(c.lon) || (m && N(m.lon));
-    if (!lat || !lon) { toast('Defina a localização da exploração (Definições › Automatismos e conta) para usar a meteorologia.'); return; }
+    if (!lat || !lon) { toast('Defina a localização em Definições › Unidade de produção › Editar os dados da unidade para usar a meteorologia.'); return; }
     const data = (fm.querySelector('[name="data"]') || {}).value || hoje();
     const hora = ((fm.querySelector('[name="hora_ini"]') || {}).value || '10:00').slice(0, 2);
     const dias = Math.round((Date.parse(hoje()) - Date.parse(data)) / 864e5);

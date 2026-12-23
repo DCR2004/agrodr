@@ -142,7 +142,7 @@
   RENDER.conta = () => {
     const t = 'A minha conta', c = k();
     if (AG.DEMO) return { t, s: 'Demonstração', h: box('Está na unidade de demonstração', 'A unidade de demonstração não se mistura com a sua conta', '<p>Para guardar os seus registos, saia da demonstração e entre ou crie a sua conta.</p><button class="b p" data-act="demo-sair">Sair da demonstração</button>') };
-    if (!c) return { t, s: 'Contas de utilizador', h: box('Base de dados por ligar', '', '<p>Ligue primeiro a base de dados em <a href="#definicoes">Definições › Automatismos e conta</a>.</p>') };
+    if (!c) return { t, s: 'Contas de utilizador', h: box('Base de dados por ligar', '', '<p>A base de dados ainda não está ligada. O administrador do site liga-a na página de administração.</p>') };
     if (!c.sessao) return { t, s: 'Entrar ou criar conta', h: paginaFora() };
     if (!CT.estado) carregar();
     const p = CT.perfil;

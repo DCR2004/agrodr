@@ -242,7 +242,7 @@
   RENDER.alertascfg = () => {
     const rs = L('regra').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
     return { t: 'Alertas', s: 'Regras suas, além dos automatismos: o sistema avisa em Notificações quando a condição se verifica', ctl: '<button class="b p" data-act="new" data-col="regra">' + I('mais', 18) + 'Configurar novo alerta</button>',
-      h: box('Alertas configurados', rs.length + ' regras', rs.length ? AG.tabelaGen('regra', rs, [['nome', 'Alerta'], ['parametro', 'Parâmetro'], [(o) => esc((o.condicao || '') + ' ' + (o.valor != null ? o.valor : '')), 'Condição'], [(o) => esc((ST.data.prod.get(o.prod) || ST.data.sub.get(o.sub) || {}).nome || ''), 'Aplica-se a'], ['nivel', 'Gravidade'], [(o) => (o.ativo === 'Não' ? '<span class="mut">Inativo</span>' : '<span class="pos">Ativo</span>'), 'Estado']]) : vazio('Sem alertas configurados', 'Exemplos: avisar quando a mínima prevista descer abaixo de 1 °C, quando o stock de um produto baixar de 5 L, ou quando uma subparcela passar 14 dias sem observações.')) + box('Automatismos sempre ativos', 'Ligue ou desligue em Automatismos e conta', '<p class="mut" style="margin:0">Intervalo de segurança, dose máxima, número de aplicações, stock mínimo, validade dos lotes, autorizações SIFITO, manutenção de máquinas, tarefas em atraso, geada e qualidade dos dados de venda.</p><p><a class="b" href="#definicoes">Abrir automatismos</a></p>') };
+      h: box('Alertas configurados', rs.length + ' regras', rs.length ? AG.tabelaGen('regra', rs, [['nome', 'Alerta'], ['parametro', 'Parâmetro'], [(o) => esc((o.condicao || '') + ' ' + (o.valor != null ? o.valor : '')), 'Condição'], [(o) => esc((ST.data.prod.get(o.prod) || ST.data.sub.get(o.sub) || {}).nome || ''), 'Aplica-se a'], ['nivel', 'Gravidade'], [(o) => (o.ativo === 'Não' ? '<span class="mut">Inativo</span>' : '<span class="pos">Ativo</span>'), 'Estado']]) : vazio('Sem alertas configurados', 'Exemplos: avisar quando a mínima prevista descer abaixo de 1 °C, quando o stock de um produto baixar de 5 L, ou quando uma subparcela passar 14 dias sem observações.')) + box('Avisos automáticos', 'Ligue ou desligue em Definições › Automatismos', '<p class="mut" style="margin:0">Intervalo de segurança, dose máxima, número de aplicações, stock mínimo, validade dos lotes, manutenção de máquinas, tarefas em atraso, geada e preços de venda anormais. Sempre ativos: vendas sem valor, guias por faturar, fertirregas sem litros e recomendações fora do prazo.</p><p><a class="b" href="#definicoes">Abrir automatismos</a></p>') };
   };
 
   // ---------- previsão horária e condições de pulverização ----------
@@ -281,7 +281,7 @@
     const estado = '<div class="crops">' + Object.entries(cul).sort((a, b) => b[1].area - a[1].area).map(([k, g]) => '<div class="crop"><div class="ring">' + (AGDR.FRUTO ? AGDR.FRUTO(g.ic, 44) : esc(k.slice(0, 1))) + '</div><div><div><span class="nm">' + esc(AGDR.FRUTO_NOME ? AGDR.FRUTO_NOME(k) : k) + '</span>' + (AGDR.FRUTO_NOME && AGDR.FRUTO_NOME(k) !== k ? '<small class="mut"> (' + esc(k) + ')</small>' : '') + '<span class="ha"> · ' + fmt2.format(g.area) + ' ha</span></div><div>' + I('parcela', 14) + ' <b>' + g.n + '</b> <small>' + (g.n === 1 ? 'subparcela' : 'subparcelas') + '</small></div><small>' + (g.v.size === 1 ? '1 variedade' : g.v.size ? g.v.size + ' variedades' : 'sem variedades') + '</small></div></div>').join('') + '</div>';
     // Previsão
     const mh = ls.get('meteo_h'); meteoH();
-    let prev = '<p class="mut">Indique a localidade ou as coordenadas em Automatismos e conta para ver a previsão.</p>';
+    let prev = '<p class="mut">Indique a localidade ou as coordenadas em <a href="#exploracao" data-act="up-editar">Unidade de produção › Editar os dados da unidade</a> para ver a previsão.</p>';
     if (mh && mh.dias && mh.dias.length) {
       const i = Math.min(UI.dia, mh.dias.length - 1), d = mh.dias[i];
       const hs = mh.horas.filter((x) => x.t.startsWith(d.data)); const hum = hs.length ? hs.reduce((t, x) => t + N(x.hum), 0) / hs.length : N(d.hum);
@@ -432,6 +432,8 @@
   AG.ACTS['des-procurar'] = () => procurarLocal();
   AG.ACTS['des-ir'] = (b) => { const x = (DES.res || [])[+b.dataset.i]; if (x) irPara(+x.lat, +x.lon, x.boundingbox); const box = $('#des-res'); if (box) box.hidden = true; };
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && e.target.id === 'des-q') { e.preventDefault(); procurarLocal(); } });
+  AG.ACTS['up-editar'] = () => { AG.UP_EDITAR = true; EX.tab = 'up'; if (location.hash !== '#exploracao') location.hash = 'exploracao'; else render(); };
+  AG.ACTS['up-cancelar'] = () => { AG.UP_EDITAR = false; render(); };
   AG.ACTS['des-sat'] = () => { if (DES.pts.length < 3) { toast('Desenhe primeiro os limites da subparcela no mapa (pelo menos 3 pontos).'); return; } AGDR.satJanela([DES.pts.slice()], $('#fgen')); };
   AG.ACTS['des-desfazer'] = () => { DES.pts.pop(); DES.mudou = true; desenhoAtualizar(); };
   AG.ACTS['des-limpar'] = () => { DES.pts = []; DES.mudou = true; desenhoAtualizar(); };
@@ -441,7 +443,7 @@
 
   // ---------- unidade de produção ----------
   const EX = { tab: ls.get('expl_tab') || 'sub', det: '' };
-  AG.ACTS['expl-tab'] = (b) => { EX.tab = b.dataset.v; EX.det = ''; ls.set('expl_tab', EX.tab); render(); };
+  AG.ACTS['expl-tab'] = (b) => { EX.tab = b.dataset.v; EX.det = ''; AG.UP_EDITAR = false; ls.set('expl_tab', EX.tab); render(); };
   AG.ACTS['sub-det'] = (b) => { EX.det = b.dataset.id; render(); setTimeout(() => { const d = $('#subdet'); if (d) d.scrollIntoView({ block: 'start' }); }, 60); };
   const explBase = RENDER.exploracao;
   RENDER.exploracao = (c, h, al) => {
@@ -449,9 +451,10 @@
     const tiles = '<div class="tiles">' + [['up', 'inicio', 'Unidade de produção'], ['parc', 'parcela', 'Parcelas'], ['sub', 'mapa', 'Subparcelas'], ['zona', 'zona', 'Zonas homogéneas']].map(([k, ic, t]) => '<button class="' + (EX.tab === k ? 'on' : '') + '" data-act="expl-tab" data-v="' + k + '">' + I(ic, 36) + t + '</button>').join('') + '</div>';
     let corpo = '', t = 'Unidade de produção', s = '', ctl = '';
     const area = (xs) => xs.reduce((a, x) => a + N(x.area_ha), 0);
-    if (EX.tab === 'up') {
+    if (EX.tab === 'up' && AG.UP_EDITAR && AG.cardExploracao) { corpo = AG.cardExploracao(c); t = 'Unidade de produção'; s = c.nome_exploracao || ''; }
+    else if (EX.tab === 'up') {
       const w = L('wcx').find((x) => x.model === 'farm');
-      corpo = box(esc(c.nome_exploracao || 'A minha exploração'), [c.titular, c.nif ? 'NIF ' + c.nif : '', c.morada].filter(Boolean).map(esc).join(' · '), '<div class="det">' + [['Nome', c.nome_exploracao], ['Titular', c.titular], ['NIF', c.nif], ['NIFAP', c.nifap], ['Morada', c.morada], ['Responsável técnico', c.responsavel], ['Latitude', c.lat], ['Longitude', c.lon], ['Parcelas', L('parc').length], ['Subparcelas', L('sub').length], ['Zonas homogéneas', L('zona').length], ['Área das subparcelas', fmt2.format(area(L('sub'))) + ' ha']].map(([k, v]) => '<div><b>' + k + '</b>' + esc(v == null || v === '' ? '—' : v) + '</div>').join('') + '</div><p><a class="b" href="#definicoes">Editar os dados da exploração</a></p>' + (w ? wcDetalhes({ wc: w.campos }) : ''));
+      corpo = box(esc(c.nome_exploracao || 'A minha exploração'), [c.titular, c.nif ? 'NIF ' + c.nif : '', c.morada].filter(Boolean).map(esc).join(' · '), '<div class="det">' + [['Nome', c.nome_exploracao], ['Titular', c.titular], ['NIF', c.nif], ['NIFAP', c.nifap], ['Morada', c.morada], ['Responsável técnico', c.responsavel], ['Latitude', c.lat], ['Longitude', c.lon], ['Parcelas', L('parc').length], ['Subparcelas', L('sub').length], ['Zonas homogéneas', L('zona').length], ['Área das subparcelas', fmt2.format(area(L('sub'))) + ' ha']].map(([k, v]) => '<div><b>' + k + '</b>' + esc(v == null || v === '' ? '—' : v) + '</div>').join('') + '</div><p><button class="b" data-act="up-editar">Editar os dados da unidade</button></p>' + (w ? wcDetalhes({ wc: w.campos }) : ''));
       t = 'Unidade de produção'; s = c.nome_exploracao || '';
     } else if (EX.tab === 'parc') {
       const ps = L('parc').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));

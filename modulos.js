@@ -530,12 +530,15 @@
 
   // ---------- definições: exploração e base de dados ----------
   const defBase = RENDER.definicoes;
-  RENDER.definicoes = (c, h, al) => { const o = defBase(c, h, al); o.h = cardExploracao(c) + cardBD() + o.h; return o; };
+  // os dados da unidade ficam em Unidade de produção e a base de dados na Administração (regra: nada técnico fora da administração)
+  RENDER.definicoes = (c, h, al) => defBase(c, h, al);
+  AG.cardExploracao = (c) => cardExploracao(c);
+  AG.cardBD = () => cardBD();
   function cardExploracao(c) {
     const f = (k, l, t) => '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)">' + l + '<input name="' + k + '" type="' + (t || 'text') + '" value="' + esc(c[k] || '') + '"></label>';
-    return '<section class="card"><h2>Dados da exploração</h2><p class="mut" style="margin-top:0">Aparecem nos relatórios (o responsável assina o caderno de campo).</p><form id="fexp" class="grid2" style="gap:12px">' + f('nome_exploracao', 'Nome da exploração') + f('titular', 'Titular') + f('nif', 'NIF') + f('nifap', 'NIFAP') + f('morada', 'Morada') + f('responsavel', 'Responsável técnico / aplicador') + (AG.eAdmin && AG.eAdmin() ? f('sifito_url', 'Endereço do catálogo SIFITO (opcional)', 'url') : '') + '<div><button class="b p" type="submit">Guardar</button></div></form></section>';
+    return '<section class="card"><h2>Dados da unidade de produção</h2><p class="mut" style="margin-top:0">Aparecem nos relatórios (o responsável assina o caderno de campo). A localização serve para a previsão do tempo.</p><form id="fexp" class="grid2" style="gap:12px">' + f('nome_exploracao', 'Nome da exploração') + f('titular', 'Titular') + f('nif', 'NIF') + f('nifap', 'NIFAP') + f('morada', 'Morada') + f('responsavel', 'Responsável técnico / aplicador') + f('localidade', 'Localidade (para a previsão do tempo)') + f('lat', 'Latitude (opcional, mais exata)', 'number') + f('lon', 'Longitude (opcional)', 'number') + (AG.eAdmin && AG.eAdmin() ? f('sifito_url', 'Endereço do catálogo SIFITO (opcional)', 'url') : '') + '<div class="row"><button class="b p" type="submit">Guardar</button><button class="b" type="button" data-act="up-cancelar">Cancelar</button></div></form></section>';
   }
-  AG.ON.submit.fexp = async (f) => { const g = AG.ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.value.trim(); }); await gravar('cfg', o); if (o.sifito_url !== g.sifito_url) { SIF.estado = 'por carregar'; } toast('Dados da exploração guardados.'); };
+  AG.ON.submit.fexp = async (f) => { const g = AG.ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value.trim(); }); await gravar('cfg', o); if (o.sifito_url !== g.sifito_url) { SIF.estado = 'por carregar'; } AG.UP_EDITAR = false; toast('Dados da unidade guardados.'); render(); };
 
   // Base de dados PostgreSQL (Supabase).
   const BD = { conf: null, cli: null, exps: null, membros: null, estado: '', erro: '', sujos: new Set(ls.get('sb_sujos') || []), a: false };

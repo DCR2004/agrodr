@@ -139,8 +139,8 @@
   RENDER.admin = () => {
     const c = k();
     const t = 'Administração do site', s = 'Utilizadores, acessos, auditoria e todos os dados do sistema';
-    if (!c) return { t, s, h: box('Base de dados por ligar', '', '<p>Ligue primeiro a base de dados em <a href="#definicoes">Definições › Automatismos e conta</a>.</p>') };
-    if (!c.sessao) return { t, s, h: box('Entre na sua conta', '', '<p>A administração só está disponível depois de entrar em <a href="#conta">A minha conta</a>.</p>') };
+    if (!c) return { t, s, h: AG.cardBD ? AG.cardBD() : box('Base de dados por ligar', '', '<p>Indique o endereço e a chave do projeto Supabase.</p>') };
+    if (!c.sessao) return { t, s, h: box('Entre na sua conta', '', '<p>A administração só está disponível depois de <a href="apresentacao.html#entrar">entrar na sua conta</a>.</p>') };
     if (!A.estado) carregar();
     if (A.admin == null) return { t, s, h: '<p class="mut">A verificar as permissões…</p>' + (A.erro ? '<p class="neg">' + esc(A.erro) + '</p>' : '') };
     if (!A.admin) return { t, s, h: box('Sem permissão de administrador', '', A.ha === false ? '<p>Ainda não há nenhum administrador nesta base de dados. Quem carregar primeiro no botão fica administrador.</p><button class="b p" data-act="adm-reclamar">Tornar-me administrador</button>' : '<p>Só os administradores veem esta página. Peça acesso a um administrador.</p>') };
@@ -180,6 +180,8 @@
         + [['Contas', (sis.utilizadores || 0) + ' (' + (sis.confirmados || 0) + ' confirmadas, ' + (sis.suspensos || 0) + ' suspensas, ' + (sis.admins || 0) + ' administradores)'], ['Ativos nos últimos 30 dias', sis.ativos_30d], ['Explorações', sis.exploracoes], ['Registos', fmt0.format(Number(sis.registos || 0)) + ' (' + fmt0.format(Number(sis.apagados || 0)) + ' apagados guardados para sincronizar)'], ['Anexos', sis.anexos && sis.anexos.ficheiros != null ? sis.anexos.ficheiros + ' ficheiros · ' + mb(sis.anexos.bytes) : '—'], ['Sistemas de rega ligados', sis.rega_dispositivos], ['Tamanho da base de dados', sis.tamanho_bd ? mb(sis.tamanho_bd) + ' (o plano gratuito do Supabase vai até 500 MB)' : '—'], ['PostgreSQL', sis.versao_pg]].map(([a, b]) => '<tr><td>' + a + '</td><td><b>' + esc(b == null ? '—' : String(b)) + '</b></td></tr>').join('') + '</tbody></table>'
         + (Object.keys(pc).length ? '<h3>Registos por tipo</h3><div class="chips">' + Object.entries(pc).sort((a, b) => b[1] - a[1]).map(([c2, n]) => '<span class="chip">' + esc(nm[c2] || c2) + ' · ' + fmt0.format(n) + '</span>').join('') + '</div>' : '')
         + '<h3>Segurança</h3><ul class="mut" style="font-size:14px;margin-top:4px"><li>Palavras-passe cifradas pelo Supabase Auth (bcrypt); o AgroDR nunca as guarda nem as mostra.</li><li>Cada pedido à base de dados é verificado no servidor (segurança por linha): cada pessoa só vê as suas explorações; os administradores veem tudo e cada ação fica na auditoria.</li><li>Contas suspensas perdem o acesso de imediato, mesmo com a sessão aberta.</li><li>O modo de apoio abre os dados do utilizador à parte, sem os misturar com os deste dispositivo.</li></ul>');
+      // ligação à base de dados e sincronização com o GitHub (só aqui, na administração)
+      h += (AG.cardBD ? AG.cardBD() : '') + (AG.ghCard ? AG.ghCard() : '');
     }
     return { t, s, h: h + (A.erro ? '<p class="neg">' + esc(A.erro) + '</p>' : ''), ctl: '<button class="b" data-act="adm-recarregar">Atualizar</button> <button class="b p" data-act="modo-unid">Ir para as unidades de exploração</button> <a class="b" href="#conta">A minha conta</a> <button class="b" data-act="conta-sair">Sair</button>' };
   };
