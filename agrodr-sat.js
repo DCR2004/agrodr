@@ -65,12 +65,14 @@
     const potMax = Math.max(...ang.map((a) => a.pot));
     const cand = ang.filter((a, i) => { const ant = ang[(i + ang.length - 1) % ang.length], seg = ang[(i + 1) % ang.length]; return a.pot >= ant.pot && a.pot >= seg.pot && a.pot >= potMax * 0.15 && a.rel >= 4; });
     let melhor = cand.length ? cand.reduce((x, a) => (a.p > x.p * 1.08 || (a.p > x.p * 0.92 && a.pot > x.pot) ? a : x)) : ang.reduce((x, a) => (a.pot > x.pot ? a : x));
-    const g0 = melhor.g, p0 = melhor.p;
+    const g0 = melhor.g, p0 = melhor.p, relC = melhor.rel;
+    const candTxt = cand.map((a) => ({ g: a.g, p: Math.round(a.p * res * 100) / 100, pot: Math.round((a.pot / potMax) * 100) / 100, rel: Math.round(a.rel * 10) / 10 }));
     for (let g = g0 - 2; g <= g0 + 2; g += 0.25) {
       const t = (g * Math.PI) / 180, pf = perfil(t, 0.5), e = espetro(pf.prof, 0.5, Math.max(p0 * 0.8, pMin), Math.min(p0 * 1.2, pMax), 0.02 / res);
       if (g === g0 - 2 || e.pot > melhor.pot) melhor = { g, t, ...e };
     }
-    if (!melhor.p || melhor.rel < 4) return { erro: 'Não se encontrou um padrão regular de linhas nesta subparcela (pode ser cultura sem linhas, terreno lavrado ou imagem com sombras).', confianca: melhor.rel || 0 };
+    melhor.rel = relC;
+    if (!melhor.p || melhor.rel < 4) return { erro: 'Não se encontrou um padrão regular de linhas nesta subparcela (pode ser cultura sem linhas, terreno lavrado ou imagem com sombras).', confianca: melhor.rel || 0, candidatos: candTxt };
     // posição de cada linha: máximos do perfil afastados de pelo menos 0,6 × entrelinha
     const pf = perfil(melhor.t, 0.5), P = melhor.p / 0.5, prof = pf.prof, nb = prof.length;
     const lis = new Float64Array(nb), r = Math.max(1, Math.round(P / 6));
@@ -118,7 +120,7 @@
       entrelinha, dist, n_linhas: linhas.length, comp_medio: linhas.length ? total / linhas.length : 0, comp_total: total,
       plantas: dist ? Math.round(total / dist) : 0, azimute: az, confianca: melhor.rel, confianca_dist: confD,
       linhasPx: linhas.map((b) => pf.lo + b * 0.5), t: melhor.t,
-      candidatos: cand.map((a) => ({ g: a.g, p: Math.round(a.p * res * 100) / 100, pot: Math.round((a.pot / potMax) * 100) / 100, rel: Math.round(a.rel * 10) / 10 })),
+      candidatos: candTxt,
     };
   };
   AGDR.satNucleo = nucleo;
