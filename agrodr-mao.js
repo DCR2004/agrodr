@@ -319,10 +319,39 @@
     const hist = '<section class="card"><h2>Horas de trabalho › Histórico</h2>' + fb + '<div class="seg mo-hist" role="tablist" style="margin:10px 0"><button type="button" data-act="mo-hist" data-v="tarefas" class="' + (MO.hist === 'tarefas' ? 'on' : '') + '">Tarefas</button><button type="button" data-act="mo-hist" data-v="dias" class="' + (MO.hist === 'dias' ? 'on' : '') + '">Dias de trabalho</button></div>' + (MO.hist === 'dias' ? dias(ls) : tarefas(ls)) + '</section>';
     // o trabalho regista-se como no caderno de campo (um registo com a equipa e as horas); sem presenças nem validação
     const tipos = Object.entries(C.TIPOS).filter(([k]) => !['contador', 'analise', 'plano_fert', 'tanque'].includes(k));
-    const ctl = '<div class="novo"><button class="b p" data-ui="novotrab">' + (AGDR.ICON ? AGDR.ICON('mais', 18) : '') + '<span>Novo registo de trabalho</span></button><div class="dropmenu" id="menutrab" hidden><div class="t">Que trabalho foi feito?</div>' + tipos.map(([k, t]) => '<button data-act="mo-novo" data-tipo="' + k + '">' + (AGDR.ICON ? AGDR.ICON(AGDR.TIPO_ICON && AGDR.TIPO_ICON[k] || k, 20) : '') + '<span>' + esc(t) + '</span></button>').join('') + '</div></div>';
+    const ctl = '<button class="b" data-act="fh-abrir" title="Folha para escrever à mão as horas de cada trabalhador em cada dia">' + (AGDR.ICON ? AGDR.ICON('relatorios', 18) : '') + '<span>Folha de horas em branco</span></button> <div class="novo"><button class="b p" data-ui="novotrab">' + (AGDR.ICON ? AGDR.ICON('mais', 18) : '') + '<span>Novo registo de trabalho</span></button><div class="dropmenu" id="menutrab" hidden><div class="t">Que trabalho foi feito?</div>' + tipos.map(([k, t]) => '<button data-act="mo-novo" data-tipo="' + k + '">' + (AGDR.ICON ? AGDR.ICON(AGDR.TIPO_ICON && AGDR.TIPO_ICON[k] || k, 20) : '') + '<span>' + esc(t) + '</span></button>').join('') + '</div></div>';
     const temp = tempor(todas);
     return { ...r, t: 'Mão de obra', ctl, s: 'Trabalho registado por trabalhador, subparcela, operação e equipamento · ' + C.label(AG.campanhaAtual()), h: painel(ls) + temp + hist };
   };
+  // Folha de horas em branco (PDF): trabalhadores nas linhas, dias nas colunas, com o cabeçalho e o rodapé dos relatórios
+  const DIAS_S = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+  AG.ACTS['fh-abrir'] = () => {
+    let d = document.getElementById('dlg-fh'); if (!d) { document.body.insertAdjacentHTML('beforeend', '<dialog id="dlg-fh" class="dlg2"></dialog>'); d = document.getElementById('dlg-fh'); }
+    const ts = L('trab').filter((t) => t.ativo !== 'Não').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
+    const mes = AG.hoje().slice(0, 7);
+    d.innerHTML = '<form method="dialog" id="ffh"><header><h2>Folha de horas em branco</h2><button type="button" class="b x" data-fh="x" aria-label="Fechar">×</button></header><div class="body grid2">'
+      + '<label>Mês<input type="month" name="mes" value="' + mes + '" required></label><label>Linhas em branco a mais<input type="number" name="extra" min="0" max="30" value="' + (ts.length ? 3 : 10) + '"></label>'
+      + '<div class="full"><span class="lbl2">Trabalhadores</span><div class="chips">' + ts.map((t) => '<label class="chip on"><input type="checkbox" name="t" value="' + esc(t.id) + '" checked hidden>' + esc(t.nome) + '</label>').join('') + (ts.length ? '' : '<span class="mut">Sem trabalhadores registados: a folha sai só com linhas em branco.</span>') + '</div></div>'
+      + '<label class="full"><input type="checkbox" name="fds" checked> Sombrear sábados e domingos</label></div><footer><button type="button" class="b" data-fh="x">Cancelar</button><button type="submit" class="b p">Gerar PDF</button></footer></form>';
+    d.showModal();
+  };
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-fh="x"]')) document.getElementById('dlg-fh').close(); const c = e.target.closest && e.target.closest('#ffh label.chip'); if (c) setTimeout(() => c.classList.toggle('on', c.querySelector('input').checked), 0); });
+  AGDR.folhaHoras = (mes, ids, extra, fds) => {
+    const [a, m] = mes.split('-').map(Number); const nd = new Date(a, m, 0).getDate();
+    const nomes = ids.map((id) => (ST.data.trab.get(id) || {}).nome).filter(Boolean);
+    const cols = [{ h: 'Trabalhador', w: 42 }].concat(Array.from({ length: nd }, (_, i) => ({ h: (i + 1) + '\n' + DIAS_S[new Date(a, m - 1, i + 1).getDay()], centro: 1 }))).concat([{ h: 'Total', w: 13, centro: 1 }]);
+    const sombra = fds ? Array.from({ length: nd }, (_, i) => i).filter((i) => [0, 6].includes(new Date(a, m - 1, i + 1).getDay())).map((i) => i + 1) : [];
+    const rows = nomes.concat(Array.from({ length: Math.max(0, Number(extra) || 0) }, () => '')).map((n) => [n].concat(Array(nd + 1).fill('')));
+    const c = cfg(); const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    return { id: 'folha_horas', titulo: 'Folha de horas', subtitulo: [c.nome_exploracao, MESES[m - 1] + ' de ' + a].filter(Boolean).join(' · '), gerado: new Date().toISOString(), orientacao: 'l', kpis: [], nota: 'Escreva em cada dia as horas trabalhadas (por exemplo 8 ou 7,5) e, se quiser, a operação ou a subparcela. F = falta, Fe = férias, B = baixa.', assinatura: c.responsavel || '',
+      secoes: [{ titulo: 'Horas por trabalhador e por dia', cols, rows, grelha: true, alt: 9, sombra }], cab: REL.cab(AG.ST.data.cfg.get('geral') || {}, c, c.nome_exploracao, {}) };
+  };
+  document.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'ffh') return; e.preventDefault(); const f = e.target;
+    const ids = [...f.querySelectorAll('[name=t]:checked')].map((i) => i.value);
+    try { const rp = AGDR.folhaHoras(f.mes.value, ids, f.extra.value, f.fds.checked); const [J, at] = await AG.libsPdf(); const doc = REL.pdf(rp, J, at); await AG.descarregar('folha-de-horas-' + f.mes.value + '.pdf', doc.output('blob')); document.getElementById('dlg-fh').close(); }
+    catch (er) { AG.toast('Não foi possível gerar a folha: ' + (er.message || er)); }
+  });
   AG.ACTS['mo-pa'] = (b) => { MO.aba = b.dataset.v; MO.todos = false; AG.render(); };
   AG.ACTS['mo-todos'] = () => { MO.todos = !MO.todos; AG.render(); };
   AG.ACTS['mo-hist'] = (b) => { MO.hist = b.dataset.v; AG.render(); };

@@ -454,7 +454,7 @@
     if (EX.tab === 'up' && AG.UP_EDITAR && AG.cardExploracao) { corpo = AG.cardExploracao(c); t = 'Unidade de produção'; s = c.nome_exploracao || ''; }
     else if (EX.tab === 'up') {
       const w = L('wcx').find((x) => x.model === 'farm');
-      corpo = box(esc(c.nome_exploracao || 'A minha exploração'), [c.titular, c.nif ? 'NIF ' + c.nif : '', c.morada].filter(Boolean).map(esc).join(' · '), '<div class="det">' + [['Nome', c.nome_exploracao], ['Titular', c.titular], ['NIF', c.nif], ['NIFAP', c.nifap], ['Morada', c.morada], ['Responsável técnico', c.responsavel], ['Latitude', c.lat], ['Longitude', c.lon], ['Parcelas', L('parc').length], ['Subparcelas', L('sub').length], ['Zonas homogéneas', L('zona').length], ['Área das subparcelas', fmt2.format(area(L('sub'))) + ' ha']].map(([k, v]) => '<div><b>' + k + '</b>' + esc(v == null || v === '' ? '—' : v) + '</div>').join('') + '</div><p><button class="b" data-act="up-editar">Editar os dados da unidade</button></p>' + (w ? wcDetalhes({ wc: w.campos }) : ''));
+      corpo = box(esc(c.nome_exploracao || 'A minha exploração'), [c.titular, c.nif ? 'NIF ' + c.nif : '', c.morada].filter(Boolean).map(esc).join(' · '), (c.logo ? '<p><img src="' + esc(c.logo) + '" alt="Logótipo da unidade" style="max-height:64px;max-width:200px"></p>' : '') + '<div class="det">' + [['Nome', c.nome_exploracao], ['Administrador / titular', c.titular], ['Assistente técnico', c.responsavel], ['Código interno', c.codigo_interno], ['Empresa', c.empresa], ['NIF', c.nif], ['NIFAP', c.nifap], ['Telefone', c.telefone], ['E-mail', c.email], ['Morada', [c.morada, [c.cp, c.localidade].filter(Boolean).join(' '), c.freguesia, c.distrito, c.pais].filter(Boolean).join(', ')], ['Certificações', (c.certificacoes || []).map((x) => x.cert + (x.codigo ? ' (' + x.codigo + ')' : '') + (x.fim ? ' até ' + x.fim.split('-').reverse().join('/') : '')).join('; ')], ['Latitude', c.lat], ['Longitude', c.lon], ['Parcelas', L('parc').length], ['Subparcelas', L('sub').length], ['Zonas homogéneas', L('zona').length], ['Área das subparcelas', fmt2.format(area(L('sub'))) + ' ha']].map(([k, v]) => '<div><b>' + k + '</b>' + esc(v == null || v === '' ? '—' : v) + '</div>').join('') + '</div><p><button class="b" data-act="up-editar">Editar os dados da unidade</button></p>' + (w ? wcDetalhes({ wc: w.campos }) : ''));
       t = 'Unidade de produção'; s = c.nome_exploracao || '';
     } else if (EX.tab === 'parc') {
       const ps = L('parc').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
@@ -561,8 +561,48 @@
     return { t: 'Dados importados', s: xs.length ? xs.length + ' configurações e listas importadas, com todos os campos' : 'Ainda não importou os dados completos do sistema anterior',
       h: xs.length ? '<div class="card"><div class="chips">' + Object.entries(por).sort((a, b) => (NOME_MOD[a[0]] || a[0]).localeCompare(NOME_MOD[b[0]] || b[0])).map(([k, v]) => '<button class="chip ' + (k === m ? 'on' : '') + '" data-act="wc-m" data-v="' + esc(k) + '">' + esc(NOME_MOD[k] || k) + ' (' + v.length + ')</button>').join('') + '</div></div>'
         + (sel ? box(esc(sel.nome || sel.wid), esc(NOME_MOD[sel.model] || sel.model) + ' · id de origem ' + esc(sel.wid), wcDetalhes({ wc: sel.campos }).replace('<details class="full">', '<details open>') + (sel.lista ? '<p class="mut" style="font-size:12px">Linha da lista: ' + esc(sel.lista.filter(Boolean).join(' · ')) + '</p>' : '') + (sel.anexos && sel.anexos.length ? '<p>' + sel.anexos.length + ' anexos</p>' : '')) : '')
-        + box(esc(NOME_MOD[m] || m), lista.length + ' registos', '<div class="scroll"><table><tbody>' + lista.slice(0, 600).map((x) => '<tr><td>' + esc(x.nome || x.wid) + '</td><td class="mut" style="font-size:12px">' + esc((x.lista || []).filter(Boolean).slice(1, 5).join(' · ').slice(0, 160)) + '</td><td class="n"><button class="b s" data-act="wc-id" data-id="' + esc(x.id) + '">Ver tudo</button></td></tr>').join('') + '</tbody></table></div>', { pad: 0 })
+        + box(esc(NOME_MOD[m] || m), lista.length + ' registos', '<div class="scroll"><table><tbody>' + lista.slice(0, 600).map((x) => '<tr><td>' + esc(x.nome || x.wid) + '</td><td class="mut" style="font-size:12px">' + esc((x.lista || []).filter(Boolean).slice(1, 5).join(' · ').slice(0, 160)) + '</td><td class="n"><button class="b s" data-act="wc-id" data-id="' + esc(x.id) + '">Ver tudo</button> <button class="b s" data-act="wcx-editar" data-id="' + esc(x.id) + '">Editar</button> <button class="b s neg" data-act="wcx-apagar" data-id="' + esc(x.id) + '">Apagar</button></td></tr>').join('') + '</tbody></table></div>', { pad: 0 })
         : vazio('Sem dados importados', 'Em Importar e cópias, importe a extração completa do sistema anterior (todas as configurações, registos desde o primeiro e anexos).') };
+  };
+  // Configurações do sistema anterior: editar os campos simples ou apagar
+  AG.ACTS['wcx-apagar'] = async (b) => { const x = ST.data.wcx.get(b.dataset.id); if (!x) return; if (AGDR.confirmar && !(await AGDR.confirmar('Apagar', 'Apagar «' + (x.nome || x.wid) + '» dos dados importados?'))) return; await AG.apagar('wcx', x.id, true); if (WC.id === x.id) WC.id = ''; toast('Apagado.'); render(); };
+  AG.ACTS['wcx-editar'] = (b) => {
+    const x = ST.data.wcx.get(b.dataset.id); if (!x) return;
+    const cs = Object.entries(x.campos || {}).filter(([, v]) => v == null || ['string', 'number', 'boolean'].includes(typeof v));
+    let d = document.getElementById('dlg-wcx'); if (!d) { document.body.insertAdjacentHTML('beforeend', '<dialog id="dlg-wcx" class="dlg2"></dialog>'); d = document.getElementById('dlg-wcx'); }
+    d.innerHTML = '<form method="dialog" id="fwcx" data-id="' + esc(x.id) + '"><header><h2>Editar: ' + esc(x.nome || x.wid) + '</h2><button type="button" class="b x" data-wcx="x" aria-label="Fechar">×</button></header><div class="body grid2">'
+      + '<label class="full">Nome<input name="__nome" value="' + esc(x.nome || '') + '"></label>'
+      + cs.map(([k, v]) => '<label>' + esc(k) + (typeof v === 'boolean' ? '<select name="' + esc(k) + '" data-t="b"><option value="1"' + (v ? ' selected' : '') + '>Sim</option><option value="0"' + (v ? '' : ' selected') + '>Não</option></select>' : '<input name="' + esc(k) + '" data-t="' + (typeof v === 'number' ? 'n' : 's') + '" value="' + esc(v == null ? '' : v) + '">') + '</label>').join('')
+      + '<p class="full mut" style="font-size:13px;margin:0">As listas e campos compostos não se editam aqui.</p></div><footer><button type="button" class="b" data-wcx="x">Cancelar</button><button type="submit" class="b p">Guardar</button></footer></form>';
+    d.showModal();
+  };
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-wcx="x"]')) document.getElementById('dlg-wcx').close(); });
+  document.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'fwcx') return; e.preventDefault(); const f = e.target, x = ST.data.wcx.get(f.dataset.id); if (!x) return;
+    const campos = { ...(x.campos || {}) }; let nome = x.nome;
+    f.querySelectorAll('[name]').forEach((i) => { if (i.name === '__nome') { nome = i.value.trim(); return; } campos[i.name] = i.dataset.t === 'b' ? i.value === '1' : i.dataset.t === 'n' ? (i.value === '' ? null : Number(String(i.value).replace(',', '.'))) : i.value; });
+    await AG.gravar('wcx', { ...x, nome, campos }); document.getElementById('dlg-wcx').close(); toast('Guardado.'); render();
+  });
+  // Separadores: registos importados (de ficheiros e do sistema anterior) e configurações do sistema anterior
+  const IMPV = { aba: 'reg', col: '' };
+  const COLS_IMP = [['atv', 'Atividades'], ['compra', 'Compras'], ['venda', 'Vendas'], ['custo', 'Custos'], ['receita', 'Receitas'], ['inv', 'Investimentos'], ['prod', 'Produtos'], ['trab', 'Trabalhadores'], ['maq', 'Máquinas'], ['ent', 'Entidades'], ['sub', 'Subparcelas'], ['parc', 'Parcelas']];
+  const eImp = (o) => o && (o.fonte === 'Importação' || o.imp);
+  AG.ACTS['impv-aba'] = (b) => { IMPV.aba = b.dataset.v; render(); };
+  AG.ACTS['impv-col'] = (b) => { IMPV.col = b.dataset.v; render(); };
+  const antigo = RENDER.importados;
+  RENDER.importados = () => {
+    const por = COLS_IMP.map(([c, n]) => [c, n, (ST.data[c] ? [...ST.data[c].values()] : []).filter(eImp)]).filter((x) => x[2].length);
+    const nReg = por.reduce((t, x) => t + x[2].length, 0), nCfg = L('wcx').length;
+    const abas = '<div class="itabs">' + [['reg', 'Registos importados (' + nReg + ')', 'atividades'], ['cfg', 'Configurações (' + nCfg + ')', 'definicoes']].map(([v, tt, ic]) => '<button class="' + (IMPV.aba === v ? 'on' : '') + '" data-act="impv-aba" data-v="' + v + '">' + I(ic, 26) + '<span>' + tt + '</span></button>').join('') + '</div>';
+    if (IMPV.aba === 'cfg') { const r = antigo(); return { ...r, h: abas + r.h }; }
+    const c = IMPV.col && por.some((x) => x[0] === IMPV.col) ? IMPV.col : por.length ? por[0][0] : '';
+    const rows = c ? por.find((x) => x[0] === c)[2].slice().sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')) || String(a.nome || '').localeCompare(String(b.nome || ''))) : [];
+    const desc = (o) => esc(o.nome || o.operacao || o.desc || o.fruta || (o.prod && (ST.data.prod.get(o.prod) || {}).nome) || '');
+    const orig = (o) => esc(o.imp && o.imp.ficheiro ? o.imp.ficheiro + (o.imp.linha ? ' (linha ' + o.imp.linha + ')' : '') : 'Sistema anterior');
+    const cols = [['data', 'Data'], [desc, 'Registo'], [(o) => esc(o.cliente || o.fornecedor || (c === 'atv' && window.IMPF && IMPF.NOME_TIPO[o.tipo]) || o.tipo || ''), 'Tipo / entidade'], [(o) => (o.valor != null && o.valor !== '' ? AG.eur(o.valor) : o.kg ? AG.fmt0(o.kg) + ' kg' : ''), 'Valor / kg', 1], [orig, 'Origem']];
+    const h = abas + (nReg ? '<div class="card"><div class="chips">' + por.map(([k, n, xs]) => '<button class="chip ' + (k === c ? 'on' : '') + '" data-act="impv-col" data-v="' + k + '">' + n + ' (' + xs.length + ')</button>').join('') + '</div></div><div class="card">' + AG.tabelaGen(c, rows, cols) + '</div>'
+      : vazio('Sem registos importados', 'Os registos vindos do sistema anterior ou de ficheiros (Definições › Importar registos antigos) aparecem aqui para ver, editar ou apagar.'));
+    return { t: 'Dados importados', s: nReg + ' registos importados e ' + nCfg + ' configurações do sistema anterior. Veja, edite ou apague cada um.', h };
   };
 })();
 

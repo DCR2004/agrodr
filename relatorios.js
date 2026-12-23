@@ -40,6 +40,8 @@
     ['parcelas', 'Parcelas e subparcelas', 'Ficha de cada parcela, subparcela e zona homogénea: área, cultura, variedade, plantas, compasso e ano de plantação.'],
   ];
 
+  // cabeçalho e rodapé: nome, NIF, logótipo e certificações em vigor da unidade de exploração
+  R.cab = (geral, cfg, exp, o) => { geral = geral || {}; cfg = cfg || {}; o = o || {}; const h = String(o.agora || new Date().toISOString()).slice(0, 10); return { exploracao: exp || geral.nome_exploracao || cfg.nome_exploracao || '', titular: geral.titular || cfg.titular || '', nif: geral.nif || cfg.nif || '', morada: geral.morada || cfg.morada || '', utilizador: o.utilizador || '', logo: geral.logo || cfg.logo || '', logo_r: Number(geral.logo_r || cfg.logo_r) || 1, certs: (geral.certificacoes || cfg.certificacoes || []).filter((c) => c && c.cert && (!c.fim || c.fim >= h)).map((c) => c.cert) }; };
   R.gerar = (id, S, cfg, y, hoje, opc) => {
     const o = opc || {}, st = C.stock(S), lbl = C.label(y);
     // Filtros do operador: localização (parcelas, subparcelas, zonas, culturas) e registos (tipo, operação, produto, pessoa, máquina).
@@ -50,7 +52,7 @@
     const exp = (o.exploracao || geral).nome_exploracao || o.nomeExploracao || '';
     const base = { id, titulo: (R.LISTA.find((x) => x[0] === id) || [])[1] || id, subtitulo: (exp ? exp + ' · ' : '') + (C.ePer(y) ? C.titulo(y) : 'Campanha ' + lbl + ' (' + C.range(y, cfg).map((d) => d.split('-').reverse().join('/')).join(' a ') + ')'), gerado: o.agora || new Date().toISOString(), kpis: [], secoes: [],
       // cabeçalho e rodapé das páginas
-      cab: { exploracao: exp || cfg.nome_exploracao || '', titular: geral.titular || cfg.titular || '', nif: geral.nif || cfg.nif || '', morada: geral.morada || cfg.morada || '', utilizador: o.utilizador || '' } };
+      cab: R.cab(geral, cfg, exp, o) };
     if (o.locTxt) base.subtitulo += ' · ' + o.locTxt;
     if (o.regTxt) base.subtitulo += ' · ' + o.regTxt;
     // Registos marcados «não incluir no relatório» ficam de fora (menos no relatório de um só registo).
@@ -445,7 +447,10 @@
       doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...VERDE); doc.text('AgroDR', M + 6.6, M - 1);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...CINZA);
       const dir = [cab.exploracao, cab.nif ? 'NIF ' + cab.nif : '', cab.titular && cab.titular !== cab.exploracao ? cab.titular : ''].filter(Boolean).join(' · ');
-      if (dir) doc.text(limpa(dir), W - M, M - 1, { align: 'right' });
+      // logótipo da unidade de exploração à direita, com o nome ao lado
+      let xd = W - M;
+      if (cab.logo) { const h = 7, w = Math.min(28, h * (cab.logo_r || 1)); try { doc.addImage(cab.logo, /^data:image\/jpe?g/i.test(cab.logo) ? 'JPEG' : 'PNG', W - M - w, M - 6.6, w, h); xd = W - M - w - 2; } catch (e) {} }
+      if (dir) doc.text(limpa(dir), xd, M - 1, { align: 'right' });
       doc.setDrawColor(...VERDE); doc.setLineWidth(0.5); doc.line(M, M + 1.2, W - M, M + 1.2); doc.setLineWidth(0.2);
     };
     let y = M + 6;
@@ -501,26 +506,26 @@
       }
       tituloSec(s.titulo, s.nota);
       if (!s.rows.length) { doc.setFontSize(9); doc.setTextColor(...CINZA); doc.text('Sem registos.', M, y + 3); y += 9; return; }
-      const colStyles = {}; s.cols.forEach((c, i) => { if (c.f && c.f !== 'txt') colStyles[i] = { halign: c.f === 'data' ? 'left' : 'right', cellWidth: c.f === 'data' ? 18 : 'auto' }; });
+      const colStyles = {}; s.cols.forEach((c, i) => { if (c.f && c.f !== 'txt') colStyles[i] = { halign: c.f === 'data' ? 'left' : 'right', cellWidth: c.f === 'data' ? 18 : 'auto' }; if (c.w) colStyles[i] = { ...(colStyles[i] || {}), cellWidth: c.w }; if (c.centro) colStyles[i] = { ...(colStyles[i] || {}), halign: 'center' }; });
       at({
-        startY: y, margin: { left: M, right: M, top: M + 6, bottom: M + 4 }, theme: 'striped',
+        startY: y, margin: { left: M, right: M, top: M + 6, bottom: M + 4 }, theme: s.grelha ? 'grid' : 'striped',
         head: [s.cols.map((c) => limpa(c.h))],
         body: s.rows.map((r) => r.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))),
         foot: s.tot ? [s.tot.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))] : undefined,
         showFoot: 'lastPage',
-        styles: { font: 'helvetica', fontSize: s.cols.length > 12 ? 6.4 : s.cols.length > 9 ? 7 : 8, cellPadding: 1.4, overflow: 'linebreak', textColor: [30, 30, 30] },
+        styles: { font: 'helvetica', fontSize: s.cols.length > 12 ? 6.4 : s.cols.length > 9 ? 7 : 8, cellPadding: 1.4, overflow: 'linebreak', textColor: [30, 30, 30], ...(s.alt ? { minCellHeight: s.alt, valign: 'middle', lineColor: [170, 185, 175], lineWidth: 0.15 } : {}) },
         headStyles: { fillColor: VERDE, textColor: 255, fontStyle: 'bold', valign: 'middle', fontSize: s.cols.length > 12 ? 6.4 : s.cols.length > 9 ? 7 : 8 },
         footStyles: { fillColor: [232, 240, 233], textColor: [20, 20, 20], fontStyle: 'bold' },
         alternateRowStyles: { fillColor: [247, 249, 247] },
         columnStyles: colStyles,
-        didParseCell: (d) => { const cc = s.cols[d.column.index]; if (cc && cc.f && cc.f !== 'txt') d.cell.styles.halign = cc.f === 'data' ? 'left' : 'right'; if ((d.section === 'body' || d.section === 'foot') && s.cols[d.column.index] && s.cols[d.column.index].f === 'eur' && /^-/.test(d.cell.raw)) d.cell.styles.textColor = VERM; },
+        didParseCell: (d) => { const cc = s.cols[d.column.index]; if (cc && cc.f && cc.f !== 'txt') d.cell.styles.halign = cc.f === 'data' ? 'left' : 'right'; if (cc && cc.centro) { d.cell.styles.halign = 'center'; d.cell.styles.cellPadding = 0.6; } if ((d.section === 'body' || d.section === 'foot') && s.cols[d.column.index] && s.cols[d.column.index].f === 'eur' && /^-/.test(d.cell.raw)) d.cell.styles.textColor = VERM; if (s.sombra && d.section !== 'foot' && s.sombra.includes(d.column.index)) d.cell.styles.fillColor = d.section === 'head' ? [90, 140, 105] : [236, 240, 237]; },
       });
       y = doc.lastAutoTable.finalY + 7;
     });
-    if (rp.assinatura !== undefined && rp.id === 'caderno') { if (y + 22 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text('Responsável: ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text('Assinatura: ______________________________', M + (W - 2 * M) / 2, y + 8); }
+    if (rp.assinatura !== undefined && (rp.id === 'caderno' || rp.id === 'folha_horas')) { if (y + 22 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text('Responsável: ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text('Assinatura: ______________________________', M + (W - 2 * M) / 2, y + 8); }
     const n = doc.internal.getNumberOfPages();
     // rodapé (todas as páginas): filete, relatório e data em que foi gerado (e por quem), número da página
-    for (let i = 1; i <= n; i++) { doc.setPage(i); cabecalho(); doc.setDrawColor(200, 215, 204); doc.setLineWidth(0.2); doc.line(M, H - 10, W - M, H - 10); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa(rp.titulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data') + ' às ' + R.hora(rp.gerado) + (cab.utilizador ? ' por ' + cab.utilizador : '') + ' · AgroDR'), M, H - 6); doc.text('Página ' + i + ' de ' + n, W - M, H - 6, { align: 'right' }); }
+    for (let i = 1; i <= n; i++) { doc.setPage(i); cabecalho(); doc.setDrawColor(200, 215, 204); doc.setLineWidth(0.2); doc.line(M, H - 10, W - M, H - 10); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa(rp.titulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data') + ' às ' + R.hora(rp.gerado) + (cab.utilizador ? ' por ' + cab.utilizador : '') + (cab.exploracao ? ' · ' + cab.exploracao : '') + (cab.certs && cab.certs.length ? ' · ' + cab.certs.join(', ') : '') + ' · AgroDR').slice(0, 190), M, H - 6); doc.text('Página ' + i + ' de ' + n, W - M, H - 6, { align: 'right' }); }
     return doc;
   };
 

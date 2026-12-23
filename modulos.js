@@ -300,7 +300,7 @@
       await descarregar(REL.nomeFicheiro(rp, 'pdf'), doc.output('blob'));
     } catch (e) { toast('Não foi possível gerar o relatório do registo: ' + (e.message || e)); }
   };
-  AG.descarregar = descarregar;
+  AG.descarregar = descarregar; AG.libsPdf = libsPdf;
   const fmtCel = (v, f) => { const t = REL.fmt(v, f); return f === 'eur' && typeof v === 'number' ? '<span class="' + (v < -0.005 ? 'neg' : '') + '">' + esc(t) + '</span>' : esc(t); };
   // Linhas que vêm de um registo: ⋮ e «Detalhes ›» à esquerda, como na lista de atividades; tipo com ícone, subparcelas em etiquetas, data em destaque.
   const acReg = (id) => {
@@ -533,11 +533,50 @@
   RENDER.definicoes = (c, h, al) => defBase(c, h, al);
   AG.cardExploracao = (c) => cardExploracao(c);
   AG.cardBD = () => cardBD();
+  // Unidade de produção (como no sistema de referência): dados gerais, logótipo, certificações, empresa e localização.
+  const CERTS = ['AB - Produção Biológica', 'PRODI - Produção Integrada', 'GlobalG.A.P.', 'GRASP', 'BRC Norma Global de Segurança Alimentar', 'IFS International Featured Standard', 'DOP Denominação de Origem Protegida', 'IGP Indicação Geográfica Protegida', 'ETG Especialidade Tradicional Garantida', 'Demeter', 'Rainforest Alliance', 'SPRING', 'LEAF Linking Environment And Farming', 'LocalGAP', 'Não OGM', 'FSMA PSR', 'SEDEX Supplier Ethical Data Exchange', 'Tesco NURTURE', 'Sistema de Clube de Produtores Continente', 'Field to Fork', 'ZERYA Resíduo Zero', 'UEA - Uso Eficiente da Água', 'PFO - Promoção de Fertilização Orgânica', 'ENR - Conservação do solo (enrelvamento)', 'SD - Conservação do solo (sementeira direta)', 'PB - Conservação do solo (pastagens biodiversas)', 'MPP - Maneio da pastagem permanente', 'FSC Forest Stewardship Council', 'PEFC', 'Outra'];
+  const ORGS = ['AGRICERT', 'CERTIS', 'CODIMACO', 'SATIVA', 'Kiwa Sativa', 'Bureau Veritas', 'SGS', 'Ecocert', 'COTHN', 'COTR', 'DRAP Norte', 'DRAP Centro', 'DRAP Lisboa e Vale do Tejo', 'DRAP Alentejo', 'DRAP Algarve', 'DRADR Madeira', 'DRACA Açores', 'Associação de produtores', 'Outra'];
+  const DISTRITOS = ['Aveiro', 'Beja', 'Braga', 'Bragança', 'Castelo Branco', 'Coimbra', 'Évora', 'Faro', 'Guarda', 'Leiria', 'Lisboa', 'Portalegre', 'Porto', 'Santarém', 'Setúbal', 'Viana do Castelo', 'Vila Real', 'Viseu', 'Região Autónoma dos Açores', 'Região Autónoma da Madeira'];
+  const PAISES = ['Portugal', 'Espanha', 'França', 'Itália', 'Alemanha', 'Países Baixos', 'Bélgica', 'Reino Unido', 'Brasil', 'Angola', 'Moçambique', 'Cabo Verde', 'Outro'];
+  AG.CERTS = CERTS;
   function cardExploracao(c) {
-    const f = (k, l, t) => '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)">' + l + '<input name="' + k + '" type="' + (t || 'text') + '" value="' + esc(c[k] || '') + '"></label>';
-    return '<section class="card"><h2>Dados da unidade de produção</h2><p class="mut" style="margin-top:0">Aparecem nos relatórios (o responsável assina o caderno de campo). A localização serve para a previsão do tempo.</p><form id="fexp" class="grid2" style="gap:12px">' + f('nome_exploracao', 'Nome da exploração') + f('titular', 'Titular') + f('nif', 'NIF') + f('nifap', 'NIFAP') + f('morada', 'Morada') + f('responsavel', 'Responsável técnico / aplicador') + f('localidade', 'Localidade (para a previsão do tempo)') + f('lat', 'Latitude (opcional, mais exata)', 'number') + f('lon', 'Longitude (opcional)', 'number') + (AG.eAdmin && AG.eAdmin() ? f('sifito_url', 'Endereço do catálogo SIFITO (opcional)', 'url') : '') + '<div class="row"><button class="b p" type="submit">Guardar</button><button class="b" type="button" data-act="up-cancelar">Cancelar</button></div></form></section>';
+    const f = (k, l, t, x) => '<label>' + l + '<input name="' + k + '" type="' + (t || 'text') + '" value="' + esc(c[k] == null ? '' : c[k]) + '"' + (x || '') + '></label>';
+    const sel = (k, l, xs) => '<label>' + l + '<select name="' + k + '"><option value=""></option>' + xs.map((v) => '<option' + (v === c[k] ? ' selected' : '') + '>' + esc(v) + '</option>').join('') + (c[k] && !xs.includes(c[k]) ? '<option selected>' + esc(c[k]) + '</option>' : '') + '</select></label>';
+    const area = L('sub').reduce((t, s) => t + (Number(s.area_ha) || 0), 0);
+    const certs = Array.isArray(c.certificacoes) ? c.certificacoes : [];
+    const tit = (t) => '<h3 class="full sec-t">' + t + '</h3>';
+    return '<section class="card"><h2>Dados da unidade de produção</h2><p class="mut" style="margin-top:0">O nome, o logótipo e as certificações aparecem no cabeçalho e no rodapé dos relatórios. A localização serve para a previsão do tempo.</p><form id="fexp" class="grid2" style="gap:12px">'
+      + tit('Unidade de produção') + f('nome_exploracao', 'Nome da unidade de produção *', 'text', ' required') + f('titular', 'Administrador / titular') + '<label>Área (ha)<input value="' + esc(area.toLocaleString('pt-PT', { maximumFractionDigits: 3 })) + '" disabled title="Soma das áreas das subparcelas"></label>' + f('responsavel', 'Assistente técnico / aplicador') + f('codigo_interno', 'Código interno')
+      + tit('Logótipo') + '<div class="full up-logo">' + (c.logo ? '<img src="' + esc(c.logo) + '" alt="Logótipo da unidade">' : '<span class="mut">Sem logótipo.</span>') + '<label class="b">Escolher imagem<input type="file" id="up-logo-f" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden></label>' + (c.logo ? '<button type="button" class="b" data-act="up-logo-tirar">Tirar</button>' : '') + '<input type="hidden" name="logo" value="' + esc(c.logo || '') + '"><input type="hidden" name="logo_r" value="' + esc(c.logo_r || '') + '"></div>'
+      + tit('Certificações') + '<div class="full up-certs">' + certs.map(linhaCert).join('') + '<button type="button" class="b s" data-act="up-cert-mais">+ Adicionar certificação</button><input type="hidden" name="certificacoes" value="' + esc(JSON.stringify(certs)) + '"></div>'
+      + tit('Empresa') + f('empresa', 'Nome da empresa (se for diferente)') + f('nif', 'NIF') + f('nifap', 'NIFAP') + f('telefone', 'Telefone', 'tel') + f('email', 'E-mail', 'email')
+      + tit('Localização') + sel('pais', 'País', PAISES) + sel('distrito', 'Distrito', DISTRITOS) + f('morada', 'Morada') + f('cp', 'Código postal') + f('localidade', 'Cidade / localidade (para a previsão do tempo)') + f('freguesia', 'Freguesia') + f('lat', 'Latitude (opcional, mais exata)', 'number', ' step="any"') + f('lon', 'Longitude (opcional)', 'number', ' step="any"')
+      + (AG.eAdmin && AG.eAdmin() ? tit('Catálogos') + f('sifito_url', 'Endereço do catálogo SIFITO (opcional)', 'url') : '')
+      + '<div class="row full"><button class="b p" type="submit">Guardar</button><button class="b" type="button" data-act="up-cancelar">Cancelar</button></div></form></section>';
   }
-  AG.ON.submit.fexp = async (f) => { const g = AG.ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value.trim(); }); await gravar('cfg', o); if (o.sifito_url !== g.sifito_url) { SIF.estado = 'por carregar'; } AG.UP_EDITAR = false; toast('Dados da unidade guardados.'); render(); };
+  const linhaCert = (x) => '<div class="cert-l"><select data-cf="cert" aria-label="Certificação"><option value="">Certificação…</option>' + CERTS.map((v) => '<option' + (v === x.cert ? ' selected' : '') + '>' + esc(v) + '</option>').join('') + (x.cert && !CERTS.includes(x.cert) ? '<option selected>' + esc(x.cert) + '</option>' : '') + '</select><select data-cf="org" aria-label="Organismo"><option value="">Organismo…</option>' + ORGS.map((v) => '<option' + (v === x.org ? ' selected' : '') + '>' + esc(v) + '</option>').join('') + (x.org && !ORGS.includes(x.org) ? '<option selected>' + esc(x.org) + '</option>' : '') + '</select><input data-cf="codigo" placeholder="Código / referência" value="' + esc(x.codigo || '') + '"><input data-cf="inicio" type="date" aria-label="Início" value="' + esc(x.inicio || '') + '"><input data-cf="fim" type="date" aria-label="Fim" value="' + esc(x.fim || '') + '"><button type="button" class="b s x" data-act="up-cert-tirar" aria-label="Tirar">×</button></div>';
+  const sincCert = (box) => { box.querySelector('[name=certificacoes]').value = JSON.stringify([...box.querySelectorAll('.cert-l')].map((l) => { const g = (k) => l.querySelector('[data-cf="' + k + '"]').value.trim(); return { cert: g('cert'), org: g('org'), codigo: g('codigo'), inicio: g('inicio'), fim: g('fim') }; }).filter((x) => x.cert)); };
+  AG.ACTS['up-cert-mais'] = (b) => { b.insertAdjacentHTML('beforebegin', linhaCert({})); };
+  AG.ACTS['up-cert-tirar'] = (b) => { const box = b.closest('.up-certs'); b.closest('.cert-l').remove(); sincCert(box); };
+  document.addEventListener('change', (e) => { const box = e.target.closest && e.target.closest('.up-certs'); if (box) sincCert(box); });
+  document.addEventListener('input', (e) => { const box = e.target.closest && e.target.closest('.up-certs'); if (box) sincCert(box); });
+  // logótipo: reduzido a 320 px no lado maior (PNG, para manter a transparência), guardado na unidade
+  AG.ON.change.push(async (e) => {
+    if (e.id !== 'up-logo-f') return false; const fl = e.files[0]; e.value = ''; if (!fl) return true;
+    try {
+      const url = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(fl); });
+      const im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('imagem inválida')); i.src = url; });
+      const k = Math.min(1, 320 / Math.max(im.naturalWidth || 320, im.naturalHeight || 320)); const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round((im.naturalWidth || 320) * k)); cv.height = Math.max(1, Math.round((im.naturalHeight || 320) * k));
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      const d = cv.toDataURL('image/png'); const fm = document.getElementById('fexp');
+      fm.querySelector('[name=logo]').value = d; fm.querySelector('[name=logo_r]').value = (cv.width / cv.height).toFixed(3);
+      const box = fm.querySelector('.up-logo'); const old = box.querySelector('img, span.mut'); if (old) old.outerHTML = '<img src="' + d + '" alt="Logótipo da unidade">';
+      toast('Logótipo escolhido. Carregue em Guardar.');
+    } catch (er) { toast('Não consegui abrir a imagem (use PNG ou JPG).'); }
+    return true;
+  });
+  AG.ACTS['up-logo-tirar'] = (b) => { const fm = b.closest('form'); fm.querySelector('[name=logo]').value = ''; fm.querySelector('[name=logo_r]').value = ''; const im = fm.querySelector('.up-logo img'); if (im) im.outerHTML = '<span class="mut">Sem logótipo.</span>'; b.remove(); };
+  AG.ON.submit.fexp = async (f) => { const g = AG.ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { if (e.name === 'certificacoes') { try { o.certificacoes = JSON.parse(e.value || '[]'); } catch (x) { o.certificacoes = []; } return; } o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value.trim(); }); await gravar('cfg', o); if (o.sifito_url !== g.sifito_url) { SIF.estado = 'por carregar'; } AG.UP_EDITAR = false; toast('Dados da unidade guardados.'); render(); };
 
   // Base de dados PostgreSQL (Supabase).
   const BD = { conf: null, cli: null, exps: null, membros: null, estado: '', erro: '', sujos: new Set(ls.get('sb_sujos') || []), a: false };

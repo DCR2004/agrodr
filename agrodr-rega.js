@@ -556,7 +556,7 @@
   // Menu Rega: estado e comandos (operação). Definições › Rega: ligar, setores, autorizações e importação (configuração).
   function cartao(cfgM) {
     let h = '<div class="box"><div class="bh">' + (cfgM ? 'Ligação aos sistemas de rega' : 'Sistemas de rega') + ' <span class="mut" style="font-weight:400;font-size:13px">· RegaDR, Agrónic e outros</span></div><div class="bb">';
-    if (!ligado()) return cfgM ? h + '<p style="margin-top:0">Para ligar o RegaDR (ou outro sistema de rega) ao AgroDR, entre na sua conta e escolha a exploração em <a href="#definicoes">Definições › Automatismos</a>.</p></div></div>' + cartaoCSV() : '';
+    if (!ligado()) return cfgM ? h + '<p style="margin-top:0">Para ligar o RegaDR (ou outro sistema de rega) ao AgroDR, entre na sua conta e escolha a unidade de exploração em <a href="#unidades">Unidades de exploração</a>.</p></div></div>' + cartaoCSV() : '';
     if (!ST.disp && !ST.erro) { carregar(true); return h + '<p class="mut" style="margin-top:0">A carregar…</p></div></div>'; }
     const tec = AG.eAdmin && AG.eAdmin();
     if (ST.erro) h += '<p class="warnbox">Não foi possível ler os sistemas de rega' + (tec ? ': ' + esc(ST.erro) + (/rega_dispositivos|does not exist|42P01|PGRST/.test(ST.erro) ? ' — corra outra vez o db/schema.sql no Supabase.' : '') : '. Tente mais tarde ou fale com o administrador.') + '</p>';

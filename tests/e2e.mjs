@@ -853,6 +853,9 @@ try {
   ok(ia === '1/1,1/1', 'importar ficheiro: grava os registos confirmados com subparcela e produto (' + ia + ')');
   await page.locator('[data-act="imp-desfazer"]').first().click(); await page.waitForTimeout(300); await page.locator('.conf [data-r="1"]').click(); await page.waitForTimeout(800);
   ok((await page.evaluate(() => AG.L('atv').filter((a) => a.imp).length + AG.L('prod').filter((p) => p.imp).length)) === 0, 'importar ficheiro: «Desfazer» apaga os registos e os produtos criados');
+  // Folha de horas em branco: trabalhadores × dias do mês, com fins de semana sombreados
+  const fh = await page.evaluate(async () => { const rp = AGDR.folhaHoras('2027-02', AG.L('trab').map((t) => t.id), 2, true); const [J, at] = await AG.libsPdf(); const d = REL.pdf(rp, J, at); return rp.secoes[0].cols.length + '/' + rp.secoes[0].rows.length + '/' + rp.secoes[0].sombra.length + '/' + (d.output('arraybuffer').byteLength > 2000); });
+  ok(fh === '30/' + (await page.evaluate(() => AG.L('trab').length + 2)) + '/8/true', 'folha de horas em branco: 28 dias + nome + total, trabalhadores e linhas extra, 8 dias de fim de semana (' + fh + ')');
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});
