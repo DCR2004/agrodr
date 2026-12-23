@@ -131,23 +131,55 @@
 
   // ---------- editor de permissões (usado na Equipa) ----------
   // ps: null (tudo o que o papel permite) ou { menu: 'vex' }
+  // Submenus de cada menu (páginas do menu lateral): podem ter permissões próprias (chave «p» + página);
+  // sem chave própria, seguem as do menu. Ex.: um financeiro que vê os registos mas não os altera.
+  const SUBS = (k) => ((AGDR.MENU.find((m) => m[0] === k) || [])[2] || []).filter((p) => !AGDR.SO_ADMIN.includes(p) && !['conta', 'definicoes', 'admin'].includes(p));
+  AGDR.PERM_SUBS = SUBS;
+  const PERFIS = {
+    operador: ['Operador de campo', { clima: 'v', rega: 've', fertilizacao: 've', fitossanidade: 've', atividades: 've', maodeobra: 'v' }],
+    tecnico: ['Técnico', { clima: 'vx', rega: 'vex', fertilizacao: 'vex', fitossanidade: 'vex', atividades: 'vex', custos: 'v', maodeobra: 'v', definicoes: 'v' }],
+    financeiro: ['Financeiro', { clima: 'v', rega: 'vx', fertilizacao: 'vx', fitossanidade: 'vx', atividades: 'vx', custos: 'vex', maodeobra: 'vx', definicoes: 'v' }],
+    consulta: ['Só consulta', { clima: 'vx', rega: 'vx', fertilizacao: 'vx', fitossanidade: 'vx', atividades: 'vx', custos: 'vx', maodeobra: 'vx', definicoes: 'v' }],
+  };
+  const linhaPerm = (k, t, ps, lei, sub, menu) => '<tr' + (sub ? ' class="perm-sub" data-menu="' + esc(menu) + '"' : '') + '><td>' + (sub ? '<span class="perm-ind">↳</span> ' + esc(t) + ' <label class="perm-h"><input type="checkbox" data-herda="' + esc(k) + '"' + (ps && ps[k] !== undefined ? '' : ' checked') + '> igual ao menu</label>' : I(k, 18) + ' ' + esc(t)) + '</td>'
+    + ACOES.map(([a]) => '<td><input type="checkbox" data-pm="' + k + '" data-pa="' + a + '"' + (String(((ps || {})[k] !== undefined ? ps[k] : sub ? (ps || {})[menu] : '') || '').includes(a) ? ' checked' : '') + (a === 'e' && lei ? ' disabled title="O leitor não edita"' : '') + (sub && !(ps && ps[k] !== undefined) ? ' data-bloq="1"' : '') + ' aria-label="' + esc(t) + ': ' + a + '"></td>').join('') + '</tr>';
   AGDR.permEditor = (id, ps, papel) => {
     const tudo = !ps, lei = papel === 'leitor';
     return '<div class="perm" data-perm="' + esc(id) + '"><label class="chk"><input type="checkbox" data-perm-tudo' + (tudo ? ' checked' : '') + '> Todos os menus (' + (lei ? 'ver e exportar' : 'ver, editar e exportar') + ')</label>'
-      + '<div class="scroll"' + (tudo ? ' hidden' : '') + '><table class="perm-t"><thead><tr><th>Menu</th>' + ACOES.map(([, t]) => '<th>' + t + '</th>').join('') + '</tr></thead><tbody>'
-      + MENUS.map(([k, t]) => '<tr><td>' + I(k, 18) + ' ' + esc(t) + '</td>' + ACOES.map(([a]) => '<td><input type="checkbox" data-pm="' + k + '" data-pa="' + a + '"' + (String((ps || {})[k] || '').includes(a) ? ' checked' : '') + (a === 'e' && lei ? ' disabled title="O leitor não edita"' : '') + ' aria-label="' + esc(t) + ': ' + a + '"></td>').join('') + '</tr>').join('')
-      + '</tbody></table></div></div>';
+      + '<div class="perm-c"' + (tudo ? ' hidden' : '') + '><div class="row perm-perfis"><span class="mut" style="font-size:13px">Perfis rápidos:</span>' + Object.entries(PERFIS).map(([k, [t]]) => '<button type="button" class="chip" data-perfil="' + k + '">' + esc(t) + '</button>').join('') + '</div>'
+      + '<div class="scroll"><table class="perm-t"><thead><tr><th>Menu e submenus</th>' + ACOES.map(([, t]) => '<th>' + t + '</th>').join('') + '</tr></thead><tbody>'
+      + MENUS.map(([k, t]) => linhaPerm(k, t, ps, lei) + (SUBS(k).length > 1 ? SUBS(k).map((p) => linhaPerm('p' + p, AGDR.NOMES[p] || p, ps, lei, true, k)).join('') : '')).join('')
+      + '</tbody></table></div><p class="mut" style="font-size:12px;margin:6px 0 0">Os submenus seguem o menu, a não ser que tire «igual ao menu» e escolha outras permissões (por exemplo, ver os registos sem os poder alterar).</p></div></div>';
   };
   AGDR.permLer = (el) => {
     if (!el || el.querySelector('[data-perm-tudo]').checked) return null;
-    const o = {}; el.querySelectorAll('input[data-pm]').forEach((c) => { if (c.checked && !c.disabled) o[c.dataset.pm] = (o[c.dataset.pm] || '') + c.dataset.pa; });
-    // editar ou exportar sem ver não faz sentido: passa a ver também
-    Object.keys(o).forEach((k) => { if (!o[k].includes('v')) o[k] = 'v' + o[k]; });
+    const o = {}; const herda = new Set([...el.querySelectorAll('[data-herda]')].filter((c) => c.checked).map((c) => c.dataset.herda));
+    el.querySelectorAll('input[data-pm]').forEach((c) => { const k = c.dataset.pm; if (herda.has(k)) return; if (!(k in o)) o[k] = ''; if (c.checked && !c.disabled) o[k] += c.dataset.pa; });
+    // editar ou exportar sem ver não faz sentido: passa a ver também; menus sem nada saem da lista
+    Object.keys(o).forEach((k) => { if (o[k] && !o[k].includes('v')) o[k] = 'v' + o[k]; if (!o[k] && !/^p/.test(k)) delete o[k]; });
     return o;
   };
+  // permissões próprias de uma página (submenu), se as tiver
+  const permPag = (k) => { if (semRegras()) return null; const m = minha(); if (!m || m.papel === 'dono' || !m.permissoes) return null; const v = m.permissoes['p' + k]; return v === undefined ? null : String(v); };
+  const podeVer2 = AGDR.podeVer; AGDR.podeVer = (k) => { if (!podeVer2(k)) return false; const pp = permPag(k); return pp === null || pp.includes('v'); };
+  const podeGravar0 = AGDR.podeGravar; AGDR.podeGravar = (col, o) => { if (!podeGravar0(col, o)) return false; const v = (location.hash || '').slice(1).split(/[?&]/)[0]; const pp = permPag(v); return pp === null || pp.includes('e') || menuDe(col, o) !== secDe(v); };
+  const after1 = AGDR.after; AGDR.after = (v) => { if (after1) after1(v); const pp = permPag(v); if (pp !== null) { document.body.classList.toggle('so-ver', !pp.includes('e')); document.body.classList.toggle('sem-exp', !pp.includes('x')); } };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-perfil]'); if (!b) return;
+    const el = b.closest('.perm'), p = PERFIS[b.dataset.perfil]; if (!el || !p) return;
+    el.querySelectorAll('[data-herda]').forEach((c) => { c.checked = true; });
+    el.querySelectorAll('input[data-pm]').forEach((c) => { const k = c.dataset.pm, m = /^p/.test(k) ? c.closest('tr').dataset.menu : k; c.checked = String(p[1][m] || '').includes(c.dataset.pa) && !c.disabled; if (/^p/.test(k)) c.dataset.bloq = '1'; });
+  });
   AG.ON.change.push((e) => {
-    if (e.matches && e.matches('[data-perm-tudo]')) { const t = e.closest('.perm').querySelector('.scroll'); if (t) t.hidden = e.checked; return true; }
-    if (e.matches && e.matches('input[data-pm]')) { const tr = e.closest('tr'), v = tr.querySelector('[data-pa="v"]'); if (e.dataset.pa !== 'v' && e.checked) v.checked = true; if (e.dataset.pa === 'v' && !e.checked) tr.querySelectorAll('input').forEach((x) => { x.checked = false; }); return true; }
+    if (e.matches && e.matches('[data-perm-tudo]')) { const t = e.closest('.perm').querySelector('.perm-c'); if (t) t.hidden = e.checked; return true; }
+    if (e.matches && e.matches('[data-herda]')) { const tr = e.closest('tr'); if (e.checked) { const el = e.closest('.perm'), m = tr.dataset.menu; tr.querySelectorAll('input[data-pm]').forEach((c) => { const mc = el.querySelector('input[data-pm="' + m + '"][data-pa="' + c.dataset.pa + '"]'); c.checked = !!(mc && mc.checked); }); } return true; }
+    if (e.matches && e.matches('input[data-pm]')) {
+      const tr = e.closest('tr'), v = tr.querySelector('[data-pa="v"]'); if (e.dataset.pa !== 'v' && e.checked) v.checked = true; if (e.dataset.pa === 'v' && !e.checked) tr.querySelectorAll('input[data-pm]').forEach((x) => { x.checked = false; });
+      const el = e.closest('.perm');
+      if (tr.classList.contains('perm-sub')) { const h = tr.querySelector('[data-herda]'); if (h) h.checked = false; }
+      else el.querySelectorAll('tr.perm-sub[data-menu="' + e.dataset.pm + '"]').forEach((st) => { const h = st.querySelector('[data-herda]'); if (h && h.checked) st.querySelectorAll('input[data-pm]').forEach((c) => { const mc = tr.querySelector('[data-pa="' + c.dataset.pa + '"]'); c.checked = !!(mc && mc.checked); }); });
+      return true;
+    }
     return false;
   });
 })();

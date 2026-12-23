@@ -194,7 +194,7 @@ C.exemplo = (hoje) => {
     { id: 'ex-s1', nome: 'Pomar Norte', parcela: 'Quinta', cultura: 'Pereira', variedade: 'Rocha', grupo: 'Pomar', area_ha: 1.2, plantas: 3000, prev_kg_ha: 40000, prev_preco: 0.42, fonte: F },
     { id: 'ex-s2', nome: 'Pomar Sul', parcela: 'Quinta', cultura: 'Ameixeira', variedade: 'Black Diamond', grupo: 'Pomar', area_ha: 0.8, plantas: 800, prev_kg_ha: 25000, prev_preco: 0.5, fonte: F },
     { id: 'ex-s3', nome: 'Vinha Velha', parcela: 'Encosta', cultura: 'Videira', variedade: 'Castelão', area_ha: 1, plantas: 2200, prev_kg_ha: 8000, prev_preco: 0.35, fonte: F },
-    { id: 'ex-s4', nome: 'Viveiro', parcela: 'Quinta', cultura: 'Viveiros', area_ha: 0.1, plantas: 500, fonte: F },
+    { id: 'ex-s4', nome: 'Viveiro', parcela: 'Quinta', cultura: 'Viveiro', area_ha: 0.1, plantas: 500, fonte: F },
   ];
   const prod = [
     { id: 'ex-p1', nome: 'Cobre 50 (exemplo)', tipo: 'Fitossanitário', unidade: 'kg', substancia: 'oxicloreto de cobre', is_dias: 21, dose_max_ha: 3, max_apl: 4, stock_min: 2, fonte: F },

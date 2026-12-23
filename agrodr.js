@@ -21,7 +21,7 @@
     vendas: [['documentos', 'Documentos']],
     stock: [['catalogos', 'Produtos (Definições)'], ['sifito', 'SIFITO']],
     rega: [['clima', 'Previsão'], ['cfgrega', 'Definições']],
-    painel: [['exploracao', 'Definições']],
+    painel: [],
     clima: [['definicoes', 'Definições']],
     maodeobra: [['recursos', 'Definições']],
     exploracao: [['importados', 'Dados importados']],
