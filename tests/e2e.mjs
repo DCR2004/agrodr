@@ -841,6 +841,18 @@ try {
   await page.evaluate((id) => AG.ACTS['rec-aplicar']({ dataset: { id } }), rid); await page.waitForTimeout(700);
   ok(/^Registo - Pulverização/.test(await page.locator('#dlgt').innerText()) && (await page.locator('#lprods .ln').count()) === 1 && (await page.locator('#fatv [name="rec_num"]').inputValue()) !== '', 'aplicar a recomendação abre o registo novo já preenchido (produtos, subparcelas, n.º) para alterar e guardar');
   await page.locator('#dlg footer [data-act="fechar"]').first().click(); await page.waitForTimeout(300);
+  // Importar registos antigos de um ficheiro: propostas para confirmar, importar e desfazer
+  await page.evaluate(() => { location.hash = 'importar'; }); await page.waitForTimeout(800);
+  const icsv = join(out, 'tratamentos-antigos.csv');
+  await writeFile(icsv, 'Data;Parcela;Operação;Produto;Quantidade;Un.;Praga\n10/03/2023;Pomar Norte;Tratamento fungicida;Produto Antigo X;4;L;Pedrado\n02/04/2023;Vinha Velha;Adubação;Adubo Antigo Y;300;kg;\n');
+  await page.setInputFiles('#imp-file', icsv); await page.waitForTimeout(1200);
+  const ip = await page.evaluate(() => AGDR.IMP_ST.props.map((p) => p.tipo + ':' + p.data).join(','));
+  ok(ip === 'pulverizacao:2023-03-10,fertilizacao:2023-04-02', 'importar ficheiro: reconhece as colunas e propõe um tratamento e uma fertilização (' + ip + ')');
+  await page.locator('[data-act="imp-gravar"]').click(); await page.waitForTimeout(1000);
+  const ia = await page.evaluate(() => AG.L('atv').filter((a) => a.imp && a.imp.ficheiro === 'tratamentos-antigos.csv').map((a) => a.subs.length + '/' + a.prods.length).join(','));
+  ok(ia === '1/1,1/1', 'importar ficheiro: grava os registos confirmados com subparcela e produto (' + ia + ')');
+  await page.locator('[data-act="imp-desfazer"]').first().click(); await page.waitForTimeout(300); await page.locator('.conf [data-r="1"]').click(); await page.waitForTimeout(800);
+  ok((await page.evaluate(() => AG.L('atv').filter((a) => a.imp).length + AG.L('prod').filter((p) => p.imp).length)) === 0, 'importar ficheiro: «Desfazer» apaga os registos e os produtos criados');
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});

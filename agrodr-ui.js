@@ -78,7 +78,7 @@
     ['atividades', 'Atividades de Campo', ['atividades', 'tarefas', 'rastreio']],
     ['custos', 'Custos', ['rentabilidade', 'custos', 'documentos', 'vendas', 'stock']],
     ['maodeobra', 'Mão de Obra', ['maodeobra']],
-    ['definicoes', 'Definições', ['exploracao', 'cfgrega', 'recursos', 'catalogos', 'sifito', 'entidades', 'alertascfg', 'conta', 'definicoes', 'admin', 'importados', 'dados']],
+    ['definicoes', 'Definições', ['exploracao', 'cfgrega', 'recursos', 'catalogos', 'sifito', 'entidades', 'alertascfg', 'importar', 'conta', 'definicoes', 'admin', 'importados', 'dados']],
     ['assistente', 'Assistente', ['assistente']],
   ];
   // Importações, cópias e a página de administração (base de dados, sincronização, ligações) só aparecem ao administrador.
@@ -86,7 +86,7 @@
   AGDR.podeVer = (k) => !AGDR.SO_ADMIN.includes(k) || (window.AG && (AG.DEMO || (AG.eAdmin && AG.eAdmin())));
   // na demonstração o menu não mostra a conta, a administração, os dados importados nem as cópias (não há conta nem dados reais)
   const ocultoDemo = (k) => !!(window.AG && AG.DEMO) && ['conta', 'admin', 'importados', 'dados'].includes(k);
-  AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', conta: 'A minha conta', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Trabalho e horas', recursos: 'Mão de obra e máquinas', cfgrega: 'Rega', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', alertascfg: 'Alertas', definicoes: 'Automatismos', importados: 'Dados importados', dados: 'Importar e cópias', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
+  AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', conta: 'A minha conta', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Trabalho e horas', recursos: 'Mão de obra e máquinas', cfgrega: 'Rega', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', importar: 'Importar registos antigos', alertascfg: 'Alertas', definicoes: 'Automatismos', importados: 'Dados importados', dados: 'Importar e cópias', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
   // Só o menu aberto mostra os seus submenus; abrir outro fecha o anterior. FECH guarda o menu ativo que o utilizador fechou.
   let FECH = '';
   AGDR.navs = (VIEWS, v, nAl) => {

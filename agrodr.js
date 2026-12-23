@@ -29,7 +29,7 @@
   const secDe = (v) => { if (v === 'relatorios') return AG.relSec ? AG.relSec() : ''; if (v === 'ficheiros') return FIL.g || ''; const m = AGDR.MENU.find((x) => x[2].includes(v)); return m ? m[0] : ''; };
   AGDR.secDe = secDe;
   let RELAB = false;
-  const TIC = { cfgrega: 'definicoes', exploracao: 'definicoes', relatorios: 'relatorios', ficheiros: 'ficheiros', definicoes: 'definicoes', suporte: 'suporte', sifito: 'livro', recomendacoes: 'recomendacao', custos: 'custos', documentos: 'atividades', clima: 'clima', recursos: 'maodeobra', importados: 'mapa' };
+  const TIC = { cfgrega: 'definicoes', exploracao: 'definicoes', relatorios: 'relatorios', ficheiros: 'ficheiros', definicoes: 'definicoes', suporte: 'suporte', sifito: 'livro', recomendacoes: 'recomendacao', custos: 'custos', documentos: 'atividades', clima: 'clima', recursos: 'maodeobra', importados: 'mapa', importar: 'ficheiros' };
   // Todas as listas com o mesmo desenho: «Detalhes» de cada registo à esquerda (ao lado dos 3 pontos, quando há).
   const detEsquerda = () => document.querySelectorAll('#view table').forEach((t) => {
     if (t.dataset.ac || t.querySelector('td.ac')) return; t.dataset.ac = '1';
