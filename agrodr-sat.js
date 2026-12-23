@@ -118,6 +118,7 @@
       entrelinha, dist, n_linhas: linhas.length, comp_medio: linhas.length ? total / linhas.length : 0, comp_total: total,
       plantas: dist ? Math.round(total / dist) : 0, azimute: az, confianca: melhor.rel, confianca_dist: confD,
       linhasPx: linhas.map((b) => pf.lo + b * 0.5), t: melhor.t,
+      candidatos: cand.map((a) => ({ g: a.g, p: Math.round(a.p * res * 100) / 100, pot: Math.round((a.pot / potMax) * 100) / 100, rel: Math.round(a.rel * 10) / 10 })),
     };
   };
   AGDR.satNucleo = nucleo;
