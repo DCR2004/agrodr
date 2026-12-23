@@ -662,7 +662,7 @@ try {
   ok(rf.estado === 'Faturada em parte' && rf.falta === 200 && rf.v === 1000 && rf.valor === 500, 'a fatura fatura parte da guia (1000 de 1200 kg) e cria a venda com o valor; faltam 200 kg');
   // Ler só o código QR da fatura (com a câmara): preenche o documento.
   await ir('#documentos');
-  await page.locator('[data-act="doc-novo"][data-mov="Entrada"]').first().click(); await page.waitForTimeout(400);
+  await page.locator('[data-act="doc-novo"][data-mov="Entrada"]:visible').first().click(); await page.waitForTimeout(400);
   const qv = await page.evaluate(() => { AGDR.usarQR('A:501964843*B:999999990*C:PT*D:FT*E:N*F:20261205*G:FT 2026A/123*H:JJ3MVMKB-123*I1:PT*I3:10.00*I4:0.60*I7:100.00*I8:23.00*N:23.60*O:133.60*Q:Ab1c*R:1234'); return ['codigo', 'data', 'atcud', 'nif'].map((k) => document.querySelector('#fdoc [name="' + k + '"]').value).join('|') + '|' + document.querySelectorAll('#fdoc .dl-l[data-t="linhas"]').length; });
   ok(qv === 'FT 2026A/123|2026-12-05|JJ3MVMKB-123|501964843|2' && (await page.locator('#fdoc [data-act="fat-qr"]').count()) === 1, 'o código QR da fatura (lido com a câmara) preenche número, data, ATCUD, NIF e uma linha por taxa de IVA');
   await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
@@ -820,6 +820,18 @@ try {
   ok(rq && rq.maq.length === 2 && rq.maq[0].t === 'ex-t1' && rq.maq[1].de === 'ex-m1' && rq.maq[1].h === 2, 'equipamento grava a máquina com o trabalhador e a alfaia ligada à máquina');
   ok(rq && rq.servEnt && /Prestador de serviços/.test(rq.ent || ''), 'a entidade criada no serviço fica com a função de prestador de serviços');
   ok(rq && rq.anx === 1, 'o anexo escolhido antes de guardar junta-se ao registo gravado');
+  // Nova recomendação com o menu e o formulário do «Novo registo»; aplicar abre o registo preenchido
+  await page.locator('#acts [data-act="nova-rec"]').click(); await page.waitForTimeout(200);
+  ok((await page.locator('#menurec [data-act="rec-nova-tipo"]').count()) >= 8, '«Nova recomendação» abre o mesmo menu de atividades do «Novo registo»');
+  await page.locator('#menurec [data-tipo="pulverizacao"]').click(); await page.waitForTimeout(600);
+  ok(/^Recomendação - Pulverização/.test(await page.locator('#dlgt').innerText()) && (await page.locator('#fatv .rec-cab').count()) === 1, 'a recomendação usa o formulário do registo, com n.º, técnico, prazo e estado');
+  await page.locator('#fatv .rec-tec').fill('Técnico de teste');
+  await page.locator('#fatv footer button[type="submit"]').click(); await page.waitForTimeout(500);
+  const rid = await page.evaluate(async () => { const r = AG.L('rec').find((x) => x.tecnico === 'Técnico de teste' && x.dados); if (!r) return null; await AG.gravar('rec', { ...r, dados: { ...r.dados, subs: ['ex-s1'], prods: [{ p: 'ex-p1', q: 2 }] } }); return r.id; });
+  ok(!!rid, 'a recomendação fica gravada com os dados do formulário');
+  await page.evaluate((id) => AG.ACTS['rec-aplicar']({ dataset: { id } }), rid); await page.waitForTimeout(700);
+  ok(/^Registo - Pulverização/.test(await page.locator('#dlgt').innerText()) && (await page.locator('#lprods .ln').count()) === 1 && (await page.locator('#fatv [name="rec_num"]').inputValue()) !== '', 'aplicar a recomendação abre o registo novo já preenchido (produtos, subparcelas, n.º) para alterar e guardar');
+  await page.locator('#dlg footer [data-act="fechar"]').first().click(); await page.waitForTimeout(300);
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});

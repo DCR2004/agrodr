@@ -848,7 +848,7 @@
     } else for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { await gravar(k, o); I.n++; await new Promise((r) => setTimeout(r, 40)); } }
     I.estado = 'feito'; render(); toast('Importação concluída: ' + I.n + ' registos.');
   }
-  const AG = (window.AG = { abrirAtv, meteoAuto, swExp, APOIO, DEMO, importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, limparLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
+  const AG = (window.AG = { lerAtv: () => lerForm(), abrirAtv, meteoAuto, swExp, APOIO, DEMO, importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, limparLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
   Object.assign(AG.ACTS, ACTS_REG);
   AG.ON.change.push((e) => { if (e.id !== 'atv-por') return false; POR_ATV = Number(e.value) || 10; ls.set('por_pag', POR_ATV); PAG_ATV = 0; render(); return true; });
   iniciar();

@@ -77,7 +77,7 @@
     const ap = $('#apps'); if (ap) ap.innerHTML = [['painel', 'inicio', 'Produção'], ['atividades', 'atividades', 'Atividades'], ['sifito', 'livro', 'SIFITO']].map(([k, ic, t]) => '<a href="#' + k + '" class="' + (k === v ? 'on' : '') + '">' + I(ic, 20) + '<span>' + t + '</span></a>').join('');
     // nome da unidade de exploração aberta; com conta, abre a lista para mudar ou criar outra unidade
     const fm = $('#farm'); if (fm) { const u = AGDR.minhaUnidade && AGDR.minhaUnidade(), nm = AG.DEMO ? 'Quinta de Demonstração' : c.nome_exploracao || (u && u.nome) || 'A minha exploração'; fm.innerHTML = AG.modo && AG.modo() === 'admin' && AG.eAdmin && AG.eAdmin() ? esc('Administração do site') : ls.get('sb_sess') && !AG.DEMO && !AG.APOIO && AGDR.farmHTML ? AGDR.farmHTML(nm) : esc(nm); }
-    const ac = $('#acts'); if (ac && !ac.dataset.ok) { ac.dataset.ok = '1'; ac.innerHTML = '<button class="b blue" data-act="nova-rec">' + I('recomendacao', 18) + '<span>Nova Recomendação</span></button><div class="novo"><button class="b p" data-ui="novo">' + I('mais', 18) + '<span>Novo registo</span></button><div class="dropmenu" id="menunovo" hidden><div class="t">Atividades de Campo</div>' + Object.entries(C.TIPOS).map(([k, t]) => '<button data-act="new-atv" data-tipo="' + k + '">' + I(AGDR.TIPO_ICON[k], 22) + t + '</button>').join('') + '<div class="t">Gestão</div><button data-act="doc-ler" data-mov="Entrada">' + I('ler', 22) + 'Ler fatura (PDF ou foto)</button><button data-act="new" data-col="compra">' + I('fatura', 22) + 'Compra (fatura)</button><button data-act="new" data-col="venda">' + I('colheita', 22) + 'Venda (fatura)</button><button data-act="new" data-col="prod">' + I('catalogos', 22) + 'Produto do catálogo</button><button data-act="new" data-col="custo">' + I('custos', 22) + 'Custo</button><button data-act="mo-novo" data-tipo="operacao">' + I('maodeobra', 22) + 'Trabalho da equipa</button><button data-act="new" data-col="tarefa">' + I('atividades', 22) + 'Tarefa</button></div></div>'; }
+    const ac = $('#acts'); if (ac && !ac.dataset.ok) { ac.dataset.ok = '1'; ac.innerHTML = '<button class="b blue" data-act="nova-rec">' + I('recomendacao', 18) + '<span>Nova Recomendação</span></button><div class="novo"><button class="b p" data-ui="novo">' + I('mais', 18) + '<span>Novo registo</span></button><div class="dropmenu" id="menunovo" hidden><div class="t">Atividades de Campo</div>' + Object.entries(C.TIPOS).map(([k, t]) => '<button data-act="new-atv" data-tipo="' + k + '">' + I(AGDR.TIPO_ICON[k], 22) + t + '</button>').join('') + '<div class="t">Gestão</div><button data-act="doc-ler" data-mov="Entrada">' + I('ler', 22) + 'Ler fatura (PDF, foto ou código QR)</button><button data-act="doc-novo" data-mov="Entrada">' + I('fatura', 22) + 'Documento de compra</button><button data-act="doc-novo" data-mov="Saída">' + I('colheita', 22) + 'Documento de venda</button><button data-act="guia-nova">' + I('colheita', 22) + 'Guia de remessa</button><button data-act="new" data-col="custo">' + I('custos', 22) + 'Custo</button><button data-act="new" data-col="tarefa">' + I('atividades', 22) + 'Tarefa</button></div></div>'; }
     const av = $('#avatar'); if (av && !AG.DEMO) { const s = ls.get('sb_sess'); av.textContent = s && s.user && s.user.email ? s.user.email.slice(0, 2).toUpperCase() : 'DR'; }
     const g = secDe(v), semBarra = /^(relatorios|ficheiros|entrada|alertas|admin)$/.test(v);
     const tl = $('#tools'); if (tl) tl.innerHTML = (TOOLS[v] || []).filter(([k]) => AGDR.podeVer(k)).map(([k, t]) => '<a href="#' + k + '"><span class="tic">' + I(TIC[k] || 'atividades', 20, 'duo') + '</span>' + t + '</a>').join('')
@@ -165,8 +165,44 @@
   // ---------- recomendações ----------
   const keyTipo = (txt) => (Object.entries(C.TIPOS).find(([k, t]) => t === txt || k === txt) || ['pulverizacao'])[0];
   const proxNum = () => { const y = String(new Date().getFullYear()).slice(2); const n = L('rec').filter((r) => String(r.num || '').startsWith('R' + y)).length + 1; return 'R' + y + String(n).padStart(4, '0'); };
-  AG.ACTS['nova-rec'] = () => AG.abrirForm('rec', { data: hoje(), num: proxNum(), estado: 'Pendente', tipo: 'Pulverização', tecnico: cfg().responsavel || '' });
-  AG.ACTS['rec-aplicar'] = (b) => { const r = ST.data.rec.get(b.dataset.id); if (!r) return; AG.abrirAtv({ tipo: keyTipo(r.tipo), data: hoje(), subs: r.subs || [], prods: [], trab: [], maq: [], rec_num: r.num || '', rec_id: r.id, alvo: r.alvo || '', notas: [r.produtos, r.notas].filter(Boolean).join('\n') }); };
+  // Nova recomendação: o mesmo menu e o mesmo formulário do «Novo registo»; grava-se como recomendação (rec.dados)
+  // e, ao aplicar, abre o registo novo já preenchido, que se pode alterar antes de guardar.
+  const menuRec = () => '<div class="dropmenu" id="menurec" hidden><div class="t">Recomendar</div>' + Object.entries(C.TIPOS).filter(([k]) => k !== 'contador').map(([k, t]) => '<button data-act="rec-nova-tipo" data-tipo="' + k + '">' + I(AGDR.TIPO_ICON[k], 22) + t + '</button>').join('') + '</div>';
+  AG.ACTS['nova-rec'] = (b) => {
+    let m = document.getElementById('menurec');
+    if (!m) { (b.closest('.novo-rec') || b).insertAdjacentHTML('afterend', menuRec()); m = document.getElementById('menurec'); }
+    const r = b.getBoundingClientRect(); m.style.position = 'fixed'; m.style.top = (r.bottom + 4) + 'px'; m.style.right = Math.max(8, innerWidth - r.right) + 'px'; m.style.left = 'auto';
+    m.hidden = !m.hidden;
+    if (!m.hidden) setTimeout(() => document.addEventListener('click', function fx(e) { if (!e.target.closest('#menurec') && !e.target.closest('[data-act="nova-rec"]')) { m.hidden = true; document.removeEventListener('click', fx); } }), 0);
+  };
+  const abrirRec = (k, dados, r) => {
+    AG.abrirAtv({ prods: [], trab: [], maq: [], subs: [], ...(dados || {}), tipo: k, data: (r && r.data) || (dados && dados.data) || hoje(), id: undefined, _rec: true, _rec_id: r ? r.id : '', _rec_num: r ? r.num : proxNum(), _rec_tec: r ? r.tecnico || '' : cfg().responsavel || '', _rec_val: r ? r.validade || '' : '', _rec_est: r ? r.estado || 'Pendente' : 'Pendente' });
+  };
+  AG.ACTS['rec-nova-tipo'] = (b) => { const m = document.getElementById('menurec'); if (m) m.hidden = true; abrirRec(b.dataset.tipo); };
+  AGDR.intercetar = AGDR.intercetar || {};
+  AGDR.intercetar.rec = { ...(AGDR.intercetar.rec || {}), novo: () => { const b = document.querySelector('[data-act="nova-rec"]'); if (b) AG.ACTS['nova-rec'](b); }, editar: (r) => { if (!r.dados) return false; abrirRec(r.tipo_k || keyTipo(r.tipo), r.dados, r); } };
+  // o formulário em modo recomendação: título, campos da recomendação e gravação em «rec»
+  new MutationObserver(() => {
+    const fm = document.getElementById('fatv'), e = AG.edit; if (!fm || fm.dataset.recm || !e || !e._rec) return; fm.dataset.recm = '1';
+    const t = document.getElementById('dlgt'); if (t) t.textContent = 'Recomendação - ' + (C.TIPOS[e.tipo] || '');
+    const dup = fm.querySelector('[data-act="atv-guardar-dup"]'); if (dup) dup.remove();
+    const sw = fm.querySelector('footer #sw-exp'); if (sw) (sw.closest('label') || sw).remove();
+    const sub = fm.querySelector('footer button[type="submit"]'); if (sub) sub.textContent = 'Guardar recomendação';
+    const rn = fm.querySelector('[name="rec_num"]'); if (rn && rn.closest('label')) rn.closest('label').hidden = true;
+    const reg = fm.querySelector('.aba-p[data-aba="registo"], [data-painel="registo"]') || fm.querySelector('.body');
+    reg.insertAdjacentHTML('afterbegin', '<div class="full rec-cab"><label>N.º de recomendação<input class="rec-num" value="' + esc(e._rec_num || '') + '"></label><label>Técnico<input class="rec-tec" value="' + esc(e._rec_tec || '') + '"></label><label>Aplicar até<input type="date" class="rec-val" value="' + esc(e._rec_val || '') + '"></label><label>Estado<select class="rec-est">' + ['Pendente', 'Aceite', 'Aplicada', 'Rejeitada'].map((x) => '<option' + (x === e._rec_est ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label></div>');
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  const resumoProds = (o) => { const ix = C.index(AG.S()); return (o.prods || []).map((l) => { const p = ix.prod[l.p]; return p ? p.nome + ' ' + AG.fmt3.format(N(l.q)) + ' ' + (p.unidade || '') : ''; }).filter(Boolean).join('\n'); };
+  document.addEventListener('submit', async (ev) => {
+    const fm = ev.target, e = AG.edit; if (fm.id !== 'fatv' || !e || !e._rec) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    const o = AG.lerAtv(); const dados = {}; Object.keys(o).forEach((k) => { if (!/^_/.test(k) && !['id', 'criado', 'criado_por', 'atualizado', 'por', 'rec_id', 'rec_num'].includes(k)) dados[k] = o[k]; });
+    const q = (s) => (fm.querySelector(s) || {}).value || '';
+    const r = { ...(e._rec_id ? ST.data.rec.get(e._rec_id) || {} : {}), id: e._rec_id || undefined, data: o.data || hoje(), num: q('.rec-num'), tecnico: q('.rec-tec'), validade: q('.rec-val'), estado: q('.rec-est') || 'Pendente', tipo: C.TIPOS[o.tipo] || o.tipo, tipo_k: o.tipo, subs: o.subs || [], alvo: o.alvo || '', produtos: resumoProds(o), notas: o.notas || '', dados };
+    if (!r.id) delete r.id;
+    document.getElementById('dlg').close(); await gravar('rec', r); toast('Recomendação guardada.');
+  }, true);
+  AG.ACTS['rec-aplicar'] = (b) => { const r = ST.data.rec.get(b.dataset.id); if (!r) return; if (r.dados) { AG.abrirAtv({ prods: [], trab: [], maq: [], subs: [], ...r.dados, tipo: r.tipo_k || keyTipo(r.tipo), data: hoje(), rec_num: r.num || '', rec_id: r.id }); return; } AG.abrirAtv({ tipo: keyTipo(r.tipo), data: hoje(), subs: r.subs || [], prods: [], trab: [], maq: [], rec_num: r.num || '', rec_id: r.id, alvo: r.alvo || '', notas: [r.produtos, r.notas].filter(Boolean).join('\n') }); };
   AG.ACTS['rec-estado'] = async (b) => { const r = ST.data.rec.get(b.dataset.id); if (r) await gravar('rec', { ...r, estado: b.dataset.v }); };
   AG.HOOK.gravou.push((col, id, apagado) => { if (col !== 'atv' || apagado) return; const a = ST.data.atv.get(id); if (a && a.rec_id) { const r = ST.data.rec.get(a.rec_id); if (r && r.estado !== 'Aplicada') setTimeout(() => gravar('rec', { ...r, estado: 'Aplicada', atv: id, aplicada_em: a.data }), 0); } });
   const corEstado = { Pendente: 'wrn', Aceite: 'pos', Aplicada: 'pos', Rejeitada: 'neg' };
