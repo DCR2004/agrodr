@@ -97,17 +97,11 @@
     }
     if (!rede) { tR = a1.t; pR = a1.p; }
     const melhor = { t: tR, p: pR, rel: s1.rel };
-    // posição de cada linha: máximos do perfil afastados de pelo menos 0,6 × entrelinha
+    // posição de cada linha: fase da repetição com a entrelinha encontrada (mais estável do que procurar máximos)
     const pf = perfil(melhor.t, 0.5), P = melhor.p / 0.5, prof = pf.prof, nb = prof.length;
-    const lis = new Float64Array(nb), r = Math.max(1, Math.round(P / 6));
-    for (let b = 0; b < nb; b++) { let s = 0, c = 0; for (let j = -r; j <= r; j++) { const q = b + j; if (q >= 0 && q < nb && pf.cont[q] >= pf.cMin) { s += prof[q]; c++; } } lis[b] = c ? s / c : -1; }
-    const picos = [];
-    for (let b = 0; b < nb; b++) {
-      if (pf.cont[b] < pf.cMin || lis[b] <= 0) continue;
-      let max = true; const viz = Math.round(P * 0.5);
-      for (let j = -viz; j <= viz && max; j++) { const q = b + j; if (j && q >= 0 && q < nb && lis[q] > lis[b]) max = false; }
-      if (max && (!picos.length || b - picos[picos.length - 1] >= P * 0.6)) picos.push(b);
-    }
+    let re = 0, im = 0; for (let b = 0; b < nb; b++) { if (!prof[b]) continue; re += prof[b] * Math.cos((2 * Math.PI * b) / P); im += prof[b] * Math.sin((2 * Math.PI * b) / P); }
+    let fase = (Math.atan2(im, re) / (2 * Math.PI)) * P; if (fase < 0) fase += P;
+    const picos = []; for (let b = fase; b < nb; b += P) { const q = Math.round(b); if (q < nb && pf.cont[q] >= pf.cMin) picos.push(q); }
     // comprimento de cada linha = n.º de píxeis da subparcela nessa faixa / largura da faixa
     const comp = picos.map((b) => { let c = 0; for (let j = -1; j <= 1; j++) { const q = b + j; if (q >= 0 && q < nb) c += pf.cont[q]; } return (c / 3) * res * res / (0.5 * res); });
     const linhas = picos.filter((b, i) => comp[i] >= 3);
