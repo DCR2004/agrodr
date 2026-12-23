@@ -73,9 +73,10 @@
       return { ...m, rel: a.rel };
     };
     const s1 = cand[0];
-    if (!s1 || s1.rel < 6) return { erro: 'Não se encontrou um padrão regular de linhas nesta subparcela (pode ser cultura sem linhas, terreno lavrado ou imagem com sombras).', confianca: (s1 && s1.rel) || 0, candidatos: candTxt };
+    const potMed = ang.map((a) => a.pot).sort((a, b) => a - b)[Math.floor(ang.length / 2)] || 0;
+    if (!s1 || s1.rel < 6 || (potMed && potMax / potMed < 3)) return { erro: 'Não se encontrou um padrão regular de linhas nesta subparcela (pode ser cultura sem linhas, terreno lavrado ou imagem com sombras).', confianca: (s1 && s1.rel) || 0, candidatos: candTxt };
     const dAng = (a, b) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
-    const s2 = cand.find((a) => a !== s1 && dAng(a.g, s1.g) >= 15 && a.pot >= potMax * 0.45 && a.rel >= 8);
+    const s2 = cand.find((a) => a !== s1 && dAng(a.g, s1.g) >= 25 && a.pot >= potMax * 0.45 && a.rel >= 8);
     // 2) compasso: com dois padrões fortes as plantas formam uma rede (quadrícula ou quincôncio); a linha de plantação
     //    segue o vetor mais curto da rede (distância na linha) e a entrelinha é a área por planta a dividir por essa distância
     let tR, pR, distPx = 0, rede = false;
@@ -95,51 +96,50 @@
         }
       }
     }
-    if (!rede) {
-      tR = a1.t; pR = a1.p;
-      // linhas alternadas (copas diferentes, uma linha sim, outra não) dão um pico ao dobro da entrelinha: confirmar a metade
-      const meia = a1.p / 2;
-      if (meia >= pMin) {
-        const pf = perfil(a1.t, 0.5), em = espetro(pf.prof, 0.5, meia * 0.92, meia * 1.08, 0.02 / res);
-        if (em.pot >= a1.pot * 0.3) pR = em.p;
+    // linhas alternadas (copas diferentes, uma linha sim, outra não) dão um pico ao dobro da entrelinha: confirma-se a metade em medir()
+    // 3) medir com a direção e a entrelinha escolhidas: posição das linhas (fase da repetição), comprimentos e repetição ao longo das linhas
+    const medir = (t, p) => {
+      const pf = perfil(t, 0.5), P = p / 0.5, prof = pf.prof, nb = prof.length;
+      let re = 0, im = 0; for (let b = 0; b < nb; b++) { if (!prof[b]) continue; re += prof[b] * Math.cos((2 * Math.PI * b) / P); im += prof[b] * Math.sin((2 * Math.PI * b) / P); }
+      let fase = (Math.atan2(im, re) / (2 * Math.PI)) * P; if (fase < 0) fase += P;
+      const picos = []; for (let b = fase; b < nb; b += P) { const q = Math.round(b); if (q < nb && pf.cont[q] >= pf.cMin) picos.push(q); }
+      // comprimento de cada linha = n.º de píxeis da subparcela nessa faixa / largura da faixa
+      const comp = picos.map((b) => { let c = 0; for (let j = -1; j <= 1; j++) { const q = b + j; if (q >= 0 && q < nb) c += pf.cont[q]; } return ((c / 3) * res * res) / (0.5 * res); });
+      const linhas = picos.filter((b, i) => comp[i] >= 3), compL = comp.filter((c) => c >= 3);
+      const c = Math.cos(t), s = Math.sin(t), faixa = P * 0.22, porLinha = new Map();
+      for (let k = 0; k < N; k++) {
+        const b = (xs[k] * c + ys[k] * s - pf.lo) / 0.5;
+        let li = -1; for (let j = 0; j < linhas.length; j++) if (Math.abs(b - linhas[j]) <= faixa) { li = j; break; }
+        if (li < 0) continue;
+        const u = Math.round((-xs[k] * s + ys[k] * c) * 2) / 2;
+        let m = porLinha.get(li); if (!m) porLinha.set(li, (m = new Map()));
+        const a = m.get(u) || [0, 0]; a[0] += val[k]; a[1]++; m.set(u, a);
       }
-    }
-    const melhor = { t: tR, p: pR, rel: s1.rel };
-    // posição de cada linha: fase da repetição com a entrelinha encontrada (mais estável do que procurar máximos)
-    const pf = perfil(melhor.t, 0.5), P = melhor.p / 0.5, prof = pf.prof, nb = prof.length;
-    let re = 0, im = 0; for (let b = 0; b < nb; b++) { if (!prof[b]) continue; re += prof[b] * Math.cos((2 * Math.PI * b) / P); im += prof[b] * Math.sin((2 * Math.PI * b) / P); }
-    let fase = (Math.atan2(im, re) / (2 * Math.PI)) * P; if (fase < 0) fase += P;
-    const picos = []; for (let b = fase; b < nb; b += P) { const q = Math.round(b); if (q < nb && pf.cont[q] >= pf.cMin) picos.push(q); }
-    // comprimento de cada linha = n.º de píxeis da subparcela nessa faixa / largura da faixa
-    const comp = picos.map((b) => { let c = 0; for (let j = -1; j <= 1; j++) { const q = b + j; if (q >= 0 && q < nb) c += pf.cont[q]; } return (c / 3) * res * res / (0.5 * res); });
-    const linhas = picos.filter((b, i) => comp[i] >= 3);
-    const compL = comp.filter((c) => c >= 3);
-    // distância entre plantas: periodicidade ao longo de cada linha (potência somada de todas as linhas)
-    const c = Math.cos(melhor.t), s = Math.sin(melhor.t), faixa = P * 0.22;
-    const porLinha = new Map();
-    for (let k = 0; k < N; k++) {
-      const b = (xs[k] * c + ys[k] * s - pf.lo) / 0.5;
-      let li = -1; for (let j = 0; j < linhas.length; j++) if (Math.abs(b - linhas[j]) <= faixa) { li = j; break; }
-      if (li < 0) continue;
-      const u = Math.round((-xs[k] * s + ys[k] * c) * 2) / 2;
-      let m = porLinha.get(li); if (!m) porLinha.set(li, (m = new Map()));
-      const a = m.get(u) || [0, 0]; a[0] += val[k]; a[1]++; m.set(u, a);
-    }
-    let dist = 0, confD = 0;
-    {
-      const q0 = Math.max(0.6 / res, 2.5), q1 = Math.min(6 / res, P * 2.5), pot = [];
+      const q0 = Math.max(0.6 / res, 2.5), q1 = Math.min(8 / res, P * 2.5), pot = [];
       for (let Q = q0; Q <= q1; Q += Math.max(0.05 / res, 0.1)) pot.push([Q, 0]);
       porLinha.forEach((m) => {
         const us = [...m.keys()], vs = us.map((u) => m.get(u)[0] / m.get(u)[1]); let mu = 0; vs.forEach((v) => (mu += v)); mu /= vs.length || 1;
         let e2 = 0; vs.forEach((v) => (e2 += (v - mu) * (v - mu))); if (!e2 || us.length < 20) return;
-        pot.forEach((pp) => { const om = (2 * Math.PI) / pp[0]; let re = 0, im = 0; for (let i = 0; i < us.length; i++) { re += (vs[i] - mu) * Math.cos(om * us[i]); im += (vs[i] - mu) * Math.sin(om * us[i]); } pp[1] += (re * re + im * im) / e2; });
+        pot.forEach((pp) => { const om = (2 * Math.PI) / pp[0]; let re2 = 0, im2 = 0; for (let i = 0; i < us.length; i++) { re2 += (vs[i] - mu) * Math.cos(om * us[i]); im2 += (vs[i] - mu) * Math.sin(om * us[i]); } pp[1] += (re2 * re2 + im2 * im2) / e2; });
       });
       const med = pot.map((x) => x[1]).sort((a, b) => a - b)[Math.floor(pot.length / 2)] || 0;
       const best = pot.reduce((a, x) => (x[1] > a[1] ? x : a), [0, 0]);
-      confD = med ? best[1] / med : 0;
-      if (confD >= 3) dist = best[0] * res;
-      if (rede) { dist = distPx * res; confD = Math.max(confD, 10); }
+      const relEm = (Q) => { const xs2 = pot.filter((x) => Math.abs(x[0] - Q) <= Q * 0.06); return med && xs2.length ? Math.max(...xs2.map((x) => x[1])) / med : 0; };
+      return { pf, linhas, compL, distQ: best[0], confD: med ? best[1] / med : 0, relEm };
+    };
+    let me = rede ? medir(tR, pR) : null;
+    // a rede só se aceita se as plantas se virem mesmo separadas ao longo da linha, à distância prevista
+    if (rede) { const pf = perfil(tR, 0.5), e = espetro(pf.prof, 0.5, pR * 0.9, pR * 1.1, 0.02 / res); if (e.pot < potMax * 0.2 || me.relEm(distPx) < 5) { rede = false; me = null; } }
+    if (!rede) {
+      tR = a1.t; pR = a1.p;
+      const meia = a1.p / 2;
+      if (meia >= pMin) { const pf = perfil(a1.t, 0.5), em = espetro(pf.prof, 0.5, meia * 0.92, meia * 1.08, 0.02 / res); if (em.pot >= a1.pot * 0.3) pR = em.p; }
+      me = medir(tR, pR);
     }
+    const melhor = { t: tR, p: pR, rel: s1.rel };
+    const { pf, linhas, compL } = me;
+    let confD = me.confD, dist = confD >= 6 ? me.distQ * res : 0;
+    if (rede) { dist = distPx * res; confD = Math.max(confD, me.relEm(distPx)); }
     const entrelinha = melhor.p * res;
     const total = compL.reduce((a, x) => a + x, 0);
     const az = (((Math.atan2(-Math.sin(melhor.t), -Math.cos(melhor.t)) * 180) / Math.PI) % 180 + 180) % 180;
@@ -201,16 +201,18 @@
     }
     return cv;
   };
-  const fechar = () => document.querySelectorAll('.sat-w').forEach((x) => x.remove());
+  const fechar = () => document.querySelectorAll('.sat-w').forEach((x) => { try { x.close(); } catch (e) {} x.remove(); });
   AGDR.satJanela = async (aneis, form) => {
     fechar();
-    const w = document.createElement('div'); w.className = 'rm-w sat-w';
+    // <dialog> modal, para ficar por cima do formulário da subparcela (que também é um diálogo modal)
+    const w = document.createElement('dialog'); w.className = 'sat-w';
     w.innerHTML = '<div class="rm sat" role="dialog" aria-modal="true" aria-labelledby="sat-t"><header class="rm-top"><h2 id="sat-t">Analisar a imagem aérea</h2><button type="button" class="x" data-sat="fechar" aria-label="Fechar">✕</button></header><div class="rm-corpo"><p class="mut">A obter o ortofoto da subparcela e a procurar as linhas de plantação…</p></div></div>';
-    document.body.appendChild(w);
+    document.body.appendChild(w); try { w.showModal(); } catch (e) { w.setAttribute('open', ''); }
+    w.addEventListener('cancel', (ev) => { ev.preventDefault(); fechar(); });
     w.addEventListener('mousedown', (ev) => { if (ev.target === w) fechar(); });
     const corpo = w.querySelector('.rm-corpo');
     let r;
-    try { r = await AGDR.satAnalisar(aneis); } catch (er) { corpo.innerHTML = '<p>' + esc(er.message || er) + '</p>'; return; }
+    try { r = await AGDR.satAnalisar(aneis); } catch (er) { corpo.innerHTML = '<p>' + esc(er.message || er) + '</p><p class="mut">Se o problema continuar, confirme a ligação à Internet: as imagens vêm do serviço público de ortofotos da DGT.</p>'; return; }
     const rodape = '<p class="mut sat-cred">' + esc(AGDR.SAT_CREDITO) + ' · ortofotos de ' + r.ano + '.</p>';
     if (r.erro) { corpo.innerHTML = '<p>' + esc(r.erro) + '</p>' + (r.img ? '<div class="sat-img"></div>' : '') + rodape; const si = corpo.querySelector('.sat-img'); if (si) si.appendChild(desenhar(r)); return; }
     const conf = r.confianca >= 12 ? 'alta' : r.confianca >= 7 ? 'média' : 'baixa';
@@ -237,5 +239,4 @@
       fechar();
     });
   };
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fechar(); });
 })();

@@ -373,7 +373,7 @@
     return Math.abs(a * R * R / 2);
   };
   const DES = { m: null, pts: [], camada: null, marcas: null };
-  const desenhoHtml = (col, o) => '<div class="full des"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="lbl2"><b>Limites no mapa</b> · toque no mapa para marcar os cantos da ' + (col === 'parc' ? 'parcela' : 'subparcela') + '</span><span class="row" style="gap:6px"><button type="button" class="b s" data-act="des-desfazer">Desfazer ponto</button><button type="button" class="b s" data-act="des-limpar">Apagar desenho</button><button type="button" class="b s" data-act="des-aqui">A minha localização</button></span></div>'
+  const desenhoHtml = (col, o) => '<div class="full des"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="lbl2"><b>Limites no mapa</b> · toque no mapa para marcar os cantos da ' + (col === 'parc' ? 'parcela' : 'subparcela') + '</span><span class="row" style="gap:6px"><button type="button" class="b s" data-act="des-desfazer">Desfazer ponto</button><button type="button" class="b s" data-act="des-limpar">Apagar desenho</button><button type="button" class="b s" data-act="des-aqui">A minha localização</button>' + (col === 'sub' && window.AGDR && AGDR.satJanela ? '<button type="button" class="b s p" data-act="des-sat" title="Estima a entrelinha, o n.º e o comprimento das linhas e a distância entre plantas a partir do ortofoto da DGT">Analisar imagem aérea</button>' : '') + '</span></div>'
     + '<div class="des-proc"><input id="des-q" type="search" autocomplete="off" placeholder="Procurar a localização: localidade, morada ou coordenadas (ex.: Cadaval ou 39.243, -9.103)" aria-label="Procurar a localização no mapa"><button type="button" class="b s p" data-act="des-procurar">Procurar</button></div><div id="des-res" class="des-res" hidden></div>'
     + '<div id="des-mapa" class="des-mapa"></div><p class="mut" style="margin:6px 0 0;font-size:13px" id="des-info">' + (AGDR.coords(o.geo) ? 'Limite desenhado. Pode marcar outra vez para o substituir.' : 'Sem limite desenhado.') + '</p><input type="hidden" id="des-geo"></div>';
   function desenhoAtualizar() {
@@ -396,7 +396,9 @@
     const m = DES.m = W.map(el, { scrollWheelZoom: true, doubleClickZoom: false });
     const osm = W.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
     const sat = W.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagens © Esri' });
-    sat.addTo(m); W.control.layers({ 'Satélite': sat, 'Mapa': osm }, null, { position: 'topright' }).addTo(m);
+    // ortofotos de 25 cm da Direção-Geral do Território (WMS público, CC BY 4.0), mais recentes e nítidos em Portugal continental
+    const orto = W.tileLayer.wms('https://geo.dgterritorio.gov.pt/wms/ortos2025', { layers: 'Ortos2025-RGB', format: 'image/png', transparent: true, maxZoom: 21, attribution: 'Ortofotos 2025 © DGT (CC BY 4.0)' });
+    sat.addTo(m); W.control.layers({ 'Satélite': sat, 'Ortofotos DGT (Portugal)': orto, 'Mapa': osm }, null, { position: 'topright' }).addTo(m);
     const ref = W.featureGroup().addTo(m);
     L('parc').concat(L('sub')).forEach((x) => { if (x.id === o.id) return; const r = AGDR.coords(x.geo); if (r) W.polygon(r, { color: '#fff', weight: 1, dashArray: '4 3', fillOpacity: 0.05, interactive: false }).addTo(ref); });
     const r0 = AGDR.coords(o.geo); DES.pts = r0 ? r0[0].slice() : []; DES.mudou = false;
@@ -430,6 +432,7 @@
   AG.ACTS['des-procurar'] = () => procurarLocal();
   AG.ACTS['des-ir'] = (b) => { const x = (DES.res || [])[+b.dataset.i]; if (x) irPara(+x.lat, +x.lon, x.boundingbox); const box = $('#des-res'); if (box) box.hidden = true; };
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && e.target.id === 'des-q') { e.preventDefault(); procurarLocal(); } });
+  AG.ACTS['des-sat'] = () => { if (DES.pts.length < 3) { toast('Desenhe primeiro os limites da subparcela no mapa (pelo menos 3 pontos).'); return; } AGDR.satJanela([DES.pts.slice()], $('#fgen')); };
   AG.ACTS['des-desfazer'] = () => { DES.pts.pop(); DES.mudou = true; desenhoAtualizar(); };
   AG.ACTS['des-limpar'] = () => { DES.pts = []; DES.mudou = true; desenhoAtualizar(); };
   AG.ACTS['des-aqui'] = () => { if (!navigator.geolocation || !DES.m) { toast('Este dispositivo não dá a localização.'); return; } navigator.geolocation.getCurrentPosition((p) => DES.m.setView([p.coords.latitude, p.coords.longitude], 18), () => toast('Não foi possível obter a localização.'), { enableHighAccuracy: true, timeout: 10000 }); };
