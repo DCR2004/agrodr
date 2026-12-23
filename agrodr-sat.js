@@ -95,7 +95,15 @@
         }
       }
     }
-    if (!rede) { tR = a1.t; pR = a1.p; }
+    if (!rede) {
+      tR = a1.t; pR = a1.p;
+      // linhas alternadas (copas diferentes, uma linha sim, outra não) dão um pico ao dobro da entrelinha: confirmar a metade
+      const meia = a1.p / 2;
+      if (meia >= pMin) {
+        const pf = perfil(a1.t, 0.5), em = espetro(pf.prof, 0.5, meia * 0.92, meia * 1.08, 0.02 / res);
+        if (em.pot >= a1.pot * 0.3) pR = em.p;
+      }
+    }
     const melhor = { t: tR, p: pR, rel: s1.rel };
     // posição de cada linha: fase da repetição com a entrelinha encontrada (mais estável do que procurar máximos)
     const pf = perfil(melhor.t, 0.5), P = melhor.p / 0.5, prof = pf.prof, nb = prof.length;
