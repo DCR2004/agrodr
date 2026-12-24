@@ -861,6 +861,9 @@ try {
   await page.locator('.al.al-feito [data-act="al-reabrir"]').first().click(); await page.waitForTimeout(500);
   const c2 = Number(await page.locator('#bellcnt').textContent()) || 0;
   ok(c0 > 0 && c1 === c0 - 1 && nf === 1 && c2 === c0, 'alertas: resolver tira da contagem, fica na lista, reabrir volta a contar (' + [c0, c1, nf, c2].join('/') + ')');
+  // Recomendação atribuída a pessoas: e-mails da ficha do trabalhador e outros, relatório com produtos, máquinas e previsão
+  const rm = await page.evaluate(async () => { const t = AG.L('trab')[0]; await AG.gravar('trab', { ...t, email: 'pessoa@exemplo.pt' }); const id = await AG.gravar('rec', { num: 'R99', data: AG.hoje(), tipo: 'Pulverização', tipo_k: 'pulverizacao', estado: 'Pendente', subs: ['ex-s1'], dados: { prods: [{ p: 'ex-p1', q: 3 }], maq: [{ m: 'ex-m1', h: 2 }] }, atribuidos: [t.id], emails_extra: 'outra@exemplo.pt' }); const r = AG.ST.data.rec.get(id); const rp = AGDR.recRelatorio(r); return AGDR.recEmails(r).join(',') + '|' + rp.secoes.map((s) => s.titulo.split(' ')[0]).join(','); });
+  ok(rm === 'pessoa@exemplo.pt,outra@exemplo.pt|Recomendação,Subparcelas,Produtos,Máquinas,Previsão,Pessoas', 'recomendação atribuída: destinatários e relatório com produtos, máquinas, previsão e pessoas (' + rm + ')');
   // Folha de horas em branco: trabalhadores × dias do mês, com fins de semana sombreados
   const fh = await page.evaluate(async () => { const rp = AGDR.folhaHoras('2027-02', AG.L('trab').map((t) => t.id), 2, true); const [J, at] = await AG.libsPdf(); const d = REL.pdf(rp, J, at); return rp.secoes[0].cols.length + '/' + rp.secoes[0].rows.length + '/' + rp.secoes[0].sombra.length + '/' + (d.output('arraybuffer').byteLength > 2000); });
   ok(fh === '30/' + (await page.evaluate(() => AG.L('trab').length + 2)) + '/8/true', 'folha de horas em branco: 28 dias + nome + total, trabalhadores e linhas extra, 8 dias de fim de semana (' + fh + ')');

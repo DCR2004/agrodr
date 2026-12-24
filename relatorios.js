@@ -522,7 +522,7 @@
       });
       y = doc.lastAutoTable.finalY + 7;
     });
-    if (rp.assinatura !== undefined && (rp.id === 'caderno' || rp.id === 'folha_horas')) { if (y + 22 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text('Responsável: ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text('Assinatura: ______________________________', M + (W - 2 * M) / 2, y + 8); }
+    if (rp.assinatura !== undefined && (rp.id === 'caderno' || rp.id === 'folha_horas' || rp.id === 'recomendacao')) { if (y + 22 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text('Responsável: ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text('Assinatura: ______________________________', M + (W - 2 * M) / 2, y + 8); }
     const n = doc.internal.getNumberOfPages();
     // rodapé (todas as páginas): filete, relatório e data em que foi gerado (e por quem), número da página
     for (let i = 1; i <= n; i++) { doc.setPage(i); cabecalho(); doc.setDrawColor(200, 215, 204); doc.setLineWidth(0.2); doc.line(M, H - 10, W - M, H - 10); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa(rp.titulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data') + ' às ' + R.hora(rp.gerado) + (cab.utilizador ? ' por ' + cab.utilizador : '') + (cab.exploracao ? ' · ' + cab.exploracao : '') + (cab.certs && cab.certs.length ? ' · ' + cab.certs.join(', ') : '') + ' · AgroDR').slice(0, 190), M, H - 6); doc.text('Página ' + i + ' de ' + n, W - M, H - 6, { align: 'right' }); }
