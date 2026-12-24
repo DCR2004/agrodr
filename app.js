@@ -251,6 +251,8 @@
   };
   // ---------- render ----------
   function render() {
+    // enquanto a página carrega, os módulos (entrada, contas, unidades…) ainda não existem: desenha-se no fim (DOMContentLoaded)
+    if (document.readyState === 'loading') return;
     const c = cfg(), h = hoje();
     const al = ST.mode === 'loading' ? [] : C.alertas(S(), c, h, meteo());
     AL_ATUAL.length = 0;
@@ -277,7 +279,7 @@
     const modo = AG.modo ? AG.modo() : '', soConta = !portao && !APOIO && !DEMO && !CLAUDE && !!ls.get('sb_sess');
     const escolher = soConta && !modo && !!(AG.eAdmin && AG.eAdmin()) && !!RENDER.escolher;
     const modoAdm = soConta && modo === 'admin' && !escolher;
-    document.body.classList.toggle('portao', portao || (semUnidade && !modoAdm) || escolher); document.body.classList.toggle('unid', semUnidade && !modoAdm && !escolher); document.body.classList.toggle('demo', DEMO); document.body.classList.toggle('modo-admin', modoAdm); document.body.classList.toggle('sess', soConta);
+    document.body.classList.toggle('portao', portao || (semUnidade && !modoAdm) || escolher); document.body.classList.toggle('unid', semUnidade && !modoAdm && !escolher); document.body.classList.toggle('demo', DEMO); document.body.classList.toggle('modo-admin', modoAdm); document.body.classList.toggle('sess', soConta); document.documentElement.classList.remove('pre-portao');
     if (portao || semUnidade || escolher || modoAdm) b.innerHTML = '';
     let v = portao ? 'entrada' : escolher ? (vista() === 'conta' && window.AGDR && AGDR.contaPedida ? 'conta' : 'escolher') : modoAdm ? (vista() === 'conta' ? 'conta' : 'admin') : semUnidade ? 'unidades' : vista();
     if (!portao && !escolher && !modoAdm && window.AGDR && AGDR.podeVer && !AGDR.podeVer(v)) v = 'painel';

@@ -162,7 +162,7 @@ select:not([multiple]):not([size]) optgroup option:checked{font-weight:600}
 }
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
-<script>/* Sem sessão iniciada, abrir o site mostra primeiro a apresentação (antes de a aplicação arrancar). */(function(){try{var h=location.hash.slice(1),q=location.search;if(/[?&](demo|apoio|entrar)\b/.test(q)||window.claude)return;try{if(sessionStorage.getItem('ag:demo')==='1')return}catch(e){}var ss=null;try{ss=JSON.parse(localStorage.getItem('ag:sb_sess')||'null')}catch(e){}if(ss)return;if(/^(entrar|criar|recuperar|conta)$/.test(h)||/=/.test(h))return;location.replace('apresentacao.html')}catch(e){}})();</script>
+<script>/* Sem sessão iniciada, abrir o site mostra primeiro a apresentação (antes de a aplicação arrancar). */(function(){try{var h=location.hash.slice(1),q=location.search;if(/[?&](demo|apoio|entrar)\b/.test(q)||window.claude)return;try{if(sessionStorage.getItem('ag:demo')==='1')return}catch(e){}var ss=null;try{ss=JSON.parse(localStorage.getItem('ag:sb_sess')||'null')}catch(e){}if(ss)return;if(/^(entrar|criar|recuperar|conta)$/.test(h)||/=/.test(h)){document.documentElement.classList.add('pre-portao');return}location.replace('apresentacao.html')}catch(e){}})();</script>
 <style>/* 24-12: caixas de seleção com o design do AgroDR em todo o site (interruptor nas preferências e opções; caixa verde nas listas) */
 .grid2>.full,form.grid2>.full,.card .grid2>.full{grid-column:1/-1}
 input[type=checkbox]{accent-color:var(--g,#2f8f5b)}
@@ -177,6 +177,9 @@ label.chk{display:inline-flex;flex-direction:row;align-items:center;gap:8px;colo
 .chk-grupo label.chk input[type=checkbox]:focus-visible{outline:2px solid var(--g,#2f8f5b);outline-offset:2px}
 .chk-grupo{display:block;max-width:620px;border:1px solid var(--line,#e5ebe7);border-radius:10px;padding:4px 14px;background:var(--bg,#fff)}
 .chk-grupo>.lbl2,.chk-grupo>.mut:first-child{display:block;padding:10px 0 4px;font-size:14px}
+</style>
+<style>/* sem sessão, enquanto a página de entrada não aparece: não mostrar os menus da aplicação */
+html.pre-portao body:not(.portao) .side,html.pre-portao body:not(.portao) .subbar,html.pre-portao body:not(.portao) .mobnav,html.pre-portao body:not(.portao) #tools,html.pre-portao body:not(.portao) #bell,html.pre-portao body:not(.portao) #avatar,html.pre-portao body:not(.portao) .hamb,html.pre-portao body:not(.portao) #apps,html.pre-portao body:not(.portao) main{visibility:hidden}
 </style>
 </head>
 <body>
