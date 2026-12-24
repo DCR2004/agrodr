@@ -222,11 +222,36 @@
   const kpi = (l, v, s, c) => '<div class="kpi"><div class="l">' + l + '</div><div class="v ' + (c || '') + '">' + v + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>';
   const vazio = (t, b) => '<div class="empty"><h3>' + t + '</h3><p class="mut">' + b + '</p></div>';
 
+  // Estado de cada alerta (guardado na unidade): informação → «Lido»; ação → «Resolver» ou «Suspender» (sai da contagem e continua na lista)
+  const alKey = (a) => a.a + '|' + (a.edit && a.edit.id ? a.edit.col + ':' + a.edit.id + '|' + String(a.t).split(':')[0] : a.t);
+  const alMapa = () => ((ST.data.cfg && ST.data.cfg.get('alertas_estado')) || {}).map || {};
+  const alEstado = (a) => { const e = alMapa()[alKey(a)]; if (!e) return null; if (e.e === 'suspenso' && e.ate && e.ate < hoje()) return null; return e; };
+  const alAtivo = (a) => !alEstado(a);
+  async function alGravar(k, v) {
+    const g = (ST.data.cfg && ST.data.cfg.get('alertas_estado')) || { id: 'alertas_estado', map: {} }; const map = { ...(g.map || {}) };
+    if (v) map[k] = { ...v, em: hoje() }; else delete map[k];
+    const lim = new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10); Object.keys(map).forEach((x) => { if ((map[x].em || '') < lim) delete map[x]; });
+    await gravar('cfg', { ...g, id: 'alertas_estado', map }); render();
+  }
+  const AL_ATUAL = []; // alertas da última vista, para os botões
+  const AL_ACTS = {};
+  AL_ACTS['al-lido'] = (b) => { const a = AL_ATUAL[Number(b.dataset.i)]; if (a) alGravar(alKey(a), { e: 'lido' }); };
+  AL_ACTS['al-resolver'] = (b) => { const a = AL_ATUAL[Number(b.dataset.i)]; if (a) alGravar(alKey(a), { e: 'resolvido' }); };
+  AL_ACTS['al-suspender'] = (b) => { const a = AL_ATUAL[Number(b.dataset.i)]; if (!a) return; const d = new Date(Date.now() + Number(b.dataset.d || 7) * 864e5).toISOString().slice(0, 10); alGravar(alKey(a), { e: 'suspenso', ate: d }); };
+  AL_ACTS['al-reabrir'] = (b) => { const a = AL_ATUAL[Number(b.dataset.i)]; if (a) alGravar(alKey(a), null); };
+  const dmy = (d) => String(d || '').split('-').reverse().join('/');
+  const alBotoes = (a) => {
+    const i = AL_ATUAL.push(a) - 1, e = alEstado(a);
+    if (e) return '<span class="tag">' + (e.e === 'lido' ? 'Lido' : e.e === 'resolvido' ? 'Resolvido a ' + dmy(e.em) : 'Suspenso até ' + dmy(e.ate)) + '</span><button class="b s" data-act="al-reabrir" data-i="' + i + '">' + (e.e === 'lido' ? 'Marcar como não lido' : 'Reabrir') + '</button>';
+    if (a.n === 'info') return '<button class="b s" data-act="al-lido" data-i="' + i + '">Lido</button>';
+    return '<button class="b s" data-act="al-resolver" data-i="' + i + '" title="O assunto está tratado: sai da contagem">Resolver</button><div class="kebab"><button class="b s" data-act="atv-menu" aria-haspopup="menu" title="Suspender o alerta durante uns dias">Suspender ▾</button><div class="dropmenu" hidden role="menu">' + [[1, '1 dia'], [7, '7 dias'], [30, '30 dias']].map(([d, t]) => '<button data-act="al-suspender" data-i="' + i + '" data-d="' + d + '">' + t + '</button>').join('') + '</div></div>';
+  };
   // ---------- render ----------
   function render() {
     const c = cfg(), h = hoje();
     const al = ST.mode === 'loading' ? [] : C.alertas(S(), c, h, meteo());
-    { const nAl = al.filter((a) => a.n !== 'info').length; if (window.AGDR && AGDR.navs) AGDR.navs(VIEWS, vista(), nAl); else navs(nAl); }
+    AL_ATUAL.length = 0;
+    { const nAl = al.filter((a) => a.n !== 'info' && alAtivo(a)).length; if (window.AGDR && AGDR.navs) AGDR.navs(VIEWS, vista(), nAl); else navs(nAl); }
     const b = $('#banner');
     const gh = ls.get('gh') || {}, gs = ls.get('ghstat');
     const bd = ls.get('sb_sess') && (ls.get('sb_conf') || {}).exp;
@@ -276,14 +301,14 @@
       t: 'Painel da exploração', s: C.titulo(y) + ' · ' + fmt2.format(r.area) + ' ha em ' + L('sub').length + ' subparcelas', ctl: campSelect(),
       h: '<section class="hero"><div><div class="mut">Resultado do período (receita − despesa)</div><div class="big">' + eurS(r.resultado) + '</div><p class="mut" style="margin:8px 0 0">' + eurS(r.res_ha) + ' por hectare · margem de ' + fmt1.format(r.margem * 100) + ' %' + (best ? ' · melhor cultura: ' + esc(best.cultura) + ' (' + eurS(best.res_ha) + '/ha)' : '') + '</p></div>'
         + '<div class="kpis" style="margin:0;grid-template-columns:repeat(2,minmax(0,1fr))">' + kpi('Receita', eur(r.receitaTotal)) + kpi('Despesa', eur(r.despesaTotal)) + kpi('Alertas', String(al.length), al.filter((a) => a.n === 'erro').length + ' graves') + kpi('Tarefas abertas', String(L('tarefa').filter((t) => t.estado !== 'feita').length)) + '</div></section>'
-        + '<div class="grid2"><section class="card"><h2>Alertas</h2>' + (al.length ? al.slice(0, 6).map(alHtml).join('') + (al.length > 6 ? '<p><a href="#alertas">Ver todos (' + al.length + ')</a></p>' : '') : '<p class="mut">Nada a assinalar.</p>') + '</section>'
+        + '<div class="grid2"><section class="card"><h2>Alertas</h2>' + (al.filter(alAtivo).length ? al.filter(alAtivo).slice(0, 6).map(alHtml).join('') + (al.filter(alAtivo).length > 6 ? '<p><a href="#alertas">Ver todos (' + al.filter(alAtivo).length + ')</a></p>' : '') : '<p class="mut">Nada a assinalar.</p>') + '</section>'
         + '<section class="card"><h2>Lucro ou prejuízo por hectare</h2>' + barrasDiv(r.rows.filter((x) => x.receita || x.despesa).sort((a, b) => b.res_ha - a.res_ha), (x) => x.res_ha, (v) => eurS(v) + '/ha', (x) => x.nome) + '</section></div>'
         + '<div class="grid2"><section class="card"><h2>Próximas tarefas</h2>' + (tar.length ? '<table class="stack"><thead><tr><th>Data</th><th>Tarefa</th><th>Onde</th></tr></thead><tbody>' + tar.map((t) => '<tr><td>' + esc(t.data || '—') + '</td><td>' + esc(t.titulo) + '</td><td>' + subsTags(t.subs) + '</td></tr>').join('') + '</tbody></table>' : '<p class="mut">Sem tarefas abertas.</p>') + '</section>'
         + '<section class="card"><h2>Janelas de pulverização</h2>' + (jan.length ? wxHtml(jan) : '<p class="mut">Sem previsão guardada. Peça-a em «Clima e tratamentos».</p>') + '</section></div>'
         + '<section class="card"><h2>Últimos registos</h2>' + atvTabela(atv) + '</section>',
     };
   };
-  const alHtml = (a, i) => '<div class="al"><span class="dot ' + a.n + '"></span><div style="flex:1"><div>' + esc(a.t) + '</div><div class="mut" style="font-size:13px">' + esc(a.a) + '</div></div>' + (a.tarefa ? '<button class="b s" data-act="al-tarefa" data-t="' + esc(a.tarefa) + '">Criar tarefa</button>' : '') + (a.guia ? '<button class="b s p" data-act="guia-faturar" data-id="' + esc(a.guia) + '">' + esc(a.botao || 'Faturar') + '</button>' : a.edit && a.edit.id ? '<button class="b s p" data-act="edit" data-col="' + esc(a.edit.col) + '" data-id="' + esc(a.edit.id) + '">' + esc(a.botao || 'Inserir valor') + '</button>' : '') + '</div>';
+  const alHtml = (a, i) => '<div class="al' + (alEstado(a) ? ' al-feito' : '') + '"><span class="dot ' + a.n + '"></span><div style="flex:1"><div>' + esc(a.t) + '</div><div class="mut" style="font-size:13px">' + esc(a.a) + '</div></div>' + (a.tarefa ? '<button class="b s" data-act="al-tarefa" data-t="' + esc(a.tarefa) + '">Criar tarefa</button>' : '') + (a.guia ? '<button class="b s p" data-act="guia-faturar" data-id="' + esc(a.guia) + '">' + esc(a.botao || 'Faturar') + '</button>' : a.edit && a.edit.id ? '<button class="b s p" data-act="edit" data-col="' + esc(a.edit.col) + '" data-id="' + esc(a.edit.id) + '">' + esc(a.botao || 'Inserir valor') + '</button>' : '') + '<span class="al-bt">' + alBotoes(a) + '</span></div>';
   const wxHtml = (jan) => '<div class="wx">' + jan.map((d) => '<div class="' + (d.ok ? 'ok' : 'no') + '"><b>' + esc(new Date(C.day(d.data)).toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })) + '</b><br>' + esc(d.tmin) + '–' + esc(d.tmax) + ' °C<br>' + esc(d.chuva_mm) + ' mm · ' + esc(d.vento_kmh) + ' km/h<br><span class="' + (d.ok ? 'pos' : 'neg') + '">' + (d.ok ? 'Bom para pulverização' : 'Evitar: ' + esc(d.motivos.join(', '))) + '</span></div>').join('') + '</div>';
 
   // ---------- caderno de campo ----------
@@ -452,8 +477,9 @@
   };
 
   RENDER.alertas = (c, h, al) => {
-    const grupos = {}; al.forEach((a) => (grupos[a.a] = grupos[a.a] || []).push(a));
-    return { t: 'Alertas', s: al.length + ' alertas gerados automaticamente a partir dos registos', h: al.length ? Object.entries(grupos).map(([g, xs]) => '<section class="card"><h2>' + esc(g) + ' <span class="mut" style="font-size:14px;font-weight:400">(' + xs.length + ')</span></h2><div data-pag-lista>' + xs.map(alHtml).join('') + '</div></section>').join('') : vazio('Tudo em ordem', 'Os alertas aparecem aqui quando um registo o justifica: intervalos de segurança, stock, validades, manutenções, tarefas em atraso, geada ou vendas sem valor.') };
+    const grupos = {}; al.slice().sort((x, y) => (alAtivo(x) ? 0 : 1) - (alAtivo(y) ? 0 : 1)).forEach((a) => (grupos[a.a] = grupos[a.a] || []).push(a));
+    const nAt = al.filter(alAtivo).length;
+    return { t: 'Alertas', s: nAt + ' alertas por tratar' + (al.length > nAt ? ' · ' + (al.length - nAt) + ' lidos, resolvidos ou suspensos (continuam na lista)' : '') + ' · gerados automaticamente a partir dos registos', h: al.length ? Object.entries(grupos).sort((x, y) => (x[1].some(alAtivo) ? 0 : 1) - (y[1].some(alAtivo) ? 0 : 1)).map(([g, xs]) => '<section class="card"><h2>' + esc(g) + ' <span class="mut" style="font-size:14px;font-weight:400">(' + xs.filter(alAtivo).length + (xs.some((a) => !alAtivo(a)) ? ' de ' + xs.length : '') + ')</span></h2><div data-pag-lista>' + xs.map(alHtml).join('') + '</div></section>').join('') : vazio('Tudo em ordem', 'Os alertas aparecem aqui quando um registo o justifica: intervalos de segurança, stock, validades, manutenções, tarefas em atraso, geada ou vendas sem valor.') };
   };
 
   // ---------- clima e tratamentos ----------
@@ -876,6 +902,7 @@
     I.estado = 'feito'; render(); toast('Importação concluída: ' + I.n + ' registos.');
   }
     const AG = (window.AG = { ghCard: () => (CLAUDE ? '' : ghCard()), lerAtv: () => lerForm(), abrirAtv, meteoAuto, swExp, APOIO, DEMO, importarObj, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, limparLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; } });
+    Object.assign(AG.ACTS, AL_ACTS); AG.alAtivo = alAtivo; AG.alEstado = alEstado;
   Object.assign(AG.ACTS, ACTS_REG);
   AG.ON.change.push((e) => { if (e.id !== 'atv-por') return false; POR_ATV = Number(e.value) || 10; ls.set('por_pag', POR_ATV); PAG_ATV = 0; render(); return true; });
   iniciar();

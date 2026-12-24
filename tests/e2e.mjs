@@ -853,6 +853,14 @@ try {
   ok(ia === '1/1,1/1', 'importar ficheiro: grava os registos confirmados com subparcela e produto (' + ia + ')');
   await page.locator('[data-act="imp-desfazer"]').first().click(); await page.waitForTimeout(300); await page.locator('.conf [data-r="1"]').click(); await page.waitForTimeout(800);
   ok((await page.evaluate(() => AG.L('atv').filter((a) => a.imp).length + AG.L('prod').filter((p) => p.imp).length)) === 0, 'importar ficheiro: «Desfazer» apaga os registos e os produtos criados');
+  // Alertas: «Resolver» tira da contagem e o alerta continua na lista; «Reabrir» volta a contar
+  await page.evaluate(() => { location.hash = 'alertas'; }); await page.waitForTimeout(800);
+  const c0 = Number(await page.locator('#bellcnt').textContent()) || 0;
+  await page.locator('.al [data-act="al-resolver"]').first().click(); await page.waitForTimeout(500);
+  const c1 = Number(await page.locator('#bellcnt').textContent()) || 0, nf = await page.locator('.al.al-feito').count();
+  await page.locator('.al.al-feito [data-act="al-reabrir"]').first().click(); await page.waitForTimeout(500);
+  const c2 = Number(await page.locator('#bellcnt').textContent()) || 0;
+  ok(c0 > 0 && c1 === c0 - 1 && nf === 1 && c2 === c0, 'alertas: resolver tira da contagem, fica na lista, reabrir volta a contar (' + [c0, c1, nf, c2].join('/') + ')');
   // Folha de horas em branco: trabalhadores × dias do mês, com fins de semana sombreados
   const fh = await page.evaluate(async () => { const rp = AGDR.folhaHoras('2027-02', AG.L('trab').map((t) => t.id), 2, true); const [J, at] = await AG.libsPdf(); const d = REL.pdf(rp, J, at); return rp.secoes[0].cols.length + '/' + rp.secoes[0].rows.length + '/' + rp.secoes[0].sombra.length + '/' + (d.output('arraybuffer').byteLength > 2000); });
   ok(fh === '30/' + (await page.evaluate(() => AG.L('trab').length + 2)) + '/8/true', 'folha de horas em branco: 28 dias + nome + total, trabalhadores e linhas extra, 8 dias de fim de semana (' + fh + ')');
