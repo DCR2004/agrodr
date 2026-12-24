@@ -37,7 +37,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSAO = 'agrodr-ligacao 2.0.0'
+VERSAO = 'agrodr-ligacao 2.0.1'
 CFG_PATH = os.environ.get('AGRODR_CONFIG', '/etc/agrodr-ligacao/config.json')
 DIR_ESTADO = os.environ.get('AGRODR_ESTADO', '/var/lib/agrodr-ligacao')
 # API 2 (painel RegaDR 2026-12-18.2+, ver REGADR.md): o AgroDR só gere os programas de rega e regista as regas
@@ -52,6 +52,7 @@ ESTADO_MAX = 60000         # o rega_sincronizar recusa estados com mais de 64 KB
 PRAZO_MS = 7 * 86400 * 1000
 NONCES_S = 8 * 86400
 ESPERA_PAINEL_S = 120      # o painel tem 2 minutos para executar
+ESPERA_REINICIO_S = 600    # depois de o agente reiniciar (ex.: falha de energia), o painel tem 10 minutos (o ecrã demora a abrir)
 log = logging.getLogger('agrodr')
 
 # ---------------------------------------------------------------------------
@@ -410,13 +411,30 @@ class Observador:
 # comandos: validação e entrega ao painel
 # ---------------------------------------------------------------------------
 class Comandos:
-    def __init__(self, cfg, caminho_nonces):
+    """Pedidos do AgroDR. (2.0.1) Os pedidos à espera do painel e as respostas ainda não confirmadas pelo AgroDR
+    ficam também em disco (comandos.json): se o Raspberry reiniciar a meio (ex.: falha de energia), nada se perde
+    e o pedido não fica para sempre «entregue» no AgroDR. O painel lembra-se dos pedidos que já fez (pelo id) e
+    devolve a mesma resposta, por isso entregar um pedido outra vez nunca o faz duas vezes."""
+    def __init__(self, cfg, caminho_nonces, caminho_cmds=None):
         self.cfg = cfg
         self.caminho = caminho_nonces
+        self.caminho_cmds = caminho_cmds or os.path.join(os.path.dirname(caminho_nonces) or '.', 'comandos.json')
         self.nonces = ler_json(caminho_nonces, {})
+        g = ler_json(self.caminho_cmds, {})
+        g = g if isinstance(g, dict) else {}
+        agora = time.time()
         self.locais = {}          # id -> pedido à espera do painel
-        self.resultados = []      # a enviar ao AgroDR
+        for cid, p in (g.get('locais') or {}).items() if isinstance(g.get('locais'), dict) else []:
+            if isinstance(p, dict) and p.get('acao') in ACOES:
+                p['prazo'] = agora + ESPERA_REINICIO_S
+                self.locais[str(cid)[:40]] = p
+        self.resultados = [r for r in (g.get('resultados') or []) if isinstance(r, dict) and r.get('id') and r.get('estado') in ('executado', 'recusado')][-500:]
         self.trinco = threading.Lock()
+        if self.locais or self.resultados:
+            log.info('retomados %d pedido(s) à espera do painel e %d resposta(s) por enviar', len(self.locais), len(self.resultados))
+
+    def _gravar(self):
+        gravar_json(self.caminho_cmds, {'locais': self.locais, 'resultados': self.resultados[-500:]})
 
     def validar(self, c, agora_srv):
         cfg = self.cfg
@@ -477,36 +495,52 @@ class Comandos:
                 else:
                     ped = c['pedido']
                     log.info('comando %s aceite: %s %s', cid, ped['acao'], ped.get('programa', ''))
-                    loc = {'id': cid, 'acao': ped['acao'], 'programa': ped.get('programa', ''), 'versao': ped.get('versao', ''), 'recebido': time.time()}
+                    loc = {'id': cid, 'acao': ped['acao'], 'programa': ped.get('programa', ''), 'versao': ped.get('versao', ''), 'recebido': time.time(),
+                           'prazo': time.time() + ESPERA_PAINEL_S}
                     if 'def' in ped:
                         loc['def'] = json.loads(ped['def'])
                     self.locais[cid] = loc
+            with self.trinco:
+                self._gravar()
 
     def pendentes_painel(self):
         with self.trinco:
-            agora = time.time()
+            agora, mudou = time.time(), False
             for cid, p in list(self.locais.items()):
-                if agora - p['recebido'] > ESPERA_PAINEL_S:
+                if agora > p.get('prazo', p.get('recebido', 0) + ESPERA_PAINEL_S):
                     del self.locais[cid]
                     self.resultados.append({'id': cid, 'estado': 'recusado', 'resultado': 'O painel do RegaDR não respondeu (está aberto no ecrã?).'})
-            return [{k: v for k, v in p.items() if k != 'recebido'} for p in self.locais.values()]
+                    mudou = True
+            if mudou:
+                self._gravar()
+            return [{k: v for k, v in p.items() if k not in ('recebido', 'prazo')} for p in self.locais.values()]
 
     def resultado_painel(self, cid, estado, texto):
         with self.trinco:
-            if cid not in self.locais or estado not in ('executado', 'recusado'):
+            if estado not in ('executado', 'recusado'):
                 return False
+            if cid not in self.locais:
+                return any(r.get('id') == cid for r in self.resultados)   # a mesma resposta outra vez: já está guardada
             del self.locais[cid]
             self.resultados.append({'id': cid, 'estado': estado, 'resultado': str(texto or '')[:300]})
+            self._gravar()
             return True
 
     def tirar_resultados(self):
+        """As respostas a enviar. Só saem da lista (e do disco) depois de o AgroDR as confirmar (confirmar)."""
         with self.trinco:
-            r, self.resultados = self.resultados[:50], self.resultados[50:]
-            return r
+            return [dict(r) for r in self.resultados[:50]]
+
+    def confirmar(self, r):
+        with self.trinco:
+            ids = {x.get('id') for x in r}
+            if ids:
+                self.resultados = [x for x in self.resultados if x.get('id') not in ids]
+                self._gravar()
 
     def devolver(self, r):
-        with self.trinco:
-            self.resultados = r + self.resultados
+        """(compatibilidade) As respostas só saem da lista depois de confirmadas: não há nada a devolver."""
+        return None
 
 
 def servidor_local(cfg, cmds):
@@ -654,9 +688,9 @@ def correr(cfg):
                     gravar_json(fila_path, fila)
                     gravar_json(espera_path, fila_espera)
                     ja = True
+                cmds.confirmar(res)
                 cmds.receber(j.get('comandos'), j.get('agora') or agora_ms)
             except Exception as e:
-                cmds.devolver(res)
                 espera = min(300, (espera or 15) * 2)
                 log.warning('sem ligação ao AgroDR (%s); nova tentativa dentro de %d s; %d evento(s) em fila', e, espera, len(fila))
             ultimo_envio = time.time()

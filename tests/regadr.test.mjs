@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -202,4 +202,81 @@ print(json.dumps({'ev': ev, 'resumo': A.resumir(D['p2'], D['t0']), 'grande': A.r
   assert.ok(!JSON.stringify(r).includes('9876'), 'a senha do painel nunca sai');
   assert.ok(Buffer.byteLength(JSON.stringify(r.grande)) <= 60000 && r.grande.programas_incompletos === true && r.grande.programas.length === 200 && !r.grande.programas[0].def, 'estado grande: os programas vão sem a definição');
   assert.deepEqual(r.aceita, [false, false, true, false], 'as fertirregas só vão quando o servidor disser que as aceita');
+});
+
+test('agente 2.0.1: pedidos e respostas sobrevivem a um reinício do Raspberry (nada fica para sempre «entregue»)', async () => {
+  const kp = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const jwk = await subtle.exportKey('jwk', kp.publicKey);
+  const agora = Date.now();
+  const def = { nome: 'Noite', ativo: true, dias: [true, true, true, true, true, true, true], hora: '22:00', duracao_min: 15, execucao: 'sequencial', setores: ['Setor 1'], bombas: ['Furo'], sem_bomba: false, fertirrega: { depositos: [], modo: 'simultaneo' }, repeticoes: 1, pausa_min: 0, limpar_filtros_no_fim: false };
+  const ped = (n) => ({ v: 2, d: 'disp-1', acao: 'programa_gravar', def: JSON.stringify(def), n: 'b1b2c3d4e5f60718' + n, t: agora });
+  const assinado = async (id, n) => { const p = ped(n); return { id, pedido: p, assinatura: b64u(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, new TextEncoder().encode(canon(p)))) }; };
+  const r = py(`
+cfg = {'comandos': True, 'dispositivo': 'disp-1', 'chaves': [{'x': D['jwk']['x'], 'y': D['jwk']['y']}]}
+cfg['chaves'][0]['id'] = A.impressao(cfg['chaves'][0])
+def novo():
+    return A.Comandos(cfg, DIR + '/nonces.json')
+cs = []
+for c in D['cmds']:
+    c = dict(c); c['chave'] = cfg['chaves'][0]['id']; cs.append(c)
+out = {}
+a = novo()
+a.receber(cs, D['agora'])
+out['antes'] = [p['id'] for p in a.pendentes_painel()]
+b = novo()   # o Raspberry reinicia: os pedidos voltam
+out['depois de reiniciar'] = [p['id'] for p in b.pendentes_painel()]
+out['prazo'] = round(min(p['prazo'] for p in b.locais.values()) - __import__('time').time())
+out['def'] = b.pendentes_painel()[0]['def']
+b.resultado_painel('c1', 'executado', 'Programa «Noite» criado.')
+out['repetida'] = b.resultado_painel('c1', 'executado', 'Programa «Noite» criado.')
+out['desconhecida'] = b.resultado_painel('zz', 'executado', 'x')
+c = novo()   # reinicia antes de enviar a resposta ao AgroDR
+out['respostas depois de reiniciar'] = [x['id'] for x in c.tirar_resultados()]
+out['por fazer'] = [p['id'] for p in c.pendentes_painel()]
+res = c.tirar_resultados()
+out['tirar não apaga'] = len(c.tirar_resultados())
+c.confirmar(res)   # o AgroDR confirmou
+out['depois de confirmar'] = len(c.tirar_resultados())
+d = novo()
+out['confirmadas não voltam'] = len(d.tirar_resultados())
+for p in d.locais.values():
+    p['prazo'] = 0
+d.pendentes_painel()
+e = novo()
+out['sem painel'] = [(x['id'], x['estado'], x['resultado']) for x in e.tirar_resultados()]
+out['nada à espera'] = len(e.pendentes_painel())
+print(json.dumps(out))`, { jwk: { x: jwk.x, y: jwk.y }, agora, cmds: [await assinado('c1', 'x1'), await assinado('c2', 'x2')] });
+  assert.deepEqual(r.antes, ['c1', 'c2']);
+  assert.deepEqual(r['depois de reiniciar'], ['c1', 'c2'], 'os pedidos à espera do painel voltam depois de reiniciar');
+  assert.ok(r.prazo >= 590 && r.prazo <= 600, 'depois de reiniciar, o painel tem 10 minutos (o ecrã demora a abrir)');
+  assert.deepEqual(r.def, def);
+  assert.equal(r.repetida, true, 'a mesma resposta outra vez (o painel reenvia) é aceite e não se duplica');
+  assert.equal(r.desconhecida, false);
+  assert.deepEqual(r['respostas depois de reiniciar'], ['c1'], 'a resposta ainda não confirmada pelo AgroDR volta depois de reiniciar');
+  assert.deepEqual(r['por fazer'], ['c2']);
+  assert.equal(r['tirar não apaga'], 1, 'a resposta só sai depois de confirmada');
+  assert.equal(r['depois de confirmar'], 0);
+  assert.equal(r['confirmadas não voltam'], 0);
+  assert.deepEqual(r['sem painel'], [['c2', 'recusado', 'O painel do RegaDR não respondeu (está aberto no ecrã?).']]);
+  assert.equal(r['nada à espera'], 0);
+});
+
+test('instalador: --atualizar e --comandos põem o agente desta pasta (um Raspberry já ligado não fica com o antigo)', () => {
+  const sh = join(raiz, 'regadr-ligacao', 'instalar_agrodr.sh');
+  execFileSync('bash', ['-n', sh]);
+  const s = readFileSync(sh, 'utf8');
+  const ramo = (nome) => { const i = s.indexOf('\n  ' + nome + ')'); assert.ok(i > 0, 'falta o ' + nome); return s.slice(i, s.indexOf(';;', s.indexOf('exit 0', i))); };
+  const fn = s.slice(s.indexOf('atualizar_agente() {'), s.indexOf('\n}', s.indexOf('atualizar_agente() {')));
+  assert.match(fn, /install -m 0755 -o root -g root "\$AQUI\/agrodr_ligacao\.py" "\$DIR_APP\/agrodr_ligacao\.py"/);
+  assert.match(fn, /ast\.parse/, 'não instala um agente estragado');
+  for (const r of ['--atualizar', '--comandos']) assert.match(ramo(r), /atualizar_agente/, r + ' põe o agente novo');
+  const at = ramo('--atualizar');
+  assert.doesNotMatch(at, /ler_codigo|mudar_cfg|perguntar_comandos/, '--atualizar não muda a configuração nem pergunta');
+  assert.match(at, /ligar_painel/); assert.match(at, /reiniciar/); assert.match(at, /--verificar/);
+  assert.match(s.split('\n').slice(1, 13).join('\n'), /--atualizar/, 'a ajuda mostra o --atualizar');
+  // a versão que o instalador mostra é a do agente
+  const m = /sed -n "(s\/\^VERSAO[^"]+)"/.exec(fn);
+  assert.ok(m, 'falta o sed da versão');
+  const v = execFileSync('sed', ['-n', m[1], join(raiz, 'regadr-ligacao', 'agrodr_ligacao.py')], { encoding: 'utf8' }).trim();
+  assert.equal(v, py("print(json.dumps(A.VERSAO))", {}));
 });

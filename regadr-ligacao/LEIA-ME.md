@@ -50,6 +50,7 @@ sudo bash instalar_agrodr.sh --verificar                 # estado e teste da lig
 sudo bash instalar_agrodr.sh --autorizar 'AGRODRK1.…'    # autorizar outro telemóvel ou computador
 sudo bash instalar_agrodr.sh --comandos nao              # o AgroDR passa a só consultar
 sudo bash instalar_agrodr.sh --comandos sim              # voltar a ligar (também depois de atualizar o RegaDR)
+sudo bash instalar_agrodr.sh --atualizar                 # pôr a versão nova do agente (os ficheiros desta pasta)
 sudo bash instalar_agrodr.sh --remover                   # retirar tudo deste Raspberry
 journalctl -u agrodr-ligacao -f                          # registo do agente
 ```
@@ -61,6 +62,9 @@ journalctl -u agrodr-ligacao -f                          # registo do agente
 - O painel grava na sua base de dados o bloco `paraAgroDR` (programas com a definição e a versão, e o catálogo de setores, bombas e depósitos de fertirrega); o agente envia-o no estado.
 - O painel regista cada rega por setor (`regasSetores`, sem as pausas, com o volume) e cada fertirrega (`fertirregas`: depósito, setores, tempo e litros estimados). As fertirregas só são enviadas depois de o AgroDR dizer que as aceita (até lá ficam no Raspberry).
 - Alarmes e mudanças de modo já não vão para o AgroDR.
+- (Agente 2.0.1, painel 2026-12-18.3) Os pedidos à espera e as respostas por confirmar ficam em disco: uma falha de energia a meio já não deixa um pedido para sempre «entregue». O painel lembra-se dos pedidos que já fez e nunca faz o mesmo duas vezes.
+
+**Atualizar o agente num Raspberry já ligado:** copie os três ficheiros novos para a mesma pasta e corra `sudo bash instalar_agrodr.sh --atualizar`. A configuração e as chaves ficam. O `--verificar` mostra a versão na primeira linha. (Até 19/12/2026 o `--comandos sim` não punha o agente novo; agora põe.)
 
 ## Como funciona
 
