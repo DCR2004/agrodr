@@ -277,9 +277,9 @@
   }
   AG.ON.change.push((e) => {
     if (e.id === 'imp-file') { const f = e.files[0]; e.value = ''; if (!f) return true; ST.fich = f.name; ST.msg = 'A ler ' + f.name + '…'; ST.tabs = []; ST.props = []; ST.det = null; ST.tipo = ''; desenhar();
-      lerFicheiro(f).then((tabs) => { ST.tabs = tabs.filter((t) => t.linhas.length); if (!ST.tabs.length) throw new Error('não encontrei tabelas nem linhas com dados'); ST.ti = melhorTabela(ST.tabs); interpretar(); ST.msg = ''; desenhar(); }).catch((er) => { ST.msg = 'Não consegui ler o ficheiro: ' + (er.message || er); desenhar(); });
+      lerFicheiro(f).then((tabs) => { const ajuda = (window.AGDR && AGDR.FOLHAS_AJUDA) || []; const nn = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); ST.tabs = tabs.filter((t) => t.linhas.length > 1 && !ajuda.includes(nn(t.nome))); if (!ST.tabs.length) throw new Error('não encontrei tabelas nem linhas com dados'); ST.ti = melhorTabela(ST.tabs); ST.tipo = (window.AGDR && AGDR.tipoDaFolha && AGDR.tipoDaFolha(ST.tabs[ST.ti].nome)) || ''; interpretar(); ST.msg = ''; desenhar(); }).catch((er) => { ST.msg = 'Não consegui ler o ficheiro: ' + (er.message || er); desenhar(); });
       return true; }
-    if (e.id === 'imp-folha') { ST.ti = Number(e.value); ST.det = null; interpretar(); desenhar(); return true; }
+    if (e.id === 'imp-folha') { ST.ti = Number(e.value); ST.tipo = (window.AGDR && AGDR.tipoDaFolha && AGDR.tipoDaFolha(ST.tabs[ST.ti].nome)) || ''; ST.det = null; interpretar(); desenhar(); return true; }
     if (e.id === 'imp-tipo') { ST.tipo = e.value; interpretar(); desenhar(); return true; }
     if (e.dataset && e.dataset.impSub != null) { if (e.value) ST.mapSub[e.dataset.impSub] = e.value; else delete ST.mapSub[e.dataset.impSub]; desenhar(); return true; }
     if (e.dataset && e.dataset.impCol != null) { ST.det.mapa[Number(e.dataset.impCol)] = e.value; interpretar(); desenhar(); return true; }
@@ -374,7 +374,7 @@
   }
   function corpo() {
     const hist = (AG.cfg().imp_hist || []);
-    let h = '<div class="card"><h2>Escolher o ficheiro</h2><p class="mut">Escolha um ficheiro com registos de anos anteriores: Excel (.xlsx), CSV, PDF, Word (.docx) ou fotografia de um caderno. O AgroDR reconhece a tabela, associa cada coluna a um campo e propõe os registos. Confirme, corrija ou apague cada linha antes de importar: nada é gravado sem confirmação.</p>'
+    let h = '<div class="card"><h2>Escolher o ficheiro</h2><p class="mut">Escolha o ficheiro com os seus registos: tabela de Excel (.xlsx) ou CSV feita por si, um dos modelos Excel do AgroDR (separador «Modelos Excel»), PDF, Word (.docx) ou fotografia de um caderno. O AgroDR reconhece a tabela, associa cada coluna a um campo e propõe os registos. Confirme, corrija ou apague cada linha antes de importar: nada é gravado sem confirmação.</p>'
       + '<label class="b p file-b">Escolher ficheiro<input type="file" id="imp-file" accept=".xlsx,.xlsm,.csv,.txt,.tsv,.pdf,.docx,.xls,.doc,.ods,.odt,image/*" hidden></label>' + (ST.fich ? ' <span class="mut">' + esc(ST.fich) + '</span>' : '')
       + (ST.msg ? '<p class="' + (/Não consegui/.test(ST.msg) ? 'neg' : 'mut') + '">' + esc(ST.msg) + '</p>' : '') + '</div>';
     if (ST.tabs.length && ST.det) {

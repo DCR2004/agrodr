@@ -7,7 +7,7 @@
   const I = AGDR.ICON;
   const dt = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
   const ST = AG.ST;
-  ['recomendacoes', 'Recomendações', 'fertilizacao', 'Fertilização', 'maodeobra', 'Mão de obra', 'ficheiros', 'Anexos', 'alertascfg', 'Alertas', 'documentos', 'Documentos', 'importados', 'Dados importados'].forEach((x, i, a) => { if (i % 2 === 0 && !VIEWS.some((v) => v[0] === x)) VIEWS.push([x, a[i + 1]]); });
+  ['recomendacoes', 'Recomendações', 'fertilizacao', 'Fertilização', 'maodeobra', 'Mão de obra', 'ficheiros', 'Anexos', 'alertascfg', 'Alertas', 'documentos', 'Documentos', 'importados', 'Importar dados'].forEach((x, i, a) => { if (i % 2 === 0 && !VIEWS.some((v) => v[0] === x)) VIEWS.push([x, a[i + 1]]); });
   const box = (titulo, sub, corpo, o) => '<section class="box"' + (o && o.id ? ' id="' + o.id + '"' : '') + '><div class="bh"><div><h2>' + titulo + (o && o.link ? ' <a href="' + o.link + '" aria-label="Abrir">' + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M9 6l6 6-6 6"/></svg></a>' : '') + '</h2>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (o && o.r ? '<div class="r">' + o.r + '</div>' : '') + '</div><div class="bb"' + (o && o.pad === 0 ? ' style="padding:0"' : '') + '>' + corpo + '</div></section>';
   AGDR.box = box;
 
@@ -24,7 +24,7 @@
     painel: [],
     clima: [['definicoes', 'Definições']],
     maodeobra: [['recursos', 'Definições']],
-    exploracao: [['importados', 'Dados importados']],
+    exploracao: [['importados', 'Importar dados']],
   };
   const secDe = (v) => { if (v === 'relatorios') return AG.relSec ? AG.relSec() : ''; if (v === 'ficheiros') return FIL.g || ''; const m = AGDR.MENU.find((x) => x[2].includes(v)); return m ? m[0] : ''; };
   AGDR.secDe = secDe;
@@ -604,7 +604,7 @@
     const orig = (o) => esc(o.imp && o.imp.ficheiro ? o.imp.ficheiro + (o.imp.linha ? ' (linha ' + o.imp.linha + ')' : '') : 'Sistema anterior');
     const cols = [['data', 'Data'], [desc, 'Registo'], [(o) => esc(o.cliente || o.fornecedor || (c === 'atv' && window.IMPF && IMPF.NOME_TIPO[o.tipo]) || o.tipo || ''), 'Tipo / entidade'], [(o) => (o.valor != null && o.valor !== '' ? AG.eur(o.valor) : o.kg ? AG.fmt0(o.kg) + ' kg' : ''), 'Valor / kg', 1], [orig, 'Origem']];
     const h = abas + (nReg ? '<div class="card"><div class="chips">' + por.map(([k, n, xs]) => '<button class="chip ' + (k === c ? 'on' : '') + '" data-act="impv-col" data-v="' + k + '">' + n + ' (' + xs.length + ')</button>').join('') + '</div></div><div class="card">' + AG.tabelaGen(c, rows, cols) + '</div>'
-      : vazio('Sem registos importados', 'Os registos vindos do sistema anterior ou de ficheiros (Definições › Importar registos antigos) aparecem aqui para ver, editar ou apagar.'));
+      : vazio('Sem registos importados', 'Os registos vindos do sistema anterior ou de ficheiros (Definições › Importar dados) aparecem aqui para ver, editar ou apagar.'));
     return { t: 'Dados importados', s: nReg + ' registos importados e ' + nCfg + ' configurações do sistema anterior. Veja, edite ou apague cada um.', h };
   };
 })();
