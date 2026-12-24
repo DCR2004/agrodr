@@ -113,7 +113,7 @@
       fld('data_venc', 'Vencimento', inp('data_venc', 'date')),
       fld('pago', ent ? 'Pago' : 'Recebido', '<select name="pago">' + opt(['Sim', 'Não'], D.pago) + '</select>'),
       fld('data_pag', ent ? 'Data do pagamento' : 'Data do recebimento', inp('data_pag', 'date')),
-      fld('meio_pag', 'Meio de pagamento', '<select name="meio_pag">' + opt(PAG, D.meio_pag) + '</select>'),
+      fld('meio_pag', 'Meio de pagamento', '<select name="meio_pag" data-lista="meio_pag" data-lista-txt="Novo meio de pagamento">' + opt(AGDR.listaValores ? AGDR.listaValores('meio_pag', PAG) : PAG, D.meio_pag) + '<option value="__novo__">+ Criar novo meio de pagamento…</option></select>'),
       ent ? '' : fld('origem', 'Local de carga (o seu armazém)', inp('origem', 'text', ' placeholder="ex.: armazém da exploração"')),
       ent ? '' : fld('destino', 'Local de descarga (armazém do comprador)', inp('destino')),
       ent ? '' : fld('matricula', 'Matrícula da viatura', inp('matricula', 'text', ' maxlength="12"')),

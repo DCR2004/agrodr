@@ -38,6 +38,7 @@ h2{font-size:28px;margin:0 0 8px;font-weight:600;color:#333}.sub{color:var(--mut
 details{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin-bottom:10px}summary{cursor:pointer;font-weight:600;color:#333}
 footer{background:#2f3a33;color:#cfd8d2;padding:28px 0;font-size:14px}footer a{color:#fff}
 @media (max-width:820px){.hero .wrap{grid-template-columns:1fr}.hero h1{font-size:30px}header nav{display:none}}
+.sessao{background:#e8f4ec;color:#1f5133;font-size:14px}.sessao .wrap{display:flex;align-items:center;gap:12px;padding-top:8px;padding-bottom:8px;flex-wrap:wrap}.sessao button{border:1px solid #2f8f5b;background:#fff;color:#2f8f5b;border-radius:8px;padding:5px 12px;font:inherit;font-weight:600;cursor:pointer}header .bt{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -107,7 +108,29 @@ footer{background:#2f3a33;color:#cfd8d2;padding:28px 0;font-size:14px}footer a{c
 </div></section>
 
 <footer><div class="wrap">AgroDR · gestão da exploração agrícola · <a href="index.html#entrar">Entrar</a> · <a href="index.html#criar">Criar conta</a></div></footer>
+<script src="config.js"></script>
 <script src="agrodr-ui.js"></script>
+<script>/* Com a sessão iniciada neste navegador, a apresentação não oferece «Entrar»: oferece abrir o AgroDR ou terminar a sessão. */
+(function () {
+  var s = null; try { s = JSON.parse(localStorage.getItem('ag:sb_sess') || 'null'); } catch (e) {}
+  if (!s || !s.access_token) return;
+  var mail = (s.user && s.user.email) || '';
+  document.querySelectorAll('a[href="index.html#entrar"]').forEach(function (a) { a.textContent = 'Abrir o AgroDR'; a.href = 'index.html#unidades'; });
+  document.querySelectorAll('a[href="index.html#criar"]').forEach(function (a) { a.textContent = 'Abrir o AgroDR'; a.href = 'index.html#unidades'; });
+  var h = document.querySelector('header');
+  if (h) {
+    var d = document.createElement('div'); d.className = 'sessao';
+    d.innerHTML = '<div class="wrap"><span>Tem a sessão iniciada neste navegador' + (mail ? ' como <b></b>' : '') + '.</span> <button type="button">Terminar sessão</button></div>';
+    if (mail) d.querySelector('b').textContent = mail;
+    h.insertAdjacentElement('afterend', d);
+    d.querySelector('button').addEventListener('click', function () {
+      var c = (window.AG_CONFIG || {}).supabase || {};
+      var fim = function () { try { localStorage.removeItem('ag:sb_sess'); sessionStorage.removeItem('ag:demo'); } catch (e) {} location.reload(); };
+      if (c.url && c.chave) fetch(c.url + '/auth/v1/logout', { method: 'POST', headers: { apikey: c.chave, Authorization: 'Bearer ' + s.access_token } }).catch(function () {}).then(fim); else fim();
+    });
+  }
+})();
+</script>
 <script>document.querySelectorAll('[data-ic]').forEach((e) => { if (window.AGDR && AGDR.ICON) e.innerHTML = AGDR.ICON(e.dataset.ic, 26); });</script>
 </body>
 </html>

@@ -56,15 +56,15 @@
     const subs = L('sub').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
     const zonas = L('zona').filter((z) => z.visivel !== 'Não').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
     const sel = new Set(it.subs || []), zs = new Set(it.zonas || []);
-    const tipos = TIPOS[it.cat] || ['Outros'];
+    const tipos0 = TIPOS[it.cat] || ['Outros'], kT = 'custo_tipo:' + (it.cat || ''), tipos = AGDR.listaValores ? AGDR.listaValores(kT, tipos0) : tipos0;
     const req = (t) => '<span class="lbl">' + t + '<span class="req"> *</span></span>';
     return '<div class="cc-item" data-i="' + i + '">' + (ITENS.length > 1 ? '<div class="cc-n">Item ' + (i + 1) + '</div>' : '')
       + '<label>' + req('Categoria') + '<select name="cat" required>' + opt(CATS.filter((c) => c[2]).map((c) => c[0]).concat(TIPOS[it.cat] || !it.cat ? [] : [it.cat]), it.cat) + '</select></label>'
-      + '<label>' + req('Tipo') + '<select name="tipo" required><option value=""></option>' + opt(tipos.includes(it.tipo) || !it.tipo ? tipos : tipos.concat(it.tipo), it.tipo) + '</select></label>'
+      + '<label>' + req('Tipo') + '<select name="tipo" required data-lista="' + esc(kT) + '" data-lista-txt="Novo tipo de custo"><option value=""></option>' + opt(tipos.includes(it.tipo) || !it.tipo ? tipos : tipos.concat(it.tipo), it.tipo) + '<option value="__novo__">+ Criar novo tipo…</option></select></label>'
       + '<label class="cc-w2">Descrição<input name="desc" value="' + esc(it.desc || '') + '" placeholder="ex.: renda do armazém, gasóleo do trator"></label>'
       + '<label>' + req('Data de início') + '<input type="date" name="data" value="' + esc(it.data || '') + '" required></label>'
       + '<label>' + req('Data de fim') + '<input type="date" name="data_fim" value="' + esc(it.data_fim || it.data || '') + '" required></label>'
-      + '<label>' + req('Quantidade') + '<span class="cc-u"><input type="number" step="any" inputmode="decimal" name="quantidade" value="' + esc(it.quantidade == null ? '' : it.quantidade) + '" required><select name="unidade">' + opt(UNID.includes(it.unidade) || !it.unidade ? UNID : UNID.concat(it.unidade), it.unidade || 'un') + '</select></span></label>'
+      + '<label>' + req('Quantidade') + '<span class="cc-u"><input type="number" step="any" inputmode="decimal" name="quantidade" value="' + esc(it.quantidade == null ? '' : it.quantidade) + '" required><select name="unidade" data-lista="unidade" data-lista-txt="Nova unidade (ex.: palete)">' + opt((AGDR.listaValores ? AGDR.listaValores('unidade', UNID) : UNID).concat(UNID.includes(it.unidade) || !it.unidade ? [] : [it.unidade]), it.unidade || 'un') + '<option value="__novo__">+ Criar nova unidade…</option></select></span></label>'
       + '<label>' + req('Valor sem IVA') + '<span class="cc-u"><input type="number" step="any" inputmode="decimal" name="valor" value="' + esc(it.valor === '' || it.valor == null ? '' : it.valor) + '" required placeholder="0,00"><i>€</i></span></label>'
       + '<label>' + req('IVA') + '<span class="cc-u"><input type="number" step="any" inputmode="decimal" name="iva" value="' + esc(it.iva == null ? '' : it.iva) + '" list="dl-iva" required><i>%</i></span></label>'
       + '<label>' + req('Valor com IVA') + '<span class="cc-u"><input type="number" step="any" inputmode="decimal" name="valor_iva" value="' + esc(it.valor_iva === '' || it.valor_iva == null ? '' : it.valor_iva) + '" placeholder="0,00"><i>€</i></span></label>'

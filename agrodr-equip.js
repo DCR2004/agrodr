@@ -9,7 +9,7 @@
   const { esc, L, N } = AG;
   let seq = 0;
   const vis = (o) => o.visivel !== 'Não' && o.ativo !== 'Não';
-  const eAlfaia = (m) => /alfaia|pulverizador|atomizador|grade|fresa|charrua|escarificador|destroçador|triturador|semeador|distribuidor|reboque/i.test(m.tipo || '');
+  const eAlfaia = (m) => (AGDR.eAlfaia ? AGDR.eAlfaia(m) : /alfaia|pulverizador|atomizador|grade|fresa|charrua|escarificador|destroçador|triturador|semeador|distribuidor|reboque/i.test(m.tipo || ''));
   const horasDoForm = (box) => {
     const fm = box.closest('form'); if (!fm) return 8;
     const v = (n) => (fm.querySelector('[name="' + n + '"]') || {}).value || '';

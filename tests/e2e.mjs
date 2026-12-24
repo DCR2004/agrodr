@@ -832,11 +832,13 @@ try {
   ok(rq && rq.servEnt && /Prestador de serviços/.test(rq.ent || ''), 'a entidade criada no serviço fica com a função de prestador de serviços');
   ok(rq && rq.anx === 1, 'o anexo escolhido antes de guardar junta-se ao registo gravado');
   // Nova recomendação com o menu e o formulário do «Novo registo»; aplicar abre o registo preenchido
+  await page.evaluate(() => AG.gravar('trab', { nome: 'Técnico de teste', funcao: 'Técnico', ativo: 'Sim' }));
   await page.locator('#acts [data-act="nova-rec"]').click(); await page.waitForTimeout(200);
   ok((await page.locator('#menurec [data-act="rec-nova-tipo"]').count()) >= 8, '«Nova recomendação» abre o mesmo menu de atividades do «Novo registo»');
   await page.locator('#menurec [data-tipo="pulverizacao"]').click(); await page.waitForTimeout(600);
   ok(/^Recomendação - Pulverização/.test(await page.locator('#dlgt').innerText()) && (await page.locator('#fatv .rec-cab').count()) === 1, 'a recomendação usa o formulário do registo, com n.º, técnico, prazo e estado');
-  await page.locator('#fatv .rec-tec').fill('Técnico de teste');
+  ok(await page.locator('#fatv select.rec-tec option', { hasText: '+ Novo técnico' }).count() === 1, 'a lista de técnicos tem «+ Novo técnico» no fim');
+  await page.locator('#fatv .rec-tec').selectOption('Técnico de teste');
   await page.locator('#fatv footer button[type="submit"]').click(); await page.waitForTimeout(500);
   const rid = await page.evaluate(async () => { const r = AG.L('rec').find((x) => x.tecnico === 'Técnico de teste' && x.dados); if (!r) return null; await AG.gravar('rec', { ...r, dados: { ...r.dados, subs: ['ex-s1'], prods: [{ p: 'ex-p1', q: 2 }] } }); return r.id; });
   ok(!!rid, 'a recomendação fica gravada com os dados do formulário');
@@ -869,6 +871,15 @@ try {
   // Folha de horas em branco: trabalhadores × dias do mês, com fins de semana sombreados
   const fh = await page.evaluate(async () => { const rp = AGDR.folhaHoras('2027-02', AG.L('trab').map((t) => t.id), 2, true); const [J, at] = await AG.libsPdf(); const d = REL.pdf(rp, J, at); return rp.secoes[0].cols.length + '/' + rp.secoes[0].rows.length + '/' + rp.secoes[0].sombra.length + '/' + (d.output('arraybuffer').byteLength > 2000); });
   ok(fh === '30/' + (await page.evaluate(() => AG.L('trab').length + 2)) + '/8/true', 'folha de horas em branco: 28 dias + nome + total, trabalhadores e linhas extra, 8 dias de fim de semana (' + fh + ')');
+  // «Registar nova máquina» no registo: vai à gestão de máquinas e volta ao registo com tudo o que já estava escrito
+  await page.evaluate(() => { const d = document.querySelector('#dlg'); if (d.open) d.close(); AG.abrirAtv({ tipo: 'pulverizacao', prods: [], trab: [], maq: [], subs: [] }); }); await page.waitForTimeout(600);
+  await page.locator('#fatv [name="notas"]').fill('NOTA GUARDADA');
+  await page.evaluate(() => { [...document.querySelectorAll('#fatv [data-act=aba]')].find((x) => /Equipamento/.test(x.textContent)).click(); [...document.querySelectorAll('#fatv [data-act=add-ln]')].find((x) => /equipamento/.test(x.textContent)).click(); }); await page.waitForTimeout(300);
+  await page.locator('#fatv select.le-m').last().selectOption('__gerir__'); await page.waitForTimeout(900);
+  ok((await page.evaluate(() => location.hash)) === '#recursos' && (await page.locator('#fgen [name="classe"]').inputValue()) === 'Maquinaria', '«Registar nova máquina» abre a ficha na gestão de máquinas e alfaias');
+  await page.locator('#fgen [name="nome"]').fill('Trator novo de teste'); await page.locator('#fgen footer button[type="submit"]').click(); await page.waitForTimeout(1200);
+  ok((await page.locator('#fatv [name="notas"]').inputValue()) === 'NOTA GUARDADA' && (await page.evaluate(() => { const s = [...document.querySelectorAll('#fatv select.le-m')].pop(); return s.options[s.selectedIndex].text; })) === 'Trator novo de teste', 'volta ao registo sem perder dados, com a máquina nova escolhida');
+  await page.evaluate(() => { const d = document.querySelector('#dlg'); delete d.dataset.sujo; d.close(); });
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});

@@ -50,6 +50,8 @@
     let dl = document.getElementById('lp-dl'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'lp-dl'; document.body.appendChild(dl); }
     dl.innerHTML = OPC.html;
   }
+  AGDR.prodRefrescar = () => prepararLista((AG.edit || {}).tipo);
+  AGDR.prodTexto = (id) => textoDe(id);
   const textoDe = (id) => { if (!OPC) return ''; for (const [t, v] of OPC.mapa) if (v === id) return t; const p = prodDe(id); return p ? p.nome : ''; };
 
   // ---------- contexto do formulário ----------
