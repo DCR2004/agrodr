@@ -169,3 +169,14 @@ test('colheita → armazém → guias de remessa → faturas (parciais e de vár
   const al = C.alertas({ ...S, sub: [], prod: [], compra: [], trab: [], maq: [], cfg: [] }, cfg, HOJE).filter((a) => /Guia de remessa por faturar/.test(a.t));
   assert.equal(al.length, 1); assert.match(al[0].t, /GR 2.*faltam faturar 1000 de 4500 kg/);
 });
+
+test('alertas: fertirrega do RegaDR sem produtos pede o preenchimento do registo', () => {
+  const S = exemplo();
+  S.atv.push({ id: 'rdrf-x', tipo: 'fertilizacao', operacao: 'Fertirrega', data: '2026-12-10', subs: ['ex-s1'], regadr: { setor: 'Setor 1', deposito: 'Depósito 1', litros: 27.5 } });
+  let al = C.alertas(S, cfg, HOJE, null);
+  const a = al.find((x) => /Fertirrega sem produtos/.test(x.t));
+  assert.ok(a && a.edit.id === 'rdrf-x' && /27,5 L/.test(a.t));
+  S.atv[S.atv.length - 1].prods = [{ p: 'ex-p3', q: 3 }];
+  al = C.alertas(S, cfg, HOJE, null);
+  assert.ok(!al.some((x) => /Fertirrega sem produtos/.test(x.t)));
+});
