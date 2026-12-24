@@ -255,7 +255,7 @@ try {
   ok((await page.locator('h2', { hasText: 'Água por subparcela' }).count()) === 1, 'mostra a água aplicada por subparcela');
   ok((await page.locator('#rega-csv').count()) === 0 && (await page.locator('[data-act="rega-novo"]').count()) === 0, 'o menu Rega não tem configurações (passaram para Definições › Rega)');
   await ir('#cfgrega');
-  ok((await page.locator('td', { hasText: 'Setor 1' }).count()) >= 1 && (await page.locator('.box', { hasText: 'Ligação aos sistemas de rega' }).count()) === 1 && (await page.locator('td', { hasText: 'Contador geral do furo' }).count()) === 1, 'Definições › Rega tem os setores, os contadores e as ligações aos sistemas de rega');
+  ok((await page.locator('td', { hasText: 'Setor 1' }).count()) >= 1 && (await page.locator('.box', { hasText: 'Ligação ao RegaDR' }).count()) === 1 && (await page.locator('td', { hasText: 'Contador geral do furo' }).count()) === 1, 'Definições › Rega tem os setores, os contadores e a ligação ao RegaDR');
   // Pedido de 18-12 13h: menus como no programa de referência.
   {
     const menu = await page.evaluate(() => AGDR.MENU.map((m) => m[0] + ':' + m[2].join(',')).join('|'));
@@ -329,18 +329,7 @@ try {
     await page.locator('[data-act="mo-hist"][data-v="tarefas"]').click(); await page.waitForTimeout(200);
     await ir('#cfgrega'); await page.waitForTimeout(400);
   }
-  // Histórico de rega exportado de outro programador (ex.: Agrónic/VEGGA), em CSV espanhol.
-  const csv = join(out, 'historico-agronic.csv');
-  await writeFile(csv, 'Fecha;Hora inicio;Sector;Duración (min);Volumen (m3)\n15/12/2026;06:00;Setor 1 – Pomar;45;6,2\n15/12/2026;06:45;Setor 2 – Vinha;30;2,4\n16/12/2026;06:00;Setor 9;20;1\n');
-  const antes = await page.evaluate(() => AG.L('atv').filter((a) => a.tipo === 'rega').length);
-  await page.setInputFiles('#rega-csv', csv);
-  await page.waitForSelector('[data-act="rega-csv-importar"]');
-  ok((await page.locator('[data-act="rega-csv-importar"]').innerText()).includes('3 regas'), 'reconhece as colunas do CSV (data, hora, setor, duração, volume)');
-  await page.locator('[data-act="rega-csv-importar"]').click();
-  await page.waitForTimeout(500);
-  const regas = await page.evaluate(() => AG.L('atv').filter((a) => a.tipo === 'rega' && a.fonte === 'Importação de rega'));
-  ok(regas.length === 3 && regas.some((a) => a.setor === 'ex-r-s1' && a.horas_rega === 0.75 && a.m3 === 6.2), 'importa o histórico de rega no setor certo, sem duplicados');
-  ok((await page.evaluate(() => AG.L('atv').filter((a) => a.tipo === 'rega').length)) === antes + 3, 'cada rega importada entra no caderno de campo');
+  ok((await page.locator('#rega-csv').count()) === 0 && !(await page.locator('#view').innerText()).includes('Agrónic'), 'Definições › Rega só liga o RegaDR (sem outros sistemas nem importação de rega)');
   await ir('#fitossanidade');
   ok((await page.locator('h2', { hasText: 'Pode colher hoje?' }).count()) === 1, 'mostra o ecrã de fitossanidade');
   await ir('#entidades');

@@ -2,7 +2,7 @@
 
 **Para o projeto AgroDR** (quem desenvolve este site). Escrito pelo projeto Rega DR, a pedido do dono dos dois sistemas, a 18/12/2026.
 
-Vale para os sistemas de rega do tipo `regadr`: painel RegaDR **2026-12-18.2** ou mais recente e agente `agrodr-ligacao` **2.0.0** ou mais recente. As outras ligações (Agrónic, «Outro sistema») continuam como estão na [INTEGRACAO.md](INTEGRACAO.md).
+Vale para os sistemas de rega do tipo `regadr`: painel RegaDR **2026-12-18.2** ou mais recente e agente `agrodr-ligacao` **2.0.0** ou mais recente. O AgroDR não comunica com outros sistemas de rega.
 
 Não mudar este contrato sem combinar com o projeto Rega DR. O painel e o agente são testados juntos com os ficheiros desta pasta (no Rega DR: `testes/t_agrodr.js`).
 

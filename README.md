@@ -140,4 +140,4 @@ MIT.
 
 ### Ligação ao RegaDR e a outros sistemas de rega
 
-O menu **Rega** mostra os sistemas de rega ligados. Para cada um mostra o estado ao vivo, os setores a regar, os programas e os alarmes, e cada rega feita entra no caderno de campo. Também permite comandos remotos assinados (parar a rega, repor o automático, iniciar um programa). Instalação e modelo de segurança: [regadr-ligacao/LEIA-ME.md](regadr-ligacao/LEIA-ME.md). O histórico exportado de outros programadores (Agrónic/VEGGA, Agrónic PC…) importa-se em CSV.
+O menu **Rega** mostra os sistemas de rega ligados. Para cada um mostra o estado ao vivo, os setores a regar, os programas e os alarmes, e cada rega feita entra no caderno de campo. No RegaDR, gere os programas de rega com pedidos assinados. Instalação e modelo de segurança: [regadr-ligacao/LEIA-ME.md](regadr-ligacao/LEIA-ME.md). O AgroDR comunica só com o RegaDR: não há ligação a outros sistemas de rega.

@@ -73,17 +73,6 @@ agrodr_ligacao.js <──127.0.0.1:8765── agrodr_ligacao.py ──HTTPS (só
                                          prazo, repetição, chave              rega_dispositivos / rega_eventos / rega_comandos
 ```
 
-## Ligar outros sistemas de rega (Agrónic, VEGGA e outros)
+## Só o RegaDR
 
-- **Agrónic (Progrés):** os programadores Agrónic só comunicam com a nuvem **VEGGA** e com a Agrónic APP. Não há uma API pública documentada, por isso não se ligam diretamente. Exporte o histórico de rega no VEGGA ou no Agrónic PC (CSV) e importe-o em *Definições › Rega › Importar histórico de rega*: as colunas (data, hora, setor, duração, volume) são reconhecidas em português, espanhol ou inglês. Se a VEGGA lhe der acesso à API, este agente pode fazer a ponte da mesma forma segura. **Não dê a palavra-passe do VEGGA a outros programas.**
-- **Outro sistema ou integrador:** no AgroDR, escolha «Outro sistema» para receber um token. O sistema chama, por HTTPS, `POST {url}/rest/v1/rpc/rega_sincronizar` com o cabeçalho `apikey` (a chave pública do projeto) e o seguinte corpo:
-
-  ```json
-  {"p_token": "rdr_…", "p_estado": {"modo": "automatico", "em_rega": [{"setor": "Setor 1", "programa": "Manhã", "desde": "2026-12-16T06:00:00+00:00"}],
-   "programas": [], "setores": ["Setor 1"], "alarmes": []},
-   "p_eventos": [{"tipo": "rega", "chave": "id-único", "quando": "2026-12-16T06:00:00+00:00",
-     "dados": {"setor": "Setor 1", "programa": "Manhã", "inicio": "2026-12-16T06:00:00+00:00", "fim": "2026-12-16T06:20:00+00:00", "minutos": 20}}],
-   "p_resultados": [], "p_versao": "o meu gateway 1.0", "p_comandos": false, "p_chaves": []}
-  ```
-
-  A resposta traz `agora` (hora do servidor, em ms) e os `comandos` pendentes. Quem aceitar comandos tem de verificar a assinatura, o prazo e a repetição exatamente como `agrodr_ligacao.py` (função `Comandos.validar`).
+O AgroDR comunica só com o RegaDR. Não há ligação a outros sistemas ou programadores de rega, nem importação do histórico de rega de outros sistemas.

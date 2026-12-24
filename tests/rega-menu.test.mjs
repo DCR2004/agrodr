@@ -39,34 +39,11 @@ const menu = (R, AG, estado, tipo) => {
   return AG.RENDER.rega({}).h;
 };
 
-test('menu Rega, outros sistemas (Agrónic): pausa, programa suspenso, rega pulsada e «Iniciar agora» só quando o sistema o aceita', () => {
+test('menu Rega: o AgroDR só comunica com o RegaDR (ligações de outro tipo não aparecem e não têm comandos)', () => {
   const { AG, R } = carregarModulo([]);
-  const m = (estado) => menu(R, AG, estado, 'agronic');
-  const normal = m({ modo: 'automatico', programas: [prog({ repeticoes: 3 })], em_rega: [] });
-  assert.match(normal, /3 regas/);
-  assert.match(normal, /data-a="programa" data-p="Manhã"/, 'em automático, sem pausa nem suspensão, pode iniciar');
-  assert.doesNotMatch(normal, /Rega em pausa/);
-  assert.doesNotMatch(normal, /data-a="automatico"/, 'em automático não mostra «Repor o modo automático»');
-  const suspenso = m({ modo: 'automatico', programas: [prog({ suspenso_ate: iso(agora + 3600000) })] });
-  assert.match(suspenso, /suspenso até/);
-  assert.doesNotMatch(suspenso, /data-a="programa"/, 'programa suspenso: sem «Iniciar agora»');
-  const suspensoPassado = m({ modo: 'automatico', programas: [prog({ suspenso_ate: iso(agora - 60000) })] });
-  assert.doesNotMatch(suspensoPassado, /suspenso até/);
-  assert.match(suspensoPassado, /data-a="programa"/);
-  const pausa = m({ modo: 'automatico', programas: [prog()], pausa: { desde: '2026-12-18T06:10:00+00:00' } });
-  assert.match(pausa, /Rega em pausa no painel desde 06:10/);
-  assert.doesNotMatch(pausa, /data-a="programa"/, 'rega em pausa: sem «Iniciar agora»');
-  const manual = m({ modo: 'manual', programas: [prog()] });
-  assert.match(manual, /Modo: <b>Manual/);
-  assert.match(manual, /data-a="automatico"/, 'em manual pode repor o automático');
-  assert.doesNotMatch(manual, /data-a="programa"/);
-  for (const md of ['paragem', 'desligado']) {
-    const parado = m({ modo: md, programas: [prog()] });
-    assert.match(parado, /Modo: <b>Desligado \(manutenção\)/, md);
-    assert.doesNotMatch(parado, /data-a="automatico"/, md + ': o automático só se repõe no local');
-    assert.match(parado, /só se repõe no local/);
-    assert.match(parado, /data-a="parar"/);
-  }
+  const h = menu(R, AG, { modo: 'automatico', programas: [prog()], em_rega: [] }, 'agronic');
+  assert.doesNotMatch(h, /data-act="rega-cmd"/);
+  assert.doesNotMatch(h, /Agrónic/);
 });
 
 test('menu Rega, RegaDR (API 2): o AgroDR só gere programas — sem parar, repor o automático nem iniciar', () => {
