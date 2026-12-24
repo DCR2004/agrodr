@@ -6,6 +6,8 @@ C.iso = (t) => new Date(t).toISOString().slice(0, 10);
 C.addDays = (s, n) => C.iso(C.day(s) + n * 864e5);
 C.CATS = ['Produtos', 'Mão de obra', 'Equipamentos', 'Serviços', 'Infraestrutura', 'Outros', 'Amortizações'];
 C.TIPOS = { observacao: 'Observação', operacao: 'Operação cultural', rega: 'Rega/Fertirrega', tanque: 'Tanque de fertirrega', contador: 'Leitura de contador', fertilizacao: 'Fertilização', plano_fert: 'Plano de fertilização', biologico: 'Controlo biológico', pulverizacao: 'Pulverização', analise: 'Análise', colheita: 'Colheita' };
+// tipos que se podem criar de novo: a preparação do tanque passou a ser uma operação da Rega/Fertirrega (os registos antigos continuam a abrir)
+C.TIPOS_NOVO = Object.fromEntries(Object.entries(C.TIPOS).filter(([k]) => k !== 'tanque'));
 C.camp = (date, cfg) => { const s = (cfg && cfg.camp_inicio) || '10-01'; const y = +String(date).slice(0, 4); return String(date).slice(5, 10) >= s ? y : y - 1; };
 // Período escolhido pelo operador: { de, ate } em AAAA-MM-DD (vazios = sem limite). As vistas recebem um período;
 // C.camp e o «ano agrícola» (camp_inicio) só servem os limites legais de aplicações por ciclo cultural.
@@ -35,12 +37,19 @@ C.campanhas = (S, cfg, hoje) => {
   ['atv', 'venda', 'custo', 'compra', 'inv'].forEach((k) => (S[k] || []).forEach((o) => { if (o.data) set.add(C.camp(o.data, cfg)); }));
   return [...set].sort((a, b) => b - a);
 };
-C.index = (S) => { const ix = {}; ['sub', 'prod', 'trab', 'maq'].forEach((k) => { ix[k] = {}; (S[k] || []).forEach((o) => { ix[k][o.id] = o; }); }); return ix; };
+C.OP_TANQUE = 'Preparação do tanque de fertirrega';
+// Preparação do tanque de fertirrega: registo próprio (antigo) ou Rega/Fertirrega com essa operação.
+C.ePrepTanque = (a) => !!a && (a.tipo === 'tanque' || (a.tipo === 'rega' && a.operacao === C.OP_TANQUE));
+C.index = (S) => { const ix = {}; ['sub', 'prod', 'trab', 'maq'].forEach((k) => { ix[k] = {}; (S[k] || []).forEach((o) => { ix[k][o.id] = o; }); });
+  // tanques cujos produtos já foram repartidos pelas fertirregas (o custo vai com cada fertirrega, não com a preparação)
+  ix.tanqueUsado = new Set(); (S.atv || []).forEach((a) => (a.prods || []).forEach((l) => { if (l && l.tanque) ix.tanqueUsado.add(l.tanque); }));
+  return ix; };
 C.stock = (S) => {
   const m = {};
   (S.prod || []).forEach((p) => { const si = C.N(p.stock_inicial); m[p.id] = { p, ent: si, val: si * C.N(p.preco_ref), sai: 0 }; });
   (S.compra || []).forEach((c) => { const r = m[c.prod]; if (r) { r.ent += C.N(c.q); r.val += C.N(c.valor); if (C.N(c.q) > 0 && C.N(c.valor) > 0) (r.compras = r.compras || []).push({ d: String(c.data || ''), pu: C.N(c.valor) / C.N(c.q) }); } });
-  (S.atv || []).forEach((a) => (a.prods || []).forEach((l) => { const r = m[l.p]; if (r) r.sai += C.N(l.q); }));
+  // os produtos saem do stock quando entram no tanque; as fertirregas feitas com a mistura do tanque (l.tanque) já não descontam outra vez
+  (S.atv || []).forEach((a) => (a.prods || []).forEach((l) => { const r = m[l.p]; if (r && !l.tanque) r.sai += C.N(l.q); }));
   // documentos do AgroDR: as compras já entram acima; transferências, acertos e saídas (venda, revenda, desperdício…) entram aqui
   (S.doc || []).forEach((d) => {
     if (!d.ger) return;
@@ -99,7 +108,8 @@ C.custoAtv = (a, ix, st, cfg) => {
   }
   const eq = (a.maq || []).reduce((t, l) => t + C.N(l.h) * (l.ch != null && l.ch !== '' ? C.N(l.ch) : C.custoHoraMaq(ix.maq[l.m])), 0);
   let ivaPr = 0, ivaEq = 0, ivaSv = 0;
-  const pr = (a.prods || []).reduce((t, l) => { const v = C.N(l.q) * (st[l.p] ? (cfg && cfg.preco_prod === 'medio' ? st[l.p].pm : C.precoEm(st[l.p], a.data)) : 0); ivaPr += v * C.taxaProd(ix.prod[l.p], cfg) / 100; return t + v; }, 0);
+  const semCustoPr = C.ePrepTanque(a) && ix.tanqueUsado && ix.tanqueUsado.has(a.id);
+  const pr = semCustoPr ? 0 : (a.prods || []).reduce((t, l) => { const v = C.N(l.q) * (st[l.p] ? (cfg && cfg.preco_prod === 'medio' ? st[l.p].pm : C.precoEm(st[l.p], a.data)) : 0); ivaPr += v * C.taxaProd(ix.prod[l.p], cfg) / 100; return t + v; }, 0);
   (a.maq || []).forEach((l) => { const m = ix.maq[l.m]; const v = C.N(l.h) * (l.ch != null && l.ch !== '' ? C.N(l.ch) : C.custoHoraMaq(m)); ivaEq += v * (m && m.iva !== undefined && m.iva !== '' && m.iva !== null ? C.N(m.iva) : C.taxaIva('iva_maq', cfg)) / 100; });
   const sv = C.N(a.servico);
   const sl = Array.isArray(a.serv) ? a.serv : [];
@@ -206,13 +216,39 @@ C.culturaPlanta = (txt) => {
   return { cultura: t, variedade: '' };
 };
 C.kcDe = (cultura) => { const c = String(cultura || ''); if (C.KC[c]) return C.KC[c]; const p = C.culturaPlanta(c).cultura; return C.KC[p] || 0.8; };
+// Kc ao longo do ano (FAO-56, Allen et al. 1998, Quadro 12: Kc inicial, intermédio e final), para o hemisfério norte.
+// Fruteiras de folha caduca e vinha: em repouso vegetativo (15 de novembro a fim de fevereiro) não há necessidade de rega.
+// As de folha persistente (oliveira, citrinos) mantêm o Kc todo o ano.
+C.KC_FASES = {
+  Pereira: [0.45, 0.95, 0.70], 'Pereira-nashi': [0.45, 0.95, 0.70], Macieira: [0.45, 0.95, 0.70], Cerejeira: [0.45, 0.95, 0.70], Marmeleiro: [0.45, 0.95, 0.70],
+  Ameixeira: [0.45, 0.90, 0.65], Pessegueiro: [0.45, 0.90, 0.65], Damasqueiro: [0.45, 0.90, 0.65], Amendoeira: [0.40, 0.90, 0.65], Figueira: [0.45, 0.90, 0.65],
+  Videira: [0.30, 0.70, 0.45], Viveiro: [0.40, 0.80, 0.60], 'Actinidia (=kiwi)': [0.40, 1.05, 1.05], Nogueira: [0.50, 1.10, 0.65], Castanheiro: [0.50, 1.10, 0.65],
+};
+C.KC.Oliveira = C.KC.Oliveira || 0.70; C.KC.Laranjeira = C.KC.Laranjeira || 0.65; C.KC.Limoeiro = C.KC.Limoeiro || 0.65;
+C.PERSISTENTES = ['Oliveira', 'Laranjeira', 'Limoeiro', 'Tangerineira', 'Toranjeira', 'Abacateiro', 'Morangueiro'];
+C.kcFase = (cultura, data, kcProprio) => {
+  const p = C.KC_FASES[cultura] ? cultura : C.culturaPlanta(cultura).cultura;
+  const f = C.KC_FASES[p];
+  const proprio = C.N(kcProprio);
+  if (!f || C.PERSISTENTES.includes(p)) return { kc: proprio || C.kcDe(cultura), fase: '' };
+  const m = Number(String(data || '').slice(5, 7)) || 1, d = Number(String(data || '').slice(8, 10)) || 1;
+  const esc = proprio ? proprio / f[1] : 1; // um Kc próprio da subparcela (o da fase intermédia) ajusta toda a curva
+  const [ini, mid, fim] = f.map((x) => Math.round(x * esc * 100) / 100);
+  if (m === 12 || m <= 2 || (m === 11 && d >= 15)) return { kc: 0, fase: 'repouso vegetativo' };
+  if (m === 3) return { kc: ini, fase: 'abrolhamento' };
+  if (m === 4) return { kc: Math.round((ini + mid) / 2 * 100) / 100, fase: 'desenvolvimento' };
+  if (m === 5) return { kc: Math.round((ini + 0.75 * (mid - ini)) * 100) / 100, fase: 'desenvolvimento' };
+  if (m >= 6 && m <= 8) return { kc: mid, fase: 'plena atividade' };
+  if (m === 9) return { kc: Math.round((mid + fim) / 2 * 100) / 100, fase: 'final do ciclo' };
+  return { kc: fim, fase: 'final do ciclo' };
+};
 C.rega = (S, meteo, hoje) => {
   const dias = (meteo && Array.isArray(meteo.dias) ? meteo.dias : []).filter((d) => d.data >= hoje);
   const et0 = dias.reduce((t, d) => t + C.N(d.et0), 0), chuva = dias.reduce((t, d) => t + C.N(d.chuva_mm), 0);
   return (S.sub || []).filter((s) => C.N(s.area_ha) > 0).map((s) => {
-    const kc = C.N(s.kc) || C.kcDe(s.cultura);
+    const kf = C.kcFase(s.cultura, hoje, s.kc), kc = kf.kc;
     const mm = Math.max(0, et0 * kc - 0.8 * chuva);
-    return { id: s.id, nome: s.nome, cultura: s.cultura || '', kc, et0, chuva, mm, m3: mm * C.N(s.area_ha) * 10 };
+    return { id: s.id, nome: s.nome, cultura: s.cultura || '', kc, fase: kf.fase, et0, chuva, mm, m3: mm * C.N(s.area_ha) * 10 };
   });
 };
 C.exemplo = (hoje) => {

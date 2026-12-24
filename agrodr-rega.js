@@ -93,7 +93,7 @@
   const cfgFert = () => (AG.ST.data.cfg && AG.ST.data.cfg.get('regadr_fert')) || { id: 'regadr_fert', map: {} };
   // A preparação do tanque mais recente desse depósito (até à data da fertirrega) manda sobre a configuração:
   //   quantidade por litro = quantidade do produto ÷ volume preparado.
-  const tanqueDe = (disp, dep, data) => L('atv').filter((a) => a.tipo === 'tanque' && (a.deposito_fert === disp + '|' + dep || a.deposito_fert === dep) && N(a.volume_l) > 0 && (a.prods || []).length && (!data || String(a.data) <= data)).sort((a, b) => String(b.data).localeCompare(String(a.data)))[0];
+  const tanqueDe = (disp, dep, data) => L('atv').filter((a) => (C.ePrepTanque ? C.ePrepTanque(a) : a.tipo === 'tanque') && (a.deposito_fert === disp + '|' + dep || a.deposito_fert === dep) && N(a.volume_l) > 0 && (a.prods || []).length && (!data || String(a.data) <= data)).sort((a, b) => String(b.data).localeCompare(String(a.data)))[0];
   const prodsDep = (disp, dep, data) => { const t = tanqueDe(disp, dep, data); if (t) return t.prods.filter((x) => x && x.p && N(x.q) > 0).map((x) => ({ p: x.p, q: N(x.q) / N(t.volume_l), tanque: t.id })); return ((cfgFert().map || {})[disp + '|' + dep] || []).filter((x) => x && x.p && N(x.q) > 0); };
   AGDR.prodsDepositoFert = prodsDep;
   // depósitos de fertirrega de todos os sistemas RegaDR ligados (para a preparação do tanque)

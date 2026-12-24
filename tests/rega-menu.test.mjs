@@ -24,7 +24,7 @@ function carregarModulo(eventos, sts, atvs) {
     bdConf: () => ({ exp: 'e1', url: 'https://exemplo', chave: 'anon' }),
   };
   const window = { AG, AGDR: {} };
-  const ctx = { window, C: {}, document: { getElementById: () => null, hidden: true }, location: { hash: '' }, navigator: { userAgent: 'teste' },
+  const ctx = { window, C: { ePrepTanque: (a) => !!a && (a.tipo === 'tanque' || (a.tipo === 'rega' && a.operacao === 'Preparação do tanque de fertirrega')) }, document: { getElementById: () => null, hidden: true }, location: { hash: '' }, navigator: { userAgent: 'teste' },
     setInterval: () => 0, setTimeout: () => 0, crypto: globalThis.crypto, btoa, atob, TextEncoder, confirm: () => false, console };
   vm.runInNewContext(codigo, ctx);
   return { AG, R: window.AGDR.rega, AGDR: window.AGDR, gravados };
@@ -199,4 +199,10 @@ test('fertirrega: a preparação do tanque mais recente do depósito manda sobre
   assert.deepEqual(AGDR.prodsDepositoFert('d1', 'Depósito 1', '2026-06-15').map((x) => [x.p, x.q]), [['pB', 0.2]]);
   assert.deepEqual(AGDR.prodsDepositoFert('d1', 'Depósito 1', '2026-05-20').map((x) => [x.p, x.q]), [['pA', 0.05]]);
   assert.equal(AGDR.prodsDepositoFert('d1', 'Depósito 2', '2026-06-15').length, 0);
+});
+
+test('fertirrega: a preparação do tanque feita como operação da Rega/Fertirrega também conta', () => {
+  const atvs = [{ id: 't3', tipo: 'rega', operacao: 'Preparação do tanque de fertirrega', data: '2026-07-01', deposito_fert: 'd1|Depósito 1', volume_l: 200, prods: [{ p: 'pC', q: 10 }] }];
+  const { AGDR } = carregarModulo([], null, atvs);
+  assert.deepEqual(AGDR.prodsDepositoFert('d1', 'Depósito 1', '2026-07-02').map((x) => [x.p, x.q]), [['pC', 0.05]]);
 });

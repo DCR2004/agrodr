@@ -180,3 +180,20 @@ test('alertas: fertirrega do RegaDR sem produtos pede o preenchimento do registo
   al = C.alertas(S, cfg, HOJE, null);
   assert.ok(!al.some((x) => /Fertirrega sem produtos/.test(x.t)));
 });
+
+test('tanque de fertirrega como operação da Rega/Fertirrega: produtos saem do stock uma vez e o custo vai com as fertirregas', () => {
+  const S = { prod: [{ id: 'p1', stock_inicial: 100, preco_ref: 2 }], atv: [
+    { id: 't1', tipo: 'rega', operacao: C.OP_TANQUE, data: '2026-05-01', prods: [{ p: 'p1', q: 50 }], volume_l: 1000, subs: [] },
+    { id: 'f1', tipo: 'fertilizacao', data: '2026-05-02', prods: [{ p: 'p1', q: 10, tanque: 't1' }], subs: [] }] };
+  assert.equal(C.ePrepTanque(S.atv[0]), true);
+  assert.equal(C.ePrepTanque({ tipo: 'rega', operacao: 'Rega' }), false);
+  assert.equal(C.ePrepTanque({ tipo: 'tanque' }), true);
+  assert.equal(C.stock(S).p1.sai, 50);
+  const ix = C.index(S), st = C.stock(S);
+  assert.equal(C.custoAtv(S.atv[0], ix, st, {}).pr, 0);
+  assert.equal(C.custoAtv(S.atv[1], ix, st, {}).pr, 20);
+  // tanque ainda sem fertirregas: o custo fica na preparação
+  const S2 = { prod: S.prod, atv: [S.atv[0]] };
+  assert.equal(C.custoAtv(S2.atv[0], C.index(S2), C.stock(S2), {}).pr, 100);
+  assert.equal('tanque' in C.TIPOS_NOVO, false);
+});

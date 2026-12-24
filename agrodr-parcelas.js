@@ -82,7 +82,7 @@
     ['', 'Solo, rega e proteção', 'tit'],
     ['tipo_solo', 'Tipo de solo', { l: 'tipo_solo', o: SOLOS, novo: '+ Criar novo tipo de solo…' }], ['cobertura', 'Cobertura do solo', { l: 'cobertura', o: COBERTURA, novo: '+ Criar nova cobertura…' }], ['setor', 'Setor de rega', 'ref:setor'],
     ['protecao', 'Tipo de proteção', PROTECAO], ['sistema', 'Tipo de sistema agrícola', SISTEMA], ['cultivo', 'Sistema de cultivo', CULTIVO],
-    ['modo_producao', 'Modo de produção', MODO], ['kc', 'Coeficiente cultural Kc (rega)', 'number'],
+    ['modo_producao', 'Modo de produção', MODO], ['kc', 'Kc em plena atividade (rega; vazio = FAO-56)', 'number'],
     ['', 'Produção', 'tit'],
     ['prev_kg_ha', 'Produção esperada (kg/ha)', 'number'], ['prev_preco', 'Preço previsto sem IVA (€/kg)', 'number'],
     ['', 'Outros', 'tit'],
