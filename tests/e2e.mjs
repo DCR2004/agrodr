@@ -66,7 +66,9 @@ try {
   await Promise.all([page.waitForURL(/demo=1/), page.getByRole('button', { name: 'Ver a demonstração' }).click()]);
   await page.waitForFunction(() => { const t = document.querySelector('#vtitle'); return t && t.textContent.includes('Painel') && window.AG && AG.L('sub').length >= 4 && AG.L('atv').length >= 10; }, null, { timeout: 20000 });
   ok(/demonstração/i.test(await txt('#banner')) && (await page.locator('#avatar:visible').count()) === 0 && (await page.locator('.demo-x:visible').count()) === 1, 'a demonstração abre a unidade de demonstração, avisa e não mostra sessão iniciada no cabeçalho');
-  await page.waitForFunction(() => /Ameixa/.test((document.querySelector('.crops') || {}).innerText || ''), null, { timeout: 20000 }).catch(() => {});
+  // o estado de produção desenha-se depois dos dados: se ainda não apareceu, volta a desenhar o painel e espera outra vez
+  const temFrutos = () => page.waitForFunction(() => { const t = (document.querySelector('.crops') || {}).innerText || ''; return /Ameixa/.test(t) && /Pera/.test(t); }, null, { timeout: 15000 }).then(() => true).catch(() => false);
+  if (!(await temFrutos())) { await page.evaluate(() => AG.render()); await temFrutos(); }
   ok((await page.locator('.hero').count()) === 0 && /Ameixa/.test(await txt('.crops')) && /Pera/.test(await txt('.crops')), 'painel sem resultados da campanha e com os nomes dos frutos no estado de produção');
   ok((await page.locator('.al').count()) >= 3, 'painel mostra alertas automáticos');
   await page.screenshot({ path: join(out, '1-painel.png'), fullPage: true });
