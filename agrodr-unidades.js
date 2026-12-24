@@ -65,7 +65,7 @@
     if (!p) { if (AGDR.contaRecarregar) AGDR.contaRecarregar(); return { t, s: 'A carregar…', h: '<p class="mut">A carregar as suas unidades…</p>' }; }
     const xs = p.exploracoes || [];
     const cartoes = xs.map((x) => '<div class="un-c' + (x.id === c.exp ? ' on' : '') + '"><div class="un-ic">' + I('exploracao', 34) + '</div><div class="un-t"><b>' + esc(x.nome) + '</b><span class="mut">' + esc(PAPEL[x.papel] || x.papel) + ' · ' + esc(resumoPerm(x)) + '</span></div>'
-      + (x.id === c.exp ? '<span class="pill ok">aberta</span><a class="b" href="#painel">Continuar</a>' : '<button class="b p" data-act="un-abrir" data-id="' + esc(x.id) + '">Abrir</button>') + '</div>').join('');
+      + (x.id === c.exp ? '<span class="pill ok">aberta</span><a class="b" href="#painel">Continuar</a>' : '<button class="b p" data-act="un-abrir" data-id="' + esc(x.id) + '">Abrir</button>') + (x.papel === 'dono' ? '<button class="b s d un-del" data-act="un-apagar" data-id="' + esc(x.id) + '" data-nome="' + esc(x.nome) + '" title="Apagar esta unidade de exploração">Apagar</button>' : '') + '</div>').join('');
     const nova = '<form id="fun-nova" class="un-nova"><h3>' + (xs.length ? 'Criar outra unidade de exploração' : 'Criar a sua unidade de exploração') + '</h3><p class="mut" style="margin-top:0">A unidade de exploração junta as parcelas, os registos, a equipa e os custos de uma exploração. Pode partilhá-la depois com outras pessoas.</p>'
       + '<div class="grid2"><label>Nome da unidade *<input name="nome" required maxlength="120" placeholder="Ex.: Quinta do Vale"></label><label>Titular<input name="titular" maxlength="120"></label><label>NIF<input name="nif" maxlength="20" inputmode="numeric"></label><label>Morada<input name="morada" maxlength="200"></label></div>'
       + '<div class="row" style="margin-top:10px"><button class="b p" type="submit">Criar unidade de exploração</button></div></form>';
@@ -75,6 +75,23 @@
         + '<div class="row" style="margin-top:10px"><button class="b" data-act="un-atualizar">Atualizar</button></div></section><section class="card">' + nova + '</section>' };
   };
   AG.ACTS['un-abrir'] = async (b) => { b.disabled = true; await AG.trocarUnidade(b.dataset.id); };
+  // o proprietário apaga a unidade: fica guardada na administração do site, que a pode restaurar
+  AG.ACTS['un-apagar'] = (b) => {
+    const d = AG.$('#dlg'); if (!d) return;
+    d.innerHTML = '<form method="dialog" id="fun-apagar" data-id="' + esc(b.dataset.id) + '"><header><h2>Apagar a unidade de exploração</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar">×</button></header><div class="body">'
+      + '<p>A unidade «<b>' + esc(b.dataset.nome) + '</b>» deixa de estar acessível para si e para a equipa. Os registos não se perdem: ficam guardados e o administrador do site pode restaurá-la, por exemplo se a conta tiver sido usada por outra pessoa.</p>'
+      + '<label>Escreva o nome da unidade para confirmar<input name="nome" autocomplete="off" required></label></div><footer><button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b d">Apagar a unidade</button></footer></form>';
+    d.showModal(); d.querySelector('[name=nome]').focus();
+  };
+  AG.ON.submit['fun-apagar'] = async (f) => {
+    const id = f.dataset.id, bt = f.querySelector('button[type=submit]'); bt.disabled = true;
+    try {
+      toast(String(await AG.bdCli().rpc('apagar_exploracao', { exp: id, confirmacao: f.elements.nome.value })));
+      AG.$('#dlg').close();
+      if (conf().exp === id && AG.bdSairLimpo) { AG.bdSairLimpo(); }
+      if (AGDR.contaRecarregar) await AGDR.contaRecarregar(); location.hash = 'unidades'; render();
+    } catch (e) { toast('Não foi possível apagar: ' + (/apagar_exploracao/.test(e.message) ? 'falta atualizar a base de dados.' : e.message)); bt.disabled = false; }
+  };
   AG.ACTS['un-atualizar'] = async () => { if (AGDR.contaRecarregar) await AGDR.contaRecarregar(); render(); };
   AG.ON.submit['fun-nova'] = async (f) => {
     const v = (n) => f.elements[n].value.trim(), nome = v('nome'); if (!nome) return;

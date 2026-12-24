@@ -37,7 +37,9 @@ test('todos os relatórios geram-se sem erros', () => {
 test('lucros e prejuízos batem com o cálculo de rentabilidade', () => {
   const r = C.rentab(S, y, cfg);
   const rp = R.gerar('rentabilidade', S, cfg, y, hoje);
-  assert.equal(rp.kpis.find((k) => k[0] === 'Resultado')[1], r.resultado);
+  assert.equal(rp.kpis.find((k) => k[0] === 'Resultado sem IVA')[1], r.resultado);
+  assert.equal(rp.kpis.find((k) => k[0] === 'Resultado com IVA')[1], r.resultado_i);
+  assert.ok(r.despesaTotal_i >= r.despesaTotal);
   const sub = rp.secoes.find((s) => s.titulo === 'Por subparcela');
   const soma = sub.rows.reduce((t, x) => t + x[7], 0);
   assert.ok(Math.abs(soma - r.rows.filter((x) => x.receita || x.despesa || x.area).reduce((t, x) => t + x.resultado, 0)) < 0.05);
@@ -103,12 +105,12 @@ test('filtro de localização: as partes das subparcelas somam o total', () => {
   let somaRes = 0;
   subs.forEach((id) => {
     const rp = R.gerar('rentabilidade', S, { ...cfg, loc_gerais: 'nao' }, y, hoje, { loc: { sub: [id] } });
-    somaRes += rp.kpis.find((k) => k[0] === 'Resultado')[1];
+    somaRes += rp.kpis.find((k) => k[0] === 'Resultado sem IVA')[1];
   });
   // sem custos gerais repartidos, a soma das subparcelas = resultado total menos os custos gerais
   assert.ok(Math.abs(somaRes - (tot.resultado + tot.geralTot - tot.outrasGeral)) < 0.05, String(somaRes));
   let somaG = 0;
-  subs.forEach((id) => { somaG += R.gerar('rentabilidade', S, cfg, y, hoje, { loc: { sub: [id] } }).kpis.find((k) => k[0] === 'Resultado')[1]; });
+  subs.forEach((id) => { somaG += R.gerar('rentabilidade', S, cfg, y, hoje, { loc: { sub: [id] } }).kpis.find((k) => k[0] === 'Resultado sem IVA')[1]; });
   assert.ok(Math.abs(somaG - tot.resultado) < 0.05, 'com custos gerais proporcionais: ' + somaG + ' vs ' + tot.resultado);
 });
 

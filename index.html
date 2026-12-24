@@ -163,6 +163,21 @@ select:not([multiple]):not([size]) optgroup option:checked{font-weight:600}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>/* Sem sessão iniciada, abrir o site mostra primeiro a apresentação (antes de a aplicação arrancar). */(function(){try{var h=location.hash.slice(1),q=location.search;if(/[?&](demo|apoio|entrar)\b/.test(q)||window.claude)return;try{if(sessionStorage.getItem('ag:demo')==='1')return}catch(e){}var ss=null;try{ss=JSON.parse(localStorage.getItem('ag:sb_sess')||'null')}catch(e){}if(ss)return;if(/^(entrar|criar|recuperar|conta)$/.test(h)||/=/.test(h))return;location.replace('apresentacao.html')}catch(e){}})();</script>
+<style>/* 24-12: caixas de seleção com o design do AgroDR em todo o site (interruptor nas preferências e opções; caixa verde nas listas) */
+.grid2>.full,form.grid2>.full,.card .grid2>.full{grid-column:1/-1}
+input[type=checkbox]{accent-color:var(--g,#2f8f5b)}
+input[type=checkbox]:not([hidden]):not(.sw-in){width:18px;height:18px;min-height:0;padding:0;margin:0;flex:none;cursor:pointer}
+label.chk{display:inline-flex;flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;cursor:pointer;white-space:normal}
+.chk-grupo label.chk{display:flex;padding:9px 0;border-bottom:1px solid var(--line,#e5ebe7)}
+.chk-grupo label.chk:last-child{border-bottom:0}
+.chk-grupo label.chk input[type=checkbox]{appearance:none;-webkit-appearance:none;width:38px!important;height:22px!important;border-radius:11px;background:#cfd8d3;position:relative;flex:none;margin:0 0 0 auto;transition:background .15s;border:0;order:2}
+.chk-grupo label.chk input[type=checkbox]::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+.chk-grupo label.chk input[type=checkbox]:checked{background:var(--g,#2f8f5b)}
+.chk-grupo label.chk input[type=checkbox]:checked::after{left:19px}
+.chk-grupo label.chk input[type=checkbox]:focus-visible{outline:2px solid var(--g,#2f8f5b);outline-offset:2px}
+.chk-grupo{display:block;max-width:620px;border:1px solid var(--line,#e5ebe7);border-radius:10px;padding:4px 14px;background:var(--bg,#fff)}
+.chk-grupo>.lbl2,.chk-grupo>.mut:first-child{display:block;padding:10px 0 4px;font-size:14px}
+</style>
 </head>
 <body>
 <header class="topbar">
@@ -484,6 +499,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--g)}
 <script src="agrodr-recmail.js"></script>
 <script src="agrodr-gerir.js"></script>
 <script src="agrodr-combo.js"></script>
+<script src="agrodr-iva.js"></script>
 <script src="agrodr-sat.js"></script>
 <script src="agrodr-pro.js"></script>
 <script src="agrodr-unidades.js"></script>
