@@ -123,11 +123,8 @@ footer{background:#2f3a33;color:#cfd8d2;padding:28px 0;font-size:14px}footer a{c
     d.innerHTML = '<div class="wrap"><span>Tem a sessão iniciada neste navegador' + (mail ? ' como <b></b>' : '') + '.</span> <button type="button">Terminar sessão</button></div>';
     if (mail) d.querySelector('b').textContent = mail;
     h.insertAdjacentElement('afterend', d);
-    d.querySelector('button').addEventListener('click', function () {
-      var c = (window.AG_CONFIG || {}).supabase || {};
-      var fim = function () { try { localStorage.removeItem('ag:sb_sess'); sessionStorage.removeItem('ag:demo'); } catch (e) {} location.reload(); };
-      if (c.url && c.chave) fetch(c.url + '/auth/v1/logout', { method: 'POST', headers: { apikey: c.chave, Authorization: 'Bearer ' + s.access_token } }).catch(function () {}).then(fim); else fim();
-    });
+    // termina na aplicação (index.html#sair), como «Terminar sessão» no menu da conta: anula a sessão no servidor e limpa os dados deste dispositivo
+    d.querySelector('button').addEventListener('click', function () { try { sessionStorage.removeItem('ag:demo'); } catch (e) {} location.href = 'index.html#sair'; });
   }
 })();
 </script>

@@ -58,6 +58,10 @@
   }
   async function carregarExemplo() { const ex = C.exemplo(hoje()); let n = 0; for (const [k, arr] of Object.entries(ex)) for (const o of arr) { await gravar(k, o); n++; } toast(DEMO ? 'Unidade de demonstração pronta.' : n + ' registos de exemplo carregados.'); }
   async function iniciar() {
+    // Só se desenha quando a página acabou de carregar todos os scripts: os módulos seguintes (entrada, conta,
+    // unidades…) registam-se depois deste. Com a rede lenta (site publicado), desenhar antes mostrava a exploração
+    // local em #entrar, sem sessão, em vez da página de entrada — e nada voltava a desenhar.
+    if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
     render();
     let db = null;
     if (CLAUDE) {

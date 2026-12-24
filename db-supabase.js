@@ -35,6 +35,8 @@
       // Criar conta com os dados pessoais (ficam no perfil) e a aceitação dos termos.
       registar: (email, senha, dados) => auth('signup', { email, password: senha, ...(dados ? { data: dados } : {}) }),
       sair: () => { sess = null; guarda.gravar(null); },
+      // Terminar a sessão: esquece-a neste dispositivo e anula-a no servidor (sem esperar pela resposta).
+      terminar: () => { const t = sess && sess.access_token; sess = null; guarda.gravar(null); if (t) Promise.resolve().then(() => F(url + '/auth/v1/logout', { method: 'POST', keepalive: true, headers: { apikey: chave, Authorization: 'Bearer ' + t } })).catch(() => {}); },
       // Sessão vinda da ligação do e-mail (confirmação ou recuperação da palavra-passe): #access_token=…&refresh_token=…&type=…
       sessaoDaLigacao: async (hash) => {
         const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
@@ -52,6 +54,12 @@
         if (!r.ok) throw await erro(r);
         const u = await r.json(); if (sess && u && u.email && !campos.email) { sess.user = { id: u.id, email: u.email }; guarda.gravar(sess); }
         return u;
+      },
+      // A conta de quem está ligado (com os metadados: por exemplo o ícone escolhido para o utilizador).
+      utilizador: async () => {
+        const r = await F(url + '/auth/v1/user', { headers: { apikey: chave, Authorization: 'Bearer ' + (await token()) } });
+        if (!r.ok) throw await erro(r);
+        return r.json();
       },
       // Terminar a sessão em todos os dispositivos.
       sairTodos: async () => { try { await F(url + '/auth/v1/logout?scope=global', { method: 'POST', headers: { apikey: chave, Authorization: 'Bearer ' + (await token()) } }); } finally { sess = null; guarda.gravar(null); } },

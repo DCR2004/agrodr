@@ -45,7 +45,7 @@ Sistema de gestão agrícola para pomares, vinha e viveiros, em português. Func
   - mão de obra;
   - máquinas.
 - **Base de dados PostgreSQL** (Supabase):
-  - contas de utilizador;
+  - contas de utilizador, com o menu da conta no ícone do cabeçalho (A minha conta, Alterar o ícone, Definições, Mudar de unidade, Administração do site para o administrador, Terminar sessão) e o ícone escolhido em «A minha conta › Perfil» (iniciais ou desenho, e a cor), guardado na conta;
   - várias pessoas por exploração (dono, editor, leitor);
   - segurança por linha;
   - vistas SQL para consultas.

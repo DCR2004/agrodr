@@ -58,19 +58,137 @@
     CT.estado = 'ok';
     if (CT.perfil && CT.perfil.trocar_senha) pedirNovaSenha('A sua palavra-passe foi definida pelo administrador. Escolha agora uma só sua.', true);
     avatar(); render();
+    lerAvConta();
   }
   AGDR.contaPerfil = () => CT.perfil;
   AGDR.contaRecarregar = carregar;
   AGDR.equipaLista = () => (Array.isArray(CT.equipa) ? CT.equipa : []);
+  // ---------- ícone do utilizador no cabeçalho e o menu da conta ----------
+  // O ícone escolhido (iniciais ou um desenho, e a cor) fica na conta (metadados do Supabase Auth: o mesmo em todos
+  // os dispositivos) e numa cópia neste navegador, para aparecer logo ao abrir.
+  const AV_CORES = [['#2e7d32', 'Verde'], ['#00838f', 'Azul-petróleo'], ['#1565c0', 'Azul'], ['#6a1b9a', 'Roxo'], ['#ad1457', 'Rosa'], ['#c62828', 'Vermelho'], ['#ef6c00', 'Laranja'], ['#6d4c41', 'Castanho'], ['#546e7a', 'Cinzento']];
+  const AV_ICONES = [['maodeobra', 'Pessoa'], ['chapeu', 'Chapéu'], ['planta', 'Planta'], ['semente', 'Semente'], ['colheita', 'Colheita'], ['rega', 'Gota de água'], ['clima', 'Tempo'], ['operacao', 'Máquina'], ['casa', 'Casa'], ['fabrica', 'Empresa']];
+  const avValido = (a) => {
+    const r = { t: 'iniciais', i: AV_ICONES[0][0], c: '' };
+    if (!a || typeof a !== 'object') return r;
+    if (a.t === 'icone') r.t = 'icone';
+    if (AV_ICONES.some(([i]) => i === a.i)) r.i = a.i;
+    if (AV_CORES.some(([c]) => c === a.c)) r.c = a.c;
+    return r;
+  };
+  const sessaoAtual = () => (k() && k().sessao) || null;
+  const uid = () => { const s = sessaoAtual(); return (s && s.user && s.user.id) || ''; };
+  const avChave = () => 'ag:avatar_' + uid();
+  const avCfg = () => { if (!uid()) return avValido(null); try { return avValido(JSON.parse(localStorage.getItem(avChave()) || 'null')); } catch (e) { return avValido(null); } };
+  const avGuardarLocal = (a) => { if (!uid()) return; try { localStorage.setItem(avChave(), JSON.stringify(avValido(a))); } catch (e) {} };
+  // iniciais: do nome e apelido do perfil, senão das duas primeiras letras do e-mail
+  const iniciais = () => {
+    const p = CT.perfil, s = sessaoAtual();
+    const ini = p && (p.nome || p.apelido) ? ((p.nome || '')[0] || '') + ((p.apelido || '')[0] || ((p.nome || '').split(' ').slice(-1)[0] || '')[1] || '') : s && s.user && s.user.email ? s.user.email.slice(0, 2) : '';
+    return ini.toUpperCase();
+  };
+  // conteúdo e cor de um ícone de utilizador com «tam» píxeis
+  const avDentro = (a, tam) => (a.t === 'icone' ? I(a.i, Math.round(tam * 0.58)) : esc(iniciais() || '?'));
+  const avCor = (a) => (a.c ? 'background:' + a.c + ';color:#fff' : '');
+  AGDR.avatarHTML = (tam, extra) => { const a = avCfg(); return '<span class="avatar ' + (extra || '') + '" style="width:' + tam + 'px;height:' + tam + 'px;font-size:' + Math.round(tam * 0.36) + 'px;' + (a.c ? avCor(a) + ';border-color:' + a.c : '') + '" aria-hidden="true">' + avDentro(a, tam) + '</span>'; };
   function avatar() {
     const av = $('#avatar'); if (!av) return;
-    if (AG.DEMO) { av.textContent = ''; av.title = ''; return; }
-    const p = CT.perfil, s = k() && k().sessao;
-    av.href = '#conta'; av.title = s ? 'A minha conta' + (s.user && s.user.email ? ' (' + s.user.email + ')' : '') : 'Entrar ou criar conta';
-    const ini = p && (p.nome || p.apelido) ? ((p.nome || '')[0] || '') + ((p.apelido || '')[0] || (p.nome || '').split(' ').slice(-1)[0][1] || '') : s && s.user && s.user.email ? s.user.email.slice(0, 2) : 'DR';
-    av.textContent = ini.toUpperCase();
+    if (AG.DEMO) { if (av.innerHTML) av.innerHTML = ''; av.title = ''; return; }
+    const s = sessaoAtual(), a = avCfg();
+    document.body.classList.toggle('com-sessao', !!s);
+    const html = s ? avDentro(a, 32) : I('maodeobra', 18);
+    if (av.innerHTML !== html) av.innerHTML = html;
+    av.style.cssText = s && a.c ? avCor(a) : '';
+    const tt = s ? 'A minha conta' + (s.user && s.user.email ? ' (' + s.user.email + ')' : '') + ': abrir o menu' : 'Entrar ou criar conta';
+    if (av.title !== tt) av.title = tt;
+    av.setAttribute('aria-label', tt); av.setAttribute('aria-haspopup', 'menu');
   }
+  AG.avatar = avatar;
   setTimeout(avatar, 0);
+  // primeira página das Definições que a pessoa pode ver
+  const primeiraDef = () => { const g = (AGDR.MENU || []).find((m) => m[0] === 'definicoes'); const xs = g ? g[2] : []; return xs.find((x) => AG.VIEWS.some((v) => v[0] === x) && (!AGDR.podeVer || AGDR.podeVer(x))) || 'conta'; };
+  function menuHTML() {
+    const s = sessaoAtual(), p = CT.perfil, cls = document.body.classList;
+    const it = (ic, t, ex) => '<a role="menuitem" ' + ex + '>' + I(ic, 18) + '<span>' + t + '</span></a>';
+    const bt = (ic, t, ex) => '<button type="button" role="menuitem" ' + ex + '>' + I(ic, 18) + '<span>' + t + '</span></button>';
+    if (!s) return '<div class="cm-cab"><span class="avatar">' + I('maodeobra', 18) + '</span><div><b>Sem sessão iniciada</b><span>Os registos ficam só neste dispositivo</span></div></div>'
+      + it('sair', 'Entrar ou criar conta', 'href="#entrar"') + it('definicoes', 'Definições', 'href="#' + primeiraDef() + '"') + it('livro', 'Conhecer o AgroDR', 'href="apresentacao.html"');
+    const nome = p ? [p.nome, p.apelido].filter(Boolean).join(' ') : '';
+    const mail = (p && p.email) || (s.user && s.user.email) || '';
+    const admin = !!(p && p.admin) || !!(AG.eAdmin && AG.eAdmin());
+    const modo = AG.modo ? AG.modo() : '';
+    // nas páginas antes da unidade (escolher a unidade ou a área de trabalho) só há a conta e a saída
+    const antes = cls.contains('portao') && !cls.contains('modo-admin');
+    let h = '<div class="cm-cab">' + AGDR.avatarHTML(40) + '<div><b>' + esc(nome || mail) + '</b>' + (nome && mail ? '<span>' + esc(mail) + '</span>' : '') + (admin ? '<span class="pill ok">administrador</span>' : '') + '</div></div>';
+    if (!antes) {
+      h += it('maodeobra', 'A minha conta', 'href="#conta" data-act="conta-ir" data-v="perfil"');
+      h += it('chapeu', 'Alterar o ícone', 'href="#conta" data-act="conta-icone"');
+      if (!cls.contains('modo-admin')) h += it('definicoes', 'Definições', 'href="#' + primeiraDef() + '"');
+      if (!AG.APOIO && !cls.contains('modo-admin')) h += it('casa', 'Mudar de unidade de exploração', 'href="#unidades"');
+    }
+    if (admin && modo !== 'admin') h += bt('servicos', 'Administração do site', 'data-act="modo-admin"');
+    if (admin && modo === 'admin') h += bt('casa', 'As minhas unidades de exploração', 'data-act="modo-unid"');
+    h += it('livro', 'Conhecer o AgroDR', 'href="apresentacao.html"');
+    h += '<div class="cm-sep"></div>' + bt('sair', 'Terminar sessão', 'data-act="conta-sair" class="neg"');
+    return h;
+  }
+  function menuConta(abrir) {
+    const m = $('#menuconta'), av = $('#avatar'); if (!m) return;
+    if (abrir === undefined) abrir = m.hidden;
+    if (abrir) m.innerHTML = menuHTML();
+    m.hidden = !abrir;
+    if (av) av.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    if (abrir) { const x = m.querySelector('a,button'); if (x) x.focus({ preventScroll: true }); }
+  }
+  AGDR.menuConta = menuConta;
+  document.addEventListener('click', (ev) => {
+    if (ev.target.closest('#avatar')) { ev.preventDefault(); menuConta(); return; }
+    const m = $('#menuconta');
+    if (m && !m.hidden && (!ev.target.closest('#menuconta') || ev.target.closest('#menuconta a, #menuconta button'))) menuConta(false);
+  });
+  document.addEventListener('keydown', (ev) => {
+    const m = $('#menuconta'); if (!m || m.hidden) return;
+    if (ev.key === 'Escape') { menuConta(false); const av = $('#avatar'); if (av) av.focus(); return; }
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      const xs = [...m.querySelectorAll('a,button')]; if (!xs.length) return;
+      const i = xs.indexOf(document.activeElement); ev.preventDefault();
+      xs[(i + (ev.key === 'ArrowDown' ? 1 : -1) + xs.length) % xs.length].focus();
+    }
+  });
+  AG.ACTS['conta-ir'] = (b) => { CT.aba = b.dataset.v || 'perfil'; };
+  AG.ACTS['conta-icone'] = (b, ev) => {
+    if (ev) ev.preventDefault();
+    CT.aba = 'perfil';
+    if (location.hash !== '#conta') location.hash = 'conta'; else render();
+    setTimeout(() => { const x = document.getElementById('av-escolha'); if (x) { x.scrollIntoView({ block: 'center' }); x.classList.add('realce'); setTimeout(() => x.classList.remove('realce'), 1600); } }, 150);
+  };
+  // escolha do ícone (A minha conta › Perfil)
+  function avEscolhaHTML() {
+    const a = avCfg(), ini = iniciais() || '?';
+    const tipo = '<div class="chips" role="group" aria-label="Tipo de ícone">' + [['iniciais', 'Iniciais (' + esc(ini) + ')'], ['icone', 'Desenho']].map(([v, t]) => '<button type="button" class="chip ' + (a.t === v ? 'on' : '') + '" data-act="av-tipo" data-v="' + v + '" aria-pressed="' + (a.t === v) + '">' + t + '</button>').join('') + '</div>';
+    const ics = a.t === 'icone' ? '<div class="av-ics" role="group" aria-label="Desenho">' + AV_ICONES.map(([i, n]) => '<button type="button" class="av-ic' + (a.i === i ? ' on' : '') + '" data-act="av-icone" data-v="' + i + '" title="' + n + '" aria-label="' + n + '" aria-pressed="' + (a.i === i) + '">' + I(i, 22) + '</button>').join('') + '</div>' : '';
+    const cores = '<div class="av-cores" role="group" aria-label="Cor">' + [['', 'Branco (como no cabeçalho)']].concat(AV_CORES).map(([c, n]) => '<button type="button" class="av-cor' + (a.c === c ? ' on' : '') + (c ? '' : ' av-cor0') + '" data-act="av-cor" data-v="' + c + '" title="' + n + '" aria-label="' + n + '" aria-pressed="' + (a.c === c) + '"' + (c ? ' style="background:' + c + '"' : '') + '></button>').join('') + '</div>';
+    return '<section class="av-esc" id="av-escolha"><h3>Ícone do utilizador</h3><div class="av-linha">' + AGDR.avatarHTML(64, 'av-prev') + '<div class="av-opc">' + tipo + ics + '<span class="lbl2">Cor</span>' + cores + '</div></div>'
+      + '<p class="mut" style="font-size:13px;margin:10px 0 0">Aparece no cabeçalho e no menu da conta. Fica guardado na sua conta: é o mesmo no telemóvel e no computador.' + (CT.avErro ? ' <span class="neg">' + esc(CT.avErro) + '</span>' : '') + '</p></section>';
+  }
+  let tAv = null;
+  function definirAv(novo) {
+    const a = avValido({ ...avCfg(), ...novo });
+    avGuardarLocal(a); CT.avErro = ''; avatar(); render();
+    clearTimeout(tAv);
+    tAv = setTimeout(async () => {
+      try { await k().atualizarConta({ data: { avatar: a } }); toast('Ícone guardado na sua conta.'); }
+      catch (e) { CT.avErro = 'Ficou só neste dispositivo: não foi possível guardá-lo na conta (' + e.message + ').'; render(); }
+    }, 700);
+  }
+  AG.ACTS['av-tipo'] = (b) => definirAv({ t: b.dataset.v });
+  AG.ACTS['av-icone'] = (b) => definirAv({ t: 'icone', i: b.dataset.v });
+  AG.ACTS['av-cor'] = (b) => definirAv({ c: b.dataset.v });
+  // ícone guardado na conta (vem nos metadados do utilizador)
+  async function lerAvConta() {
+    const c = k(); if (!c || !c.sessao || !c.utilizador) return;
+    try { const u = await c.utilizador(); const a = u && u.user_metadata && u.user_metadata.avatar; if (a) { avGuardarLocal(a); avatar(); } } catch (e) {}
+  }
 
   // ---------- ligação do e-mail: confirmação da conta ou recuperação da palavra-passe ----------
   async function ligacaoEmail() {
@@ -151,7 +269,7 @@
     const exps = p.exploracoes || [];
     const abas = '<div class="itabs">' + ABAS.map(([v, tt, ic]) => '<button class="' + (CT.aba === v ? 'on' : '') + '" data-act="conta-aba" data-v="' + v + '">' + I(ic, 26) + '<span>' + tt + '</span></button>').join('') + '</div>';
     let corpo = '';
-    if (CT.aba === 'perfil') corpo = '<form id="fcperfil" class="grid2">' + fld('nome', 'Nome', 'text', p.nome, ' required') + fld('apelido', 'Apelido', 'text', p.apelido) + fld('telefone', 'Telemóvel', 'tel', p.telefone) + fld('data_nascimento', 'Data de nascimento', 'date', p.data_nascimento) + sel('pais', 'País', PAISES, p.pais) + fld('localidade', 'Localidade', 'text', p.localidade) + sel('profissao', 'Profissão', PROF, p.profissao) + '<label class="full">Sobre mim<textarea name="sobre" rows="3">' + esc(p.sobre || '') + '</textarea></label><div class="full"><button class="b p" type="submit">Guardar</button></div></form>';
+    if (CT.aba === 'perfil') corpo = avEscolhaHTML() + '<form id="fcperfil" class="grid2">' + fld('nome', 'Nome', 'text', p.nome, ' required') + fld('apelido', 'Apelido', 'text', p.apelido) + fld('telefone', 'Telemóvel', 'tel', p.telefone) + fld('data_nascimento', 'Data de nascimento', 'date', p.data_nascimento) + sel('pais', 'País', PAISES, p.pais) + fld('localidade', 'Localidade', 'text', p.localidade) + sel('profissao', 'Profissão', PROF, p.profissao) + '<label class="full">Sobre mim<textarea name="sobre" rows="3">' + esc(p.sobre || '') + '</textarea></label><div class="full"><button class="b p" type="submit">Guardar</button></div></form>';
     else if (CT.aba === 'empresa') corpo = '<form id="fcempresa" class="grid2">' + fld('empresa', 'Nome da empresa ou produtor', 'text', p.empresa) + sel('categoria', 'Categoria', CATEG, p.categoria) + fld('empresa_nif', 'NIF', 'text', p.empresa_nif, ' inputmode="numeric"') + fld('nifap', 'NIFAP', 'text', p.nifap) + fld('n_aplicador', 'N.º de aplicador de fitofármacos', 'text', p.n_aplicador) + fld('ggn', 'GLOBALG.A.P. (GGN)', 'text', p.ggn) + fld('morada', 'Morada', 'text', p.morada) + fld('codigo_postal', 'Código postal', 'text', p.codigo_postal, ' placeholder="0000-000"') + fld('empresa_localidade', 'Localidade', 'text', p.empresa_localidade) + fld('empresa_telefone', 'Telefone', 'tel', p.empresa_telefone) + fld('empresa_email', 'E-mail', 'email', p.empresa_email) + fld('site', 'Site', 'url', p.site, ' placeholder="https://"') + '<div class="full row"><button class="b p" type="submit">Guardar</button><button class="b" type="button" data-act="conta-para-exp">Usar nos dados da exploração (relatórios)</button></div></form>';
     else if (CT.aba === 'seguranca') corpo = '<div class="grid2"><form id="fcsenha"><h3>Palavra-passe</h3>' + fld('atual', 'Palavra-passe atual', 'password', '', ' autocomplete="current-password" required') + fld('senha', 'Palavra-passe nova', 'password', '', ' autocomplete="new-password" data-forca="pw-seg" required') + medidor('pw-seg') + fld('senha2', 'Repita a nova', 'password', '', ' autocomplete="new-password" required') + '<div class="row" style="margin-top:8px"><button class="b p" type="submit">Mudar a palavra-passe</button></div></form>'
       + '<form id="fcemail"><h3>E-mail</h3><p class="mut" style="font-size:14px;margin:0 0 6px">Atual: <b>' + esc(p.email || '') + '</b></p>' + fld('email', 'E-mail novo', 'email', '', ' autocomplete="email" required') + fld('atual', 'Palavra-passe atual', 'password', '', ' autocomplete="current-password" required') + '<div class="row" style="margin-top:8px"><button class="b" type="submit">Mudar o e-mail</button></div><p class="mut" style="font-size:13px">Enviamos uma confirmação para o e-mail novo.</p></form></div>'
@@ -160,7 +278,7 @@
     else if (CT.aba === 'pref') corpo = '<form id="fcpref" class="grid2">' + sel('idioma', 'Idioma', ['pt-PT'], p.idioma || 'pt-PT') + sel('unid_temp', 'Temperatura', ['°C', '°F'], p.unid_temp || '°C') + sel('unid_vento', 'Vento', ['km/h', 'm/s'], p.unid_vento || 'km/h') + '<div class="full chk-grupo"><span class="lbl2">Avisos por e-mail</span>' + chk('avisos_email', 'Alertas da exploração (intervalos de segurança, stock, rega)', p.avisos_email) + chk('recomendacoes_email', 'Recomendações técnicas', p.recomendacoes_email) + chk('convites_email', 'Convites para explorações', p.convites_email) + chk('novidades_email', 'Novidades do AgroDR', p.novidades_email) + '</div><div class="full"><button class="b p" type="submit">Guardar</button></div></form>';
     else if (CT.aba === 'equipa') corpo = equipaHTML(p, exps);
     else corpo = histHTML();
-    const resumo = '<div class="conta-cab"><div class="avatar g">' + esc((document.getElementById('avatar') || {}).textContent || '') + '</div><div><b>' + esc(nome || p.email || '') + '</b>' + (p.admin ? ' <span class="pill ok">administrador</span>' : '') + '<br><span class="mut" style="font-size:13px">' + esc(p.email || '') + (p.profissao ? ' · ' + esc(p.profissao) : '') + (exps.length ? ' · ' + exps.length + ' exploraç' + (exps.length === 1 ? 'ão' : 'ões') : '') + '</span></div>' + (!p.nome ? '<span class="pill av">Complete o seu perfil</span>' : '') + '</div>';
+    const resumo = '<div class="conta-cab">' + AGDR.avatarHTML(46, 'g') + '<div><b>' + esc(nome || p.email || '') + '</b>' + (p.admin ? ' <span class="pill ok">administrador</span>' : '') + '<br><span class="mut" style="font-size:13px">' + esc(p.email || '') + (p.profissao ? ' · ' + esc(p.profissao) : '') + (exps.length ? ' · ' + exps.length + ' exploraç' + (exps.length === 1 ? 'ão' : 'ões') : '') + '</span></div>' + (!p.nome ? '<span class="pill av">Complete o seu perfil</span>' : '') + '</div>';
     return { t, s: 'Perfil, empresa, segurança, preferências e equipa', ctl: (p.admin && AG.modo() !== 'admin' ? '<button class="b" data-act="modo-admin">Administração do site</button> ' : p.admin ? '<button class="b" data-act="modo-unid">Unidades de exploração</button> ' : '') + '<button class="b" data-act="conta-sair">Sair</button>', h: '<div class="card" style="padding:0">' + resumo + abas + '<div style="padding:16px 18px">' + corpo + '</div></div>' };
   };
   function equipaHTML(p, exps) {
@@ -201,7 +319,14 @@
   }
   AG.ACTS['conta-modo'] = (b, ev) => { if (ev) ev.preventDefault(); CT.modo = b.dataset.v; CT.erro = ''; render(); };
   AG.ACTS['conta-aba'] = (b) => { CT.aba = b.dataset.v; if (CT.aba === 'hist') CT.aud = null; render(); };
-  AG.ACTS['conta-sair'] = () => { if (AG.definirModo) AG.definirModo(''); const c = k(); const pend = AG.bdSairLimpo ? AG.bdSairLimpo() : 0; if (pend) toast('Ficaram ' + pend + ' alterações por enviar neste dispositivo: entre de novo com rede para as enviar.'); if (c) c.sair(); CT.perfil = null; CT.estado = ''; CT.equipa = null; CT.equipaExp = ''; CT.aud = null; avatar(); toast('Sessão terminada neste dispositivo.'); location.href = location.pathname.replace(/[^/]*$/, '') + 'apresentacao.html'; };
+  AG.ACTS['conta-sair'] = () => { if (AG.definirModo) AG.definirModo(''); const c = k(); const pend = AG.bdSairLimpo ? AG.bdSairLimpo() : 0; if (pend) toast('Ficaram ' + pend + ' alterações por enviar neste dispositivo: entre de novo com rede para as enviar.'); if (c) { if (c.terminar) c.terminar(); else c.sair(); } CT.perfil = null; CT.estado = ''; CT.equipa = null; CT.equipaExp = ''; CT.aud = null; avatar(); toast('Sessão terminada neste dispositivo.'); location.href = location.pathname.replace(/[^/]*$/, '') + 'apresentacao.html'; };
+  // «Terminar sessão» na apresentação abre index.html#sair: a sessão termina aqui, com a limpeza dos dados deste dispositivo.
+  const sairPeloEndereco = () => {
+    if (location.hash !== '#sair') return;
+    history.replaceState(null, '', location.pathname + location.search + '#entrar');
+    if (k() && k().sessao) AG.ACTS['conta-sair'](); else location.replace(location.pathname.replace(/[^/]*$/, '') + 'apresentacao.html');
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sairPeloEndereco, { once: true }); else setTimeout(sairPeloEndereco, 0);
   AG.ACTS['conta-sair-todos'] = async () => { try { await k().sairTodos(); } catch (e) {} CT.perfil = null; CT.estado = ''; avatar(); toast('Saiu de todos os dispositivos.'); render(); };
   AG.ACTS['equipa-tirar'] = async (b) => { if (b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = 'Confirmar'; return; } try { toast(await k().rpc('equipa_papel', { exp: CT.equipaExp, alvo: b.dataset.id, papel_novo: '' })); } catch (e) { toast('Não foi possível: ' + e.message); } CT.equipaExp = ''; render(); };
   AG.ON.change.push(async (e) => { if (!e.dataset || !e.dataset.equipa) return false; try { toast(await k().rpc('equipa_papel', { exp: CT.equipaExp, alvo: e.dataset.equipa, papel_novo: e.value })); } catch (x) { toast('Não foi possível: ' + x.message); } CT.equipaExp = ''; render(); return true; });
