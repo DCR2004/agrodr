@@ -18,7 +18,7 @@
       if (i < 0) s.f.push(c); else s.f.splice(i, 0, c);
     });
   };
-  junta('trab', [['num', 'N.º de trabalhador'], ['grupo', 'Grupo de trabalhadores'], ['cor', 'Cor', 'color'], ['rfid', 'RFID ou código de barras']], 'funcao');
+  junta('trab', [['num', 'N.º de trabalhador'], ['grupo', 'Grupo de trabalhadores', { l: 'grupo_trab', novo: '+ Criar novo grupo…', txt: 'Nome do novo grupo', get o() { return [...new Set(L('trab').map((t) => t.grupo).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt')); } }], ['cor', 'Cor', 'color'], ['rfid', 'RFID ou código de barras']], 'funcao');
   junta('trab', [['visivel', 'Visível', VIS]]);
   junta('maq', [['fabricante', 'Fabricante'], ['modelo', 'Modelo'], ['matricula', 'Matrícula'], ['largura', 'Largura de trabalho (m)', 'number'], ['alugado', 'Alugado', ['Não', 'Sim']], ['amortizacao', 'Considerar amortização', ['Não', 'Sim']], ['cor', 'Cor', 'color'], ['visivel', 'Visível', VIS]], 'notas');
   SCH.oper = { t: 'Operação', f: [['nome', 'Nome', 'text', 1], ['tipo', 'Tipo de operação', ['Operação geral', 'Colheita', 'Falta', 'Fertilização', 'Fertirrega', 'Controlo biológico', 'Pulverização', 'Rega', 'Poda', 'Manutenção']], ['cor', 'Cor', 'color'], ['custo_hora', 'Custo por hora próprio (€) – vazio: o do trabalhador', 'number'], ['visivel', 'Visível', VIS]] };
@@ -27,7 +27,7 @@
 
   const visivel = (o) => o.visivel !== 'Não' && o.ativo !== 'Não';
   const chDe = (t) => (t && t.custo_hora !== '' && t.custo_hora != null ? N(t.custo_hora) : N(cfg().custo_hora));
-  const grupos = () => [...new Set(L('trab').map((t) => t.grupo).filter(Boolean))].sort();
+  const grupos = () => [...new Set(L('trab').map((t) => t.grupo).filter(Boolean).concat(AGDR.listaValores ? AGDR.listaValores('grupo_trab', []) : []))].sort((a, b) => a.localeCompare(b, 'pt'));
   const horasDia = () => (cfg().mo_horas_dia !== undefined && cfg().mo_horas_dia !== '' ? N(cfg().mo_horas_dia) : 8);
   const pausaDia = () => N(cfg().mo_pausa_h);
 
@@ -179,7 +179,7 @@
       h = '<div class="card"><h2>Justificações (motivos de pausa e de falta)</h2>' + (L('justif').length ? tg('justif', L('justif').sort((a, b) => String(a.nome).localeCompare(String(b.nome))), [['nome', 'Motivo'], ['tipo', 'Tipo'], ['remunerada', 'Remunerada']]) : '<p class="mut">Sem justificações. Ex.: «Almoço» (pausa), «Chuva» (falta), «Consulta médica» (falta).</p>') + '</div>';
     } else if (aba === 'equip') {
       ctl = '<button class="b p" data-act="new" data-col="maq">+ Máquina ou alfaia</button>';
-      const tab = (filtro, tit) => { const ms = L('maq').filter(filtro).sort((a, b) => String(a.nome).localeCompare(String(b.nome))); return '<div class="card"><h2>' + tit + '</h2>' + (ms.length ? tg('maq', ms, [[(o) => cor(o) + esc(o.nome), 'Nome'], ['tipo', 'Tipo'], [(o) => esc([o.fabricante, o.modelo].filter(Boolean).join(' ')), 'Fabricante e modelo'], [(o) => (N(o.largura) ? fmt1.format(N(o.largura)) + ' m' : ''), 'Largura', 1], [(o) => (AGDR.vIva ? AGDR.vIva(N(o.custo_hora), C.comIva(o.custo_hora, o.iva !== undefined && o.iva !== '' ? o.iva : C.taxaIva('iva_maq', cfg()))) : eur2(N(o.custo_hora))), '€/h', 1], [(o) => fmt1.format(usadas(o)), 'Horas', 1], [(o) => (N(o.manut_cada_h) ? AG.fmt0.format(N(o.ultima_manut_h) + N(o.manut_cada_h)) + ' h' : '—'), 'Próx. manutenção', 1], [(o) => (o.alugado === 'Sim' ? 'Sim' : 'Não'), 'Alugado'], [vis, 'Visível']], (o) => (N(o.manut_cada_h) ? '<button class="b s" data-act="manut" data-id="' + esc(o.id) + '">Manutenção feita</button>' : '')) : '<p class="mut">Nada registado.</p>') + '</div>'; };
+      const tab = (filtro, tit) => { const ms = L('maq').filter(filtro).sort((a, b) => String(a.nome).localeCompare(String(b.nome))); return '<div class="card"><h2>' + tit + '</h2>' + (ms.length ? tg('maq', ms, [[(o) => cor(o) + esc(o.nome), 'Nome'], ['tipo', 'Tipo'], [(o) => esc([o.fabricante, o.modelo].filter(Boolean).join(' ')), 'Fabricante e modelo'], [(o) => (N(o.largura) ? fmt1.format(N(o.largura)) + ' m' : ''), 'Largura', 1], [(o) => { const ch = C.custoHoraMaq(o); return AGDR.vIva ? AGDR.vIva(ch, C.comIva(ch, o.iva !== undefined && o.iva !== '' ? o.iva : C.taxaIva('iva_maq', cfg()))) : eur2(ch); }, '€/h', 1], [(o) => fmt1.format(usadas(o)), 'Horas', 1], [(o) => (N(o.manut_cada_h) ? AG.fmt0.format(N(o.ultima_manut_h) + N(o.manut_cada_h)) + ' h' : '—'), 'Próx. manutenção', 1], [(o) => (o.alugado === 'Sim' ? 'Sim' : 'Não'), 'Alugado'], [vis, 'Visível']], (o) => (N(o.manut_cada_h) ? '<button class="b s" data-act="manut" data-id="' + esc(o.id) + '">Manutenção feita</button>' : '')) : '<p class="mut">Nada registado.</p>') + '</div>'; };
       h = tab((m) => !(AGDR.eAlfaia ? AGDR.eAlfaia(m) : m.tipo === 'Alfaia'), 'Maquinaria') + tab((m) => (AGDR.eAlfaia ? AGDR.eAlfaia(m) : m.tipo === 'Alfaia'), 'Alfaias');
     } else if (aba === 'colh') {
       ctl = '<button class="b p" data-act="new" data-col="embal">+ Tipo de embalagem</button>';

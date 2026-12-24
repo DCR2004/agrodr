@@ -72,6 +72,19 @@ C.IVA_PADRAO = { iva_fito: 6, iva_fert: 6, iva_sem: 6, iva_prod: 23, iva_maq: 23
 C.taxaIva = (k, cfg) => { const v = cfg && cfg[k]; return v === undefined || v === '' || v === null ? C.IVA_PADRAO[k] || 0 : C.N(v); };
 C.taxaProd = (p, cfg) => { if (p && p.iva !== undefined && p.iva !== '' && p.iva !== null) return C.N(p.iva); const t = (p && p.tipo) || ''; return C.taxaIva(/fitoss/i.test(t) ? 'iva_fito' : /fertiliz|adubo|corretiv/i.test(t) ? 'iva_fert' : /semente|planta/i.test(t) ? 'iva_sem' : 'iva_prod', cfg); };
 C.comIva = (v, taxa) => C.N(v) * (1 + C.N(taxa) / 100);
+// Custo por hora de uma máquina ou alfaia (sem IVA). Manda o «Custo médio por hora» da ficha; se ficar vazio,
+// calcula-se: aluguer (prestação mensal × 12 ÷ horas por ano) ou amortização ((aquisição − residual) ÷ (anos × horas por ano)),
+// mais o combustível (consumo L/h × preço €/L).
+C.custoHoraMaqPartes = (m) => {
+  m = m || {};
+  const h = C.N(m.horas_ano), al = m.alugado === 'Sim';
+  const aluguer = al && h > 0 ? C.N(m.prestacao) * 12 / h : 0;
+  const pa = C.N(m.preco_aquisicao) - C.N(m.valor_residual), vida = C.N(m.vida_anos);
+  const amort = !al && m.amortizacao === 'Sim' && pa > 0 && vida > 0 && h > 0 ? pa / (vida * h) : 0;
+  const comb = C.N(m.consumo) * C.N(m.preco_comb);
+  return { aluguer, amort, comb, calculado: aluguer + amort + comb };
+};
+C.custoHoraMaq = (m) => { if (!m) return 0; if (m.custo_hora !== undefined && m.custo_hora !== null && m.custo_hora !== '') return C.N(m.custo_hora); return C.custoHoraMaqPartes(m).calculado; };
 C.custoAtv = (a, ix, st, cfg) => {
   // Registos importados do sistema anterior: o custo vem dos itens de custo importados (evita contar duas vezes).
   if (a.wc_custos) return { mo: 0, eq: 0, pr: 0, sv: 0, total: 0, iva: 0, total_iva: 0 };
@@ -84,10 +97,10 @@ C.custoAtv = (a, ix, st, cfg) => {
     const fer = String(cfg.mo_feriados || '').split(/[,;\s]+/).includes(String(a.data).slice(0, 10));
     if (dw === 0 || fer) mo = mo0 * (1 + C.N(cfg.mo_extra_dom) / 100); else if (dw === 6) mo = mo0 * (1 + C.N(cfg.mo_extra_sab) / 100);
   }
-  const eq = (a.maq || []).reduce((t, l) => t + C.N(l.h) * (l.ch != null && l.ch !== '' ? C.N(l.ch) : C.N(ix.maq[l.m] && ix.maq[l.m].custo_hora)), 0);
+  const eq = (a.maq || []).reduce((t, l) => t + C.N(l.h) * (l.ch != null && l.ch !== '' ? C.N(l.ch) : C.custoHoraMaq(ix.maq[l.m])), 0);
   let ivaPr = 0, ivaEq = 0, ivaSv = 0;
   const pr = (a.prods || []).reduce((t, l) => { const v = C.N(l.q) * (st[l.p] ? (cfg && cfg.preco_prod === 'medio' ? st[l.p].pm : C.precoEm(st[l.p], a.data)) : 0); ivaPr += v * C.taxaProd(ix.prod[l.p], cfg) / 100; return t + v; }, 0);
-  (a.maq || []).forEach((l) => { const m = ix.maq[l.m]; const v = C.N(l.h) * (l.ch != null && l.ch !== '' ? C.N(l.ch) : C.N(m && m.custo_hora)); ivaEq += v * (m && m.iva !== undefined && m.iva !== '' && m.iva !== null ? C.N(m.iva) : C.taxaIva('iva_maq', cfg)) / 100; });
+  (a.maq || []).forEach((l) => { const m = ix.maq[l.m]; const v = C.N(l.h) * (l.ch != null && l.ch !== '' ? C.N(l.ch) : C.custoHoraMaq(m)); ivaEq += v * (m && m.iva !== undefined && m.iva !== '' && m.iva !== null ? C.N(m.iva) : C.taxaIva('iva_maq', cfg)) / 100; });
   const sv = C.N(a.servico);
   const sl = Array.isArray(a.serv) ? a.serv : [];
   if (sl.length) ivaSv = sl.reduce((t, x) => t + C.N(x.custo) * (x.iva !== undefined && x.iva !== '' && x.iva !== null ? C.N(x.iva) : C.taxaIva('iva_serv', cfg)) / 100, 0); else ivaSv = sv * C.taxaIva('iva_serv', cfg) / 100;

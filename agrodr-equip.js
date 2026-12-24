@@ -46,7 +46,7 @@
   const eur = (v) => (AG.eur2 || AG.eur)(v);
   function resumo(row) {
     const ls = ler(row); const ix = {}; L('maq').forEach((m) => { ix[m.id] = m; });
-    const c = ls.reduce((t, l) => t + N(l.h) * (l.ch != null ? N(l.ch) : N(ix[l.m] && ix[l.m].custo_hora)), 0);
+    const c = ls.reduce((t, l) => t + N(l.h) * (l.ch != null && l.ch !== '' ? N(l.ch) : (typeof C !== 'undefined' && C.custoHoraMaq ? C.custoHoraMaq(ix[l.m]) : N(ix[l.m] && ix[l.m].custo_hora))), 0);
     const r = row.querySelector('.le-res'); if (r) r.textContent = ls.length ? (ls.length === 1 ? '1 equipamento' : ls.length + ' equipamentos') + ' · ' + AG.fmt1.format(N(ls[0].h)) + ' h · ' + eur(c) : 'escolha a máquina';
   }
   function nova(box, l) {

@@ -28,24 +28,41 @@
   SCH.maq = { t: 'Máquina ou alfaia', f: [
     ['classe', 'Categoria', 'maqclasse'], ['nome', 'Nome', 'text', 1], ['tipo', 'Tipo', 'maqtipo'], ['codigo', 'Código interno'],
     ['fabricante', 'Fabricante', fab], ['modelo', 'Modelo'], ['ano', 'Ano', 'number'], ['data_aquisicao', 'Data de aquisição', 'date'], ['matricula', 'Matrícula'], ['n_serie', 'Número de série'],
-    ['_mq1', 'Custos', 'tit'], ['custo_hora', 'Custo médio por hora sem IVA (€)', 'number'], ['alugado', 'Alugado', ['Não', 'Sim']], ['preco_aquisicao', 'Preço de aquisição sem IVA (€)', 'number'], ['iva', 'IVA (%)', 'number'],
-    ['amortizacao', 'Considerar amortização', ['Não', 'Sim']], ['valor_residual', 'Valor residual de venda (€)', 'number'], ['vida_anos', 'Tempo de vida (anos)', 'number'], ['horas_ano', 'Horas de trabalho por ano (estimativa)', 'number'], ['_mqa', '', 'maqamort'],
-    ['fornecedor', 'Fornecedor', { l: 'ent', func: 'Fornecedor', novo: '+ Criar nova entidade…' }],
-    ['_mq2', 'Motor e combustível', 'tit'], ['combustivel', 'Tipo de combustível', ['Gasóleo agrícola', 'Gasóleo', 'Gasolina', 'Biodiesel', 'Gás', 'Elétrico']], ['preco_comb', 'Preço do combustível (€/L)', 'number'], ['consumo', 'Consumo médio (L/h)', 'number'], ['potencia_cv', 'Potência do motor (cv)', 'number'], ['tara', 'Tara (kg)', 'number'], ['peso_bruto', 'Peso bruto (kg)', 'number'],
+    ['_mq1', 'Custos', 'tit'], ['custo_hora', 'Custo médio por hora sem IVA (€)', 'number'], ['iva', 'IVA (%)', 'number'], ['alugado', 'Alugado', ['Não', 'Sim']],
+    ['prestacao', 'Prestação mensal do aluguer sem IVA (€)', 'number'], ['aluguer_inicio', 'Início do aluguer', 'date'], ['aluguer_fim', 'Fim do aluguer', 'date'],
+    ['preco_aquisicao', 'Preço de aquisição sem IVA (€)', 'number'],
+    ['amortizacao', 'Considerar amortização', ['Não', 'Sim']], ['valor_residual', 'Valor residual de venda sem IVA (€)', 'number'], ['vida_anos', 'Tempo de vida (anos)', 'number'], ['horas_ano', 'Horas de trabalho por ano (estimativa)', 'number'], ['_mqa', '', 'maqamort'],
+    ['fornecedor', 'Fornecedor ou empresa de aluguer', { l: 'ent', func: 'Fornecedor', novo: '+ Criar nova entidade…' }],
+    ['_mq2', 'Motor e combustível', 'tit'], ['combustivel', 'Tipo de combustível', { l: 'combustivel', o: ['Gasóleo agrícola', 'Gasóleo', 'Gasolina', 'Biodiesel', 'Gás', 'Elétrico'], novo: '+ Criar novo tipo de combustível…', txt: 'Nome do combustível' }], ['preco_comb', 'Preço do combustível sem IVA (€/L ou €/kWh)', 'number'], ['consumo', 'Consumo médio (L/h)', 'number'], ['potencia_cv', 'Potência do motor (cv)', 'number'], ['tara', 'Tara (kg)', 'number'], ['peso_bruto', 'Peso bruto (kg)', 'number'],
     ['_mq3', 'Trabalho da alfaia', 'tit'], ['largura', 'Largura de trabalho (m)', 'number'], ['capacidade', 'Capacidade (L ou kg)', 'number'],
     ['_mq4', 'Inspeção e manutenção', 'tit'], ['inspecao_meses', 'Frequência de inspeção (meses)', 'number'], ['inspecao_validade', 'Validade da inspeção', 'date'], ['horas_base', 'Horas no contador ao registar', 'number'], ['manut_cada_h', 'Manutenção a cada (h)', 'number'], ['ultima_manut_h', 'Última manutenção às (h)', 'number'],
     ['_mq5', 'Outros dados', 'tit'], ['cor', 'Cor', 'color'], ['visivel', 'Visível', ['Sim', 'Não']], ['notas', 'Notas', 'textarea'],
   ] };
   const SO_MAQ = ['combustivel', 'preco_comb', 'consumo', 'potencia_cv', 'tara', 'peso_bruto', 'ano'], SO_ALF = ['largura', 'capacidade'];
   const N = AG.N;
-  AGDR.amortHora = (m) => { const p = N(m.preco_aquisicao) - N(m.valor_residual), v = N(m.vida_anos), h = N(m.horas_ano); return m.amortizacao === 'Sim' && p > 0 && v > 0 && h > 0 ? p / (v * h) : 0; };
+  AGDR.amortHora = (m) => (C.custoHoraMaqPartes ? C.custoHoraMaqPartes(m).amort : 0);
+  const eur = (v) => (AG.eur2 || AG.eur)(v);
+  // Mostra só os campos que fazem sentido: alfaia/máquina, alugada/própria e com/sem amortização;
+  // por baixo, o custo por hora calculado (usado quando «Custo médio por hora» fica vazio).
   function ajustarMaq(f) {
     if (!f || !f.querySelector('.mq-cl')) return;
-    const cl = f.querySelector('[name="classe"]').value;
+    const g = (n) => { const e = f.querySelector('[name="' + n + '"]'); return e ? e.value : ''; };
+    const cl = g('classe'), al = g('alugado') === 'Sim', am = !al && g('amortizacao') === 'Sim';
     const mostra = (n, s) => { const e = f.querySelector('[name="' + n + '"]'); const lb = e && e.closest('label'); if (lb) lb.hidden = !s; };
     SO_MAQ.forEach((n) => mostra(n, cl !== 'Alfaia')); SO_ALF.forEach((n) => mostra(n, cl === 'Alfaia'));
+    ['prestacao', 'aluguer_inicio', 'aluguer_fim'].forEach((n) => mostra(n, al));
+    ['preco_aquisicao', 'amortizacao'].forEach((n) => mostra(n, !al));
+    ['valor_residual', 'vida_anos'].forEach((n) => mostra(n, am));
+    mostra('horas_ano', al || am);
     f.querySelectorAll('h3.sec-t').forEach((h) => { const t = h.textContent; if (t === 'Motor e combustível') h.hidden = cl === 'Alfaia'; if (t === 'Trabalho da alfaia') h.hidden = cl !== 'Alfaia'; });
-    const am = f.querySelector('.mq-am'); if (am) { const g = (n) => (f.querySelector('[name="' + n + '"]') || {}).value; const v = AGDR.amortHora({ amortizar: g('amortizacao'), preco_aquisicao: g('preco_aquisicao'), valor_residual: g('valor_residual'), vida_anos: g('vida_anos'), horas_ano: g('horas_ano') }); am.textContent = v ? 'Custo de amortização por hora: ' + AG.eur2(v) + ' (preço de aquisição menos o valor residual, a dividir pelos anos de vida e pelas horas por ano).' : ''; }
+    const box = f.querySelector('.mq-am'); if (!box) return;
+    const m = { alugado: g('alugado'), prestacao: g('prestacao'), amortizacao: g('amortizacao'), preco_aquisicao: g('preco_aquisicao'), valor_residual: g('valor_residual'), vida_anos: g('vida_anos'), horas_ano: g('horas_ano'), consumo: cl === 'Alfaia' ? 0 : g('consumo'), preco_comb: cl === 'Alfaia' ? 0 : g('preco_comb') };
+    const p = C.custoHoraMaqPartes(m), partes = [];
+    if (p.aluguer) partes.push('aluguer ' + eur(p.aluguer));
+    if (p.amort) partes.push('amortização ' + eur(p.amort));
+    if (p.comb) partes.push('combustível ' + eur(p.comb));
+    const falta = al && N(g('prestacao')) > 0 && !(N(g('horas_ano')) > 0) ? ' Indique as horas de trabalho por ano para repartir a prestação.' : am && !(N(g('horas_ano')) > 0 && N(g('vida_anos')) > 0) ? ' Indique o tempo de vida e as horas por ano para calcular a amortização.' : '';
+    box.textContent = (partes.length ? 'Custo por hora calculado: ' + eur(p.calculado) + ' sem IVA (' + partes.join(' + ') + ').' + (g('custo_hora') !== '' ? ' Como preencheu o custo médio por hora, é esse que conta nos registos.' : ' É este que conta nos registos enquanto o custo médio por hora ficar vazio.') : '') + falta;
   }
   document.addEventListener('click', (e) => {
     const b = e.target.closest && e.target.closest('.mq-cl [data-mqcl]'); if (!b) return;
@@ -192,6 +209,64 @@
     const s = e.target; if (s.tagName !== 'SELECT' || !s.dataset.gerir) return;
     if (s.value === '__gerir__') { e.stopImmediatePropagation(); ir(s.dataset.gerir, s); } else s.dataset.prev = s.value;
   }, true);
+  // ---------- campos de lista em todos os formulários (24-12) ----------
+  // Onde o valor se repete (grupos, titulares, países, tipos…), o campo é uma lista da unidade com «criar novo» no fim,
+  // como o «Ativo»/«Tipo»; os valores novos ficam guardados na unidade (cfg «listas»).
+  const uniq = (xs) => [...new Set(xs.filter(Boolean).map((x) => String(x).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const usados = (col, k) => L(col).map((o) => o[k]);
+  KIND.trabn = { col: 'trab', txt: '+ Registar novo trabalhador…', rota: 'recursos', aba: 'trab', novo: () => ({ ativo: 'Sim' }), valor: (o) => o.nome, quem: 'o trabalhador' };
+  const selNomes = (k, lbl, v, nomes, gerir, req) => { const xs = uniq(nomes.concat(v ? [v] : [])); return '<label>' + esc(lbl) + '<select name="' + esc(k) + '"' + (gerir ? ' data-gerir="' + gerir + '"' : '') + (req ? ' required' : '') + '><option value=""></option>' + xs.map((x) => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + (gerir ? '<option value="__gerir__">' + esc(KIND[gerir].txt) + '</option>' : '') + '</select></label>'; };
+  AG.ctlExtra.trabnome = (k, lbl, v) => selNomes(k, lbl, v, L('trab').filter((x) => x.ativo !== 'Não').map((x) => x.nome), 'trabn');
+  AG.ctlExtra.tecnome = (k, lbl, v) => '<label>' + esc(lbl) + AGDR.tecSelect(v).replace('<select ', '<select name="' + esc(k) + '" ') + '</label>';
+  const PAISES = ['Portugal', 'Espanha', 'França', 'Itália', 'Alemanha', 'Países Baixos', 'Bélgica', 'Reino Unido', 'Irlanda', 'Suíça', 'Polónia', 'Brasil', 'Angola', 'Moçambique', 'Cabo Verde', 'Marrocos', 'Estados Unidos'];
+  const FORMULACOES = ['Concentrado para emulsão (EC)', 'Suspensão concentrada (SC)', 'Grânulos dispersíveis em água (WG)', 'Pó molhável (WP)', 'Concentrado solúvel (SL)', 'Emulsão de óleo em água (EW)', 'Suspensão de cápsulas (CS)', 'Microemulsão (ME)', 'Dispersão em óleo (OD)', 'Grânulos (GR)', 'Isco (RB)', 'Pó (DP)', 'Líquido', 'Sólido'];
+  const FUNCOES_PROD = ['Inseticida', 'Fungicida', 'Herbicida', 'Acaricida', 'Nematodicida', 'Moluscicida', 'Bactericida', 'Regulador de crescimento', 'Feromona', 'Adjuvante', 'Fertilizante', 'Corretivo', 'Bioestimulante'];
+  const L_ = (l, o, novo, txt) => ({ l, novo, txt, get o() { return typeof o === 'function' ? o() : o; } });
+  const TROCAS = {
+    trab: { grupo: L_('grupo_trab', () => uniq(usados('trab', 'grupo')), '+ Criar novo grupo…', 'Nome do novo grupo') },
+    prod: {
+      titular: L_('titular', () => uniq(usados('prod', 'titular')), '+ Criar novo titular ou fabricante…', 'Nome do titular ou fabricante'),
+      formulacao: L_('formulacao', () => uniq(FORMULACOES.concat(usados('prod', 'formulacao'))), '+ Criar nova formulação…', 'Nova formulação'),
+      func: L_('func_prod', () => uniq(FUNCOES_PROD.concat(usados('prod', 'func'))), '+ Criar nova função…', 'Nova função do produto'),
+    },
+    venda: {
+      fruta: L_('fruta', () => uniq(L('sub').map((s) => s.cultura).concat(usados('venda', 'fruta'))), '+ Criar nova fruta…', 'Nome da fruta'),
+      lote: L_('lote_venda', () => uniq(L('atv').filter((a) => a.tipo === 'colheita').map((a) => a.lote).concat(usados('venda', 'lote'))), '+ Criar novo lote…', 'Novo lote'),
+    },
+    ent: { pais: L_('pais', () => uniq(PAISES.concat(usados('ent', 'pais'))), '+ Criar novo país…', 'Nome do país') },
+    doc: { entidade: { l: 'ent', novo: '+ Criar nova entidade…' } },
+    tarefa: { resp: 'trabnome' },
+    rec: { tecnico: 'tecnome', alvo: L_('alvo', () => uniq(usados('rec', 'alvo').concat(L('atv').map((a) => a.alvo))), '+ Criar novo alvo…', 'Praga, doença ou objetivo') },
+    setor: {
+      contador: L_('contador_cod', () => uniq(L('contador').map((c) => c.codigo || c.nome).concat(usados('setor', 'contador'))), '+ Criar novo código de contador…', 'Código do contador'),
+      sistema: L_('sistema_rega', ['Gota a gota', 'Microaspersão', 'Aspersão', 'Pivô', 'Gravidade'], '+ Criar novo sistema de rega…', 'Novo sistema de rega'),
+      origem: L_('origem_agua', ['Furo', 'Poço', 'Barragem', 'Rede pública', 'Associação de regantes'], '+ Criar nova origem da água…', 'Nova origem da água'),
+    },
+    receita: { tipo: L_('tipo_receita', ['Subsídio', 'Serviço prestado', 'Venda de material', 'Indemnização de seguro', 'Outro'], '+ Criar novo tipo de receita…', 'Novo tipo de receita') },
+    inv: { cat: L_('tipo_inv', ['Equipamento', 'Infraestrutura', 'Plantação', 'Rega', 'Outro'], '+ Criar novo tipo de investimento…', 'Novo tipo de investimento') },
+    presenca: { justificacao: L_('justif_presenca', () => uniq(['Falta justificada', 'Falta injustificada', 'Baixa médica', 'Férias'].concat(L('justif').map((j) => j.nome))), '+ Criar nova justificação…', 'Nova justificação') },
+    sub: {
+      protecao: L_('protecao', ['Ar livre', 'Túnel', 'Estufa', 'Rede anti-granizo'], '+ Criar novo tipo de proteção…', 'Novo tipo de proteção'),
+      sistema: L_('sistema_agricola', [], '+ Criar novo tipo de sistema agrícola…', 'Novo tipo de sistema agrícola'),
+      modo_producao: L_('modo_producao', [], '+ Criar novo modo de produção…', 'Novo modo de produção'),
+      cultivo: L_('cultivo', ['Permanente', 'Rotação', 'Consociação', 'Sucessão', 'Escalonamento'], '+ Criar novo sistema de cultivo…', 'Novo sistema de cultivo'),
+    },
+  };
+  function trocarCampos() {
+    Object.entries(TROCAS).forEach(([col, cs]) => {
+      const s = SCH[col]; if (!s || !Array.isArray(s.f)) return;
+      s.f.forEach((f) => {
+        if (!Array.isArray(f) || !cs[f[0]]) return;
+        const novo = cs[f[0]];
+        // as listas fixas que já existiam passam a ser a base da lista nova (nada se perde)
+        if (Array.isArray(f[2]) && novo && typeof novo === 'object' && novo.l) { const base = f[2].filter(Boolean); f[2] = { l: novo.l, novo: novo.novo, txt: novo.txt, get o() { return [...new Set(base.concat(novo.o || []))]; } }; }
+        else f[2] = novo;
+      });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', trocarCampos); else trocarCampos();
+  AGDR.trocarCampos = trocarCampos;
+
   const css = '#gerir-barra{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:min(760px,calc(100% - 24px));background:var(--bg,#fff);border:1px solid var(--g,#2f8f5b);border-left:5px solid var(--g,#2f8f5b);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:10px 14px;font-size:14px}#gerir-barra span{flex:1;min-width:220px}'
     + '.gerir-bt{margin-top:6px}.trab-fz label.chip{cursor:pointer}.trab-fz label.chip.on{background:var(--g3);border-color:var(--g);color:var(--g2);font-weight:600}.trab-fz-n{display:inline-flex;gap:6px;align-items:center}.trab-fz-n input{width:150px;min-height:32px}'
     + '.mq-cl{display:inline-flex}.mq-cl button{min-height:36px}';

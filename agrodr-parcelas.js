@@ -84,7 +84,7 @@
     ['protecao', 'Tipo de proteção', PROTECAO], ['sistema', 'Tipo de sistema agrícola', SISTEMA], ['cultivo', 'Sistema de cultivo', CULTIVO],
     ['modo_producao', 'Modo de produção', MODO], ['kc', 'Coeficiente cultural Kc (rega)', 'number'],
     ['', 'Produção', 'tit'],
-    ['prev_kg_ha', 'Produção esperada (kg/ha)', 'number'], ['prev_preco', 'Preço previsto (€/kg)', 'number'],
+    ['prev_kg_ha', 'Produção esperada (kg/ha)', 'number'], ['prev_preco', 'Preço previsto sem IVA (€/kg)', 'number'],
     ['', 'Outros', 'tit'],
     ['parcelario', 'N.º de parcelário (IFAP)'], ['codigo', 'Código interno'], ['cor', 'Cor', 'color'],
     ['viveiro', 'É um viveiro', NS], ['viveiro_origem', 'Plantas vindas do viveiro', 'viveiros'], ['arquivado', 'Arquivada', NS], ['notas', 'Notas', 'textarea'],
