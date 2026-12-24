@@ -181,11 +181,14 @@
   AG.ACTS['gerir-novo'] = () => { if (pend) abrirNovo(pend.k); };
   AG.ACTS.gerir = (b) => { const box = b._box || (b.previousElementSibling && b.previousElementSibling.querySelector && (b.previousElementSibling.matches('[data-gerir-box]') ? b.previousElementSibling : b.previousElementSibling.querySelector('[data-gerir-box]'))); if (box) ir(b.dataset.kind, box); };
   // marca as listas dos formulários abertos e acrescenta a opção no fim
-  const REF = { trab: 'trab', prod: 'prod', maq: 'maq', setor: 'setor', embal: 'embal' };
+  const REF = { trab: 'trab', prod: 'prod', maq: 'maq', setor: 'setor', embal: 'embal', sub: 'sub' };
   function marcar(root) {
     root.querySelectorAll('select.le-m:not([data-gerir])').forEach((s) => { s.dataset.gerir = 'maq'; });
     root.querySelectorAll('select.le-a:not([data-gerir])').forEach((s) => { s.dataset.gerir = 'alf'; });
     root.querySelectorAll('select.le-t:not([data-gerir])').forEach((s) => { s.dataset.gerir = 'trab'; });
+    // setor de rega no registo de Rega/Fertirrega; subparcela única (vendas, alertas…)
+    root.querySelectorAll('#fatv select[name="setor"]:not([data-gerir])').forEach((s) => { s.dataset.gerir = 'setor'; });
+    root.querySelectorAll('select[name="sub"]:not([data-gerir]):not([data-lista])').forEach((s) => { s.dataset.gerir = 'sub'; });
     root.querySelectorAll('select[data-ref]:not([data-gerir])').forEach((s) => { if (REF[s.dataset.ref]) s.dataset.gerir = REF[s.dataset.ref]; });
     root.querySelectorAll('select[data-gerir]').forEach((s) => { if (!s.querySelector('option[value="__gerir__"]') && KIND[s.dataset.gerir]) { const o = document.createElement('option'); o.value = '__gerir__'; o.textContent = KIND[s.dataset.gerir].txt; s.appendChild(o); } });
     root.querySelectorAll('.lt-trab:not([data-gerir-box])').forEach((b) => { b.dataset.gerirBox = 'trab'; });
@@ -223,7 +226,7 @@
   const FUNCOES_PROD = ['Inseticida', 'Fungicida', 'Herbicida', 'Acaricida', 'Nematodicida', 'Moluscicida', 'Bactericida', 'Regulador de crescimento', 'Feromona', 'Adjuvante', 'Fertilizante', 'Corretivo', 'Bioestimulante'];
   const L_ = (l, o, novo, txt) => ({ l, novo, txt, get o() { return typeof o === 'function' ? o() : o; } });
   const TROCAS = {
-    trab: { grupo: L_('grupo_trab', () => uniq(usados('trab', 'grupo')), '+ Criar novo grupo…', 'Nome do novo grupo') },
+    trab: { grupo: L_('grupo_trab', () => uniq(usados('trab', 'grupo')), '+ Criar novo grupo…', 'Nome do novo grupo'), tipo: L_('vinculo', ['Próprio', 'Familiar', 'Temporário', 'Prestador'], '+ Criar novo vínculo…', 'Novo vínculo') },
     prod: {
       titular: L_('titular', () => uniq(usados('prod', 'titular')), '+ Criar novo titular ou fabricante…', 'Nome do titular ou fabricante'),
       formulacao: L_('formulacao', () => uniq(FORMULACOES.concat(usados('prod', 'formulacao'))), '+ Criar nova formulação…', 'Nova formulação'),

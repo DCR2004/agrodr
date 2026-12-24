@@ -125,7 +125,7 @@
       + '<div class="lbl">Data-limite para comercialização<div class="sif-op"><select id="sif-lcop"><option value=">="' + (SFIL.lcOp === '>=' ? ' selected' : '') + '>A partir de</option><option value="<"' + (SFIL.lcOp === '<' ? ' selected' : '') + '>Antes de</option></select><input id="sif-lcd" type="date" value="' + esc(SFIL.lcD) + '"></div></div>'
       + '<label class="lbl">Situação na data<input id="sif-data" type="date" value="' + esc(SIF.dataEst) + '"></label>'
       + '<label class="lbl">Situação<select id="sif-est"><option value="">Todas</option>' + SF.ESTADOS.map(([k, t]) => '<option value="' + k + '"' + (SIF.estF === k ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label>'
-      + '<div class="sif-chk"><label class="ck"><input type="checkbox" id="sif-um"' + (SFIL.um ? ' checked' : '') + '> Usos menores</label><label class="ck"><input type="checkbox" id="sif-stock"' + (SFIL.stock ? ' checked' : '') + '> Produtos em stock</label>' + (nAtivos ? '<button class="b s" data-act="sif-limpar">Limpar filtros</button>' : '') + '</div>'
+      + '<div class="sif-chk"><label class="ck"><input type="checkbox" class="tog" id="sif-um"' + (SFIL.um ? ' checked' : '') + '> Usos menores</label><label class="ck"><input type="checkbox" class="tog" id="sif-stock"' + (SFIL.stock ? ' checked' : '') + '> Produtos em stock</label>' + (nAtivos ? '<button class="b s" data-act="sif-limpar">Limpar filtros</button>' : '') + '</div>'
       + (SIF.inim ? '<datalist id="sifito-alvos">' + SIF.inim.filter((x) => x && x !== '-').map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' : '')
       + '</div>';
     const cnt = { autorizado: 0, escoamento: 0, proibido: 0 }; SIF.produtos.forEach((p) => { cnt[SF.estado(p, dE).c]++; });

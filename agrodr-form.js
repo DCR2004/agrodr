@@ -92,13 +92,15 @@
   const CAUSAS = ['Animais', 'Calibre', 'Deslizamento de terra', 'Dilúvio', 'Escaldão', 'Geada', 'Granizo', 'Humidade', 'Incêndio', 'Nevão', 'Peso', 'Rajadas de vento', 'Seca', 'Tempestade', 'Tornado', 'Vaga de calor', 'Vandalismo', 'Pragas', 'Doenças'];
   const UNID = ['%', 'kg', 'g', 'kg/planta', 'un/planta', 'ton', 'un', 'un/ha'];
   const campo = (rot, nome, a, tipo, extra) => '<label>' + rot + '<input name="' + nome + '"' + (tipo === 'number' ? ' type="number" step="any" inputmode="decimal"' : tipo === 'date' ? ' type="date"' : '') + ' value="' + esc(a[nome] == null ? '' : a[nome]) + '"' + (extra || '') + '></label>';
-  const escolha = (rot, nome, a, ops) => '<label>' + rot + '<select name="' + nome + '"><option value=""></option>' + ops.map((o) => '<option' + (a[nome] === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></label>';
+  const escolha = (rot, nome, a, ops, lista, novo) => (lista && AGDR.optsLista
+    ? '<label>' + rot + '<select name="' + nome + '" data-lista="' + lista + '" data-lista-txt="' + esc(novo || 'Novo valor') + '">' + AGDR.optsLista(lista, ops, a[nome], '+ ' + (novo || 'Criar novo') + '…') + '</select></label>'
+    : '<label>' + rot + '<select name="' + nome + '"><option value=""></option>' + ops.map((o) => '<option' + (a[nome] === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + (a[nome] && !ops.includes(a[nome]) ? '<option selected>' + esc(a[nome]) + '</option>' : '') + '</select></label>');
   function abaPlanta(a) {
     return '<div class="full aba-tit">Estado e medidas da planta</div>'
       + campo('Estado fenológico — índice (%)', 'estado_pct', a, 'number', ' min="0" max="100"') + campo('Data possível de colheita', 'data_colheita_prev', a, 'date')
       + campo('Tamanho da raiz (cm)', 'raiz_cm', a, 'number') + campo('Altura da planta (cm)', 'altura_cm', a, 'number') + campo('Largura da planta (cm)', 'largura_cm', a, 'number')
       + campo('Brix (º)', 'brix', a, 'number') + campo('Amido (índice)', 'amido', a) + campo('Dureza (kg/cm²)', 'dureza', a) + campo('Potencial hídrico (bar)', 'pot_hidrico', a, 'number')
-      + escolha('Carência', 'carencia', a, CARENCIAS) + campo('Sintomatologia', 'sintomas', a)
+      + escolha('Carência', 'carencia', a, CARENCIAS, 'carencia', 'Criar nova carência') + campo('Sintomatologia', 'sintomas', a)
       + '<div class="full aba-tit">Produtividade</div>' + linhas('produtividade', [{ k: 'tipo', l: 'Tipo (flor, fruto, vingamento…)', w: '1.6fr' }, { k: 'leitura', l: 'Leitura', t: 'number', w: '.7fr' }, { k: 'un', l: 'Unidade', t: 'select', o: UNID, w: '.8fr' }], a.produtividade, 'Leitura de produtividade')
       + '<div class="full aba-tit">Perdas e estragos</div>' + linhas('perdas', [{ k: 'tipo', l: 'O que se perdeu', w: '1.3fr' }, { k: 'leitura', l: 'Leitura', t: 'number', w: '.7fr' }, { k: 'un', l: 'Unidade', t: 'select', o: UNID, w: '.8fr' }, { k: 'causa', l: 'Causa', t: 'select', o: CAUSAS, w: '1fr' }], a.perdas, 'Perda');
   }
@@ -119,27 +121,63 @@
       + '<div class="full aba-tit">Auxiliares (inimigos naturais)</div>' + linhas('auxiliares', [{ k: 'nome', l: 'Auxiliar', w: '1.5fr' }, { k: 'leitura', l: 'Contagem', t: 'number', w: '.6fr' }, { k: 'notas', l: 'Notas', w: '1.2fr' }], a.auxiliares, 'Auxiliar');
   }
   // ---------- localização ----------
+  // O registo fica associado à subparcela, à parcela ou à zona homogénea (o ponto é o centro do contorno desenhado),
+  // ou a um ponto marcado no mapa / dado pelo GPS do telemóvel.
+  const centro = (g) => { const r = AGDR.coords ? AGDR.coords(g) : null; const pts = r && (Array.isArray(r[0]) && Array.isArray(r[0][0]) ? r[0] : r); if (!pts || !pts.length) return null; const n = pts.length - (pts.length > 2 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1] ? 1 : 0); let la = 0, lo = 0; for (let k = 0; k < n; k++) { la += +pts[k][0]; lo += +pts[k][1]; } return n ? [la / n, lo / n] : null; };
+  AGDR.geoCentro = centro;
+  const subsDoForm = (fm) => [...fm.querySelectorAll('#subsel input:checked')].map((e) => e.value).concat(fm.querySelector('#subsel') ? [] : ((AG.edit && AG.edit.subs) || []));
+  function alvosGeo(fm) {
+    const ss = [...new Set(subsDoForm(fm))].map((id) => AG.ST.data.sub.get(id)).filter(Boolean), out = [];
+    ss.forEach((s) => out.push({ v: 'sub:' + s.id, t: 'Subparcela', nome: s.nome, geo: s.geo }));
+    const ps = AG.L('parc'); const vistos = new Set();
+    ss.forEach((s) => { const p = ps.find((x) => x.id === s.parcela || x.id === s.parc || (x.nome && x.nome === s.parcela)); if (p && !vistos.has(p.id)) { vistos.add(p.id); out.push({ v: 'parc:' + p.id, t: 'Parcela', nome: p.nome, geo: p.geo }); } });
+    AG.L('zona').filter((z) => (z.subs || []).some((x) => ss.some((s) => s.id === x))).forEach((z) => { const g = z.geo || ((z.subs || []).map((x) => AG.ST.data.sub.get(x)).find((s) => s && s.geo) || {}).geo; out.push({ v: 'zona:' + z.id, t: 'Zona homogénea', nome: z.nome, geo: g, aprox: !z.geo }); });
+    return out;
+  }
+  const optsGeo = (fm, v) => { const xs = alvosGeo(fm); return '<option value="ponto"' + (!v || v === 'ponto' ? ' selected' : '') + '>Ponto marcado no mapa ou dado pelo GPS</option>' + xs.map((x) => '<option value="' + esc(x.v) + '"' + (x.v === v ? ' selected' : '') + (centro(x.geo) ? '' : ' data-semgeo="1"') + '>' + esc(x.t + ': ' + x.nome) + (centro(x.geo) ? '' : ' (sem contorno no mapa)') + '</option>').join('') + (v && v !== 'ponto' && !xs.some((x) => x.v === v) ? '<option value="' + esc(v) + '" selected>' + esc(v) + '</option>' : ''); };
   function abaLocal(a) {
-    return campo('Latitude', 'geo_lat', a, 'number') + campo('Longitude', 'geo_lon', a, 'number')
+    return '<label class="full">Localização do registo<select name="geo_ref" id="geo-ref">' + '<option value="ponto">Ponto marcado no mapa ou dado pelo GPS</option>' + (a.geo_ref && a.geo_ref !== 'ponto' ? '<option value="' + esc(a.geo_ref) + '" selected>' + esc(a.geo_ref) + '</option>' : '') + '</select></label>'
+      + '<div class="full mut" id="geo-ref-msg" style="font-size:13px;margin-top:-4px">Escolha a subparcela, a parcela ou a zona homogénea do registo: o ponto fica no centro do contorno desenhado em Parcelas.</div>'
+      + campo('Latitude', 'geo_lat', a, 'number') + campo('Longitude', 'geo_lon', a, 'number')
       + '<div class="full row" style="gap:8px"><button type="button" class="b s" data-act="geo-aqui">' + I('mapa', 16) + ' Usar a localização atual</button><button type="button" class="b s" data-act="geo-limpar">Limpar</button><span class="mut" style="font-size:13px">ou toque no mapa</span></div><div class="full map" id="geo-mapa" style="height:280px"></div>';
   }
   let MAPA = null;
   function iniciarMapa() {
-    const el = document.getElementById('geo-mapa'); const LF = window.L; if (!el || !LF || !LF.map) return;
+    const el = document.getElementById('geo-mapa'); const LF = window.L;
+    const fm = $('#fatv'); if (!fm) return; const la = fm.querySelector('[name="geo_lat"]'), lo = fm.querySelector('[name="geo_lon"]'), sel = fm.querySelector('#geo-ref');
+    // lista de subparcelas/parcelas/zonas do registo (muda com as subparcelas escolhidas)
+    if (sel) { let v = sel.value; const xs = alvosGeo(fm); if ((!v || v === 'ponto') && !N(la.value) && !(AG.edit && AG.edit.geo_ref)) { const x = xs.find((y) => y.t === 'Subparcela' && centro(y.geo)) || xs.find((y) => centro(y.geo)); if (x) v = x.v; } sel.innerHTML = optsGeo(fm, v); if (v !== 'ponto' && !N(la.value)) { const x = xs.find((y) => y.v === v), c0 = x && centro(x.geo); if (c0) { la.value = Math.round(c0[0] * 1e6) / 1e6; lo.value = Math.round(c0[1] * 1e6) / 1e6; } } }
+    if (!el || !LF || !LF.map) return;
     if (MAPA) { try { MAPA.remove(); } catch (e) {} MAPA = null; }
-    const fm = $('#fatv'); const la = fm.querySelector('[name="geo_lat"]'), lo = fm.querySelector('[name="geo_lon"]');
     const c = AG.cfg(), m = AG.meteo && AG.meteo();
     const p0 = N(la.value) && N(lo.value) ? [N(la.value), N(lo.value)] : [N(c.lat) || (m && N(m.lat)) || 39.4, N(c.lon) || (m && N(m.lon)) || -9.1];
     MAPA = LF.map(el).setView(p0, N(la.value) ? 17 : 14);
     LF.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(MAPA);
+    // contornos das subparcelas, parcelas e zonas do registo; o escolhido fica realçado
+    const camadas = {}; const grupo = LF.featureGroup().addTo(MAPA);
+    alvosGeo(fm).forEach((x) => { const r = AGDR.coords && AGDR.coords(x.geo); if (!r) return; camadas[x.v] = LF.polygon(r, { color: x.t === 'Parcela' ? '#1f6f8b' : x.t === 'Zona homogénea' ? '#8a5cf6' : '#2f8f5b', weight: 2, dashArray: x.t === 'Subparcela' ? null : '5 4', fillOpacity: 0.08 }).addTo(grupo).bindTooltip(x.t + ': ' + x.nome); camadas[x.v].on('click', (ev) => { if (sel) { sel.value = x.v; sel.dispatchEvent(new Event('change', { bubbles: true })); } LF.DomEvent.stopPropagation(ev); }); });
+    const realcar = () => Object.entries(camadas).forEach(([k, p]) => p.setStyle({ weight: sel && sel.value === k ? 4 : 2, fillOpacity: sel && sel.value === k ? 0.25 : 0.08 }));
+    realcar();
+    if (!N(la.value) && Object.keys(camadas).length) { try { MAPA.fitBounds(grupo.getBounds(), { padding: [20, 20] }); } catch (e) {} }
     let mk = N(la.value) ? LF.marker(p0).addTo(MAPA) : null;
     const por = (lat, lon) => { la.value = Math.round(lat * 1e6) / 1e6; lo.value = Math.round(lon * 1e6) / 1e6; if (mk) mk.setLatLng([lat, lon]); else mk = LF.marker([lat, lon]).addTo(MAPA); };
-    MAPA.on('click', (ev) => por(ev.latlng.lat, ev.latlng.lng));
-    AGDR.geoPor = (lat, lon) => { por(lat, lon); MAPA.setView([lat, lon], 17); };
+    MAPA.on('click', (ev) => { por(ev.latlng.lat, ev.latlng.lng); if (sel) { sel.value = 'ponto'; realcar(); } });
+    AGDR.geoPor = (lat, lon, manter) => { por(lat, lon); MAPA.setView([lat, lon], 17); if (sel && !manter) { sel.value = 'ponto'; realcar(); } };
+    AGDR.geoRealcar = realcar;
     setTimeout(() => MAPA && MAPA.invalidateSize(), 50);
   }
+  // escolher a subparcela/parcela/zona: o ponto vai para o centro do contorno
+  document.addEventListener('change', (e) => {
+    if (!e.target || e.target.id !== 'geo-ref') return;
+    const fm = e.target.closest('form'), v = e.target.value, x = alvosGeo(fm).find((y) => y.v === v), c0 = x && centro(x.geo), msg = $('#geo-ref-msg');
+    if (v === 'ponto') { if (msg) msg.textContent = 'Toque no mapa ou use a localização atual para marcar o ponto.'; if (AGDR.geoRealcar) AGDR.geoRealcar(); return; }
+    if (!c0) { if (msg) msg.textContent = 'Esta ' + (x ? x.t.toLowerCase() : 'área') + ' ainda não tem contorno desenhado: desenhe-o em Parcelas ou marque o ponto no mapa.'; return; }
+    if (msg) msg.textContent = x.t + ' «' + x.nome + '»' + (x.aprox ? ' (centro de uma das suas subparcelas)' : '') + ': o ponto fica no centro do contorno.';
+    if (AGDR.geoPor) AGDR.geoPor(c0[0], c0[1], true); else { fm.querySelector('[name="geo_lat"]').value = Math.round(c0[0] * 1e6) / 1e6; fm.querySelector('[name="geo_lon"]').value = Math.round(c0[1] * 1e6) / 1e6; }
+    if (AGDR.geoRealcar) AGDR.geoRealcar();
+  });
   AG.ACTS['geo-aqui'] = () => { if (!navigator.geolocation) { toast('Este dispositivo não dá a localização.'); return; } navigator.geolocation.getCurrentPosition((p) => { if (AGDR.geoPor) AGDR.geoPor(p.coords.latitude, p.coords.longitude); else { const fm = $('#fatv'); fm.querySelector('[name="geo_lat"]').value = p.coords.latitude.toFixed(6); fm.querySelector('[name="geo_lon"]').value = p.coords.longitude.toFixed(6); } toast('Localização com precisão de ' + Math.round(p.coords.accuracy) + ' m.'); }, () => toast('Não foi possível obter a localização (autorize-a no navegador).'), { enableHighAccuracy: true, timeout: 15000 }); };
-  AG.ACTS['geo-limpar'] = () => { const fm = $('#fatv'); fm.querySelector('[name="geo_lat"]').value = ''; fm.querySelector('[name="geo_lon"]').value = ''; iniciarMapa(); };
+  AG.ACTS['geo-limpar'] = () => { const fm = $('#fatv'); fm.querySelector('[name="geo_lat"]').value = ''; fm.querySelector('[name="geo_lon"]').value = ''; const sl = fm.querySelector('#geo-ref'); if (sl) sl.value = 'ponto'; iniciarMapa(); };
 
   // ---------- análises: todos os parâmetros por tipo) ----------
   const AN = {
@@ -160,6 +198,7 @@
     else h += lista.map(([k, rot, t]) => '<label>' + esc(rot) + '<input name="an_' + k + '"' + (t ? '' : ' type="number" step="any" inputmode="decimal"') + ' value="' + esc(val(k)) + '"></label>').join('');
     return '<div class="full an-campos" style="display:contents">' + h + '</div>';
   }
+  AGDR.analiseResiduos = (fm, res) => { const box = fm.querySelector('.an-campos'); if (box) box.outerHTML = abaAnaliseCampos({ ...(AG.edit || {}), tipo_analise: 'Resíduos fitossanitários', residuos: res }); };
   // ---------- plano de fertilização (balanço de nutrientes) ----------
   const NUT = [['n', 'N'], ['p', 'P₂O₅'], ['k', 'K₂O'], ['ca', 'CaO'], ['mg', 'MgO'], ['s', 'SO₃']];
   const FORN = [['cons', 'Consumo estimado'], ['minmo', 'Mineralização da MO'], ['org', 'Correções orgânicas'], ['verde', 'Adubos verdes'], ['agua', 'Água de rega'], ['outros', 'Outros fornecimentos'], ['rec', 'Recomendado']];
@@ -309,12 +348,12 @@
     add('local', paineis.local ? abaLocal(a) : '');
     if (T === 'analise') {
       const sel = paineis.registo.querySelector('select[name="tipo_analise"]');
-      if (sel) { const v = a.tipo_analise || sel.value; sel.innerHTML = Object.keys(AN).map((k) => '<option' + (k === v ? ' selected' : '') + '>' + k + '</option>').join(''); }
-      add('registo', abaAnaliseCampos(a));
+      if (sel) { const v = a.tipo_analise || sel.value; sel.innerHTML = AGDR.optsLista ? AGDR.optsLista('tipo_analise', Object.keys(AN), v, '+ Criar novo tipo de análise…', false) : Object.keys(AN).map((k) => '<option' + (k === v ? ' selected' : '') + '>' + k + '</option>').join(''); }
+      add('registo', (AGDR.analiseLerHTML ? AGDR.analiseLerHTML() : '') + abaAnaliseCampos(a));
     }
     if (T === 'plano_fert') add('registo', abaPlano(a));
     if (T === 'pulverizacao' || T === 'fertilizacao') add('equip', abaCalib(a));
-    if (T === 'colheita') add('registo', escolha('Tipo de embalagem', 'emb_tipo', a, ['Caixa', 'Palote', 'Reboque', 'Saco', 'Granel']) + escolha('Desperdício em', 'desperdicio_un', a, ['kg', '%']) + campo('Destino', 'destino', a) + campo('Dureza (kg/cm²)', 'dureza', a) + campo('Temperatura da fruta (°C)', 'temp_fruta', a, 'number') + escolha('Terminar as subparcelas (fim da cultura)', 'terminar_subs', a, ['Não', 'Sim']));
+    if (T === 'colheita') add('registo', escolha('Tipo de embalagem', 'emb_tipo', a, ['Caixa', 'Palote', 'Reboque', 'Saco', 'Granel'], 'emb_tipo', 'Criar novo tipo de embalagem') + escolha('Desperdício em', 'desperdicio_un', a, ['kg', '%']) + campo('Destino', 'destino', a) + campo('Dureza (kg/cm²)', 'dureza', a) + campo('Temperatura da fruta (°C)', 'temp_fruta', a, 'number') + escolha('Terminar as subparcelas (fim da cultura)', 'terminar_subs', a, ['Não', 'Sim']));
     if (T === 'colheita') {
       add('registo', campo('Peso por embalagem (kg)', 'peso_emb', a, 'number', ' placeholder="ex.: 20"'));
       // lote: escolher um lote já usado ou criar um novo com designação sugerida
@@ -425,7 +464,8 @@
   AG.ON.change.push((e) => {
     const le = e.closest && e.closest('.le'); if (le) { guardarLE(le); return false; }
     if (e.name === 'tipo_analise' && e.closest('#fatv')) {
-      const box = e.closest('#fatv').querySelector('.an-campos'); if (box) { const a = { ...(AG.edit || {}), tipo_analise: e.value }; box.outerHTML = abaAnaliseCampos(a); }
+      const fm = e.closest('#fatv'), op = fm.querySelector('input[name="operacao"]'); if (op && typeof C !== 'undefined' && C.opAnalise) op.value = C.opAnalise(e.value);
+      const box = fm.querySelector('.an-campos'); if (box) { const a = { ...(AG.edit || {}), tipo_analise: e.value }; box.outerHTML = abaAnaliseCampos(a); }
     }
     return false;
   });

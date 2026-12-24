@@ -128,10 +128,12 @@
   let atual = null;
   const campo = (o, [k, lbl, tipo, op]) => {
     const v = o[k] == null ? '' : o[k], cls = op && op.cls ? ' class="' + op.cls + '"' : '';
+    // listas com «criar novo» no fim (valores próprios guardados na unidade); op.fixo mantém a lista fechada
+    if (tipo === 'sel' && !op.fixo && AGDR.optsLista) { const ch = k === 'unidade' ? 'unidade' : 'cat_' + k; return '<label' + cls + '>' + lbl + '<select name="' + k + '" data-lista="' + ch + '" data-lista-txt="Novo valor para «' + esc(String(lbl).replace(/<[^>]+>/g, '')) + '»">' + AGDR.optsLista(ch, op.l, v, k === 'unidade' || /_un$/.test(k) ? '+ Criar nova unidade…' : '+ Criar novo…') + '</select></label>'; }
     if (tipo === 'sel') return '<label' + cls + '>' + lbl + '<select name="' + k + '"><option value=""></option>' + op.l.map((x) => '<option' + (String(v) === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + (v && !op.l.includes(String(v)) ? '<option selected>' + esc(v) + '</option>' : '') + '</select></label>';
     if (tipo === 'dl') return '<label' + cls + '>' + lbl + '<input name="' + k + '" list="' + op.id + '" value="' + esc(v) + '" autocomplete="off"></label>';
     if (tipo === 'area') return '<label class="full">' + lbl + '<textarea name="' + k + '" rows="' + ((op && op.r) || 3) + '">' + esc(Array.isArray(v) ? v.join('\n') : v) + '</textarea></label>';
-    if (tipo === 'chk') return '<label class="chk"' + '><input type="checkbox" name="' + k + '"' + (v === 'Sim' || v === true ? ' checked' : '') + '> ' + lbl + '</label>';
+    if (tipo === 'chk') return '<label class="chk"' + '><input type="checkbox" class="tog" name="' + k + '"' + (v === 'Sim' || v === true ? ' checked' : '') + '> ' + lbl + '</label>';
     if (tipo === 'num') return '<label' + cls + '>' + lbl + '<input name="' + k + '" type="number" step="any" value="' + esc(v) + '"' + (op && op.ph ? ' placeholder="' + esc(op.ph) + '"' : '') + '></label>';
     return '<label' + cls + '>' + lbl + '<input name="' + k + '" type="' + (tipo || 'text') + '" value="' + esc(v) + '"' + (k === 'nome' ? ' required' : '') + '></label>';
   };
@@ -160,7 +162,7 @@
         .concat(k === 'fert' ? [campo(p, ['tecnologia', 'Tecnologia'])] : [])
         .concat([campo(p, ['titular', k === 'planta' ? 'Viveiro / fornecedor' : 'Fabricante / titular', 'dl', { id: 'cat-dl-fab' }]), campo(p, ['ref', 'Referência']), campo(p, ['unidade', 'Unidade', 'sel', { l: UNS }])])
         .concat((ESP[k] || []).map((f) => campo(p, f)))
-        .concat(['<div class="full"><span class="mut" style="font-size:14px">Utilizável em</span><div class="chips" style="margin-top:4px">' + USOS.map(([u, t]) => '<label class="chip' + (usos.has(u) ? ' on' : '') + '" style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" data-uso="' + u + '"' + (usos.has(u) ? ' checked' : '') + '>' + t + '</label>').join('') + '</div></div>',
+        .concat(['<div class="full"><span class="mut" style="font-size:14px">Utilizável em</span><div class="chips" style="margin-top:4px">' + USOS.map(([u, t]) => '<label class="chip' + (usos.has(u) ? ' on' : '') + '" style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" hidden data-uso="' + u + '"' + (usos.has(u) ? ' checked' : '') + '>' + t + '</label>').join('') + '</div></div>',
           '<label class="full">Catálogos (separe por vírgulas)<input name="catalogos" list="cat-dl-cats" value="' + esc((p.catalogos || []).join(', ')) + '" placeholder="Principal"></label>',
           campo(p, ['notas', 'Notas', 'area'])]).join(''),
       aut: [tit('Autorização de venda'), campo(p, ['num_aut', 'N.º de autorização (AV / APV)']), campo(p, ['data_aut', 'Data da autorização', 'date']), campo(p, ['limite_venda', 'Data limite de venda', 'date']), campo(p, ['validade_aut', 'Data limite de utilização', 'date']),

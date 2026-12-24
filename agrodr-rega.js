@@ -118,7 +118,7 @@
     for (const x of repartir(setoresR, temL ? N(d.litros) : null)) {
       const id = 'rdrf-' + String(e.dispositivo).slice(0, 8) + '-' + e.chave + '-' + x.nome;
       if (AG.ST.data.atv.has(id)) continue;
-      const prods = temL ? prodsDep(e.dispositivo, d.deposito, ini.slice(0, 10)).map((p) => ({ p: p.p, q: Math.round(x.litros * N(p.q) * 1000) / 1000 })) : [];
+      const prods = temL ? prodsDep(e.dispositivo, d.deposito, ini.slice(0, 10)).map((p) => ({ p: p.p, q: Math.round(x.litros * N(p.q) * 1000) / 1000, ...(p.tanque ? { tanque: p.tanque } : {}) })) : [];
       const notas = 'Registado pelo ' + nomeD + ': ' + (d.deposito || 'depósito') + (x.nome ? ' · ' + x.nome : '') + (d.programa ? ' · ' + d.programa : '') + ' · ' + hhmm(ini) + '–' + hhmm(fim)
         + ' (' + num(d.minutos) + ' min' + (temL ? ' · cerca de ' + num(x.litros) + ' L, ' + origemL : ' · litros por indicar') + ')' + (d.vazio ? ' · o depósito ficou vazio' : '')
         + (temL && !prods.length ? ' · sem produtos configurados para este depósito (Definições › Rega)' : '');
@@ -267,20 +267,20 @@
     const temLimpeza = def.setores.some((s) => setC.some((x) => x.nome === s && x.limpeza_filtros));
     const dlg = document.getElementById('dlg');
     dlg.innerHTML = '<form method="dialog" id="frprog" novalidate><header><h2>' + (P.atual ? 'Alterar o programa «' + esc(P.atual) + '»' : 'Novo programa de rega') + '</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body grid2">'
-      + '<label>Nome<input name="nome" maxlength="' + (N((cat.limites || {}).nome) || 60) + '" value="' + esc(def.nome) + '" required></label><label class="chk" style="align-self:end"><input type="checkbox" name="ativo"' + chk(def.ativo) + '> Programa ativo</label>'
+      + '<label>Nome<input name="nome" maxlength="' + (N((cat.limites || {}).nome) || 60) + '" value="' + esc(def.nome) + '" required></label><label class="chk" style="align-self:end"><input type="checkbox" class="tog" name="ativo"' + chk(def.ativo) + '> Programa ativo</label>'
       + '<div class="full"><span class="lbl">Dias da semana</span><div class="row" style="gap:10px">' + DIAS.map((x, i) => '<label class="chk"><input type="checkbox" name="dia' + i + '"' + chk(def.dias[i]) + '> ' + x + '</label>').join('') + '</div></div>'
       + '<label>Hora de início<input name="hora" type="time" value="' + esc(def.hora) + '" required></label><label>Duração (minutos)<input name="duracao_min" type="number" min="1" max="' + (N((cat.limites || {}).duracao_min) || 1499) + '" step="1" value="' + esc(def.duracao_min) + '"></label>'
       + '<label class="full">Execução<select name="execucao"><option value="sequencial"' + (def.execucao === 'sequencial' ? ' selected' : '') + '>Sequencial: um setor de cada vez (a duração é de cada setor)</option><option value="simultanea"' + (def.execucao === 'simultanea' ? ' selected' : '') + '>Simultânea: todos os setores ao mesmo tempo (a duração é de todos juntos)</option></select></label>'
       + '<div class="full"><span class="lbl">Setores, pela ordem de rega</span>' + (def.setores.length ? '<ol class="pf-set">' + def.setores.map((s, i) => '<li><span>' + esc(s) + '</span> <button type="button" class="b s" data-act="pf-set" data-op="sobe" data-i="' + i + '"' + (i ? '' : ' disabled') + ' aria-label="Subir">↑</button><button type="button" class="b s" data-act="pf-set" data-op="desce" data-i="' + i + '"' + (i < def.setores.length - 1 ? '' : ' disabled') + ' aria-label="Descer">↓</button><button type="button" class="b s d" data-act="pf-set" data-op="tira" data-i="' + i + '" aria-label="Tirar">✕</button></li>').join('') + '</ol>' : '<p class="mut" style="margin:4px 0">Nenhum setor escolhido.</p>')
       + (livres.length ? '<div class="row" style="gap:6px"><select id="pf-novo-set">' + livres.map((s) => '<option>' + esc(s.nome) + '</option>').join('') + '</select><button type="button" class="b s" data-act="pf-set" data-op="junta">+ Juntar setor</button></div>' : '') + '</div>'
       + '<div class="full"><span class="lbl">Bombas</span><div class="row" style="gap:10px">' + ((cat.bombas || []).map((b) => '<label class="chk"><input type="checkbox" data-pf-bomba value="' + esc(b.nome) + '"' + chk(def.bombas.includes(b.nome)) + '> ' + esc(b.nome) + '</label>').join('') || '<span class="mut">O painel não tem bombas.</span>') + '</div>'
-      + (!def.bombas.length ? '<label class="chk warnbox" style="margin-top:6px"><input type="checkbox" name="sem_bomba"' + chk(def.sem_bomba) + '> Este programa não tem nenhuma bomba: só rega se a água chegar por gravidade. Gravar assim.</label>' : '') + '</div>'
+      + (!def.bombas.length ? '<label class="chk warnbox" style="margin-top:6px"><input type="checkbox" class="tog" name="sem_bomba"' + chk(def.sem_bomba) + '> Este programa não tem nenhuma bomba: só rega se a água chegar por gravidade. Gravar assim.</label>' : '') + '</div>'
       + '<div class="full"><span class="lbl">Fertirrega</span><div class="row" style="gap:10px">' + ((cat.depositos_fert || []).map((x) => '<label class="chk"><input type="checkbox" data-pf-dep value="' + esc(x.nome) + '"' + chk(def.fertirrega.depositos.includes(x.nome)) + '> ' + esc(x.nome) + '</label>').join('') || '<span class="mut">O painel não tem depósitos de fertirrega.</span>') + '</div>'
       + (def.fertirrega.depositos.length >= 2 ? '<label style="margin-top:6px">Com vários depósitos<select name="modo_fert">' + [['simultaneo', 'Simultâneo (todos ao mesmo tempo)'], ['sequencial', 'Sequencial (um depois do outro)'], ['esvaziar', 'Esvaziar (um até ficar vazio, depois o seguinte)']].map(([v, t]) => '<option value="' + v + '"' + (def.fertirrega.modo === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' : '')
       + litrosProgHTML(P, cat, def)
       + (def.fertirrega.depositos.length ? '<p class="mut" style="font-size:13px;margin:6px 0 0">A fertirrega de cada setor começa depois da pré-rega (' + N(cat.prerega_min) + ' min) e acaba antes da pós-rega (' + N(cat.posrega_min) + ' min). Estes tempos mudam-se no painel.</p>' : '') + '</div>'
       + '<label>Número de regas (rega pulsada)<input name="repeticoes" type="number" min="1" max="' + (N((cat.limites || {}).repeticoes) || 10) + '" step="1" value="' + esc(def.repeticoes) + '"></label><label>Pausa entre regas (minutos)<input name="pausa_min" type="number" min="0" step="1" value="' + esc(def.pausa_min) + '"' + (def.repeticoes > 1 ? '' : ' disabled') + '></label>'
-      + '<label class="chk full"><input type="checkbox" name="limpar"' + chk(def.limpar_filtros_no_fim && temLimpeza) + (temLimpeza ? '' : ' disabled') + '> Limpar os filtros no fim' + (temLimpeza ? '' : ' <span class="mut">(nenhum setor escolhido tem limpeza de filtros)</span>') + '</label>'
+      + '<label class="chk full"><input type="checkbox" class="tog" name="limpar"' + chk(def.limpar_filtros_no_fim && temLimpeza) + (temLimpeza ? '' : ' disabled') + '> Limpar os filtros no fim' + (temLimpeza ? '' : ' <span class="mut">(nenhum setor escolhido tem limpeza de filtros)</span>') + '</label>'
       + (P.erros && P.erros.length ? '<div class="full warnbox"><b>Corrija antes de gravar:</b><ul style="margin:4px 0 0 18px;padding:0">' + P.erros.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '')
       + '<p class="full mut" style="font-size:13px;margin:0">O pedido vai assinado por este dispositivo e espera pela próxima ligação do RegaDR (até 7 dias). O painel volta a conferir tudo e pode recusá-lo; o resultado aparece aqui, em «Pedidos ao RegaDR».</p>'
       + '</div><footer><button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">' + (P.atual ? 'Gravar as alterações' : 'Criar o programa') + '</button></footer></form>';
@@ -349,7 +349,7 @@
     d.innerHTML = '<form method="dialog" id="frnovo"><header><h2>Ligar o RegaDR</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body grid2">'
       + '<label class="full">Nome<input name="nome" required maxlength="80" value="RegaDR"></label>'
       + '<input type="hidden" name="tipo" value="regadr">'
-      + '<label class="full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="cmd" checked style="width:auto"> Permitir que ESTE dispositivo gira os programas de rega do RegaDR. No Raspberry ainda terá de confirmar.</label>'
+      + '<label class="full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" class="tog" name="cmd" checked> Permitir que ESTE dispositivo gira os programas de rega do RegaDR. No Raspberry ainda terá de confirmar.</label>'
       + '<p class="full mut" style="font-size:13px">Vai receber um código para instalar no Raspberry. O código só aparece uma vez: guarde-o até terminar a instalação.</p>'
       + '</div><footer><button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Criar a ligação</button></footer></form>';
     d.showModal();
@@ -505,7 +505,7 @@
     if (col !== 'atv' || apagado) return; const a = AG.ST.data.atv.get(id);
     if (!a || !a.regadr || !a.regadr.litros_pendentes || !(N(a.litros_sol) > 0)) return;
     const L_ = N(a.litros_sol), r = { ...a.regadr, litros: L_, origem_litros: 'indicado pelo operador' }; delete r.litros_pendentes;
-    const prods = (a.prods || []).length ? a.prods : prodsDep(r.dispositivo, r.deposito).map((p) => ({ p: p.p, q: Math.round(L_ * N(p.q) * 1000) / 1000 }));
+    const prods = (a.prods || []).length ? a.prods : prodsDep(r.dispositivo, r.deposito, String(a.data || '').slice(0, 10)).map((p) => ({ p: p.p, q: Math.round(L_ * N(p.q) * 1000) / 1000, ...(p.tanque ? { tanque: p.tanque } : {}) }));
     const notas = String(a.notas || '').replace(' · litros por indicar', ' · ' + num(L_) + ' L, indicado pelo operador');
     setTimeout(() => AG.gravar('atv', { ...a, regadr: r, notas, ...(prods.length ? { prods } : {}) }).then(() => AG.render()), 0);
   });

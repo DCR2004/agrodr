@@ -158,11 +158,11 @@
     financeiro: ['Financeiro', { clima: 'v', rega: 'vx', fertilizacao: 'vx', fitossanidade: 'vx', atividades: 'vx', custos: 'vex', maodeobra: 'vx', definicoes: 'v' }],
     consulta: ['Só consulta', { clima: 'vx', rega: 'vx', fertilizacao: 'vx', fitossanidade: 'vx', atividades: 'vx', custos: 'vx', maodeobra: 'vx', definicoes: 'v' }],
   };
-  const linhaPerm = (k, t, ps, lei, sub, menu) => '<tr' + (sub ? ' class="perm-sub" data-menu="' + esc(menu) + '"' : '') + '><td>' + (sub ? '<span class="perm-ind">↳</span> ' + esc(t) + ' <label class="perm-h"><input type="checkbox" data-herda="' + esc(k) + '"' + (ps && ps[k] !== undefined ? '' : ' checked') + '> igual ao menu</label>' : I(k, 18) + ' ' + esc(t)) + '</td>'
+  const linhaPerm = (k, t, ps, lei, sub, menu) => '<tr' + (sub ? ' class="perm-sub" data-menu="' + esc(menu) + '"' : '') + '><td>' + (sub ? '<span class="perm-ind">↳</span> ' + esc(t) + ' <label class="perm-h"><input type="checkbox" class="tog" data-herda="' + esc(k) + '"' + (ps && ps[k] !== undefined ? '' : ' checked') + '> igual ao menu</label>' : I(k, 18) + ' ' + esc(t)) + '</td>'
     + ACOES.map(([a]) => '<td><input type="checkbox" data-pm="' + k + '" data-pa="' + a + '"' + (String(((ps || {})[k] !== undefined ? ps[k] : sub ? (ps || {})[menu] : '') || '').includes(a) ? ' checked' : '') + (a === 'e' && lei ? ' disabled title="O leitor não edita"' : '') + (sub && !(ps && ps[k] !== undefined) ? ' data-bloq="1"' : '') + ' aria-label="' + esc(t) + ': ' + a + '"></td>').join('') + '</tr>';
   AGDR.permEditor = (id, ps, papel) => {
     const tudo = !ps, lei = papel === 'leitor';
-    return '<div class="perm" data-perm="' + esc(id) + '"><label class="chk"><input type="checkbox" data-perm-tudo' + (tudo ? ' checked' : '') + '> Todos os menus (' + (lei ? 'ver e exportar' : 'ver, editar e exportar') + ')</label>'
+    return '<div class="perm" data-perm="' + esc(id) + '"><label class="chk"><input type="checkbox" class="tog" data-perm-tudo' + (tudo ? ' checked' : '') + '> Todos os menus (' + (lei ? 'ver e exportar' : 'ver, editar e exportar') + ')</label>'
       + '<div class="perm-c"' + (tudo ? ' hidden' : '') + '><div class="row perm-perfis"><span class="mut" style="font-size:13px">Perfis rápidos:</span>' + Object.entries(PERFIS).map(([k, [t]]) => '<button type="button" class="chip" data-perfil="' + k + '">' + esc(t) + '</button>').join('') + '</div>'
       + '<div class="scroll"><table class="perm-t"><thead><tr><th>Menu e submenus</th>' + ACOES.map(([, t]) => '<th>' + t + '</th>').join('') + '</tr></thead><tbody>'
       + MENUS.map(([k, t]) => linhaPerm(k, t, ps, lei) + (SUBS(k).length > 1 ? SUBS(k).map((p) => linhaPerm('p' + p, AGDR.NOMES[p] || p, ps, lei, true, k)).join('') : '')).join('')

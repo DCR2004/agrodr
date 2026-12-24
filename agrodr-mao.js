@@ -21,7 +21,7 @@
   junta('trab', [['num', 'N.º de trabalhador'], ['grupo', 'Grupo de trabalhadores', { l: 'grupo_trab', novo: '+ Criar novo grupo…', txt: 'Nome do novo grupo', get o() { return [...new Set(L('trab').map((t) => t.grupo).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt')); } }], ['cor', 'Cor', 'color'], ['rfid', 'RFID ou código de barras']], 'funcao');
   junta('trab', [['visivel', 'Visível', VIS]]);
   junta('maq', [['fabricante', 'Fabricante'], ['modelo', 'Modelo'], ['matricula', 'Matrícula'], ['largura', 'Largura de trabalho (m)', 'number'], ['alugado', 'Alugado', ['Não', 'Sim']], ['amortizacao', 'Considerar amortização', ['Não', 'Sim']], ['cor', 'Cor', 'color'], ['visivel', 'Visível', VIS]], 'notas');
-  SCH.oper = { t: 'Operação', f: [['nome', 'Nome', 'text', 1], ['tipo', 'Tipo de operação', ['Operação geral', 'Colheita', 'Falta', 'Fertilização', 'Fertirrega', 'Controlo biológico', 'Pulverização', 'Rega', 'Poda', 'Manutenção']], ['cor', 'Cor', 'color'], ['custo_hora', 'Custo por hora próprio (€) – vazio: o do trabalhador', 'number'], ['visivel', 'Visível', VIS]] };
+  SCH.oper = { t: 'Operação', f: [['nome', 'Nome', 'text', 1], ['tipo', 'Tipo de operação', ['Operação geral', 'Colheita', 'Falta', 'Fertilização', 'Fertirrega', 'Controlo biológico', 'Pulverização', 'Rega', 'Poda', 'Manutenção', 'Análise', 'Observação', 'Leitura de contador', 'Plano de fertilização']], ['cor', 'Cor', 'color'], ['custo_hora', 'Custo por hora próprio (€) – vazio: o do trabalhador', 'number'], ['visivel', 'Visível', VIS]] };
   SCH.justif = { t: 'Justificação', f: [['nome', 'Motivo (pausa ou falta)', 'text', 1], ['tipo', 'Tipo', ['Pausa', 'Falta']], ['remunerada', 'Remunerada', ['Sim', 'Não']]] };
   SCH.embal = { t: 'Tipo de embalagem', f: [['nome', 'Nome', 'text', 1], ['capacidade', 'Capacidade (kg)', 'number'], ['tara', 'Tara (kg)', 'number'], ['ordem', 'Ordenação', 'number'], ['visivel', 'Visível', VIS]] };
 
@@ -221,7 +221,7 @@
     if (e && !e.dataset.mo && L('embal').length) {
       e.dataset.mo = '1';
       const ops = L('embal').filter(visivel).sort((a, b) => N(a.ordem) - N(b.ordem));
-      if (e.tagName === 'SELECT') { const ja = new Set([...e.options].map((o) => o.value)); ops.forEach((o) => { if (!ja.has(o.nome)) e.insertAdjacentHTML('beforeend', '<option>' + esc(o.nome) + '</option>'); }); }
+      if (e.tagName === 'SELECT') { const ja = new Set([...e.options].map((o) => o.value)); const nv = e.querySelector('option[value="__novo__"]'); ops.forEach((o) => { if (ja.has(o.nome)) return; const x = document.createElement('option'); x.textContent = o.nome; if (nv) e.insertBefore(x, nv); else e.appendChild(x); }); }
       else { e.setAttribute('list', 'dl-embal'); e.insertAdjacentHTML('afterend', '<datalist id="dl-embal">' + ops.map((o) => '<option value="' + esc(o.nome) + '">').join('') + '</datalist>'); }
       e.addEventListener('change', () => { const o = ops.find((x) => x.nome === e.value); const p = fm.querySelector('[name="peso_emb"]'); if (o && p && !p.value && N(o.capacidade)) { p.value = N(o.capacidade); p.dispatchEvent(new Event('input', { bubbles: true })); } });
     }
@@ -332,7 +332,7 @@
     d.innerHTML = '<form method="dialog" id="ffh"><header><h2>Folha de horas em branco</h2><button type="button" class="b x" data-fh="x" aria-label="Fechar">×</button></header><div class="body grid2">'
       + '<label>Mês<input type="month" name="mes" value="' + mes + '" required></label><label>Linhas em branco a mais<input type="number" name="extra" min="0" max="30" value="' + (ts.length ? 3 : 10) + '"></label>'
       + '<div class="full"><span class="lbl2">Trabalhadores</span><div class="chips">' + ts.map((t) => '<label class="chip on"><input type="checkbox" name="t" value="' + esc(t.id) + '" checked hidden>' + esc(t.nome) + '</label>').join('') + (ts.length ? '' : '<span class="mut">Sem trabalhadores registados: a folha sai só com linhas em branco.</span>') + '</div></div>'
-      + '<label class="full"><input type="checkbox" name="fds" checked> Sombrear sábados e domingos</label></div><footer><button type="button" class="b" data-fh="x">Cancelar</button><button type="submit" class="b p">Gerar PDF</button></footer></form>';
+      + '<label class="full"><input type="checkbox" class="tog" name="fds" checked> Sombrear sábados e domingos</label></div><footer><button type="button" class="b" data-fh="x">Cancelar</button><button type="submit" class="b p">Gerar PDF</button></footer></form>';
     d.showModal();
   };
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-fh="x"]')) document.getElementById('dlg-fh').close(); const c = e.target.closest && e.target.closest('#ffh label.chip'); if (c) setTimeout(() => c.classList.toggle('on', c.querySelector('input').checked), 0); });

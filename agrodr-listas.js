@@ -12,6 +12,12 @@
     const prop = (listas()[chave] || []).filter(Boolean);
     return [...new Set((base || []).concat(prop))];
   };
+  // opções de uma lista com «criar novo» no fim: base + valores próprios da unidade + o valor atual (o <select> leva data-lista="chave")
+  AGDR.optsLista = (chave, base, v, novoTxt, vazio) => {
+    const xs = AGDR.listaValores(chave, base || []), s = v == null ? '' : String(v);
+    return (vazio === false ? '' : '<option value=""></option>') + xs.map((x) => '<option' + (String(x) === s ? ' selected' : '') + '>' + esc(x) + '</option>').join('')
+      + (s && !xs.map(String).includes(s) ? '<option selected>' + esc(s) + '</option>' : '') + '<option value="__novo__">' + esc(novoTxt || '+ Criar novo…') + '</option>';
+  };
   const fechar = (box) => { if (box) box.remove(); };
   const caixa = (sel) => {
     const lbl = sel.closest('label') || sel;
@@ -70,9 +76,9 @@
   document.addEventListener('change', (e) => { const c = e.target.closest && e.target.closest('.ent-fz'); if (!c) return; const xs = [...c.querySelectorAll('input:checked')].map((i) => i.value); c.querySelectorAll('label').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked)); const h = c.nextElementSibling; if (h) h.value = xs.join(', '); });
   const antes = AG.antesGravarGen;
   // nomes das entidades para as listas de compras, vendas e custos: primeiro as que têm a função pedida, depois as outras
-  AGDR.entNomes = (func) => { const es = (AG.L('ent') || []).filter((e) => e.nome && !e.arquivado); const tem = (e) => !func || AGDR.temFuncao(e, func); const cmp = (a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'); return [...new Set(es.filter(tem).sort(cmp).concat(es.filter((e) => !tem(e)).sort(cmp)).map((e) => e.nome))]; };
+  AGDR.entNomes = (func, so) => { const es = (AG.L('ent') || []).filter((e) => e.nome && !e.arquivado); const tem = (e) => !func || AGDR.temFuncao(e, func); const cmp = (a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'); return [...new Set(es.filter(tem).sort(cmp).concat(so ? [] : es.filter((e) => !tem(e)).sort(cmp)).map((e) => e.nome))]; };
   // lista de entidades com «criar nova» no fim (o valor guardado é o nome, como nos registos antigos)
-  AGDR.entSelect = (nome, valor, func, extra) => { const xs = AGDR.entNomes(func), v = valor || ''; const ys = v && !xs.includes(v) ? xs.concat([v]) : xs; return '<select name="' + nome + '" data-lista="ent" data-ent-val="nome"' + (func ? ' data-ent-func="' + func + '"' : '') + (extra || '') + '><option value=""></option>' + ys.map((x) => '<option' + (x === v ? ' selected' : '') + '>' + AG.esc(x) + '</option>').join('') + '<option value="__novo__">+ Criar nova entidade…</option></select>'; };
+  AGDR.entSelect = (nome, valor, func, extra, so) => { const xs = AGDR.entNomes(func, so), v = valor || ''; const ys = v && !xs.includes(v) ? xs.concat([v]) : xs; return '<select name="' + nome + '" data-lista="ent" data-ent-val="nome"' + (func ? ' data-ent-func="' + func + '"' : '') + (extra || '') + '><option value=""></option>' + ys.map((x) => '<option' + (x === v ? ' selected' : '') + '>' + AG.esc(x) + '</option>').join('') + '<option value="__novo__">+ Criar nova entidade…</option></select>'; };
   AG.antesGravarGen = (col, o) => { if (antes) antes(col, o); if (col === 'ent') { const xs = AGDR.funcoesDe({ funcoes: o.funcoes }); o.tipo = xs[0] || o.tipo || 'Outro'; } };
   let dlg2 = null, alvo = null;
   function novaEntidade(sel) {

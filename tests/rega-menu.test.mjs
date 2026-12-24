@@ -206,3 +206,16 @@ test('fertirrega: a preparação do tanque feita como operação da Rega/Fertirr
   const { AGDR } = carregarModulo([], null, atvs);
   assert.deepEqual(AGDR.prodsDepositoFert('d1', 'Depósito 1', '2026-07-02').map((x) => [x.p, x.q]), [['pC', 0.05]]);
 });
+
+test('fertirrega do RegaDR com a mistura de um tanque preparado: os produtos ficam ligados ao tanque (o stock só desconta uma vez)', async () => {
+  const ev = [{ id: 8, dispositivo: 'd1234567-x', chave: 'regadr|f2', quando: '2026-12-18T06:05:00+00:00', dados: { deposito: 'Depósito 1', setores: ['Setor 1'], programa: 'Manhã', inicio: '2026-12-18T06:05:00+00:00', fim: '2026-12-18T06:16:00+00:00', minutos: 11, litros: 50 } }];
+  const tq = [{ id: 'tq1', tipo: 'rega', operacao: 'Preparação do tanque de fertirrega', data: '2026-12-10', deposito_fert: 'd1234567-x|Depósito 1', volume_l: 500, prods: [{ p: 'nitrato', q: 25 }] }];
+  const { AG, R, gravados } = carregarModulo([], [{ id: 's1', nome: 'Setor 1', subs: ['a'] }], tq);
+  AG.ST.data.sub = new Map([['a', { area_ha: 1 }]]);
+  const rest = AG.bdCli().rest;
+  AG.bdCli = () => ({ sessao: { user: { id: 'u1' } }, rest: async (q) => (q.startsWith('rega_eventos') && q.includes('fertirrega') && q.includes('id=gt.0') ? ev : rest(q)), rpc: async () => ({}) });
+  await R.carregar(true);
+  const f = gravados.filter((x) => x.tipo === 'fertilizacao');
+  assert.equal(f.length, 1);
+  assert.deepEqual(J(f[0].prods), [{ p: 'nitrato', q: 2.5, tanque: 'tq1' }], '50 L × 25 kg / 500 L, ligado ao tanque');
+});

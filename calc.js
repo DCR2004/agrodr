@@ -38,6 +38,10 @@ C.campanhas = (S, cfg, hoje) => {
   return [...set].sort((a, b) => b - a);
 };
 C.OP_TANQUE = 'Preparação do tanque de fertirrega';
+// análises: o tipo de análise dá o nome da operação (e vice-versa, nos registos antigos)
+C.OP_ANALISE = { Solo: 'Análise de solo', 'Água': 'Análise de água', Foliar: 'Análise foliar', Seiva: 'Análise de seiva', 'Resíduos fitossanitários': 'Análise de resíduos fitossanitários', Fruto: 'Análise de fruto' };
+C.opAnalise = (t) => (t ? C.OP_ANALISE[t] || 'Análise de ' + String(t).toLowerCase() : 'Análise');
+C.tipoAnaliseDe = (op) => { const s = String(op || '').toLowerCase(); if (!s) return ''; const e = Object.entries(C.OP_ANALISE).find(([, v]) => v.toLowerCase() === s); if (e) return e[0]; if (/res[ií]duo/.test(s)) return 'Resíduos fitossanitários'; if (/solo/.test(s)) return 'Solo'; if (/[aá]gua/.test(s)) return 'Água'; if (/foliar|folha/.test(s)) return 'Foliar'; if (/seiva/.test(s)) return 'Seiva'; if (/fruto/.test(s)) return 'Fruto'; return ''; };
 // Preparação do tanque de fertirrega: registo próprio (antigo) ou Rega/Fertirrega com essa operação.
 C.ePrepTanque = (a) => !!a && (a.tipo === 'tanque' || (a.tipo === 'rega' && a.operacao === C.OP_TANQUE));
 C.index = (S) => { const ix = {}; ['sub', 'prod', 'trab', 'maq'].forEach((k) => { ix[k] = {}; (S[k] || []).forEach((o) => { ix[k][o.id] = o; }); });

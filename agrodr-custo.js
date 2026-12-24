@@ -80,7 +80,7 @@
     $('#dlg').innerHTML = '<form method="dialog" id="fcusto">' + cabeca(EDIT ? 'Registo - Custo (editar)' : 'Registo - Custo', EDIT ? '' : 'cat')
       + '<div class="body cc-form">'
       + '<div class="full cc-doc"><label>Fornecedor' + AGDR.entSelect('fornecedor', g.fornecedor || '', 'Fornecedor') + '</label><label>N.º do documento<input name="doc" value="' + esc(g.doc || '') + '"></label>'
-      + '<label class="cc-pago"><input type="checkbox" name="pago"' + (g.pago === 'Sim' ? ' checked' : '') + ' style="width:20px;min-height:20px;margin:0"> Pago</label></div>'
+      + '<label class="cc-pago"><input type="checkbox" class="tog" name="pago"' + (g.pago === 'Sim' ? ' checked' : '') + '> Pago</label></div>'
       + '<datalist id="dl-cc-ent">' + ents.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist><datalist id="dl-iva">' + IVAS.map((x) => '<option value="' + x + '">').join('') + '</datalist>'
       + ITENS.map(bloco).join('')
       + (EDIT ? '' : '<div class="full"><button type="button" class="b s" data-act="cc-add">' + I('mais', 16) + 'Adicionar item</button></div>')
