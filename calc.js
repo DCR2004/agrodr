@@ -99,7 +99,8 @@ C.custoHoraMaqPartes = (m) => {
 };
 C.custoHoraMaq = (m) => { if (!m) return 0; if (m.custo_hora !== undefined && m.custo_hora !== null && m.custo_hora !== '') return C.N(m.custo_hora); return C.custoHoraMaqPartes(m).calculado; };
 C.custoAtv = (a, ix, st, cfg) => {
-  // Registos importados do sistema anterior: o custo vem dos itens de custo importados (evita contar duas vezes).
+  // Registos importados na primeira versão: o custo vem dos itens de custo importados (evita contar duas vezes).
+  // Na segunda versão cada linha traz o seu custo (ch nas horas, pu nos produtos) e este sinal desaparece.
   if (a.wc_custos) return { mo: 0, eq: 0, pr: 0, sv: 0, total: 0, iva: 0, total_iva: 0 };
   const ch = C.N(cfg && cfg.custo_hora);
   const mo0 = (a.trab || []).reduce((t, l) => t + C.N(l.h) * (l.ch !== undefined && l.ch !== '' && l.ch != null ? C.N(l.ch) : ix.trab[l.t] && ix.trab[l.t].custo_hora != null && ix.trab[l.t].custo_hora !== '' ? C.N(ix.trab[l.t].custo_hora) : ch), 0);
@@ -113,7 +114,7 @@ C.custoAtv = (a, ix, st, cfg) => {
   const eq = (a.maq || []).reduce((t, l) => t + C.N(l.h) * (l.ch != null && l.ch !== '' ? C.N(l.ch) : C.custoHoraMaq(ix.maq[l.m])), 0);
   let ivaPr = 0, ivaEq = 0, ivaSv = 0;
   const semCustoPr = C.ePrepTanque(a) && ix.tanqueUsado && ix.tanqueUsado.has(a.id);
-  const pr = semCustoPr ? 0 : (a.prods || []).reduce((t, l) => { const v = C.N(l.q) * (st[l.p] ? (cfg && cfg.preco_prod === 'medio' ? st[l.p].pm : C.precoEm(st[l.p], a.data)) : 0); ivaPr += v * C.taxaProd(ix.prod[l.p], cfg) / 100; return t + v; }, 0);
+  const pr = semCustoPr ? 0 : (a.prods || []).reduce((t, l) => { const v = l.pu !== undefined && l.pu !== null && l.pu !== '' ? C.N(l.q) * C.N(l.pu) : C.N(l.q) * (st[l.p] ? (cfg && cfg.preco_prod === 'medio' ? st[l.p].pm : C.precoEm(st[l.p], a.data)) : 0); ivaPr += v * C.taxaProd(ix.prod[l.p], cfg) / 100; return t + v; }, 0);
   (a.maq || []).forEach((l) => { const m = ix.maq[l.m]; const v = C.N(l.h) * (l.ch != null && l.ch !== '' ? C.N(l.ch) : C.custoHoraMaq(m)); ivaEq += v * (m && m.iva !== undefined && m.iva !== '' && m.iva !== null ? C.N(m.iva) : C.taxaIva('iva_maq', cfg)) / 100; });
   const sv = C.N(a.servico);
   const sl = Array.isArray(a.serv) ? a.serv : [];

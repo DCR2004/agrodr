@@ -147,6 +147,8 @@
     // Listas guardadas em bruto (inventário, catálogo próprio, entidades, contactos)
     const bruto = (m, rs, nome) => (rs || []).forEach((r) => out.wcx.push({ id: 'wcx-' + m + '-' + r.id, model: m, wid: r.id, nome: nome(r), lista: r.c, campos: r.f ? W.campos(r, {}) : {}, fonte: F }));
     bruto('stock', L.stock, (r) => cel(r, 0)); bruto('catalogo', [...(L.catalogo_fertilizer || []), ...(L.catalogo_other || [])], (r) => cel(r, 1)); bruto('entidade', L.entities, (r) => cel(r, 1)); bruto('contacto', L.contactos, (r) => cel(r, 0)); bruto('alerta', L.alertas, (r) => cel(r, 1));
+    const V2 = X.versao === 'agrodr-wisecrop-2' && W.v2;
+    if (V2) W.v2(X, out, E, { usado, P, linhas, linhasT, cel, prods, N, d10, hh, txt });
     out.prod = Object.values(prods);
     const stockWc = (L.stock || []).map((r) => ({ nome: cel(r, 0).toLowerCase(), q: N(String(cel(r, 2)).replace(/\s/g, '')), pm: N(String(cel(r, 3)).replace(/\s/g, '')) }));
     out.prod.forEach((p) => {
@@ -160,6 +162,7 @@
     // Registos da importação antiga (relatório de custos) que esta substitui
     const apagar = {};
     ['custo', 'atv', 'venda', 'inv'].forEach((c) => { apagar[c] = (E[c] || []).filter((o) => /^wc-(c|colh|v|inv)-/.test(o.id)).map((o) => o.id); });
+    if (V2 && W.v2fim) W.v2fim(X, out, E, apagar);
     const resumo = Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.length]));
     return { lotes: out, apagar, resumo };
   };

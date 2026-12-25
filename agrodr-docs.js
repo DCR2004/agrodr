@@ -17,7 +17,7 @@
   const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 10000) / 10000;
   const dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('-');
 
-  const MOV = { Entrada: ['Compra', 'Nota de crédito', 'Transferência', 'Acerto de stock', 'Colheita', 'Outro'], 'Saída': ['Venda', 'Venda (Indústria)', 'Revenda', 'Remessa ao comprador', 'Nota de crédito', 'Desperdício', 'Transferência', 'Acerto de stock', 'Roubo', 'Outro'] };
+  const MOV = { Entrada: ['Compra', 'Nota de crédito', 'Transferência', 'Acerto de stock', 'Colheita', 'Outro'], 'Saída': ['Venda', 'Venda (Indústria)', 'Revenda', 'Remessa ao comprador', 'Nota de crédito', 'Desperdício', 'Transferência', 'Acerto de stock', 'Roubo', 'Abastecimento de combustível', 'Outro'] };
   const TIPO_DOC = ['Fatura', 'Fatura-recibo', 'Fatura simplificada', 'Nota de crédito', 'Nota de débito', 'Guia de transporte', 'Guia de remessa', 'Recibo', 'Outro'];
   const UNS = (AGDR.CAT && AGDR.CAT.UNS) || ['L', 'kg', 'g', 'mL', 'un', 'ton', 'm³', 'm', 'cx', 'emb', 'palote'];
   const UNS_S = ['un', 'h', 'dia', 'ha', 'km', 'm³', 'kWh', 'L', 'kg', 'mês', 'ano', 'serviço'];
