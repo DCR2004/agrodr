@@ -66,7 +66,7 @@
     const linhaDe = {}; // id da linha → { a, kind, l }
     const atvDe = Object.fromEntries(out.atv.map((a) => [a.id, a]));
     const porHora = {}; // trabalhador|data|hora → { a, l }
-    const regs = [];
+    const regs = [], movF = new Map(((X.forms || {}).inv_movimentos || []).map((m) => [String(m.id), m]));
     Object.entries(X.atividades || {}).forEach(([T, rs]) => (rs || []).forEach((r) => { const a = atvDe['wc-atv-' + T + '-' + r.id]; if (a) regs.push({ T, r, a }); }));
     regs.forEach(({ r, a }) => {
       const li = r.linhas || {}, lt = r.linhas_t || {}, f = r.f || {};
@@ -99,10 +99,17 @@
         if (l.id) linhaDe[l.id] = { a, kind: 'maq', ls };
       });
       // produtos: o valor da linha é o do sistema anterior (preço por unidade guardado na linha)
-      linhas(li, 'product_log').forEach((l, k) => {
-        const x = (a.prods || [])[k]; if (!x) return;
-        if (N(l.quantity) && (N(l.value) || l.value === '0.0' || l.value === '0')) x.pu = r4(Math.abs(N(l.value) / N(l.quantity)));
+      const tipoP = a.tipo === 'fertilizacao' ? 'Fertilizante' : a.tipo === 'pulverizacao' ? 'Fitossanitário' : '';
+      a.prods = [];
+      linhas(li, 'product_log').forEach((l) => {
+        const t = linT(lt, 'product_log', l.i), mv = movF.get(String(l.productlog_ptr || '')) || { f: {}, t: {} };
+        const nome = l.product_name || t.product_name || mv.t.product_name || mv.f.product_name || '', un = t.unit || l.unit || mv.t.unit || mv.f.unit || '';
+        const pid = H.usado(nome, un, tipoP); if (!pid) return;
+        const x = { p: pid, q: Math.abs(N(l.quantity)), dose: N(l.dosage) || '', conc: N(l.concentration) || N(l.user_concentration) || '' };
+        if (l.motive) x.mot = String(t.motive || l.motive);
         if (l.lot) x.lote = l.lot;
+        if (N(l.quantity) && l.value !== '' && l.value != null) x.pu = r4(Math.abs(N(l.value) / N(l.quantity)));
+        a.prods.push(x);
         if (l.productlog_ptr) linhaDe[l.productlog_ptr] = { a, kind: 'prod', ls: [x] };
       });
       linhas(li, 'service_log').forEach((l) => { if (l.id) linhaDe[l.id] = { a, kind: 'serv', ls: [] }; });
@@ -113,15 +120,15 @@
     const trator = {};
     (L.tarefas || []).filter((r) => r.a && r.a.source === 'tractors').forEach((r) => {
       const quando = cel(r, 1), d = (/(\d{4}-\d{2}-\d{2})/.exec(quando) || [])[1] || '', hs = quando.slice(10).match(/\d{2}:\d{2}/g) || [];
-      const h = r2(hm(cel(r, 2))), nomeT = low(cel(r, 4)), eqTxt = low(cel(r, 7));
-      let subsTxt = low(cel(r, 6)).replace(/\s*divisão por .*$/, ''); const subs = [];
+      const h = r2(hm(cel(r, 2))), nomeT = low(cel(r, 3)), eqTxt = low(cel(r, 6));
+      let subsTxt = low(cel(r, 5)).replace(/\s*divisão por .*$/, ''); const subs = [];
       subPorNome.forEach(([n, id]) => { if (n && subsTxt.includes(n)) { subs.push(id); subsTxt = subsTxt.split(n).join(' '); } });
       const ms = Object.entries(nomeMaq).filter(([n]) => n && eqTxt.includes(n)).map(([, id]) => id);
-      const a = { id: 'wc-atv-trator-' + r.id, tipo: 'operacao', data: d, hora_ini: hs[0] || '', hora_fim: hs[1] || '', operacao: cel(r, 5) || 'Operação geral', subs, trab: nomeTrab[nomeT] ? [{ t: nomeTrab[nomeT], h, _v: null, _n: nomeT }] : [], maq: ms.map((m) => ({ m, h, _v: null, _n: low((out.maq.find((o) => o.id === m) || {}).nome) })), prods: [], area_trab: N(cel(r, 8)) || '', notas: 'Registado no trator.' + (nomeTrab[nomeT] ? '' : ' Trabalhador: ' + cel(r, 4)) + (ms.length || !eqTxt ? '' : ' Equipamento: ' + cel(r, 7)), origem: 'trator', fonte: F };
+      const a = { id: 'wc-atv-trator-' + r.id, tipo: 'operacao', data: d, hora_ini: hs[0] || '', hora_fim: hs[1] || '', operacao: cel(r, 4) || 'Operação geral', subs, trab: nomeTrab[nomeT] ? [{ t: nomeTrab[nomeT], h, _v: null, _n: nomeT }] : [], maq: ms.map((m) => ({ m, h, _v: null, _n: low((out.maq.find((o) => o.id === m) || {}).nome) })), prods: [], area_trab: N(cel(r, 7)) || '', notas: 'Registado no trator.' + (nomeTrab[nomeT] ? '' : ' Trabalhador: ' + cel(r, 3)) + (ms.length || !eqTxt || eqTxt === '-' ? '' : ' Equipamento: ' + cel(r, 6)), origem: 'trator', fonte: F };
       out.atv.push(a); trator[r.id] = a;
     });
     // cada item de custo vai para a linha de onde vem; os que não vêm de nenhuma ficam como custos
-    const absorvidos = new Set(), soltos = [];
+    const absorvidos = new Set(), soltos = [], movsIds = new Set((L.inv_movimentos || []).map((r) => r.id));
     const poe = (ls, nome, v) => { const x = ls.find((l) => l._n && (l._n === nome || nome.includes(l._n) || l._n.includes(nome))) || (ls.length === 1 ? ls[0] : null); if (!x) return false; x._v = (x._v || 0) + v; return true; };
     (L.custos || []).forEach((r) => {
       const o = (r.a && r.a.obj_id) || '', tipo = cel(r, 2), { v, aq } = W.valorCusto(cel(r, 5)), nome = low(cel(r, 7));
@@ -134,8 +141,9 @@
       else if (tarefas.has(o)) {
         const t = tarefas.get(o);
         if (trator[o]) ok = poe(cat === 'trab' ? trator[o].trab : trator[o].maq, nome, v);
-        else { const q = cel(t, 1), k = low(cel(t, 4)) + '|' + ((/(\d{4}-\d{2}-\d{2})/.exec(q) || [])[1] || '') + '|' + ((q.slice(10).match(/\d{2}:\d{2}/) || [])[0] || ''); const ph = porHora[k]; if (ph) ok = cat === 'trab' ? poe([ph.l], nome, v) : poe(ph.a.maq, nome, v); }
+        else { const q = cel(t, 1), k = low(cel(t, 3)) + '|' + ((/(\d{4}-\d{2}-\d{2})/.exec(q) || [])[1] || '') + '|' + ((q.slice(10).match(/\d{2}:\d{2}/) || [])[0] || ''); const ph = porHora[k]; if (ph) ok = cat === 'trab' ? poe([ph.l], nome, v) : poe(ph.a.maq, nome, v); }
       }
+      if (!ok && cat === 'prod' && !v && movsIds.has(o)) ok = true; // produto sem valor num movimento de stock: o movimento já vem como compra ou documento
       if (ok) absorvidos.add('wc-custo-' + r.id); else soltos.push(r.id);
     });
     // valor final de cada linha: custo por hora = valor ÷ horas (o AgroDR guarda o custo por hora da linha)

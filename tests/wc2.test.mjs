@@ -40,7 +40,7 @@ const X = {
       { id: '307', a: { obj_id: '999' }, c: ['', '€', 'Detalhes Outros custos Outros', '2026-06-02 08:00', '', '33.00 €', '', 'Seguro', '-'] },
       { id: '308', a: { obj_id: '901' }, c: ['', '€', 'Detalhes Combustível Produtos', '2026-06-03 08:00', '', '12.00 €', '', 'Gasóleo agrícola', '-'] },
     ],
-    tarefas: [{ id: '800', a: { source: 'tractors' }, c: ['', 'Detalhes 2026-06-0108:00 - 09:00', '01h00', '01h00', 'João', 'Ripar', 'Pereiras A (01h00) Divisão por Área', 'Trator Azul', '1.00 ha'] }],
+    tarefas: [{ id: '800', a: { source: 'tractors' }, c: ['', 'Detalhes 2026-06-0108:00 - 09:00', '01h00 | 01h00', 'João', 'Ripar', 'Pereiras A (01h00) Divisão por Área', 'Trator Azul', '1.00 ha'] }],
     inv_movimentos: [{ id: '901', a: { type: 'product_output_log' }, c: [] }, { id: '902', a: { type: 'product_input_log' }, c: [] }],
     stock: [{ id: 's1', c: ['CAPTANA X', '', '3', '10'] }, { id: 's2', c: ['Gasóleo agrícola', '', '90', '1.2'] }],
   },
