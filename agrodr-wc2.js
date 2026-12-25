@@ -131,7 +131,7 @@
     });
     // cada item de custo vai para a linha de onde vem; os que não vêm de nenhuma ficam como custos
     const absorvidos = new Set(), soltos = [], movsIds = new Set((L.inv_movimentos || []).map((r) => r.id));
-    const poe = (ls, nome, v) => { const x = ls.find((l) => l._n && (l._n === nome || nome.includes(l._n) || l._n.includes(nome))) || (ls.length === 1 ? ls[0] : null); if (!x) return false; x._v = (x._v || 0) + v; return true; };
+    const poe = (ls, nome, v) => { const parece = (l) => l._n && (nome.includes(l._n) || l._n.includes(nome)); const x = ls.find((l) => l._v == null && l._n === nome) || ls.find((l) => l._n && l._n === nome) || ls.find((l) => l._v == null && parece(l)) || ls.find(parece) || (ls.length === 1 ? ls[0] : null); if (!x) return false; x._v = (x._v || 0) + v; return true; };
     (L.custos || []).forEach((r) => {
       const o = (r.a && r.a.obj_id) || '', tipo = cel(r, 2), { v, aq } = W.valorCusto(cel(r, 5)), nome = low(cel(r, 7));
       const cat = /Mão de Obra$/.test(tipo) ? 'trab' : /Equipamentos$/.test(tipo) ? 'maq' : /Produtos$/.test(tipo) ? 'prod' : /Serviços$/.test(tipo) ? 'serv' : 'outro';
