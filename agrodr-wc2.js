@@ -9,7 +9,7 @@
 //  - junta-se ao que já existe no AgroDR sem apagar o que foi preenchido ou editado cá.
 (function (raiz) {
   const W = raiz.WCI || (typeof require !== 'undefined' ? require('./agrodr-wc.js') : null);
-  const C = raiz.C || (typeof require !== 'undefined' ? require('./calc.js') : null);
+  const CC = (typeof C !== 'undefined' && C) || raiz.C || (typeof require !== 'undefined' ? require('./calc.js') : null);
   if (!W) return;
   const N = (v) => { const x = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(x) ? x : 0; };
   const r2 = (x) => Math.round(x * 100) / 100, r4 = (x) => Math.round(x * 10000) / 10000;
@@ -66,6 +66,7 @@
     const linhaDe = {}; // id da linha → { a, kind, l }
     const atvDe = Object.fromEntries(out.atv.map((a) => [a.id, a]));
     const porHora = {}; // trabalhador|data|hora → { a, l }
+    const movR = new Map((L.inv_movimentos || []).map((r) => [String(r.id), r]));
     const regs = [], movF = new Map(((X.forms || {}).inv_movimentos || []).map((m) => [String(m.id), m]));
     Object.entries(X.atividades || {}).forEach(([T, rs]) => (rs || []).forEach((r) => { const a = atvDe['wc-atv-' + T + '-' + r.id]; if (a) regs.push({ T, r, a }); }));
     regs.forEach(({ r, a }) => {
@@ -103,7 +104,8 @@
       a.prods = [];
       linhas(li, 'product_log').forEach((l) => {
         const t = linT(lt, 'product_log', l.i), mv = movF.get(String(l.productlog_ptr || '')) || { f: {}, t: {} };
-        const nome = l.product_name || t.product_name || mv.t.product_name || mv.f.product_name || '', un = t.unit || l.unit || mv.t.unit || mv.f.unit || '';
+        const mr = movR.get(String(l.productlog_ptr || '')), nomeMov = mr ? cel(mr, 3).replace(/\s+(Fruta|Fitossanitário|Fertilizante|Combustível|Embalagem|Outros?|Sementes?|Plantas?)$/i, '') : '';
+        const nome = l.product_name || t.product_name || mv.t.product_name || mv.f.product_name || nomeMov || '', un = t.unit || l.unit || mv.t.unit || mv.f.unit || '';
         const pid = H.usado(nome, un, tipoP); if (!pid) return;
         const x = { p: pid, q: Math.abs(N(l.quantity)), dose: N(l.dosage) || '', conc: N(l.concentration) || N(l.user_concentration) || '' };
         if (l.motive) x.mot = String(t.motive || l.motive);
@@ -188,9 +190,9 @@
   W.v2fim = (X, out, E, apagar) => {
     const L = X.listas || {};
     const stockWc = (L.stock || []).map((r) => ({ nome: low(cel(r, 0)), q: N(cel(r, 2)), pm: N(cel(r, 3)) }));
-    if (C && C.stock) {
+    if (CC && CC.stock) {
       out.prod.forEach((p) => { p.stock_inicial = 0; });
-      const st = C.stock({ prod: out.prod, compra: out.compra, atv: out.atv, doc: out.doc });
+      const st = CC.stock({ prod: out.prod, compra: out.compra, atv: out.atv, doc: out.doc });
       out.prod.forEach((p) => { const w = stockWc.find((x) => x.nome === low(p.nome) || x.nome.startsWith(low(p.nome) + ' ')); const r = st[p.id]; p.stock_inicial = Math.round(((w ? w.q : 0) - (r ? r.stock : 0)) * 1000) / 1000; if (w && w.pm) p.preco_ref = w.pm; });
     }
     const novos = new Set(out.custo.map((c) => c.id));
@@ -251,16 +253,16 @@
     const D = idx('doc'); conta('Documentos de compra e venda', (X.docs || []).length, (X.docs || []).filter((d) => D.has('wc-doc-' + d.id)).length);
     (X.docs || []).forEach((d) => { const o = D.get('wc-doc-' + d.id); if (!o) return; const nl = linhas(d.f, 'form').length; if (nl !== (o.linhas || []).length) R.dif.push('Documento ' + (o.codigo || d.id) + ': ' + (o.linhas || []).length + ' linhas de ' + nl); if (Math.abs(N(d.f.value) - N(o.valor)) > 0.01) R.dif.push('Documento ' + (o.codigo || d.id) + ': valor ' + o.valor + ' ≠ ' + N(d.f.value)); });
     // custos: o total do sistema anterior tem de ser igual ao do AgroDR (registos + custos soltos)
-    if (C && C.custoAtv && C.index) {
-      const ix = C.index(S), st = C.stock(S); let tA = 0;
-      (S.atv || []).forEach((a) => { if (/^wc-atv-/.test(a.id)) tA += C.custoAtv(a, ix, st, { ...(cfgG || {}), preco_prod: '' }).total; });
+    if (CC && CC.custoAtv && CC.index) {
+      const ix = CC.index(S), st = CC.stock(S); let tA = 0;
+      (S.atv || []).forEach((a) => { if (/^wc-atv-/.test(a.id)) tA += CC.custoAtv(a, ix, st, { ...(cfgG || {}), preco_prod: '' }).total; });
       (S.custo || []).forEach((c) => { if (/^wc-custo-/.test(c.id)) tA += N(c.valor); });
       let tW = 0; (X.listas.custos || []).forEach((r) => { const { v, aq } = W.valorCusto(cel(r, 5)); if (!aq && !/^Nova (Alfaia|Infraestrutura|Máquina)/.test(cel(r, 2))) tW += v; });
       (Math.abs(tA - tW) < 1 ? R.ok : R.dif).push('Custos totais: ' + r2(tA) + ' € no AgroDR, ' + r2(tW) + ' € no sistema anterior (sem IVA)');
     }
     // stock final de cada produto
-    if (C && C.stock) {
-      const st = C.stock(S); let bons = 0;
+    if (CC && CC.stock) {
+      const st = CC.stock(S); let bons = 0;
       (X.listas.stock || []).forEach((r) => { const nome = low(cel(r, 0)), q = N(cel(r, 2)); const p = (S.prod || []).find((x) => low(x.nome) === nome || nome.startsWith(low(x.nome) + ' ')); if (!p) { R.falta.push('Produto em stock: ' + cel(r, 0)); return; } const s = st[p.id] ? st[p.id].stock : 0; if (Math.abs(s - q) > 0.01) R.dif.push('Stock de ' + p.nome + ': ' + r4(s) + ' ≠ ' + q); else bons++; });
       R.ok.push('Stock igual em ' + bons + ' de ' + (X.listas.stock || []).length + ' produtos');
     }
