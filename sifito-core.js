@@ -87,15 +87,18 @@
   // Culturas da exploração -> nome da cultura no SIFITO (pode ser alterado na subparcela).
   SF.MAPA = [[/^p[eê]ra.*nashi|nashi/i, 'Pereira-nashi'], [/^p[eê]ra|pereira/i, 'Pereira'], [/^ma[cç][aã]|macieira/i, 'Macieira'], [/^ameix|ameixeira/i, 'Ameixeira'], [/^uva|vinha|videira/i, 'Videira'], [/^p[eê]ssego|pessegueiro|nectarin/i, 'Pessegueiro'], [/^cereja|cerejeira/i, 'Cerejeira'], [/^kiwi|actin/i, 'Actinídea'], [/^laranj|citr|tangerin|limo/i, 'Citrinos'], [/^oliv|azeit/i, 'Oliveira'], [/^amendo/i, 'Amendoeira'], [/^castanh/i, 'Castanheiro'], [/^noz|nogueira/i, 'Nogueira'], [/^abacat/i, 'Abacateiro'], [/^mirtil/i, 'Mirtilo'], [/^morang/i, 'Morangueiro'], [/^framb/i, 'Framboesa'], [/^tomat/i, 'Tomateiro'], [/^batat/i, 'Batateira'], [/^milho/i, 'Milho'], [/^viveir/i, 'Viveiros']];
   SF.culturaSifito = (sub, nomes) => {
-    if (sub && sub.cultura_sifito) return sub.cultura_sifito;
-    const c = String((sub && (sub.cultura || sub.nome)) || '');
+    const dito = String((sub && sub.cultura_sifito) || '');
+    // o nome guardado só vale se existir no catálogo («Vinha», por exemplo, chama-se «Videira» no SIFITO)
+    if (dito && (!nomes || !nomes.length || nomes.includes(dito))) return dito;
+    const c = dito || String((sub && (sub.cultura || sub.nome)) || '');
+    if (nomes && nomes.length) { const n = nomes.find((x) => SF.norm(x) === SF.norm(c)); if (n) return n; }
     for (const [re, nome] of SF.MAPA) if (re.test(c)) { if (!nomes || !nomes.length || nomes.includes(nome)) return nome; const n = nomes.find((x) => SF.norm(x).startsWith(SF.norm(nome))); if (n) return n; }
-    if (nomes) { const n = nomes.find((x) => SF.norm(x) === SF.norm(c)); if (n) return n; }
-    return '';
+    return dito;
   };
 
   // Grupos de culturas usados nos registos do SIFITO: um uso em «Pomóideas» serve a pereira e a macieira.
-  SF.GRUPOS = { Pereira: ['Pomóideas', 'Pereira; Pereira-nashi'], 'Pereira-nashi': ['Pomóideas', 'Pereira; Pereira-nashi'], Macieira: ['Pomóideas'], Marmeleiro: ['Pomóideas'], Nespereira: ['Pomóideas'], Ameixeira: ['Prunóideas'], Pessegueiro: ['Prunóideas'], Cerejeira: ['Prunóideas'], Damasqueiro: ['Prunóideas'], Ginjeira: ['Prunóideas'], Nectarina: ['Prunóideas'], Viveiros: ['Viveiros de fruteiras', 'Viveiros de fruteiras e videira'] };
+  SF.GRUPOS = { Pereira: ['Pomóideas', 'Pereira; Pereira-nashi'], 'Pereira-nashi': ['Pomóideas', 'Pereira; Pereira-nashi'], Macieira: ['Pomóideas'], Marmeleiro: ['Pomóideas'], Nespereira: ['Pomóideas'], Ameixeira: ['Prunóideas'], Pessegueiro: ['Prunóideas'], Cerejeira: ['Prunóideas'], Damasqueiro: ['Prunóideas'], Ginjeira: ['Prunóideas'], Nectarina: ['Prunóideas'], Viveiros: ['Viveiros de fruteiras', 'Viveiros de fruteiras e videira'], Vinha: ['Videira', 'Viveiros de fruteiras e videira'], Videira: ['Vinha'] };
+  ['Laranjeira', 'Limoeiro', 'Lima', 'Toranjeira', 'Pomelo', 'Tangerineira'].forEach((c) => { SF.GRUPOS[c] = ['Citrinos (laranjeira, limoeiro, lima, toranjeira, pomelo e tangerineira)']; });
   SF.compat = (cultura) => { if (!cultura) return []; const g = SF.GRUPOS[cultura] || []; return [cultura, ...g]; };
   // Converte quantidades entre L/mL e kg/g (null se as unidades não forem comparáveis).
   SF.conv = (v, de, para) => {
@@ -126,6 +129,23 @@
     if (alvo && alvos.length && !alvos.some((x) => SF.norm(x).includes(SF.norm(alvo)) || SF.norm(alvo).includes(SF.norm(x)))) av.push('O alvo «' + alvo + '» não consta dos usos autorizados nesta cultura.');
     const is = Math.max(0, ...vivos.map((u) => N(u.is_dias)));
     return { av, usos: vivos, alvos, is: is || '' };
+  };
+  // Limites oficiais de um produto nas culturas da unidade, para a ficha (lim, ver C.limDe em calc.js).
+  // chaves: [{ k: cultura da subparcela, s: nome no SIFITO }]. Um limite de dose ou de n.º de aplicações só se guarda quando
+  // todos os usos da cultura o indicam (senão haveria um uso sem esse limite); do IS guarda-se o maior.
+  SF.fichaLimites = (usos, chaves, un, hoje, em) => {
+    const resumo = (us) => {
+      const v0 = us.filter((u) => !u.lim_util || !hoje || u.lim_util >= hoje), vs = v0.length ? v0 : us;
+      const is = vs.map((u) => u.is_dias).filter((x) => x !== '' && x != null), n = vs.map((u) => N(u.max_n));
+      const ha = vs.map((u) => { const d = SF.dose(u.dose); return d && d.base === 'ha' ? SF.conv(d.max, d.un, un) : null; });
+      return { is: is.length ? Math.max(...is.map(N)) : '', n: n.length && n.every(Boolean) ? Math.max(...n) : '', ha: ha.length && ha.every((x) => x != null) ? Math.round(Math.max(...ha) * 1000) / 1000 : '' };
+    };
+    const c = {}; let rel = [];
+    (chaves || []).forEach(({ k, s }) => {
+      const nc = new Set(SF.compat(s).map(SF.norm)), us = (usos || []).filter((u) => nc.has(SF.norm(u.cultura)));
+      if (us.length) { c[k] = { s, ...resumo(us) }; rel = rel.concat(us); } else c[k] = { s, nao: 1, is: '', n: '', ha: '' };
+    });
+    return { em: em || '', c, f: resumo(rel.length ? rel : usos || []) };
   };
   const N = (v) => { const n = Number(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
   const fmt = (v) => String(Math.round(v * 1000) / 1000).replace('.', ',');

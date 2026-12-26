@@ -83,3 +83,24 @@ test('junta ao que já existe sem perder o que foi preenchido cá', () => {
   assert.equal(L.parc[0].geo, '[1,2]');
   assert.equal(L.prod.find((p) => p.id === 'wc-prod-captana-x').num_aut, 'APV 1');
 });
+
+test('uma recomendação do sistema anterior não entra no caderno como trabalho feito', () => {
+  const X2 = JSON.parse(JSON.stringify(X)); const feito = X2.atividades.pulverization[0];
+  feito.f.recommended_activity = '99'; feito.f.recommendation_number = 'GR1'; feito.lista = ['', '2026-05-10'];
+  const rl = JSON.parse(JSON.stringify(feito.linhas)); Object.keys(rl).forEach((k) => { if (/-(id|productlog_ptr)$/.test(k)) rl[k] = '9' + rl[k]; });
+  X2.atividades.pulverization.push({ id: '99', lista: ['', '2026-05-09 Em progresso: 100 %'], f: { ...feito.f, recommended_activity: '', start_date: '2026-05-09 09:00:00' }, t: feito.t, linhas: rl, linhas_t: feito.linhas_t });
+  const r = W.converter(X2, {}), L = r.lotes;
+  assert.deepEqual(L.atv.filter((a) => /pulverization/.test(a.id)).map((a) => a.id), ['wc-atv-pulverization-100']);
+  const rec = L.rec.find((x) => x.wc_atv === 'wc-atv-pulverization-99');
+  assert.ok(rec && rec.dados.prods.length === 1 && rec.dados.trab.length === 2 && rec.atv === 'wc-atv-pulverization-100' && rec.estado === 'Aplicada');
+  assert.equal(rec.dados.trab[0].ch, undefined);
+  assert.equal(L.atv.find((a) => a.id === 'wc-atv-pulverization-100').rec_id, rec.id);
+  // o stock e os custos ficam iguais aos do sistema anterior, com ou sem a recomendação
+  const s = (l) => C.stock({ prod: l.prod, compra: l.compra, atv: l.atv, doc: l.doc, venda: l.venda }), base = W.converter(X, {}).lotes;
+  const p = L.prod.find((x) => /CAPTANA/.test(x.nome)); assert.equal(s(L)[p.id].stock, s(base)[p.id].stock); assert.equal(p.stock_inicial, base.prod.find((x) => x.id === p.id).stock_inicial);
+  // e numa unidade onde já entrou como trabalho feito, passa para Recomendações sem mudar o stock de hoje
+  const mau = { ...rec.dados, id: 'wc-atv-pulverization-99', rec_num: rec.num }, prodMau = L.prod.map((x) => (x.id === p.id ? { ...x, stock_inicial: x.stock_inicial + 2 } : x));
+  const S = { ...L, atv: L.atv.concat(mau), prod: prodMau, rec: [{ id: rec.id, num: rec.num, estado: 'Aplicada' }] };
+  const m = W.passarRecs(X2, S); assert.deepEqual(m.apagar, ['wc-atv-pulverization-99']); assert.equal(m.rec[0].dados.prods.length, 1);
+  assert.equal(m.prod.length, 1); assert.equal(m.prod[0].stock_inicial, p.stock_inicial);
+});

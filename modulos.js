@@ -49,15 +49,15 @@
     const cs = cultExp().flatMap(SF.compat).map(SF.norm);
     const rel = U.usos.filter((u) => cs.includes(SF.norm(u.cultura))); const base = rel.length ? rel : U.usos;
     const un = unProd(base);
-    const doses = base.map((u) => SF.dose(u.dose)).filter((d) => d && d.base === 'ha').map((d) => SF.conv(d.max, d.un, un)).filter((v) => v != null);
-    const ex = L('prod').find((x) => x.sifito_k === k) || {};
-    const o = { ...ex, nome: ex.nome || p.n, tipo: 'Fitossanitário', unidade: ex.unidade || un, substancia: p.sa, num_aut: p.t + ' ' + p.num, titular: p.tit, formulacao: [p.f, p.teor].filter(Boolean).join(' · '), func: p.func || '', validade_aut: p.lu, is_dias: Math.max(0, ...base.map((u) => N(u.is_dias))) || '', dose_max_ha: doses.length ? Math.round(Math.max(...doses) * 1000) / 1000 : '', max_apl: Math.max(0, ...base.map((u) => N(u.max_n))) || '', sifito_k: k, sifito_em: SIF.meta ? SIF.meta.atualizado.slice(0, 10) : '' };
+    const ex = L('prod').find((x) => x.sifito_k === k) || {}, uni = ex.unidade || un, em = SIF.meta ? SIF.meta.atualizado.slice(0, 10) : '';
+    const lim = SF.fichaLimites(U.usos, window.LIM ? LIM.chaves(L('sub'), nomesCult()) : [], uni, hoje(), em);
+    const o = { ...ex, nome: ex.nome || p.n, tipo: 'Fitossanitário', unidade: uni, substancia: p.sa, num_aut: p.t + ' ' + p.num, titular: p.tit, formulacao: [p.f, p.teor].filter(Boolean).join(' · '), func: p.func || '', validade_aut: p.lu, is_dias: lim.f.is, dose_max_ha: lim.f.ha, max_apl: lim.f.n, lim, sifito_k: k, sifito_em: em };
     const id = await gravar('prod', o);
     if (!silencioso) toast((ex.id ? 'Ficha de ' : '') + p.n + (ex.id ? ' atualizada com o SIFITO.' : ' adicionado aos seus produtos, com IS, dose máxima e n.º de aplicações das suas culturas.'));
     return id;
   }
   // Usados pelo formulário de pulverização (agrodr-prod.js).
-  Object.assign(AG, { sifAdicionar, sifUsos, sifCarregar, sifUnidade: unProd, cultSub: (s) => cultSub(s) });
+  Object.assign(AG, { sifAdicionar, sifUsos, sifCarregar, sifMeta: async () => SIF.meta || (await fetch(sifBase() + 'meta.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('erro ' + r.status); return r.json(); })), sifUnidade: unProd, cultSub: (s) => cultSub(s) });
 
   // Filtros do catálogo: os mesmos do programa de referência (catálogo, subtipo, fabricante, uso, cultura, onde usar, causa,
   // intervalo de segurança, substância ativa, pesquisa, datas-limite de utilização e de venda, usos menores, produtos em stock).
@@ -210,7 +210,7 @@
         const nAnt = Math.max(0, ...subs.map((s) => L('atv').filter((a) => a.id !== o.id && C.inCamp(a.data, C.camp(o.data || h, c), c) && (a.subs || []).includes(s) && (a.prods || []).some((x) => x.p === l.p)).length));
         const r = SF.verificar(U.usos, cu, { ha: area > 0 ? N(l.q) / area : 0, hl: N(o.calda) > 0 ? N(l.q) / (N(o.calda) / 100) : 0, un: p.unidade }, nAnt + 1, o.data || h, o.tipo === 'pulverizacao' ? (l.mot || o.alvo) : '');
         r.av.forEach((x) => w.push(p.nome + ' em ' + cu + ': ' + x));
-        if (r.alvos.length) txt += '<br><span class="mut">' + esc(p.nome) + ' em ' + esc(cu) + ' (SIFITO): ' + esc(r.alvos.slice(0, 8).join(', ')) + (r.alvos.length > 8 ? '… (' + r.alvos.length + ' alvos)' : '') + (r.is && !N(p.is_dias) ? ' · IS ' + r.is + ' dias' : '') + '</span>';
+        if (r.alvos.length) txt += '<br><span class="mut">' + esc(p.nome) + ' em ' + esc(cu) + ' (SIFITO): ' + esc(r.alvos.slice(0, 8).join(', ')) + (r.alvos.length > 8 ? '… (' + r.alvos.length + ' alvos)' : '') + (r.is && !C.isSubs(p, subs, ix) ? ' · IS ' + r.is + ' dias' : '') + '</span>';
       });
     });
     return { w, txt };
@@ -242,7 +242,7 @@
   const REL_ST = { id: ls.get('rel_id') || 'rentabilidade', gerando: '', grupo: ls.get('rel_grupo') || '', opc: { loc: OPC0.loc || {}, reg: OPC0.reg || {}, sem: OPC0.sem || {}, semGraficos: !!OPC0.semGraficos, semKpis: !!OPC0.semKpis, semTotais: !!OPC0.semTotais, orientacao: OPC0.orientacao || '' }, aberto: !!OPC0.aberto };
   const guardaOpc = () => ls.set('rel_opc', JSON.stringify({ ...REL_ST.opc, aberto: REL_ST.aberto }));
   // Relatórios de cada menu (o botão «Relatórios» no topo de cada página abre só os do seu menu).
-  const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'analises', 'ndvi', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'diario', 'maquinas'], definicoes: ['parcelas', 'stock', 'compras'], clima: ['fitossanidade', 'rega'] };
+  const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'analises', 'ndvi', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'conformidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'diario', 'maquinas'], definicoes: ['parcelas', 'stock', 'compras'], clima: ['fitossanidade', 'rega'] };
   const NOME_GRUPO = { inicio: 'Início', rega: 'Rega', fertilizacao: 'Fertilização', fitossanidade: 'Fitossanidade', atividades: 'Atividades de campo', custos: 'Custos', catalogos: 'Catálogos', maodeobra: 'Mão de obra', definicoes: 'Exploração', clima: 'Clima' };
   const secaoDe = (v) => { const M = (window.AGDR && window.AGDR.MENU) || []; const m = M.find((x) => x[2].includes(v)); return m ? m[0] : ''; };
   // todos os relatórios, agrupados pelo menu a que pertencem (Definições › Importar e cópias)
@@ -480,7 +480,7 @@
     const rp = REL.gerar('fitossanidade', S(), c, y, h, {});
     const ix = C.index(S());
     const emIS = {};
-    L('atv').filter((a) => (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (!p || !N(p.is_dias)) return; const fim = C.addDays(a.data, N(p.is_dias)); if (a.data <= h && fim > h) (a.subs || []).forEach((s) => { if (!emIS[s] || emIS[s].fim < fim) emIS[s] = { fim, p: p.nome, d: a.data }; }); }));
+    L('atv').filter((a) => (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (!p || a.data > h) return; (a.subs || []).forEach((s) => { const d = C.limDe(p, ix.sub[s], 'is'), fim = d ? C.addDays(a.data, d) : ''; if (fim > h && (!emIS[s] || emIS[s].fim < fim)) emIS[s] = { fim, p: p.nome, d: a.data }; }); }));
     const subs = L('sub').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
     // lista dos tratamentos registados (uma linha por produto aplicado), com ⋮ e «Detalhes»
     try {
@@ -496,7 +496,7 @@
     if (SIF.estado === 'por carregar') sifCarregar();
     return { t: 'Fitossanidade', s: 'Intervalos de segurança, substâncias ativas e observações · ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="pulverizacao">+ Pulverização</button> <button class="b" data-act="new-atv" data-tipo="observacao">+ Observação</button>',
       h: '<section class="card"><h2>Pode colher hoje?</h2>' + (subs.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Subparcela</th><th>Cultura no SIFITO</th><th>Situação</th><th>Produto</th></tr></thead><tbody>' + subs.map((s) => { const x = emIS[s.id]; return '<tr><td>' + esc(s.nome) + '</td><td>' + esc(cultSub(s) || '—') + '</td><td class="' + (x ? 'neg' : 'pos') + '">' + (x ? 'Não colher antes de ' + esc(x.fim.split('-').reverse().join('/')) : 'Sem intervalo de segurança em curso') + '</td><td>' + (x ? esc(x.p) + ' (' + esc(x.d.split('-').reverse().join('/')) + ')' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="mut">Sem subparcelas.</p>') + '</section>'
-        + relHtml(rp) + '<div class="row"><button class="b" data-act="rel-fich" data-id="fitossanidade" data-f="pdf">Fitossanidade em PDF</button><button class="b" data-act="rel-fich" data-id="caderno" data-f="pdf">Caderno de campo em PDF</button><a class="b" href="#sifito" style="display:inline-flex;align-items:center">Catálogo SIFITO</a></div>' };
+        + relHtml(rp) + '<div class="row"><button class="b" data-act="rel-fich" data-id="fitossanidade" data-f="pdf">Fitossanidade em PDF</button><button class="b" data-act="rel-fich" data-id="conformidade" data-f="pdf">Conformidade dos tratamentos em PDF</button><button class="b" data-act="rel-fich" data-id="caderno" data-f="pdf">Caderno de campo em PDF</button><a class="b" href="#sifito" style="display:inline-flex;align-items:center">Catálogo SIFITO</a></div>' };
   };
 
   // ---------- rega ----------

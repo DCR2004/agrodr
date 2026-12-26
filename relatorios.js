@@ -28,6 +28,7 @@
     ['stock', 'Inventário e movimentos', 'Stock atual, valor em armazém e movimentos de entrada e saída de produtos.'],
     ['fertilizacao', 'Nutrientes aplicados', 'Unidades de N, P2O5 e K2O por hectare em cada subparcela (fertilização e fertirrega).'],
     ['fitossanidade', 'Fitossanidade', 'Substâncias ativas aplicadas, número de aplicações e intervalos de segurança em curso.'],
+    ['conformidade', 'Conformidade dos tratamentos', 'Cada tratamento comparado com os limites da cultura: dose por hectare, número de aplicações e intervalo de segurança até à colheita.'],
     ['rega', 'Rega', 'Água aplicada por setor e subparcela (m³ e mm) e fertirregas.'],
     ['maodeobra', 'Mão de obra', 'Horas e custo por trabalhador, por mês, por operação e por subparcela.'],
     ['maquinas', 'Máquinas e alfaias', 'Horas de trabalho, custo e próxima manutenção de cada máquina.'],
@@ -86,7 +87,7 @@
       (a.prods || []).forEach((l) => {
         const p = ix.prod[l.p] || {};
         if (a.tipo === 'fertilizacao' && p.tipo !== 'Fitossanitário') return;
-        const isd = N(p.is_dias);
+        const isd = C.isSubs(p, a.subs, ix);
         rows.push(comId([a.data, nomesSubs(a.subs, ix), cult, r3(area), p.nome || '?', p.num_aut || '', p.substancia || '', r3(l.q), p.unidade || '', area ? r3(N(l.q) / area) : '', a.calda ? Math.round(N(a.calda)) : '', a.alvo || '', isd || '', isd ? C.addDays(a.data, isd) : '',
           (a.trab || []).map((t) => { const w = ix.trab[t.t] || {}; return (w.nome || '?') + (w.num_aplicador ? ' (' + w.num_aplicador + ')' : ''); }).join(', '),
           (a.maq || []).map((m) => (ix.maq[m.m] || {}).nome || '?').join(', '), [a.temp !== '' && a.temp != null ? a.temp + ' °C' : '', a.vento !== '' && a.vento != null ? a.vento + ' km/h' : '', a.hum !== '' && a.hum != null ? a.hum + ' % HR' : ''].filter(Boolean).join(' · ')], a));
@@ -235,7 +236,7 @@
     const m = {};
     atvs.filter((a) => (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => {
       const p = ix.prod[l.p]; if (!p || (p.tipo !== 'Fitossanitário' && a.tipo !== 'pulverizacao')) return;
-      (a.subs || []).forEach((s) => { const k = s + '|' + (p.substancia || p.nome); const g = (m[k] = m[k] || { s, sa: p.substancia || '(sem substância)', prods: new Set(), n: 0, ult: '', isAte: '', max: 0 }); g.prods.add(p.nome); g.n++; if (a.data > g.ult) g.ult = a.data; const fim = N(p.is_dias) ? C.addDays(a.data, N(p.is_dias)) : ''; if (fim > g.isAte) g.isAte = fim; g.max = Math.max(g.max, N(p.max_apl)); });
+      (a.subs || []).forEach((s) => { const k = s + '|' + (p.substancia || p.nome); const g = (m[k] = m[k] || { s, sa: p.substancia || '(sem substância)', prods: new Set(), n: 0, ult: '', isAte: '', max: 0 }); g.prods.add(p.nome); g.n++; if (a.data > g.ult) g.ult = a.data; const isD = C.limDe(p, ix.sub[s], 'is'), fim = isD ? C.addDays(a.data, isD) : ''; if (fim > g.isAte) g.isAte = fim; g.max = Math.max(g.max, C.limDe(p, ix.sub[s], 'n')); });
     }));
     const cols = [T('Subparcela'), T('Substância ativa'), T('Produtos'), T('Aplicações', 'n0'), T('Máx. por ciclo cultural', 'n0', { semTotal: 1 }), T('Última', 'data'), T('IS termina', 'data'), T('Situação')];
     const rows = Object.values(m).sort((a, b) => ((ix.sub[a.s] || {}).nome || '').localeCompare((ix.sub[b.s] || {}).nome || '') || a.sa.localeCompare(b.sa)).map((g) => [(ix.sub[g.s] || {}).nome || '?', g.sa, [...g.prods].join(', '), g.n, g.max || '', g.ult, g.isAte, (g.max && g.n > g.max ? 'Acima do máximo · ' : '') + (g.isAte && g.isAte > hoje ? 'Em intervalo de segurança' : 'Pode colher')]);
@@ -246,6 +247,35 @@
     rp.secoes.push({ titulo: 'Observações de pragas e doenças', cols: [T('Data', 'data'), T('Subparcelas'), T('Praga ou doença'), T('Nível'), T('Capturas', 'n0'), T('Estado fenológico')], rows: obs.map((a) => comId([a.data, nomesSubs(a.subs, ix), a.praga || '', a.nivel || '', N(a.capturas) || '', a.estado || ''], a)) });
     if (SF) rp.nota = 'O número máximo de aplicações e o IS vêm da ficha do produto (catálogo SIFITO quando disponível).';
     rp.orientacao = 'l';
+  };
+
+  // Cada produto aplicado, por subparcela, comparado com os limites oficiais da cultura (ou com os da ficha, se mais exigentes).
+  R.FAZ.conformidade = (rp, { S, cfg, ix, atvs }) => {
+    const colh = (S.atv || []).filter((a) => a.tipo === 'colheita').sort((a, b) => a.data.localeCompare(b.data)), dias = {}, rows = [], falhas = [];
+    let semL = 0, dose = 0, aMais = 0, is = 0;
+    const cols = [T('Data', 'data'), T('Subparcela'), T('Cultura'), T('Produto'), T('N.º autorização'), T('Dose/ha', 'n3', { semTotal: 1 }), T('Dose máx.', 'n3', { semTotal: 1 }), T('Un.'), T('Aplicação n.º', 'n0', { semTotal: 1 }), T('Máx.', 'n0', { semTotal: 1 }), T('IS (dias)', 'n0', { semTotal: 1 }), T('Colher a partir de', 'data'), T('Primeira colheita', 'data'), T('Resultado')];
+    atvs.filter((a) => (a.prods || []).length && a.tipo !== 'fertilizacao' && a.tipo !== 'rega').sort((a, b) => a.data.localeCompare(b.data)).forEach((a) => {
+      const area = C.areaAtv(a, ix);
+      (a.prods || []).forEach((l) => {
+        const p = ix.prod[l.p]; if (!p || p.tipo !== 'Fitossanitário') return;
+        (a.subs || []).forEach((sid) => {
+          const s = ix.sub[sid] || {}, k = l.p + '|' + sid + '|' + C.camp(a.data, cfg), ds = (dias[k] = dias[k] || new Set()); ds.add(a.data);
+          const d = area > 0 ? N(l.q) / area : 0, mx = C.limDe(p, s, 'ha'), nx = C.limDe(p, s, 'n'), isd = C.limDe(p, s, 'is'), fim = isd ? C.addDays(a.data, isd) : '';
+          const c1 = colh.find((c) => c.data >= a.data && (c.subs || []).includes(sid)), L = p.lim && p.lim.c && p.lim.c[C.chaveCult(s)], r = [];
+          if (L && L.nao) r.push('Cultura sem uso autorizado no SIFITO');
+          if (mx && d > mx * 1.01) { r.push('Dose acima da máxima'); dose++; }
+          if (nx && ds.size > nx) { r.push('Acima do n.º de aplicações'); aMais++; }
+          if (fim && c1 && c1.data < fim) { r.push('Colhido dentro do IS'); is++; }
+          const sem = !mx && !nx && !isd; if (sem && !r.length) semL++;
+          const row = comId([a.data, s.nome || '?', s.cultura || '', p.nome, p.num_aut || '', d ? r3(d) : '', mx || '', p.unidade || '', ds.size, nx || '', isd || '', fim, c1 ? c1.data : '', r.length ? r.join(' · ') : sem ? 'Sem limites conhecidos' : 'Dentro dos limites'], a);
+          rows.push(row); if (r.length) falhas.push(row);
+        });
+      });
+    });
+    rp.orientacao = 'l';
+    rp.kpis = [['Tratamentos verificados', String(rows.length)], ['Dose acima da máxima', String(dose)], ['Acima do n.º de aplicações', String(aMais)], ['Colhido dentro do IS', String(is)], ['Sem limites conhecidos', String(semL)]];
+    rp.secoes.push({ titulo: 'A confirmar', cols, rows: falhas.slice().reverse() }, { titulo: 'Todos os tratamentos', cols, rows: rows.slice().reverse() });
+    rp.nota = 'Limites de hoje do catálogo SIFITO (DGAV) para a cultura, ou os da ficha do produto quando são mais exigentes. Para tratamentos antigos conta o rótulo em vigor na data da aplicação, que pode ser diferente. Uma linha por produto e subparcela.';
   };
 
   R.FAZ.rega = (rp, { S, ix, atvs }) => {

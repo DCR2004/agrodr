@@ -833,6 +833,21 @@ try {
     await page.evaluate(() => { document.querySelector('#dlg').close(); }); 
     await page.evaluate(async (f) => { await AG.gravar('cfg', { ...AG.ST.data.cfg.get('geral'), iva_maq: 23 }); await AG.gravar('trab', { ...AG.ST.data.trab.get('ex-t1'), custo_hora: f }); await AG.apagar('atv', 'tst-pr', true); }, l0.ficha);
   }
+  // limites do SIFITO: um produto ligado recebe sozinho o IS, a dose e o n.º de aplicações de cada cultura
+  {
+    await page.evaluate(async () => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); await AG.gravar('prod', { id: 'tst-lim', nome: 'Afinto teste', tipo: 'Fitossanitário', unidade: 'kg', sifito_k: 'AV1791', num_aut: 'AV 1791' }); });
+    await page.evaluate(() => LIM.correr());
+    const lp = await page.evaluate(() => { const p = AG.ST.data.prod.get('tst-lim'), s = AG.L('sub').find((x) => x.cultura === 'Pereira'), a = AG.L('sub').find((x) => x.cultura === 'Ameixeira'); return { lim: !!p.lim, is: p.is_dias, ps: C.limDe(p, s, 'is'), as: C.limDe(p, a, 'is'), ap: p.max_apl }; });
+    ok(lp.lim && lp.is > 0 && lp.ps > 0 && lp.as > 0 && lp.ap > 0, 'os limites do SIFITO entram sozinhos na ficha (pereira ' + lp.ps + ' dias, ameixeira ' + lp.as + ' dias)');
+    ok((await page.evaluate(() => LIM.correr())) === 0, 'sem novidades no catálogo não volta a gravar');
+    await page.evaluate(() => AG.gravar('atv', { id: 'tst-lima', tipo: 'pulverizacao', data: AG.hoje(), subs: [AG.L('sub').find((x) => x.cultura === 'Pereira').id], prods: [{ p: 'tst-lim', q: 0.05 }], trab: [], maq: [] }));
+    ok(await page.evaluate(() => C.alertas(AG.S(), AG.cfg(), AG.hoje()).some((x) => /Intervalo de segurança de Afinto teste/.test(x.t))), 'e o alerta do intervalo de segurança passa a aparecer');
+    await ir('#catalogos'); await page.evaluate(() => { const b = document.createElement('button'); b.dataset.id = 'tst-lim'; AG.ACTS['cat-edit'](b); }); await page.waitForSelector('#fprod');
+    await page.locator('#fprod .abas [data-aba="aut"]').click(); await page.waitForTimeout(200);
+    ok(/Limites oficiais nas suas culturas/.test(await page.locator('#fprod .aba-p[data-aba="aut"]').innerText()), 'a ficha mostra os limites de cada cultura');
+    await page.screenshot({ path: join(out, 'limites-ficha.png') });
+    await page.evaluate(async () => { document.querySelector('#dlg').close(); await AG.apagar('atv', 'tst-lima', true); await AG.apagar('prod', 'tst-lim', true); });
+  }
   // equipamentos (trabalhador, máquina e alfaias), serviço com entidade nova sem perder o registo, anexo antes de guardar
   await page.evaluate(() => AG.abrirAtv({ tipo: 'pulverizacao', data: AG.hoje(), subs: ['ex-s1'], prods: [], trab: [], maq: [] })); await page.waitForTimeout(500);
   const dq = page.locator('#dlg');

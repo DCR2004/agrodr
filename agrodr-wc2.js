@@ -185,10 +185,48 @@
     });
   };
 
+  // No sistema anterior uma recomendação também aparece na lista dos registos, com «Em progresso: x %», e o trabalho feito
+  // aponta para ela em recommended_activity. Não é um trabalho feito: fica em Recomendações, com o conteúdo todo.
+  W.idsRec = (X) => {
+    const rec = new Map(), feitos = new Map();
+    Object.entries(X.atividades || {}).forEach(([T, rs]) => (rs || []).forEach((r) => {
+      const alvo = String((r.f || {}).recommended_activity || ''); if (alvo) feitos.set(alvo, (feitos.get(alvo) || []).concat('wc-atv-' + T + '-' + r.id));
+      if (/Em progresso:/.test((r.lista || []).join(' '))) rec.set(String(r.id), 'wc-atv-' + T + '-' + r.id);
+    }));
+    return new Map([...rec].map(([id, k]) => [k, feitos.get(id) || []]));
+  };
+  // S: { atv, rec, prod }. Devolve o que muda: recomendações completas, trabalhos feitos com a ligação e registos a tirar do caderno.
+  W.passarRecs = (X, S) => {
+    const ids = W.idsRec(X), A = new Map((S.atv || []).map((a) => [a.id, a])), porNum = new Map((S.rec || []).filter((r) => r.num).map((r) => [r.num, r]));
+    const T = (CC && CC.TIPOS) || {}, P = new Map((S.prod || []).map((p) => [p.id, p])), rec = [], atv = [], apagar = [];
+    ids.forEach((feitos, id) => {
+      const a = A.get(id); if (!a) return;
+      const r = porNum.get(a.rec_num) || { id: 'wc-rec-de-' + id.replace('wc-atv-', ''), num: a.rec_num || '', estado: feitos.length ? 'Aplicada' : 'Pendente', fonte: a.fonte }, dados = {};
+      Object.entries(a).forEach(([k, v]) => { if (!['id', 'criado', 'criado_por', 'atualizado', 'por', 'rec_id', 'rec_num', 'wc', 'fonte'].includes(k)) dados[k] = v; });
+      const limpa = (l) => { const x = { ...l }; ['ch', 'pu', 'v', 'iva'].forEach((k) => { if (!N(x[k]) || k === 'iva') delete x[k]; }); return x; };
+      ['trab', 'maq', 'prods'].forEach((k) => { dados[k] = (dados[k] || []).map(limpa); });
+      const f0 = feitos.map((x) => A.get(x)).find(Boolean);
+      rec.push({ ...r, tipo: T[a.tipo] || r.tipo || '', tipo_k: a.tipo, data: a.data || r.data, subs: (a.subs || []).length ? a.subs : r.subs || [], alvo: a.alvo || r.alvo || '', produtos: (a.prods || []).map((l) => { const p = P.get(l.p); return p ? p.nome + ' ' + String(l.q).replace('.', ',') + ' ' + (p.unidade || '') : ''; }).filter(Boolean).join('\n'), dados, wc: a.wc || r.wc, wc_atv: id, ...(f0 ? { atv: f0.id, aplicada_em: f0.data } : {}) });
+      feitos.forEach((x) => { const b = A.get(x); if (b) atv.push({ ...b, rec_id: r.id }); });
+      apagar.push(id);
+    });
+    // o stock de hoje fica igual: sai do stock inicial o que estas recomendações estavam a gastar
+    const prod = [];
+    if (CC && CC.stock && S.compra) { const fora = new Set(apagar), s0 = CC.stock(S), s1 = CC.stock({ ...S, atv: S.atv.filter((a) => !fora.has(a.id)) }); S.prod.forEach((p) => { const d = s1[p.id] && s0[p.id] ? s1[p.id].stock - s0[p.id].stock : 0; if (Math.abs(d) > 1e-6) prod.push({ ...p, stock_inicial: Math.round((N(p.stock_inicial) - d) * 1000) / 1000 }); }); }
+    return { rec, atv, prod, apagar };
+  };
+
   // Depois do conversor: stock inicial calibrado pelo stock final do sistema anterior (já com os acertos manuais),
   // apagar os itens de custo que passaram para os registos e juntar ao que já existe sem perder o que se preencheu cá.
   W.v2fim = (X, out, E, apagar) => {
     const L = X.listas || {};
+    const pr = W.passarRecs(X, { atv: out.atv, rec: out.rec, prod: out.prod });
+    if (pr.apagar.length) {
+      const fora = new Set(pr.apagar), nr = new Map(pr.rec.map((r) => [r.id, r])), na = new Map(pr.atv.map((a) => [a.id, a]));
+      out.atv = out.atv.filter((a) => !fora.has(a.id)).map((a) => na.get(a.id) || a);
+      out.rec = out.rec.map((r) => nr.get(r.id) || r).concat(pr.rec.filter((r) => !out.rec.some((x) => x.id === r.id)));
+      apagar.atv = (apagar.atv || []).concat((E.atv || []).filter((a) => fora.has(a.id)).map((a) => a.id));
+    }
     const stockWc = (L.stock || []).map((r) => ({ nome: low(cel(r, 0)), q: N(cel(r, 2)), pm: N(cel(r, 3)) }));
     const novos = new Set(out.custo.map((c) => c.id));
     apagar.custo = (apagar.custo || []).concat((E.custo || []).filter((c) => /^wc-custo-/.test(c.id) && !novos.has(c.id)).map((c) => c.id));
@@ -237,9 +275,11 @@
     conta('Justificações e pausas', (cf.justification || []).length + (cf.break_motive || []).length, (cf.justification || []).filter((r) => idx('justif').has('wc-justif-' + r.id)).length + (cf.break_motive || []).filter((r) => idx('justif').has('wc-pausa-' + r.id)).length);
     conta('Tipos de embalagem', (cf.package_type || []).length, (cf.package_type || []).filter((r) => idx('embal').has('wc-embal-' + r.id)).length);
     // registos de campo, campo a campo
-    let nReg = 0, nCampos = 0;
+    let nReg = 0, nCampos = 0, nRec = 0;
+    const RD = new Map((S.rec || []).filter((r) => r.wc_atv && r.dados).map((r) => [r.wc_atv, { ...r.dados, wc: r.wc }])), ehRec = W.idsRec(X);
     Object.entries(X.atividades || {}).forEach(([T, rs]) => (rs || []).forEach((r) => {
-      nReg++; const a = A.get('wc-atv-' + T + '-' + r.id); if (!a) { R.falta.push('Registo ' + T + ' ' + d10(r.f && r.f.start_date)); return; }
+      nReg++; const kid = 'wc-atv-' + T + '-' + r.id; if (ehRec.has(kid)) { nRec++; if (A.has(kid)) R.dif.push('Recomendação de ' + d10(r.f && r.f.start_date) + ' ainda está no caderno de campo como trabalho feito'); }
+      const a = ehRec.has(kid) ? RD.get(kid) || A.get(kid) : A.get(kid); if (!a) { R.falta.push('Registo ' + T + ' ' + d10(r.f && r.f.start_date)); return; }
       const f = r.f || {}, li = r.linhas || {}, prob = [];
       const dt = d10(f.start_date || f.analysis_date || f.sample_date); if (dt && a.data !== dt) prob.push('data ' + a.data + ' ≠ ' + dt);
       if (T !== 'analysis' && (f.crops || []).length !== (a.subs || []).length) prob.push('subparcelas ' + (a.subs || []).length + ' ≠ ' + (f.crops || []).length);
@@ -252,7 +292,7 @@
       nCampos += Object.keys(a.wc || {}).length;
       if (prob.length) R.dif.push('Registo de ' + (a.operacao || T) + ' de ' + a.data + ': ' + prob.join('; '));
     }));
-    R.ok.push('Registos de campo verificados: ' + nReg + ' (' + nCampos + ' campos guardados com o nome original)');
+    R.ok.push('Registos de campo verificados: ' + nReg + ' (' + (nReg - nRec) + ' trabalhos feitos e ' + nRec + ' recomendações; ' + nCampos + ' campos guardados com o nome original)');
     const tr = (X.listas.tarefas || []).filter((r) => r.a && r.a.source === 'tractors');
     conta('Tarefas do trator', tr.length, tr.filter((r) => A.has('wc-atv-trator-' + r.id)).length);
     const D = idx('doc'); conta('Documentos de compra e venda', (X.docs || []).length, (X.docs || []).filter((d) => D.has('wc-doc-' + d.id)).length);

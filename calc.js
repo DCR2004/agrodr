@@ -375,25 +375,58 @@ C.exemplo = (hoje) => {
   const doc = [{ id: 'ex-gr1', mov: 'Saída', tipo_doc: 'Guia de remessa', tipo_mov: 'Remessa ao comprador', codigo: 'GR 2026/1 (exemplo)', data: d(8, 18, 1), entidade: 'Central Fruteira (exemplo)', origem: 'Armazém da exploração', destino: 'Armazém da Central Fruteira', linhas: [{ produto: 'Pera', fruta: 'Pera', quantidade: 46000, unidade: 'kg', lote: 'Pera-EX1', iva: 6 }], servicos: [], fonte: F }];
   return { sub, prod, compra, trab, maq, atv, venda, custo, inv, receita, tarefa, setor, ent, contador, doc };
 };
+// ---------- limites de cada produto por cultura ----------
+// O SIFITO (DGAV) dá o intervalo de segurança, a dose e o n.º de aplicações por cultura. A ficha do produto guarda-os em
+// lim = { em, c: { cultura da subparcela: { s, is, n, ha } }, f: { is, n, ha } }, em que f são os valores postos na ficha pelo sistema.
+// Um valor escrito à mão na ficha só conta quando é mais exigente do que o oficial (IS maior, dose ou n.º de aplicações menor).
+C.chaveCult = (s) => (s ? String(s.cultura_sifito || C.culturaPlanta(s.cultura).cultura || '').trim() : '');
+C.LIMC = { is: 'is_dias', n: 'max_apl', ha: 'dose_max_ha' };
+C.limDe = (p, s, k) => {
+  if (!p) return 0;
+  const f = C.N(p[C.LIMC[k]]), L = p.lim && p.lim.c && p.lim.c[C.chaveCult(s)];
+  if (!L) return f;
+  const auto = p.lim.f && C.N(p.lim.f[k]) === f, o = C.N(L[k]);
+  if (L.nao) return k === 'is' || !auto ? f : 0; // cultura sem uso autorizado: sem dose oficial; mantém-se o maior IS conhecido
+  if (!f || auto) return o;
+  if (!o) return f;
+  return k === 'is' ? Math.max(f, o) : Math.min(f, o);
+};
+// o mais exigente das subparcelas do registo
+C.limSubs = (p, subs, ix, k) => { const v = (subs || []).map((s) => C.limDe(p, ix.sub[s], k)).filter(Boolean); if (!(subs || []).length) return p ? C.N(p[C.LIMC[k]]) : 0; return v.length ? (k === 'is' ? Math.max(...v) : Math.min(...v)) : 0; };
+C.isSubs = (p, subs, ix) => C.limSubs(p, subs, ix, 'is');
+C.areaAtv = (a, ix) => (C.N(a && a.area_trab) > 0 ? C.N(a.area_trab) : C.areaSubs(a && a.subs, ix));
 C.alertas = (S, cfg, hoje, meteo) => {
   const ix = C.index(S), st = C.stock(S), out = [], A = (cfg && cfg.auto) || {};
   const on = (k) => A[k] !== false;
   const nome = (ids) => (ids || []).map((s) => (ix.sub[s] ? ix.sub[s].nome : '?')).join(', ');
   const y0 = C.camp(hoje, cfg);
   const apl = (S.atv || []).filter((a) => (a.prods || []).length);
+  // doses, colheitas e aplicações a mais: só os últimos 12 meses, juntas por produto (o histórico está no relatório «Conformidade dos tratamentos»)
+  const ha1 = C.addDays(hoje, -365), VER = ' Veja o relatório «Conformidade dos tratamentos».', junta = (m, k, x) => (m[k] = m[k] || []).push(x);
   if (on('is')) {
+    const colh = (S.atv || []).filter((c) => c.tipo === 'colheita'), dentro = {};
     apl.forEach((a) => (a.prods || []).forEach((l) => {
-      const p = ix.prod[l.p]; if (!p || !C.N(p.is_dias)) return;
-      const fim = C.addDays(a.data, C.N(p.is_dias));
-      if (fim >= hoje && a.data <= hoje) out.push({ n: 'aviso', a: 'Fitossanidade', t: 'Intervalo de segurança de ' + p.nome + ': não colher em ' + nome(a.subs) + ' antes de ' + fim + '.', d: fim });
-      (S.atv || []).filter((c) => c.tipo === 'colheita' && c.data > a.data && c.data < fim && (c.subs || []).some((s) => (a.subs || []).includes(s))).forEach((c) => out.push({ n: 'erro', a: 'Fitossanidade', t: 'Colheita de ' + c.data + ' em ' + nome(c.subs) + ' feita dentro do intervalo de segurança de ' + p.nome + ' (aplicado a ' + a.data + ', só a partir de ' + fim + ').' }));
+      const p = ix.prod[l.p]; if (!p) return;
+      const g = {}; (a.subs || []).forEach((s) => { const d = C.limDe(p, ix.sub[s], 'is'); if (d) (g[d] = g[d] || []).push(s); });
+      Object.entries(g).forEach(([d, subs]) => {
+        const fim = C.addDays(a.data, C.N(d));
+        if (fim >= hoje && a.data <= hoje) out.push({ n: 'aviso', a: 'Fitossanidade', t: 'Intervalo de segurança de ' + p.nome + ': não colher em ' + nome(subs) + ' antes de ' + fim + '.', d: fim });
+        colh.filter((c) => c.data >= ha1 && c.data > a.data && c.data < fim && (c.subs || []).some((s) => subs.includes(s))).forEach((c) => junta(dentro, p.id, { p, d: c.data, t: 'Colheita de ' + c.data + ' em ' + nome(c.subs.filter((s) => subs.includes(s))) + ' feita dentro do intervalo de segurança de ' + p.nome + ' (aplicado a ' + a.data + ', só a partir de ' + fim + ').' }));
+      });
     }));
+    Object.values(dentro).forEach((g) => out.push({ n: 'erro', a: 'Fitossanidade', t: g.length === 1 ? g[0].t : g[0].p.nome + ': ' + g.length + ' colheitas feitas dentro do intervalo de segurança nos últimos 12 meses (a última a ' + g.map((x) => x.d).sort().pop() + ').' + VER }));
   }
-  if (on('dose')) apl.forEach((a) => { const ar = C.areaSubs(a.subs, ix); (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (p && C.N(p.dose_max_ha) && ar > 0 && C.N(l.q) / ar > C.N(p.dose_max_ha) * 1.001) out.push({ n: 'erro', a: 'Fitossanidade', t: p.nome + ' a ' + (C.N(l.q) / ar).toFixed(2) + ' ' + (p.unidade || '') + '/ha em ' + a.data + ' (' + nome(a.subs) + '), acima da dose máxima de ' + p.dose_max_ha + '.' }); }); });
+  if (on('dose')) {
+    const acima = {};
+    apl.filter((a) => a.data >= ha1).forEach((a) => { const ar = C.areaAtv(a, ix); if (!(ar > 0)) return; (a.prods || []).forEach((l) => { const p = ix.prod[l.p], mx = p ? C.limSubs(p, a.subs, ix, 'ha') : 0, d = C.N(l.q) / ar; if (mx && d > mx * 1.01) junta(acima, p.id, { p, d, r: d / mx, x: d.toFixed(2) + ' ' + (p.unidade || '') + '/ha em ' + a.data, sb: nome(a.subs), mx }); }); });
+    Object.values(acima).forEach((g) => { const m = g.sort((x, y) => y.r - x.r)[0]; out.push({ n: 'erro', a: 'Fitossanidade', t: g.length === 1 ? m.p.nome + ' a ' + m.x + ' (' + m.sb + '), acima da dose máxima de ' + m.mx + '.' : m.p.nome + ': ' + g.length + ' aplicações acima da dose máxima nos últimos 12 meses (a maior, ' + m.x + ', para um máximo de ' + m.mx + ').' + VER }); });
+  }
   if (on('maxapl')) {
-    const cnt = {};
-    apl.filter((a) => C.inCamp(a.data, y0, cfg)).forEach((a) => (a.prods || []).forEach((l) => (a.subs || []).forEach((s) => { const k = l.p + '|' + s; cnt[k] = (cnt[k] || 0) + 1; })));
-    Object.entries(cnt).forEach(([k, n]) => { const [pid, s] = k.split('|'); const p = ix.prod[pid]; if (p && C.N(p.max_apl) && n > C.N(p.max_apl)) out.push({ n: 'erro', a: 'Fitossanidade', t: p.nome + ' aplicado ' + n + ' vezes em ' + nome([s]) + ' nesta campanha (máximo ' + p.max_apl + ').' }); });
+    // conta dias de aplicação: o mesmo produto duas vezes no mesmo dia e na mesma subparcela é uma aplicação
+    const cnt = {}, mais = {};
+    apl.filter((a) => C.inCamp(a.data, y0, cfg)).forEach((a) => (a.prods || []).forEach((l) => (a.subs || []).forEach((s) => { const k = l.p + '|' + s; (cnt[k] = cnt[k] || new Set()).add(a.data); })));
+    Object.entries(cnt).forEach(([k, ds]) => { const [pid, s] = k.split('|'), n = ds.size; const p = ix.prod[pid]; const mx = p ? C.limDe(p, ix.sub[s], 'n') : 0; if (mx && n > mx) junta(mais, pid, { p, n, mx, s: nome([s]) }); });
+    Object.values(mais).forEach((g) => { const x = g[0]; out.push({ n: 'erro', a: 'Fitossanidade', t: g.length === 1 ? x.p.nome + ' aplicado ' + x.n + ' vezes em ' + x.s + ' nesta campanha (máximo ' + x.mx + ').' : x.p.nome + ' acima do número máximo de aplicações em ' + g.length + ' subparcelas nesta campanha: ' + g.slice(0, 4).map((y) => y.s + ' (' + y.n + ' de ' + y.mx + ')').join(', ') + (g.length > 4 ? '…' : '') + '.' + VER }); });
   }
   if (on('stock')) Object.values(st).forEach((r) => {
     if (r.stock < -0.0001) out.push({ n: 'erro', a: 'Stock', t: r.p.nome + ': stock negativo (' + r.stock.toFixed(2) + ' ' + (r.p.unidade || '') + '). Falta registar compras.' });
