@@ -45,6 +45,7 @@ C.tipoAnaliseDe = (op) => { const s = String(op || '').toLowerCase(); if (!s) re
 // Preparação do tanque de fertirrega: registo próprio (antigo) ou Rega/Fertirrega com essa operação.
 C.ePrepTanque = (a) => !!a && (a.tipo === 'tanque' || (a.tipo === 'rega' && a.operacao === C.OP_TANQUE));
 C.index = (S) => { const ix = {}; ['sub', 'prod', 'trab', 'maq'].forEach((k) => { ix[k] = {}; (S[k] || []).forEach((o) => { ix[k][o.id] = o; }); });
+  ix.oper = {}; (S.oper || []).forEach((o) => { if (o && o.nome) ix.oper[String(o.nome).trim().toLowerCase()] = o; });
   // tanques cujos produtos já foram repartidos pelas fertirregas (o custo vai com cada fertirrega, não com a preparação)
   ix.tanqueUsado = new Set(); (S.atv || []).forEach((a) => (a.prods || []).forEach((l) => { if (l && l.tanque) ix.tanqueUsado.add(l.tanque); }));
   return ix; };
@@ -98,12 +99,30 @@ C.custoHoraMaqPartes = (m) => {
   return { aluguer, amort, comb, calculado: aluguer + amort + comb };
 };
 C.custoHoraMaq = (m) => { if (!m) return 0; if (m.custo_hora !== undefined && m.custo_hora !== null && m.custo_hora !== '') return C.N(m.custo_hora); return C.custoHoraMaqPartes(m).calculado; };
+// Custo de cada linha de um registo, sempre pela mesma ordem em todo o sistema:
+// mão de obra: custo próprio da linha > custo da operação > custo do trabalhador > custo pré-definido nas Definições;
+// máquinas: custo próprio da linha > custo por hora da máquina (escrito ou calculado);
+// produtos: preço próprio da linha > preço de compra à data (ou preço médio, se escolhido) > preço de referência.
+// Uma linha sem horas mas com valor (v) conta esse valor.
+C.vazio = (x) => x === undefined || x === null || x === '';
+C.chTrab = (l, a, ix, cfg) => {
+  if (!C.vazio(l.ch)) return C.N(l.ch);
+  const op = a && ix.oper && ix.oper[String(a.operacao || '').trim().toLowerCase()];
+  if (op && !C.vazio(op.custo_hora)) return C.N(op.custo_hora);
+  const t = ix.trab && ix.trab[l.t];
+  if (t && !C.vazio(t.custo_hora)) return C.N(t.custo_hora);
+  return C.N(cfg && cfg.custo_hora);
+};
+C.valTrab = (l, a, ix, cfg) => (!C.N(l.h) && !C.vazio(l.v) ? C.N(l.v) : C.N(l.h) * C.chTrab(l, a, ix, cfg));
+C.chMaqLinha = (l, ix) => (!C.vazio(l.ch) ? C.N(l.ch) : C.custoHoraMaq(ix.maq && ix.maq[l.m]));
+C.valMaq = (l, ix) => (!C.N(l.h) && !C.vazio(l.v) ? C.N(l.v) : C.N(l.h) * C.chMaqLinha(l, ix));
+C.puProd = (l, a, st, cfg) => (!C.vazio(l.pu) ? C.N(l.pu) : st && st[l.p] ? (cfg && cfg.preco_prod === 'medio' ? st[l.p].pm : C.precoEm(st[l.p], a && a.data)) : 0);
+C.valProd = (l, a, st, cfg) => (!C.N(l.q) && !C.vazio(l.v) ? C.N(l.v) : C.N(l.q) * C.puProd(l, a, st, cfg));
 C.custoAtv = (a, ix, st, cfg) => {
   // Registos importados na primeira versão: o custo vem dos itens de custo importados (evita contar duas vezes).
   // Na segunda versão cada linha traz o seu custo (ch nas horas, pu nos produtos) e este sinal desaparece.
   if (a.wc_custos) return { mo: 0, eq: 0, pr: 0, sv: 0, total: 0, iva: 0, total_iva: 0 };
-  const ch = C.N(cfg && cfg.custo_hora);
-  const mo0 = (a.trab || []).reduce((t, l) => t + C.N(l.h) * (l.ch !== undefined && l.ch !== '' && l.ch != null ? C.N(l.ch) : ix.trab[l.t] && ix.trab[l.t].custo_hora != null && ix.trab[l.t].custo_hora !== '' ? C.N(ix.trab[l.t].custo_hora) : ch), 0);
+  const mo0 = (a.trab || []).reduce((t, l) => t + C.valTrab(l, a, ix, cfg), 0);
   // horas ao sábado, ao domingo ou em feriado pagam o extra definido em Definições › Mão de obra
   let mo = mo0;
   if (cfg && a.data && mo0 && (C.N(cfg.mo_extra_sab) || C.N(cfg.mo_extra_dom))) {
@@ -111,11 +130,11 @@ C.custoAtv = (a, ix, st, cfg) => {
     const fer = String(cfg.mo_feriados || '').split(/[,;\s]+/).includes(String(a.data).slice(0, 10));
     if (dw === 0 || fer) mo = mo0 * (1 + C.N(cfg.mo_extra_dom) / 100); else if (dw === 6) mo = mo0 * (1 + C.N(cfg.mo_extra_sab) / 100);
   }
-  const eq = (a.maq || []).reduce((t, l) => t + C.N(l.h) * (l.ch != null && l.ch !== '' ? C.N(l.ch) : C.custoHoraMaq(ix.maq[l.m])), 0);
+  const eq = (a.maq || []).reduce((t, l) => t + C.valMaq(l, ix), 0);
   let ivaPr = 0, ivaEq = 0, ivaSv = 0;
   const semCustoPr = C.ePrepTanque(a) && ix.tanqueUsado && ix.tanqueUsado.has(a.id);
-  const pr = semCustoPr ? 0 : (a.prods || []).reduce((t, l) => { const v = l.pu !== undefined && l.pu !== null && l.pu !== '' ? C.N(l.q) * C.N(l.pu) : C.N(l.q) * (st[l.p] ? (cfg && cfg.preco_prod === 'medio' ? st[l.p].pm : C.precoEm(st[l.p], a.data)) : 0); ivaPr += v * C.taxaProd(ix.prod[l.p], cfg) / 100; return t + v; }, 0);
-  (a.maq || []).forEach((l) => { const m = ix.maq[l.m]; const v = C.N(l.h) * (l.ch != null && l.ch !== '' ? C.N(l.ch) : C.custoHoraMaq(m)); ivaEq += v * (m && m.iva !== undefined && m.iva !== '' && m.iva !== null ? C.N(m.iva) : C.taxaIva('iva_maq', cfg)) / 100; });
+  const pr = semCustoPr ? 0 : (a.prods || []).reduce((t, l) => { const v = C.valProd(l, a, st, cfg); ivaPr += v * C.taxaProd(ix.prod[l.p], cfg) / 100; return t + v; }, 0);
+  (a.maq || []).forEach((l) => { const m = ix.maq[l.m]; const v = C.valMaq(l, ix); ivaEq += v * (m && m.iva !== undefined && m.iva !== '' && m.iva !== null ? C.N(m.iva) : C.taxaIva('iva_maq', cfg)) / 100; });
   const sv = C.N(a.servico);
   const sl = Array.isArray(a.serv) ? a.serv : [];
   if (sl.length) ivaSv = sl.reduce((t, x) => t + C.N(x.custo) * (x.iva !== undefined && x.iva !== '' && x.iva !== null ? C.N(x.iva) : C.taxaIva('iva_serv', cfg)) / 100, 0); else ivaSv = sv * C.taxaIva('iva_serv', cfg) / 100;

@@ -39,9 +39,10 @@
     const m = row.querySelector('.le-m').value; if (!m) return [];
     const h = N(row.querySelector('.le-h').value), t = row.querySelector('.le-t').value, eg = row.dataset.eg;
     const un = row.querySelector('.le-seg [data-ch="un"]').classList.contains('on'), ch = row.querySelector('.le-chv').value;
-    const o = { m, h, eg }; if (t) o.t = t; if (un && ch !== '') o.ch = N(ch);
+    const ex = row._ex || {}; const { ch: _c, ...exM } = ex[m] || {};
+    const o = { ...exM, m, h, eg }; if (t) o.t = t; if (un && ch !== '') o.ch = N(ch);
     const alf = [...row.querySelectorAll('.le-a')].map((s) => s.value).filter(Boolean);
-    return [o].concat(alf.map((a) => ({ m: a, h, eg, de: m, ...(t ? { t } : {}) })));
+    return [o].concat(alf.map((a) => ({ ...(ex[a] || {}), m: a, h, eg, de: m, ...(t ? { t } : {}) })));
   }
   const eur = (v) => (AG.eur2 || AG.eur)(v);
   function resumo(row) {
@@ -58,13 +59,16 @@
     resumo(row);
     return row;
   }
+  // o que o formulário não mostra (custo próprio das alfaias, horas de início e fim, dia, valor sem horas) guarda-se na linha para não se perder ao gravar
+  const guardaExtra = (row, l) => { if (!row || !l || !l.m) return; const ex = {}; ['ini', 'fim', 'dia', 'v', ...(l.de ? ['ch'] : [])].forEach((k) => { if (l[k] != null && l[k] !== '') ex[k] = l[k]; }); if (Object.keys(ex).length) { row._ex = row._ex || {}; row._ex[l.m] = ex; } };
   AGDR.addMaq = (box, l) => {
     if (!l) return nova(box);
+    if (l.de) { const r0 = l.eg ? box.querySelector('.lm[data-eg="' + CSS.escape(l.eg) + '"]') : null; if (r0) guardaExtra(r0, l); }
     if (l.de) {
       const row = l.eg ? box.querySelector('.lm[data-eg="' + CSS.escape(l.eg) + '"]') : null;
       if (row) { const s = [...row.querySelectorAll('.le-a')].find((x) => !x.value); if (s) { if (![...s.options].some((o) => o.value === l.m)) { const mm = AG.ST.data.maq.get(l.m); s.insertAdjacentHTML('beforeend', '<option value="' + esc(l.m) + '">' + esc((mm && mm.nome) || l.m) + '</option>'); } s.value = l.m; } resumo(row); return row; }
     }
-    return nova(box, { ...l, alf: [] });
+    const r1 = nova(box, { ...l, alf: [] }); guardaExtra(r1, l); return r1;
   };
   AGDR.lerMaq = ler;
   document.addEventListener('click', (e) => {

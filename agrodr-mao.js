@@ -109,8 +109,13 @@
     const g = l.g;
     let row = g ? box.querySelector('.lt[data-g="' + CSS.escape(g) + '"]') : null;
     if (row) { const i = [...row.querySelectorAll('.lt-trab input')].find((x) => x.value === l.t); if (i) i.checked = true; resumo(row); return row; }
-    const hd = l.hd != null ? l.hd : N(l.h);
-    return novaLinha(box, { g, ts: l.t ? [l.t] : [], dias: l.dias != null ? l.dias : 1, hd, pausa: l.pausa != null ? l.pausa : 0, ch: l.ch, ferr: l.ferr, grupo: l.grupo });
+    // linhas sem horas por dia (ex.: importadas) guardam as horas já sem a pausa: as horas por dia são horas + pausa
+    const hd = l.hd != null ? l.hd : Math.round((N(l.h) + N(l.pausa)) * 100) / 100;
+    const nova = novaLinha(box, { g, ts: l.t ? [l.t] : [], dias: l.dias != null ? l.dias : 1, hd, pausa: l.pausa != null ? l.pausa : 0, ch: l.ch, ferr: l.ferr, grupo: l.grupo });
+    // o que o formulário não mostra (horas de início e fim, dia, subparcelas da linha, valor sem horas) não se perde ao gravar
+    const extra = {}; ['ini', 'fim', 'dia', 'subs', 'v'].forEach((k) => { if (l[k] != null && l[k] !== '') extra[k] = l[k]; });
+    if (nova && Object.keys(extra).length) nova.dataset.extra = JSON.stringify(extra);
+    return nova;
   };
   function lerTrab(row) {
     const dias = N(row.querySelector('.lt-dias').value), hd = N(row.querySelector('.lt-hd').value), pausa = N(row.querySelector('.lt-pausa').value);
@@ -119,7 +124,8 @@
     const ch = row.querySelector('.lt-chv').value;
     const grupo = row.querySelector('.lt-grupo').value, ferr = row.querySelector('.lt-ferr').value.trim();
     return [...row.querySelectorAll('.lt-trab input:checked')].map((i) => {
-      const o = { t: i.value, h, g: row.dataset.g, dias, hd, pausa };
+      let ex = {}; try { ex = row.dataset.extra ? JSON.parse(row.dataset.extra) : {}; } catch (e) { ex = {}; }
+      const o = { ...ex, t: i.value, h, g: row.dataset.g, dias, hd, pausa };
       if (un && ch !== '') o.ch = N(ch);
       if (grupo) o.grupo = grupo;
       if (ferr) o.ferr = ferr;
@@ -206,6 +212,7 @@
   AG.ON.submit.fmocfg = async (f) => {
     const g = ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' };
     f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value.trim(); });
+    if (AG.antesGravarPreco && (await AG.antesGravarPreco('cfg', o)) === false) return;
     await AG.gravar('cfg', o); AG.toast('Configurações da mão de obra guardadas.');
   };
   // operações próprias na lista «Operação» dos registos; embalagens na colheita

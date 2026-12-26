@@ -203,7 +203,7 @@
     if (N(o.conc_min) || N(o.conc_max)) o.conc_rec = faixaTxt(o.conc_min, o.conc_max, o.conc_un); else if (o.conc_min === '' && o.conc_max === '' && atual.conc_min != null) o.conc_rec = '';
     return o;
   };
-  AG.ON.submit.fprod = async (f) => { const o = lerProd(f); if (!o.nome) { toast('Indique o nome.'); return; } $('#dlg').close(); await gravar('prod', o); toast('Ficha de ' + o.nome + ' guardada.'); };
+  AG.ON.submit.fprod = async (f) => { const o = lerProd(f); if (!o.nome) { toast('Indique o nome.'); return; } if (AG.antesGravarPreco && (await AG.antesGravarPreco('prod', o)) === false) return; $('#dlg').close(); await gravar('prod', o); toast('Ficha de ' + o.nome + ' guardada.'); };
   AG.ON.change.push((e) => { if (e.matches && e.matches('#fprod input[data-uso]')) { e.closest('.chip').classList.toggle('on', e.checked); return true; } return false; });
   AG.ACTS['cat-novo'] = (b) => abrirProd({ _cat: b.dataset.c || CT.tab, catalogos: catalogos().length === 1 ? catalogos() : [] });
   AG.ACTS['cat-edit'] = (b) => { const p = ST.data.prod.get(b.dataset.id); if (p) abrirProd(p); };

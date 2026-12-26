@@ -756,9 +756,10 @@
       f.querySelectorAll('.subsel[data-name]').forEach((box) => { o[box.dataset.name] = [...box.querySelectorAll('input:checked')].map((x) => x.value); });
       if (col === 'tarefa' && !o.estado) o.estado = 'aberta';
       if (window.AG && AG.antesGravarGen) AG.antesGravarGen(col, o);
+      if (window.AG && AG.antesGravarPreco && (await AG.antesGravarPreco(col, o)) === false) return;
       $('#dlg').close(); await gravar(col, o); toast('Guardado.'); return;
     }
-    if (f.id === 'fcfg') { const g = ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? Number(e.value) : e.value.trim(); }); await gravar('cfg', o); toast('Definições guardadas.'); return; }
+    if (f.id === 'fcfg') { const g = ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? Number(e.value) : e.value.trim(); }); if (window.AG && AG.antesGravarPreco && (await AG.antesGravarPreco('cfg', o)) === false) return; await gravar('cfg', o); toast('Definições guardadas.'); return; }
     if (f.id === 'fchat') { await perguntar(); return; }
     if (f.id === 'fgh') { const old = ls.get('gh') || {}; const g = { ...old }; ['owner', 'repo', 'branch', 'path'].forEach((k) => { g[k] = f.elements[k].value.trim(); }); if (f.elements.token.value.trim()) g.token = f.elements.token.value.trim(); g.auto = f.elements.auto.checked; if (!g.branch) g.branch = 'main'; if (!g.path) g.path = 'agrogestor-dados.json'; ls.set('gh', g); await sincronizar(false); render(); return; }
   });

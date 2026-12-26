@@ -199,7 +199,7 @@
     const cm = [T('Data', 'data'), T('Produto'), T('Movimento'), T('Origem / destino'), T('Quantidade', 'n3', { semTotal: 1 }), T('Valor', 'eur', { semTotal: 1 }), T('Lote'), T('Documento')];
     const rm = [];
     (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg)).forEach((c) => rm.push([c.data, (ix.prod[c.prod] || {}).nome || '?', 'Entrada (compra)', c.fornecedor || '', r3(c.q), r2(c.valor), c.lote || '', c.doc || '']));
-    (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).forEach((a) => (a.prods || []).forEach((l) => rm.push([a.data, (ix.prod[l.p] || {}).nome || '?', 'Saída (' + (C.TIPOS[a.tipo] || a.tipo).toLowerCase() + ')', nomesSubs(a.subs, ix) || 'Geral', -r3(l.q), st[l.p] ? -r2(N(l.q) * C.precoEm(st[l.p], a.data)) : '', '', ''])));
+    (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).forEach((a) => (a.prods || []).forEach((l) => rm.push([a.data, (ix.prod[l.p] || {}).nome || '?', 'Saída (' + (C.TIPOS[a.tipo] || a.tipo).toLowerCase() + ')', nomesSubs(a.subs, ix) || 'Geral', -r3(l.q), st[l.p] || !C.vazio(l.pu) ? -r2(C.valProd(l, a, st, cfg)) : '', '', ''])));
     rm.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     rp.secoes.push({ titulo: 'Movimentos de produtos no período', cols: cm, rows: rm });
     rp.orientacao = 'l';
@@ -266,10 +266,9 @@
   };
 
   R.FAZ.maodeobra = (rp, { cfg, ix, atvs }) => {
-    const ch = (t) => (ix.trab[t] && ix.trab[t].custo_hora !== '' && ix.trab[t].custo_hora != null ? N(ix.trab[t].custo_hora) : N(cfg.custo_hora));
     const pt = {}, pm = {}, po = {}, ps = {};
     atvs.forEach((a) => (a.trab || []).forEach((l) => {
-      const h = N(l.h), c = h * ch(l.t), nm = (ix.trab[l.t] || {}).nome || '?';
+      const h = N(l.h), c = C.valTrab(l, a, ix, cfg), nm = (ix.trab[l.t] || {}).nome || '?';
       const ad = (m, k) => { const g = (m[k] = m[k] || [k, 0, 0]); g[1] += h; g[2] += c; };
       ad(pt, nm); ad(pm, mes(a.data)); ad(po, a.operacao || C.TIPOS[a.tipo]);
       C.pesos(a.subs, ix).forEach(([s, w]) => { const k = (ix.sub[s] || {}).nome || '?'; const g = (ps[k] = ps[k] || [k, 0, 0]); g[1] += h * w; g[2] += c * w; });
@@ -294,9 +293,8 @@
     rp.secoes.push({ titulo: 'Resumo por trabalhador', cols: ct, rows: rt, tot: tot(ct, rt) }, { titulo: 'Presenças', cols, rows, tot: tot(cols, rows) });
   };
   R.FAZ.diario = (rp, { cfg, ix, atvs }) => {
-    const ch = (t) => (ix.trab[t] && ix.trab[t].custo_hora !== '' && ix.trab[t].custo_hora != null ? N(ix.trab[t].custo_hora) : N(cfg.custo_hora));
     const m = {};
-    atvs.forEach((a) => (a.trab || []).forEach((l) => { const nm = (ix.trab[l.t] || {}).nome || '?', k = a.data + '|' + nm; const g = (m[k] = m[k] || { d: a.data, nm, h: 0, c: 0, ops: new Set(), subs: new Set() }); g.h += N(l.h); g.c += N(l.h) * ch(l.t); g.ops.add(a.operacao || C.TIPOS[a.tipo] || a.tipo); (a.subs || []).forEach((s) => g.subs.add((ix.sub[s] || {}).nome || '?')); }));
+    atvs.forEach((a) => (a.trab || []).forEach((l) => { const nm = (ix.trab[l.t] || {}).nome || '?', k = a.data + '|' + nm; const g = (m[k] = m[k] || { d: a.data, nm, h: 0, c: 0, ops: new Set(), subs: new Set() }); g.h += N(l.h); g.c += C.valTrab(l, a, ix, cfg); g.ops.add(a.operacao || C.TIPOS[a.tipo] || a.tipo); (a.subs || []).forEach((s) => g.subs.add((ix.sub[s] || {}).nome || '?')); }));
     const cols = [T('Data', 'data'), T('Trabalhador'), T('Operações'), T('Subparcelas'), T('Horas', 'n2'), T('Custo', 'eur')];
     const rows = Object.values(m).sort((a, b) => a.d.localeCompare(b.d) || a.nm.localeCompare(b.nm, 'pt')).map((g) => [g.d, g.nm, [...g.ops].join(', '), [...g.subs].join(' + ') || 'Geral', r2(g.h), r2(g.c)]);
     rp.kpis = [['Dias de trabalho', String(new Set(rows.map((r) => r[0])).size)], ['Horas', soma(rows, 4), 'n1'], ['Custo', soma(rows, 5), 'eur']];

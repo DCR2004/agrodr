@@ -335,7 +335,7 @@
   const DC = { aba: 'sub' };
   // Todas as linhas de custo do período, com quem/o quê: custos registados (incluindo os importados do sistema anterior) e custos das atividades do AgroDR.
   function linhasCusto(y, c) {
-    const S = AG.S(), cfg = AG.cfg(), st = C.stock(S), out = [];
+    const S = AG.S(), cfg = AG.cfg(), st = C.stock(S), out = [], ixc = C.index(S);
     const tr = Object.fromEntries(S.trab.map((x) => [x.id, x])), mq = Object.fromEntries(S.maq.map((x) => [x.id, x])), pd = Object.fromEntries(S.prod.map((x) => [x.id, x]));
     (S.custo || []).filter((x) => C.inCamp(x.data, y, c)).forEach((x) => {
       const d = String(x.desc || ''), i = d.lastIndexOf(' · '), antes = i > 0 ? d.slice(0, i) : d, nome = i > 0 ? d.slice(i + 3) : '';
@@ -345,9 +345,9 @@
     });
     (S.atv || []).filter((a) => C.inCamp(a.data, y, c) && !a.wc_custos).forEach((a) => {
       const op = a.operacao || (C.TIPOS || {})[a.tipo] || a.tipo, ch = N(cfg.custo_hora);
-      (a.trab || []).forEach((l) => { const t2 = tr[l.t] || {}; out.push({ cat: 'Mão de obra', valor: N(l.h) * (t2.custo_hora != null && t2.custo_hora !== '' ? N(t2.custo_hora) : ch), subs: a.subs || [], quem: t2.nome || '?', operacao: op, horas: N(l.h) }); });
-      (a.maq || []).forEach((l) => { const m = mq[l.m] || {}; out.push({ cat: 'Equipamentos', valor: N(l.h) * N(m.custo_hora), subs: a.subs || [], quem: m.nome || '?', operacao: op, horas: N(l.h) }); });
-      (a.prods || []).forEach((l) => { const p = pd[l.p] || {}; out.push({ cat: 'Produtos', valor: N(l.q) * (st[l.p] ? C.precoEm(st[l.p], a.data) : 0), subs: a.subs || [], produto: p.nome || '?', tipoProd: p.tipo || 'Outros produtos', operacao: op }); });
+      (a.trab || []).forEach((l) => { const t2 = tr[l.t] || {}; out.push({ cat: 'Mão de obra', valor: C.valTrab(l, a, ixc, cfg), subs: a.subs || [], quem: t2.nome || '?', operacao: op, horas: N(l.h) }); });
+      (a.maq || []).forEach((l) => { const m = mq[l.m] || {}; out.push({ cat: 'Equipamentos', valor: C.valMaq(l, ixc), subs: a.subs || [], quem: m.nome || '?', operacao: op, horas: N(l.h) }); });
+      (a.prods || []).forEach((l) => { const p = pd[l.p] || {}; out.push({ cat: 'Produtos', valor: C.valProd(l, a, st, cfg), subs: a.subs || [], produto: p.nome || '?', tipoProd: p.tipo || 'Outros produtos', operacao: op }); });
       if (N(a.servico)) out.push({ cat: 'Serviços', valor: N(a.servico), subs: a.subs || [], entidade: a.prestador || 'Serviço', operacao: op });
     });
     return out;
@@ -416,7 +416,7 @@
       h = '<div class="kpis">' + Object.entries(porF).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => AG.kpi(k, nf(v / 1000, 2) + ' t')).join('') + '</div>'
         + '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Fruta</th><th>Subparcelas</th><th>Lote</th><th>Embalagens</th><th class="n">kg</th><th class="n">Desperdício</th><th></th></tr></thead><tbody>' + col.map((a) => '<tr><td class="d">' + dt(a.data) + '</td><td>' + esc(a.fruta || '') + '</td><td>' + esc((a.subs || []).map((s) => (sb[s] || {}).nome).filter(Boolean).join(', ')) + '</td><td>' + esc(a.lote || '') + '</td><td>' + esc(a.embalagens || '') + '</td><td class="n">' + nf(N(a.kg), 0) + '</td><td class="n">' + esc(a.desperdicio || '') + '</td><td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Abrir</button></td></tr>').join('') + '</tbody></table></div>';
     } else {
-      const porM = {}; S.atv.filter((a) => C.inCamp(a.data, y, c)).forEach((a) => { const area = N(a.area_trab) || (a.subs || []).reduce((t2, s) => t2 + N((sb[s] || {}).area_ha), 0), op = a.operacao || (C.TIPOS[a.tipo] || a.tipo); (a.maq || []).forEach((l) => { const nm = (mq[l.m] || {}).nome || '?'; const o = (porM[nm] = porM[nm] || { h: 0, n: 0, custo: 0, ha: 0, ops: {} }); const cu = N(l.h) * N((mq[l.m] || {}).custo_hora); o.h += N(l.h); o.n++; o.custo += cu; o.ha += area; const g = (o.ops[op] = o.ops[op] || { h: 0, c: 0, ha: 0 }); g.h += N(l.h); g.c += cu; g.ha += area; }); });
+      const porM = {}; S.atv.filter((a) => C.inCamp(a.data, y, c)).forEach((a) => { const area = N(a.area_trab) || (a.subs || []).reduce((t2, s) => t2 + N((sb[s] || {}).area_ha), 0), op = a.operacao || (C.TIPOS[a.tipo] || a.tipo); (a.maq || []).forEach((l) => { const nm = (mq[l.m] || {}).nome || '?'; const o = (porM[nm] = porM[nm] || { h: 0, n: 0, custo: 0, ha: 0, ops: {} }); const cu = C.valMaq(l, { maq: mq }); o.h += N(l.h); o.n++; o.custo += cu; o.ha += area; const g = (o.ops[op] = o.ops[op] || { h: 0, c: 0, ha: 0 }); g.h += N(l.h); g.c += cu; g.ha += area; }); });
       const rows = Object.entries(porM).map(([k, o]) => ({ k, ...o })).sort((a, b) => b.h - a.h);
       h = rows.length ? AG.barrasDiv(rows, (r) => r.h, (v) => nf(v, 0) + ' h', (r) => r.k) + '<table class="stack"><thead><tr><th>Máquina ou alfaia</th><th class="n">Atividades</th><th class="n">Horas</th><th class="n">Área trabalhada (ha)</th><th class="n">ha/h</th><th class="n">Custo</th><th class="n">Custo/ha</th></tr></thead><tbody>' + rows.map((r) => '<tr><td><b>' + esc(r.k) + '</b></td><td class="n">' + r.n + '</td><td class="n">' + nf(r.h, 1) + '</td><td class="n">' + nf(r.ha, 2) + '</td><td class="n">' + (r.h ? nf(r.ha / r.h, 2) : '—') + '</td><td class="n">' + eur(r.custo) + '</td><td class="n">' + (r.ha ? eur(r.custo / r.ha) : '—') + '</td></tr>').join('') + '</tbody></table><h3>Custo por operação</h3><div class="scroll"><table class="stack"><thead><tr><th>Máquina</th><th>Operação</th><th class="n">Horas</th><th class="n">ha</th><th class="n">Custo</th><th class="n">Custo/ha</th></tr></thead><tbody>' + rows.flatMap((r) => Object.entries(r.ops).map(([op, g]) => '<tr><td>' + esc(r.k) + '</td><td>' + esc(op) + '</td><td class="n">' + nf(g.h, 1) + '</td><td class="n">' + nf(g.ha, 2) + '</td><td class="n">' + eur(g.c) + '</td><td class="n">' + (g.ha ? eur(g.c / g.ha) : '—') + '</td></tr>')).join('') + '</tbody></table></div>' : '<p class="mut">Sem horas de máquinas no período.</p>';
     }
