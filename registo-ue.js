@@ -384,11 +384,11 @@
     const novos = RU.porTrat(RU.linhas(S, ts.filter((a) => a.data >= RU.DESDE), ix)).filter((g) => g.falta.size).sort((a, b) => a.data.localeCompare(b.data));
     if (novos.length) {
       const lim = C.addDays(novos[0].data, RU.PRAZO);
-      out.push({ n: lim < h ? 'erro' : 'aviso', a: 'Fitossanidade', d: lim, t: (novos.length === 1 ? 'Registo eletrónico: o tratamento de ' + dt(novos[0].data) + ' está' : 'Registo eletrónico: ' + novos.length + ' tratamentos estão') + ' por completar. Falta: ' + conta(novos) + '. ' + (lim < h ? 'O prazo de 30 dias terminou a ' : 'Complete até ') + dt(lim) + ' em Fitossanidade › Registo eletrónico.' });
+      out.push({ n: lim < h ? 'erro' : 'aviso', a: 'Fitossanidade', ir: '#registoue', botao: 'Abrir', d: lim, t: (novos.length === 1 ? 'Registo eletrónico: o tratamento de ' + dt(novos[0].data) + ' está' : 'Registo eletrónico: ' + novos.length + ' tratamentos estão') + ' por completar. Falta: ' + conta(novos) + '. ' + (lim < h ? 'O prazo de 30 dias terminou a ' : 'Complete até ') + dt(lim) + ' em Fitossanidade › Registo eletrónico.' });
     } else if (h < RU.DESDE) {
       // até 31-12-2026: o que falta nas fichas (serve para todos os tratamentos seguintes)
       const f = new Set(RU.linhas(S, ts, ix).flatMap((x) => x.falta).filter((k) => ['oepp', 'loc', 'num', 'aplic', 'estabn'].includes(k)));
-      if (f.size) out.push({ n: 'info', a: 'Fitossanidade', t: 'O registo eletrónico dos tratamentos é obrigatório a partir de 01/01/2027. Falta nas fichas: ' + Object.keys(RU.FALTAS).filter((k) => f.has(k)).map((k) => RU.FALTAS[k]).join(', ') + '. Veja em Fitossanidade › Registo eletrónico.' });
+      if (f.size) out.push({ n: 'info', a: 'Fitossanidade', ir: '#registoue', botao: 'Abrir', t: 'O registo eletrónico dos tratamentos é obrigatório a partir de 01/01/2027. Falta nas fichas: ' + Object.keys(RU.FALTAS).filter((k) => f.has(k)).map((k) => RU.FALTAS[k]).join(', ') + '. Veja em Fitossanidade › Registo eletrónico.' });
     }
     return out;
   };

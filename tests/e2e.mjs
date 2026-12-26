@@ -876,6 +876,46 @@ try {
     const cam = join(out, 'registo-ue.xlsx'); await dl.saveAs(cam); const bytes = await readFile(cam); ok(bytes.length > 3000 && bytes.includes('Tratamento de superf') && bytes.includes('PYUCO'), 'o Excel sai no modelo da DGAV, com os códigos OEPP');
     await page.evaluate((id) => AG.apagar('atv', id, true), f && f.id);
   }
+  // registos repetidos: pergunta ao guardar, com os dois lado a lado, e página para rever os que já existem
+  {
+    const n = (c) => page.evaluate((x) => AG.L(x).length, c), base = { tipo: 'operacao', operacao: 'Triturar', data: '2025-03-04', hora_ini: '09:00', hora_fim: '11:00', subs: ['ex-s1'], prods: [], trab: [{ t: 'ex-t1', h: 2 }], maq: [{ m: 'ex-m1', h: 2 }] };
+    await page.evaluate(async (o) => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); await AG.gravar('atv', { ...o, id: 'tst-r1' }); AG.abrirAtv({ ...o, notas: 'outra vez' }); }, base); await page.waitForTimeout(500);
+    const n0 = await n('atv'), g = page.locator('#dlg footer button[type="submit"]'), rep = page.locator('#dlgrep');
+    await g.click(); await rep.waitFor(); const tx = await rep.innerText();
+    ok(/Já existe um registo igual/.test(tx) && /Triturar/.test(tx) && /09:00–11:00/.test(tx) && (await rep.locator('tr.rep-dif').count()) === 1, 'ao guardar um registo igual, mostra os dois lado a lado e assinala a diferença');
+    await page.screenshot({ path: join(out, 'repetido-pergunta.png') });
+    await rep.locator('[data-r="voltar"]').click(); await page.waitForTimeout(200);
+    ok((await n('atv')) === n0 && (await page.locator('#dlg [name="notas"]').inputValue()) === 'outra vez', '«Voltar ao formulário» não guarda nem perde o que estava escrito');
+    await g.click(); await rep.locator('[data-r="nao"]').click(); await page.waitForTimeout(300);
+    ok((await n('atv')) === n0 && !(await page.evaluate(() => document.getElementById('dlg').open)), '«É o mesmo» fecha sem guardar');
+    await page.evaluate((o) => AG.abrirAtv({ ...o }), base); await page.waitForTimeout(400); await g.click(); await rep.locator('[data-r="guardar"]').click(); await page.waitForTimeout(500);
+    ok((await n('atv')) === n0 + 1 && (await page.evaluate(() => RP.grupos(AG.S()).filter((x) => x.rs.some((o) => o.id === 'tst-r1')).length)) === 0, '«É diferente» guarda e não volta a perguntar pelo mesmo par');
+    await page.evaluate(async () => { for (const a of AG.L('atv').filter((x) => x.operacao === 'Triturar' && x.data === '2025-03-04')) await AG.apagar('atv', a.id, true); });
+    // documento com o mesmo número
+    await page.evaluate(async () => { await AG.gravar('doc', { id: 'tst-rd', mov: 'Entrada', tipo_doc: 'Fatura', tipo_mov: 'Compra', codigo: 'FT R/1', entidade: 'Loja repetida', data: '2025-03-01', linhas: [], servicos: [{ desc: 'Oficina', cat: 'Serviços', valor: 10, iva: 23, valor_iva: 12.3 }], valor_iva: 12.3, ger: 1 }); AGDR.abrirDoc(AGDR.novoDoc('Entrada', { entidade: 'loja repetida', codigo: 'ft r1', servicos: [{ desc: 'Oficina', cat: 'Serviços', valor: 10, iva: 23, valor_iva: 12.3 }] })); }); await page.waitForTimeout(400);
+    const nd = await n('doc'); await page.locator('#fdoc footer button[type="submit"]').last().click(); await rep.waitFor();
+    ok(/Já existe um documento igual/.test(await rep.innerText()) && /12,30/.test(await rep.innerText()), 'a mesma fatura com o número escrito de outra maneira é reconhecida, com o total com IVA');
+    await rep.locator('[data-r="nao"]').click(); await page.waitForTimeout(300); ok((await n('doc')) === nd, 'o documento repetido não fica guardado');
+    // custo repetido
+    await page.evaluate(async () => { await AG.gravar('custo', { id: 'tst-rc', data: '2025-03-01', desc: 'Seguro do trator', cat: 'Outros', tipo: 'Outros', valor: 100, iva: 0, valor_iva: 100, subs: [] }); AGDR.intercetar.custo.editar({ data: '2025-03-01', desc: 'Seguro do trator', cat: 'Outros', tipo: 'Outros', valor: 100, iva: 0, valor_iva: 100, subs: [] }); }); await page.waitForTimeout(400);
+    const nc = await n('custo'); await page.locator('#fcusto footer button[type="submit"]').last().click(); await rep.waitFor(); await rep.locator('[data-r="nao"]').click(); await page.waitForTimeout(300); ok((await n('custo')) === nc && !(await page.evaluate(() => document.getElementById('dlg').open)), 'o custo repetido não fica guardado');
+    // página: juntar num só, desfazer e confirmar que são diferentes
+    await page.evaluate(async (o) => { await AG.gravar('atv', { ...o, id: 'tst-j1', trab: [], maq: [], prods: [{ p: 'ex-p1', q: 2 }] }); await AG.gravar('atv', { ...o, id: 'tst-j2', notas: 'Do trator' }); await AG.gravar('anexo', { id: 'tst-ja', col: 'atv', rid: 'tst-j2', nome: 'foto.jpg' }); await AG.gravar('doc', { ...AG.ST.data.doc.get('tst-rd'), id: 'tst-rd2' }); }, base);
+    await ir('#repetidos'); await page.waitForTimeout(400); const cj = page.locator('.rep-g[data-ids*="tst-j1"]');
+    ok((await cj.count()) === 1 && /completam-se/.test(await cj.innerText()) && /FT R\/1/.test(await page.locator('#view').innerText()) && /Compras a mais/i.test(await page.locator('#view').innerText()), 'a página mostra os repetidos do caderno e dos documentos e o que contam a mais');
+    await page.screenshot({ path: join(out, 'repetidos.png'), fullPage: true });
+    ok(await page.evaluate(() => C.alertas(AG.S(), AG.cfg(), AG.hoje(), null).some((a) => a.ir === '#repetidos')), 'o sino avisa que há repetidos por rever');
+    await cj.locator('[data-act="rep-juntar"]').click(); await page.locator('.conf-w [data-r="1"]').click(); await page.waitForTimeout(700);
+    const j = await page.evaluate(() => ({ a: AG.ST.data.atv.get('tst-j1'), b: !!AG.ST.data.atv.get('tst-j2'), x: AG.ST.data.anexo.get('tst-ja').rid }));
+    ok(j.a.prods.length === 1 && j.a.trab.length === 1 && j.a.maq.length === 1 && j.a.notas === 'Do trator' && !j.b && j.x === 'tst-j1', '«Juntar num só» completa o registo que fica e passa-lhe os anexos');
+    await page.locator('#toast button').click(); await page.waitForTimeout(700);
+    ok(await page.evaluate(() => { const a = AG.ST.data.atv.get('tst-j1'); return a.trab.length === 0 && !a.notas && !!AG.ST.data.atv.get('tst-j2') && AG.ST.data.anexo.get('tst-ja').rid === 'tst-j2'; }), '«Desfazer» repõe os dois registos e os anexos');
+    await page.locator('.rep-g[data-ids*="tst-j1"] [data-act="rep-ok"]').click(); await page.waitForTimeout(500); ok((await page.locator('.rep-g[data-ids*="tst-j1"]').count()) === 0, '«São diferentes» tira o caso da lista e mantém os dois');
+    await page.locator('.rep-g[data-ids*="tst-rd2"] [data-act="rep-apagar"]').last().click(); await page.locator('.conf-w [data-r="1"]').click(); await page.waitForTimeout(600); ok((await page.evaluate(() => ['tst-rd', 'tst-rd2'].filter((i) => AG.ST.data.doc.get(i)).length)) === 1, '«Apagar este» apaga só o escolhido');
+    await page.evaluate((o) => AG.gravar('atv', { ...o, id: 'tst-j3' }), base); await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(400); await page.screenshot({ path: join(out, 'repetidos-telemovel.png'), fullPage: true }); ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 391, 'a página dos repetidos cabe no telemóvel'); await page.evaluate((o) => AG.abrirAtv({ ...o }), base); await page.waitForTimeout(400); await page.locator('#dlg footer button[type="submit"]').click(); await rep.waitFor(); await page.screenshot({ path: join(out, 'repetido-telemovel.png') });
+    ok(await rep.evaluate((d) => d.getBoundingClientRect().right <= innerWidth + 1 && d.querySelector('footer').getBoundingClientRect().bottom <= innerHeight + 1), 'a pergunta cabe no telemóvel'); await rep.locator('[data-r="nao"]').click(); await page.setViewportSize({ width: 1280, height: 900 });
+    await page.evaluate(async () => { for (const [c, i] of [['atv', 'tst-j1'], ['atv', 'tst-j2'], ['atv', 'tst-j3'], ['anexo', 'tst-ja'], ['doc', 'tst-rd'], ['doc', 'tst-rd2'], ['custo', 'tst-rc']]) if (AG.ST.data[c].get(i)) await AG.apagar(c, i, true); });
+  }
   // equipamentos (trabalhador, máquina e alfaias), serviço com entidade nova sem perder o registo, anexo antes de guardar
   await page.evaluate(() => AG.abrirAtv({ tipo: 'pulverizacao', data: AG.hoje(), subs: ['ex-s1'], prods: [], trab: [], maq: [] })); await page.waitForTimeout(500);
   const dq = page.locator('#dlg');

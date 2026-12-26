@@ -156,7 +156,7 @@
       if (it.data_fim && it.data && it.data_fim < it.data) { toast('A data de fim não pode ser antes da data de início.'); return; }
       if (it.valor === '' && it.valor_iva === '') { toast('Indique o valor.'); return; }
     }
-    const feitos = [];
+    const feitos = [], prontos = [];
     for (const it of ITENS) {
       const o = { ...(EDIT || {}), ...it };
       const sw = f && f.querySelector('#sw-exp'); if (sw) o.exportavel = sw.checked ? 'Sim' : 'Não';
@@ -164,11 +164,15 @@
       o.valor_iva = r2(o.valor_iva === '' ? o.valor * (1 + N(o.iva) / 100) : o.valor_iva);
       if (!o.desc) o.desc = o.tipo + (o.cat && o.cat !== 'Outros' ? ' (' + o.cat.toLowerCase() + ')' : '');
       delete o._col;
-      await gravar('custo', o); feitos.push(o);
+      const rep = AG.perguntaRepetido ? await AG.perguntaRepetido('custo', o) : 'guardar';
+      if (rep === 'voltar') return;
+      if (rep === 'guardar') prontos.push(o); // «é o mesmo» deixa este item de fora e guarda os outros
     }
+    for (const o of prontos) { await gravar('custo', o); feitos.push(o); }
     if (f) f.dataset.sujo = '';
+    if (!feitos.length) { delete $('#dlg').dataset.sujo; $('#dlg').close(); toast('Não guardei: já existia um custo igual.'); return; }
     toast(feitos.length > 1 ? feitos.length + ' custos guardados.' : 'Custo guardado.');
-    if (dup) { const b = feitos[feitos.length - 1]; abrir([{ ...itemVazio(b.cat, b.tipo), ...b, id: undefined }]); EDIT = null; toast('Guardado. Esta é a cópia: mude o que for diferente e guarde.'); return; }
+    if (dup) { const b = feitos[feitos.length - 1]; abrir([{ ...itemVazio(b.cat, b.tipo), ...b, id: undefined, rep_ok: undefined }]); EDIT = null; toast('Guardado. Esta é a cópia: mude o que for diferente e guarde.'); return; }
     $('#dlg').close();
   };
 

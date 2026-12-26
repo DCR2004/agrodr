@@ -273,8 +273,19 @@
   function interpretar() {
     const t = ST.tabs[ST.ti]; if (!t) return;
     if (!ST.det || ST.det._t !== ST.ti) { ST.det = I.detetar(t.linhas); ST.det._t = ST.ti; }
-    ST.props = I.propor(t.linhas, ST.det, ST.tipo || '').map((p) => ({ ...p, on: true }));
+    // as linhas que já existem na unidade ficam por marcar: importar o mesmo ficheiro duas vezes não cria repetidos
+    const Sx = AG.S(); ST.props = I.propor(t.linhas, ST.det, ST.tipo || '').map((p) => ({ ...p, on: !jaExiste(p, Sx).length }));
   }
+  // registo que a linha vai criar, só para o comparar com os que já existem (os produtos e as pessoas novas não podem estar repetidos)
+  function rascunho(p) {
+    const idDe = (o, nome) => (o ? o.id : 'novo:' + norm(nome)), prod = (n) => idDe(prodDe(n), n), comum = { data: p.data || '' };
+    if (p.tipo === 'compra') return ['compra', { ...comum, prod: prod(p.produto || p.desc || ''), q: p.q, valor: p.valor, fornecedor: p.entidade, doc: p.doc, lote: p.lote }];
+    if (p.tipo === 'venda') return ['venda', { ...comum, cliente: p.entidade, fruta: p.fruta || p.produto, kg: p.kg != null ? p.kg : p.q, valor: p.valor, doc: p.doc, lote: p.lote }];
+    if (p.tipo === 'custo') return ['custo', { ...comum, desc: p.desc || p.operacao || p.produto || 'Custo importado', cat: 'Outros', valor: p.valor, fornecedor: p.entidade, doc: p.doc, subs: subsDe(p.sub) }];
+    return ['atv', { ...comum, tipo: p.tipo, operacao: p.operacao || I.NOME_TIPO[p.tipo], subs: subsDe(p.sub), prods: ['pulverizacao', 'fertilizacao'].includes(p.tipo) ? [p].concat(p.extra || []).filter((x) => x.produto).map((x) => ({ p: prod(x.produto), q: x.q })) : [],
+      fruta: p.tipo === 'colheita' ? p.fruta || p.produto : '', kg: p.kg != null ? p.kg : p.tipo === 'colheita' ? p.q : '', lote: p.lote, notas: p.notas, trab: p.trab ? p.trab.split(/\s*[,;·]\s*|\s+e\s+/).filter(Boolean).map((t) => ({ t: idDe(trabDe(t), t), h: p.horas })) : [], maq: p.maq && maqDe(p.maq) ? [{ m: maqDe(p.maq).id, h: p.horas }] : [] }];
+  }
+  function jaExiste(p, Sx) { if (!raiz.RP || !p.data || ((AG.cfg() || {}).auto || {}).repet === false) return []; try { const [col, o] = rascunho(p); return RP.iguais(Sx || AG.S(), col, o); } catch (e) { return []; } }
   AG.ON.change.push((e) => {
     if (e.id === 'imp-file') { const f = e.files[0]; e.value = ''; if (!f) return true; ST.fich = f.name; ST.msg = 'A ler ' + f.name + '…'; ST.tabs = []; ST.props = []; ST.det = null; ST.tipo = ''; desenhar();
       lerFicheiro(f).then((tabs) => { const ajuda = (window.AGDR && AGDR.FOLHAS_AJUDA) || []; const nn = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); ST.tabs = tabs.filter((t) => t.linhas.length > 1 && !ajuda.includes(nn(t.nome))); if (!ST.tabs.length) throw new Error('não encontrei tabelas nem linhas com dados'); ST.ti = melhorTabela(ST.tabs); ST.tipo = (window.AGDR && AGDR.tipoDaFolha && AGDR.tipoDaFolha(ST.tabs[ST.ti].nome)) || ''; interpretar(); ST.msg = ''; desenhar(); }).catch((er) => { ST.msg = 'Não consegui ler o ficheiro: ' + (er.message || er); desenhar(); });
@@ -343,6 +354,7 @@
         if (p.maq) { const M = maqDe(p.maq); if (M) o.maq = [{ m: M.id, h: p.horas != null ? p.horas : '' }]; else o.notas = [o.notas, 'Máquina: ' + p.maq].filter(Boolean).join(' · '); }
         if (p.valor != null) o.servico = p.valor;
       }
+      const rep = jaExiste(p).filter((x) => !(x.imp && x.imp.lote === lote)); if (rep.length) o.rep_ok = rep.map((x) => x.id); // marcada à mão: é outro registo
       if (await gravar(col, o)) n++;
     }
     const g = L('cfg').find((c) => c.id === 'geral') || { id: 'geral' };
@@ -356,8 +368,8 @@
   function tabelaRev() {
     const ps = ST.props; if (!ps.length) return '<p class="mut">Não encontrei linhas com dados nesta tabela. Experimente outra folha ou corrija as colunas acima.</p>';
     const inp = (i, k, v, t, w) => '<input data-imp-r="' + i + '" data-k="' + k + '" value="' + esc(v == null ? '' : v) + '"' + (t ? ' type="' + t + '"' : '') + ' style="min-width:' + (w || 90) + 'px">';
-    const linhas = ps.map((p, i) => {
-      const av = I.avisos(p, CTX); const ns = nomesSubs(p.sub);
+    const Sx = AG.S(), linhas = ps.map((p, i) => {
+      const av = I.avisos(p, CTX).concat(jaExiste(p, Sx).length ? ['já existe um registo igual'] : []); const ns = nomesSubs(p.sub);
       const o = ['compra', 'venda', 'custo'].includes(p.tipo);
       return '<tr class="' + (p.on ? '' : 'imp-off') + '"><td><input type="checkbox" data-imp-r="' + i + '" data-k="on"' + (p.on ? ' checked' : '') + ' aria-label="Importar esta linha"></td>'
         + '<td><select data-imp-r="' + i + '" data-k="tipo">' + I.TIPOS.map(([k, l]) => '<option value="' + k + '"' + (k === p.tipo ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></td>'
@@ -367,7 +379,7 @@
         + '<td>' + (['pulverizacao', 'fertilizacao', 'compra'].includes(p.tipo) ? inp(i, 'produto', p.produto, '', 140) + (p.extra && p.extra.length ? '<small class="mut">+ ' + p.extra.map((x) => esc(x.produto)).join(', ') + '</small>' : '') : '') + '</td>'
         + '<td>' + (['venda', 'colheita'].includes(p.tipo) ? inp(i, 'kg', p.kg, '', 80) + ' kg' : inp(i, 'q', p.q != null ? p.q : p.dose, '', 70) + ' ' + esc(p.unidade || '')) + '</td>'
         + '<td>' + (['compra', 'venda', 'custo'].includes(p.tipo) ? inp(i, 'valor', p.valor, '', 80) : p.horas != null || p.trab ? inp(i, 'horas', p.horas, '', 60) + ' h' + (p.trab ? '<small class="mut">' + esc(p.trab) + '</small>' : '') : '') + '</td>'
-        + '<td>' + (av.length ? '<small class="' + (av.some((x) => /sem |não encontrada/.test(x)) ? 'neg' : 'mut') + '">' + av.map(esc).join('<br>') + '</small>' : '<small class="pos">pronto</small>') + '</td>'
+        + '<td>' + (av.length ? '<small class="' + (av.some((x) => /sem |não encontrada|já existe/.test(x)) ? 'neg' : 'mut') + '">' + av.map(esc).join('<br>') + '</small>' : '<small class="pos">pronto</small>') + '</td>'
         + '<td><button type="button" class="b s x" data-act="imp-rm" data-i="' + i + '" aria-label="Apagar esta linha">×</button></td></tr>';
     }).join('');
     return '<div class="scroll"><table class="imp-t"><thead><tr><th></th><th>Tipo</th><th>Data</th><th>Subparcela / entidade</th><th>Operação / fruta</th><th>Produto</th><th>Quantidade</th><th>Valor / horas</th><th>Verificação</th><th></th></tr></thead><tbody>' + linhas + '</tbody></table></div>';
@@ -394,7 +406,7 @@
       const on = ST.props.filter((p) => p.on).length;
       h += '<div class="card"><h2>2. Registos propostos (' + ST.props.length + ')</h2><div class="row" style="margin-bottom:8px"><button class="b s" data-act="imp-todos" data-v="1">Marcar todos</button><button class="b s" data-act="imp-todos" data-v="0">Desmarcar todos</button><span class="mut">' + esc(t.nome) + ' · ' + I.NOME_TIPO[tipoT] + '</span></div>' + tabelaRev()
         + '<div class="row" style="margin-top:12px"><button class="b p" data-act="imp-gravar"' + (on ? '' : ' disabled') + '>Importar os ' + on + ' registos marcados</button><button class="b" data-act="imp-limpar">Cancelar</button></div>'
-        + '<p class="mut" style="font-size:12.5px">Os produtos e trabalhadores que ainda não existem são criados. Subparcelas que não reconheço ficam como nota no registo. Cada importação pode ser desfeita.</p></div>';
+        + '<p class="mut" style="font-size:12.5px">As linhas com «já existe um registo igual» ficam por marcar; marque-as só se forem mesmo outro registo. Os produtos e trabalhadores que ainda não existem são criados. Subparcelas que não reconheço ficam como nota no registo. Cada importação pode ser desfeita.</p></div>';
     }
     if (hist.length) h += '<div class="card"><h2>Importações feitas</h2><div class="scroll"><table><thead><tr><th>Data</th><th>Ficheiro</th><th class="n">Registos</th><th></th></tr></thead><tbody>' + hist.map((x) => '<tr><td>' + esc(String(x.data).slice(0, 16).replace('T', ' ')) + '</td><td>' + esc(x.ficheiro) + '</td><td class="n">' + x.n + '</td><td><button class="b s neg" data-act="imp-desfazer" data-lote="' + esc(x.lote) + '">Desfazer</button></td></tr>').join('') + '</tbody></table></div></div>';
     return h;

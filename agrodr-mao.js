@@ -146,6 +146,7 @@
   AG.antesGravarAtv = async (o) => {
     if (antes) await antes(o);
     if (cfg().mo_sobrepor === 'Não verificar' || !o.data || !(o.trab || []).length) return;
+    if (AG.eRepetido && AG.eRepetido('atv', o)) return; // vai ser perguntado se é o mesmo registo: não se pergunta duas vezes
     const lim = horasDia() - pausaDia();
     if (!(lim > 0)) return;
     const nomes = {}; L('trab').forEach((t) => { nomes[t.id] = t.nome; });

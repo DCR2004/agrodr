@@ -449,7 +449,7 @@
   AG.HOOK.gravou.push((col, id) => {
     if (col !== 'atv' || !DUP) return; DUP = false;
     const a = AG.ST.data.atv.get(id); if (!a) return;
-    setTimeout(() => { AG.abrirAtv({ ...JSON.parse(JSON.stringify(a)), id: undefined, fonte: undefined, wc: undefined, wc_custos: undefined, regadr: undefined }); toast('Registo guardado. Esta é a cópia: mude o que for diferente e guarde.'); }, 150);
+    setTimeout(() => { AG.abrirAtv({ ...JSON.parse(JSON.stringify(a)), id: undefined, fonte: undefined, wc: undefined, wc_custos: undefined, regadr: undefined, rep_ok: undefined }); toast('Registo guardado. Esta é a cópia: mude o que for diferente e guarde.'); }, 150);
   });
 
   // linhas e cálculos acompanham o que se escreve

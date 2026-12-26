@@ -399,6 +399,7 @@
     const sw = f && f.querySelector('#sw-exp'); if (sw) D.exportavel = sw.checked ? 'Sim' : 'Não';
     if (!D.data) { toast('Indique a data do documento.'); return; }
     const novo = ev && ev.submitter && ev.submitter.dataset.novo;
+    if (AG.antesRepetido && !(await AG.antesRepetido('doc', D))) return;
     const doc = await guardarDoc();
     $('#dlg').close();
     const n = doc.linhas.length + doc.servicos.length;
@@ -408,13 +409,19 @@
   };
   AG.ACTS['doc-del'] = async () => {
     if (!D || !D.id) return;
-    const id = D.id; const old = ST.data.doc.get(id);
+    const id = D.id;
     $('#dlg').close();
+    await apagarDoc(id);
+  };
+  // apaga o documento e as compras, vendas, receitas e custos que dele nasceram («Desfazer» repõe tudo)
+  async function apagarDoc(id) {
+    const old = ST.data.doc.get(id);
     // documentos importados passam a ser do AgroDR, para que «Desfazer» refaça também as compras e vendas
     if (old && !old.ger) { const o = JSON.parse(JSON.stringify(old)); o.linhas = (o.linhas || []).map((l) => { const m = !l.p && l.produto && o.mov === 'Entrada' ? casarProd(l.produto) : null; return m ? { ...l, p: m.id, q_stock: N(l.quantidade) } : l; }); o.ger = 1; ST.data.doc.set(id, o); }
     await sincronizar({ id }, true);
     await AG.apagar('doc', id);
-  };
+  }
+  AGDR.apagarDoc = apagarDoc;
 
   // ---------- registos ligados ao documento ----------
   const prefWc = (id) => { const m = /^wc-doc-(.+)$/.exec(id || ''); return m ? { c: 'wc-compra-' + m[1] + '-', v: 'wc-venda-' + m[1] + '-' } : null; };

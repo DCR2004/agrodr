@@ -317,7 +317,7 @@
         + '<section class="card"><h2>Últimos registos</h2>' + atvTabela(atv) + '</section>',
     };
   };
-  const alHtml = (a, i) => '<div class="al' + (alEstado(a) ? ' al-feito' : '') + '"><span class="dot ' + a.n + '"></span><div style="flex:1"><div>' + esc(a.t) + '</div><div class="mut" style="font-size:13px">' + esc(a.a) + '</div></div>' + (a.tarefa ? '<button class="b s" data-act="al-tarefa" data-t="' + esc(a.tarefa) + '">Criar tarefa</button>' : '') + (a.guia ? '<button class="b s p" data-act="guia-faturar" data-id="' + esc(a.guia) + '">' + esc(a.botao || 'Faturar') + '</button>' : a.edit && a.edit.id ? '<button class="b s p" data-act="edit" data-col="' + esc(a.edit.col) + '" data-id="' + esc(a.edit.id) + '">' + esc(a.botao || 'Inserir valor') + '</button>' : '') + '<span class="al-bt">' + alBotoes(a) + '</span></div>';
+  const alHtml = (a, i) => '<div class="al' + (alEstado(a) ? ' al-feito' : '') + '"><span class="dot ' + a.n + '"></span><div style="flex:1"><div>' + esc(a.t) + '</div><div class="mut" style="font-size:13px">' + esc(a.a) + '</div></div>' + (a.tarefa ? '<button class="b s" data-act="al-tarefa" data-t="' + esc(a.tarefa) + '">Criar tarefa</button>' : '') + (a.guia ? '<button class="b s p" data-act="guia-faturar" data-id="' + esc(a.guia) + '">' + esc(a.botao || 'Faturar') + '</button>' : a.edit && a.edit.id ? '<button class="b s p" data-act="edit" data-col="' + esc(a.edit.col) + '" data-id="' + esc(a.edit.id) + '">' + esc(a.botao || 'Inserir valor') + '</button>' : a.ir ? '<a class="b s p" href="' + esc(a.ir) + '">' + esc(a.botao || 'Ver') + '</a>' : '') + '<span class="al-bt">' + alBotoes(a) + '</span></div>';
   const wxHtml = (jan) => '<div class="wx">' + jan.map((d) => '<div class="' + (d.ok ? 'ok' : 'no') + '"><b>' + esc(new Date(C.day(d.data)).toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })) + '</b><br>' + esc(d.tmin) + '–' + esc(d.tmax) + ' °C<br>' + esc(d.chuva_mm) + ' mm · ' + esc(d.vento_kmh) + ' km/h<br><span class="' + (d.ok ? 'pos' : 'neg') + '">' + (d.ok ? 'Bom para pulverização' : 'Evitar: ' + esc(d.motivos.join(', '))) + '</span></div>').join('') + '</div>';
 
   // ---------- caderno de campo ----------
@@ -663,6 +663,7 @@
     ['maxapl', 'Número de aplicações', 'Avisa quando um produto passa o máximo de aplicações por ciclo cultural numa subparcela.', [['camp_inicio', 'Início do ciclo (MM-DD)', 'text']]],
     ['siflim', 'Limites do SIFITO', 'Preenche sozinho, na ficha de cada produto ligado ao SIFITO, o intervalo de segurança, a dose máxima e o n.º de aplicações de cada cultura da unidade, e atualiza-os quando o catálogo da DGAV muda. Se escrever na ficha um valor mais exigente, os alertas usam o seu.'],
     ['regue', 'Registo eletrónico dos tratamentos', 'Avisa quando falta um dado obrigatório num tratamento (estado BBCH, código OEPP, parcelário, n.º de autorização…) e conta os 30 dias para o completar. Obrigatório a partir de 01/01/2027.'],
+    ['repet', 'Registos repetidos', 'Ao guardar, pergunta se o registo, documento, compra, venda ou custo é o mesmo que já lá está, e avisa quando há repetidos por rever.'],
     ['stock', 'Stock mínimo e negativo', 'Desconta o stock a cada aplicação e avisa quando fica abaixo do mínimo do produto.'],
     ['validade', 'Validade dos produtos', 'Avisa antes de um lote em stock perder a validade.', [['validade_dias', 'Dias de antecedência', 'number']]],
     ['manut', 'Manutenção de máquinas', 'Soma as horas das atividades e avisa quando chega a manutenção.', [['manut_aviso_h', 'Horas de antecedência', 'number']]],
@@ -703,7 +704,7 @@
     if (act === 'per-q') { PER = { tipo: b.dataset.v }; guardaPer(); render(); return; }
     if (act === 'new-atv') { abrirAtv({ tipo: b.dataset.tipo, data: hoje(), subs: [], prods: [], trab: [], maq: [] }); return; }
     if (act === 'edit-atv') { const a = ST.data.atv.get(id); if (a) abrirAtv(a); return; }
-    if (act === 'dup-atv') { const a = ST.data.atv.get(id); if (a) abrirAtv({ ...JSON.parse(JSON.stringify(a)), id: undefined, data: hoje(), fonte: undefined, criado: undefined, criado_por: undefined, por: undefined }); return; }
+    if (act === 'dup-atv') { const a = ST.data.atv.get(id); if (a) abrirAtv({ ...JSON.parse(JSON.stringify(a)), id: undefined, data: hoje(), fonte: undefined, criado: undefined, criado_por: undefined, por: undefined, rep_ok: undefined }); return; }
     if (act === 'add-ln') { addLn(b.dataset.l); return; }
     if (act === 'rm-ln') { b.closest('.ln').remove(); atualizaCalc(); return; }
     if (act === 'grp') { const g = b.dataset.g; $('#subsel').querySelectorAll('input').forEach((e) => { if (g === '*' || e.dataset.grupo === g) e.checked = true; }); atualizaCalc(); return; }
@@ -763,6 +764,7 @@
       f.querySelectorAll('.subsel[data-name]').forEach((box) => { o[box.dataset.name] = [...box.querySelectorAll('input:checked')].map((x) => x.value); });
       if (col === 'tarefa' && !o.estado) o.estado = 'aberta';
       if (window.AG && AG.antesGravarGen) AG.antesGravarGen(col, o);
+      if (window.AG && AG.antesRepetido && !(await AG.antesRepetido(col, o))) return;
       if (window.AG && AG.antesGravarPreco && (await AG.antesGravarPreco(col, o)) === false) return;
       $('#dlg').close(); await gravar(col, o); toast('Guardado.'); return;
     }
