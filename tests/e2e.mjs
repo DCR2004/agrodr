@@ -958,6 +958,8 @@ try {
   await page.locator('[data-act="imp-gravar"]').click(); await page.waitForTimeout(1000);
   const ia = await page.evaluate(() => AG.L('atv').filter((a) => a.imp && a.imp.ficheiro === 'tratamentos-antigos.csv').map((a) => a.subs.length + '/' + a.prods.length).join(','));
   ok(ia === '1/1,1/1', 'importar ficheiro: grava os registos confirmados com subparcela e produto (' + ia + ')');
+  await page.setInputFiles('#imp-file', icsv); await page.waitForTimeout(1200);
+  ok((await page.evaluate(() => AGDR.IMP_ST.props.map((p) => p.on).join(','))) === 'false,false' && (await page.locator('.imp-t', { hasText: 'já existe um registo igual' }).count()) === 1, 'importar o mesmo ficheiro outra vez: as linhas que já existem ficam por marcar');
   await page.locator('[data-act="imp-desfazer"]').first().click(); await page.waitForTimeout(300); await page.locator('.conf [data-r="1"]').click(); await page.waitForTimeout(800);
   ok((await page.evaluate(() => AG.L('atv').filter((a) => a.imp).length + AG.L('prod').filter((p) => p.imp).length)) === 0, 'importar ficheiro: «Desfazer» apaga os registos e os produtos criados');
   // Alertas: «Resolver» tira da contagem e o alerta continua na lista; «Reabrir» volta a contar
