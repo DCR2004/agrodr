@@ -20,7 +20,7 @@ function montar() {
   const gravados = [];
   const S = () => Object.fromEntries([...Object.entries(data)].map(([k, m]) => [k, [...m.values()]]));
   globalThis.window = { AG: { ST: { data }, S, esc: (x) => String(x), eur: (v) => v + ' €', toast: () => {}, gravar: async (col, o) => { data[col].set(o.id, o); gravados.push(o.id); } } };
-  globalThis.document = undefined;
+  globalThis.document = { head: { insertAdjacentHTML: () => {} } };
   delete require.cache[require.resolve('../agrodr-precos.js')];
   require('../agrodr-precos.js');
   return { data, gravados, P: window.AG.precos };
@@ -30,8 +30,7 @@ const custoMo = (data, id) => { const S = window.AG.S(); return C.custoAtv(data.
 test('encontra as linhas que seguem a ficha e as que têm o valor antigo na linha', () => {
   const { data, P } = montar();
   const ls = P.linhasAfetadas('trab', data.trab.get('t1'), { ...data.trab.get('t1'), custo_hora: 8 });
-  assert.equal(ls.length, 2);
-  assert.deepEqual(ls.map((x) => [x.a.id, x.proprio]), [['a1', false], ['a2', true]]);
+  assert.deepEqual(ls.map((x) => [x.a.id, x.proprio, !!x.outro]), [['a1', false, false], ['a2', true, false], ['a2', true, true]]);
 });
 
 test('só nos registos futuros: os já feitos ficam com o valor antigo', async () => {
@@ -107,4 +106,28 @@ test('a rentabilidade usa a taxa de IVA gravada em cada venda', () => {
   const S = { sub: [{ id: 's', nome: 'A', area_ha: 1 }], atv: [], custo: [], inv: [], receita: [{ id: 'r', data: '2026-02-01', valor: 100, iva: 0 }], venda: [{ id: 'v1', data: '2026-02-01', sub: 's', kg: 10, valor: 100, iva: 6 }, { id: 'v2', data: '2026-02-02', sub: 's', kg: 10, valor: 100, iva: 0 }], prod: [], trab: [], maq: [], compra: [] };
   const R = C.rentab(S, C.periodo('tudo', '2026-12-26'), { iva_venda: 23 });
   assert.equal(Math.round(R.receitaTotal_i * 100) / 100, 306);
+});
+
+test('gravar de novo um registo antigo mantém as taxas de IVA que ele tinha', () => {
+  montar();
+  const velho = { id: 'a9', trab: [{ t: 't1', h: 1, iva: 0 }], maq: [{ m: 'm1', h: 1, iva: 23 }], prods: [{ p: 'x', q: 1, iva: 6 }] };
+  const o = { id: 'a9', trab: [{ t: 't2', h: 1 }], maq: [{ m: 'm1', h: 2 }], prods: [{ p: 'x', q: 2 }] };
+  window.AG.ST.data.cfg.set('geral', { id: 'geral', iva_maq: 21, iva_mo: 5, iva_prod: 21 });
+  window.AG.carimbarIva('atv', o, velho);
+  assert.deepEqual([o.trab[0].iva, o.maq[0].iva, o.prods[0].iva], [0, 23, 6]);
+  const v = { id: 'v', valor: 10 }; window.AG.carimbarIva('venda', v, { id: 'v', valor: 9 });
+  assert.equal(v.iva, undefined); // venda antiga por indicar: não se inventa a taxa
+  const n = { id: 'n', valor: 10 }; window.AG.carimbarIva('venda', n); assert.equal(n.iva, 6);
+});
+
+test('registos com outro valor gravado só mudam quando o operador o pede', async () => {
+  for (const onde of ['feitos', 'ambos', 'futuros']) for (const outros of [false, true]) {
+    const { data, P } = montar();
+    const velho = data.trab.get('t1'), o = { ...velho, custo_hora: 8 };
+    await P.aplicar('trab', velho, o, P.linhasAfetadas('trab', velho, o), { onde, desde: '', proprios: true, outros });
+    data.trab.set('t1', o);
+    const l = data.atv.get('a2').trab[1], S = window.AG.S();
+    const custo = C.chTrab(l, data.atv.get('a2'), C.index(S), data.cfg.get('geral'));
+    assert.equal(custo, outros && onde !== 'futuros' ? 8 : 9, onde + ' ' + outros);
+  }
 });

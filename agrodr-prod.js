@@ -127,6 +127,8 @@
     let orig = {}; try { orig = JSON.parse(row.dataset.orig || '{}'); } catch (e) {}
     const v = (s) => { const x = row.querySelector(s).value; return x === '' ? '' : Number(x); };
     const o = { ...orig, p: row.querySelector('.lp-p').value, q: Number(row.querySelector('.lp-q').value) || 0 };
+    // outro produto na mesma linha: o preço e a taxa de IVA gravados eram do produto anterior
+    if (orig.p && orig.p !== o.p) ['pu', 'iva', 'v'].forEach((k) => delete o[k]);
     const mot = row.querySelector('.lp-mot').value.trim(); if (mot) o.mot = mot;
     const dose = v('.lp-dose'), conc = v('.lp-conc');
     if (dose !== '') o.dose = dose; if (conc !== '') o.conc = conc;

@@ -802,6 +802,37 @@ try {
   ok(atvOT.length === 1 && atvOT[0].subs === 1, 'ao terminar, a ordem passa a uma atividade com as subparcelas e a equipa');
   await ir('#dados');
   ok((await page.getByRole('button', { name: 'Apagar os registos de exemplo antigos' }).count()) === 0 && /Está agora na unidade de demonstração/.test(await page.locator('#view').innerText()), 'na unidade de demonstração, Importar e cópias não oferece apagar os registos de exemplo');
+  // mudar o custo por hora de um trabalhador: pergunta onde vale; e o IVA fica gravado em cada registo
+  {
+    await page.evaluate(() => AG.gravar('atv', { id: 'tst-pr', tipo: 'operacao', operacao: 'Teste de preços', data: AG.hoje(), subs: ['ex-s1'], prods: [], maq: [{ m: 'ex-m1', h: 1 }], trab: [{ t: 'ex-t1', h: 2 }] }));
+    const custo = () => page.evaluate(() => { const Sx = AG.S(); return C.custoAtv(AG.ST.data.atv.get('tst-pr'), C.index(Sx), C.stock(Sx), AG.cfg()).mo; });
+    const linha = () => page.evaluate(() => { const a = AG.ST.data.atv.get('tst-pr'); return { ch: a.trab[0].ch, ivaT: a.trab[0].iva, ivaM: a.maq[0].iva, ficha: AG.ST.data.trab.get('ex-t1').custo_hora }; });
+    const l0 = await linha(), c0 = await custo();
+    ok(l0.ivaT === 0 && l0.ivaM === 23, 'um registo novo grava a taxa de IVA de cada linha');
+    const mudar = async (v) => { await page.evaluate(() => AG.abrirForm('trab', AG.ST.data.trab.get('ex-t1'))); await page.waitForSelector('#fgen [name="custo_hora"]'); await page.fill('#fgen [name="custo_hora"]', String(v)); await page.locator('#dlg button[type="submit"]').first().click(); await page.waitForSelector('#dlgpreco[open]'); };
+    await mudar(l0.ficha + 2);
+    const larg = await page.locator('#dlgpreco input[type="radio"]').first().evaluate((e) => e.getBoundingClientRect().width);
+    ok(larg < 30 && (await page.locator('#dlgpreco input[type="radio"]').count()) === 3, 'mudar o custo por hora pergunta: futuros, já feitos ou ambos');
+    await page.screenshot({ path: join(out, 'preco-dialogo.png') });
+    await page.locator('#dlgpreco button[value="cancelar"]').click(); await page.waitForTimeout(200);
+    ok((await linha()).ficha === l0.ficha && (await page.locator('#dlg[open]').count()) === 1, 'cancelar não muda nada e a ficha continua aberta');
+    await page.locator('#dlg button[type="submit"]').first().click(); await page.waitForSelector('#dlgpreco[open]');
+    await page.locator('#dlgpreco button[value="ok"]').click(); await page.waitForTimeout(500);
+    const l1 = await linha();
+    ok(l1.ficha === l0.ficha + 2 && l1.ch === l0.ficha && Math.abs((await custo()) - c0) < 0.001, 'só nos futuros: a ficha muda e o registo antigo mantém o custo');
+    await mudar(l0.ficha + 5); await page.check('#dlgpreco input[value="feitos"]');
+    if (await page.locator('#dlgpreco input[name="outros"]').count()) await page.check('#dlgpreco input[name="outros"]');
+    await page.screenshot({ path: join(out, 'preco-dialogo2.png') });
+    await page.locator('#dlgpreco button[value="ok"]').click(); await page.waitForTimeout(500);
+    const l2 = await linha(); ok(l2.ficha === l0.ficha + 2 && l2.ch === l0.ficha + 5, 'só nos já feitos, incluindo os que têm outro valor: o registo muda e a ficha fica como estava');
+    // o Estado muda a taxa: o registo antigo fica com a dele, mesmo depois de reaberto e gravado
+    await page.evaluate(() => AG.gravar('cfg', { ...(AG.ST.data.cfg.get('geral') || {}), id: 'geral', iva_maq: 21 }));
+    await page.evaluate(() => AG.abrirAtv(AG.ST.data.atv.get('tst-pr'))); await page.waitForTimeout(600);
+    const guardou = await page.evaluate(async () => { const o = AG.lerAtv(); await AG.gravar('atv', o); return AG.ST.data.atv.get('tst-pr').maq[0].iva; });
+    ok(guardou === 23, 'reabrir e gravar um registo antigo não troca a taxa de IVA que ele tinha');
+    await page.evaluate(() => { document.querySelector('#dlg').close(); }); 
+    await page.evaluate(async (f) => { await AG.gravar('cfg', { ...AG.ST.data.cfg.get('geral'), iva_maq: 23 }); await AG.gravar('trab', { ...AG.ST.data.trab.get('ex-t1'), custo_hora: f }); await AG.apagar('atv', 'tst-pr', true); }, l0.ficha);
+  }
   // equipamentos (trabalhador, máquina e alfaias), serviço com entidade nova sem perder o registo, anexo antes de guardar
   await page.evaluate(() => AG.abrirAtv({ tipo: 'pulverizacao', data: AG.hoje(), subs: ['ex-s1'], prods: [], trab: [], maq: [] })); await page.waitForTimeout(500);
   const dq = page.locator('#dlg');

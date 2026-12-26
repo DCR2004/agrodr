@@ -31,6 +31,8 @@
     if (igual(antes, depois)) return;
     if (vazio(atual)) out.push({ col, a, lista, i, campo, antes, depois, proprio: false });
     else if (igual(atual, antes)) out.push({ col, a, lista, i, campo, antes, depois, proprio: true });
+    // custo ou preço diferente do da ficha gravado na linha (importado ou escrito à mão): só muda se o operador o pedir
+    else if ((campo === 'ch' || campo === 'pu') && !igual(atual, depois)) out.push({ col, a, lista, i, campo, antes, depois, proprio: true, outro: true, atual: N(atual) });
   };
 
   // ---------- custos por hora e preços ----------
@@ -96,48 +98,55 @@
   // ---------- pergunta ----------
   function perguntar(titulo, ls, fmt, un) {
     return new Promise((ok) => {
-      const regs = new Set(ls.map((x) => x.col + '|' + x.a.id)), seguem = ls.filter((x) => !x.proprio), proprios = ls.filter((x) => x.proprio);
+      const base = ls.filter((x) => !x.outro), outros = ls.filter((x) => x.outro), seguem = base.filter((x) => !x.proprio), proprios = base.filter((x) => x.proprio);
       const nRegs = (xs) => new Set(xs.map((x) => x.col + '|' + x.a.id)).size;
+      const nb = nRegs(base), no = nRegs(outros), va = outros.map((x) => x.atual), v0 = Math.min(...va), v1 = Math.max(...va);
       const vals = [...new Set(ls.map((x) => r4(x.antes) + '→' + r4(x.depois)))];
       const um = vals.length === 1 ? ls[0] : null;
       const d = document.createElement('dialog'); d.id = 'dlgpreco'; d.setAttribute('aria-labelledby', 'dlgpreco-t');
-      d.innerHTML = '<form method="dialog" class="dlg-preco">'
-        + '<h2 id="dlgpreco-t">Onde vale o novo valor?</h2>'
-        + '<p>Mudou ' + titulo + (um ? ' de <b>' + fmt(um.antes) + '</b> para <b>' + fmt(um.depois) + '</b>' + un : '') + '. Esta mudança altera <b>' + regs.size + (regs.size === 1 ? ' registo já feito' : ' registos já feitos') + '</b>.</p>'
-        + '<div class="chk-grupo" role="radiogroup">'
-        + '<label class="chk"><input type="radio" name="onde" value="futuros" checked> <span><b>Só nos registos futuros</b><br><span class="mut">Os registos já feitos ficam com o valor antigo.</span></span></label>'
-        + '<label class="chk"><input type="radio" name="onde" value="feitos"> <span><b>Só nos registos já feitos</b><br><span class="mut">Os registos novos continuam com o valor antigo.</span></span></label>'
-        + '<label class="chk"><input type="radio" name="onde" value="ambos"> <span><b>Nos registos futuros e nos já feitos</b></span></label>'
+      const op = (v, t, n, on) => '<label class="dp-op"><input type="radio" name="onde" value="' + v + '"' + (on ? ' checked' : '') + '><span><b>' + t + '</b><small>' + n + '</small></span></label>';
+      d.innerHTML = '<form method="dialog">'
+        + '<header><h2 id="dlgpreco-t">Onde vale o novo valor?</h2></header>'
+        + '<div class="dp-corpo"><p>Mudou ' + titulo + (um ? ' de <b>' + fmt(um.antes) + '</b> para <b>' + fmt(um.depois) + '</b>' + un : '') + '. ' + (nb ? 'Há <b>' + nb + (nb === 1 ? ' registo já feito' : ' registos já feitos') + '</b> com o valor antigo' + (no ? ' e <b>' + no + '</b> com outro valor gravado' : '') + '.' : 'Há <b>' + no + (no === 1 ? ' registo já feito' : ' registos já feitos') + '</b>, com outro valor gravado.') + '</p>'
+        + '<div class="dp-ops" role="radiogroup" aria-labelledby="dlgpreco-t">'
+        + op('futuros', 'Só nos registos futuros', 'Os registos já feitos ficam com o valor antigo.', true)
+        + op('feitos', 'Só nos registos já feitos', 'Os registos novos continuam com o valor antigo.')
+        + op('ambos', 'Nos registos futuros e nos já feitos', 'O valor antigo deixa de ser usado.')
         + '</div>'
-        + '<label class="dp-desde">Nos registos já feitos, só a partir de (opcional)<input type="date" name="desde"></label>'
-        + (proprios.length ? '<label class="chk dp-prop"><input type="checkbox" name="proprios" checked> <span>Incluir ' + nRegs(proprios) + (nRegs(proprios) === 1 ? ' registo' : ' registos') + ' que têm o valor antigo gravado no próprio registo</span></label>' : '')
-        + '<p class="mut dp-nota">' + seguem.length + (seguem.length === 1 ? ' linha segue' : ' linhas seguem') + ' a ficha ou as Definições' + (proprios.length ? ' e ' + proprios.length + (proprios.length === 1 ? ' tem' : ' têm') + ' o valor antigo gravado' : '') + '.</p>'
-        + '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="b" value="cancelar">Cancelar</button><button type="submit" class="b p" value="ok">Guardar</button></div>'
+        + '<label class="dp-desde">Mudar os registos já feitos só a partir de (opcional)<input type="date" name="desde"></label>'
+        + (proprios.length && seguem.length ? '<label class="dp-op dp-prop"><input type="checkbox" name="proprios" checked><span>Incluir ' + nRegs(proprios) + (nRegs(proprios) === 1 ? ' registo que tem' : ' registos que têm') + ' o valor antigo gravado no próprio registo</span></label>' : '')
+        + (no ? '<label class="dp-op dp-outros"><input type="checkbox" name="outros"' + (nb ? '' : ' checked') + '><span>' + (nb ? 'Mudar também ' : 'Mudar ') + no + (no === 1 ? ' registo que tem' : ' registos que têm') + ' outro valor gravado (' + (igual(v0, v1) ? fmt(v0) : 'entre ' + fmt(v0) + ' e ' + fmt(v1)) + ')</span></label>' : '')
+        + '</div><footer><button type="button" class="b" value="cancelar">Cancelar</button><button type="submit" class="b p" value="ok">Guardar</button></footer>'
         + '</form>';
       document.body.appendChild(d);
-      const desde = d.querySelector('.dp-desde'), prop = d.querySelector('.dp-prop');
-      const mostra = () => { const v = d.querySelector('input[name="onde"]:checked').value; desde.hidden = v === 'futuros'; if (prop) prop.hidden = v === 'futuros'; };
+      const desde = d.querySelector('.dp-desde'), prop = d.querySelector('.dp-prop'), outr = d.querySelector('.dp-outros');
+      const mostra = () => { const v = d.querySelector('input[name="onde"]:checked').value; desde.hidden = v === 'futuros'; [prop, outr].forEach((x) => { if (x) x.hidden = v === 'futuros'; }); };
       d.addEventListener('change', mostra); mostra();
       let feito = false;
       const fim = (r) => { if (feito) return; feito = true; try { d.close(); } catch (e) {} d.remove(); ok(r); };
       d.querySelector('button[value="cancelar"]').addEventListener('click', () => fim(null));
       d.addEventListener('cancel', (e) => { e.preventDefault(); fim(null); });
-      d.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; fim({ onde: f.elements.onde.value, desde: f.elements.desde.value || '', proprios: prop ? f.elements.proprios.checked : false }); });
+      d.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; fim({ onde: f.elements.onde.value, desde: f.elements.desde.value || '', proprios: prop ? f.elements.proprios.checked : true, outros: outr ? f.elements.outros.checked : false }); });
       d.showModal();
     });
   }
 
+  document.head.insertAdjacentHTML('beforeend', '<style>#dlgpreco{width:min(560px,96vw)}#dlgpreco .dp-corpo{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:14px}#dlgpreco p{margin:0}'
+    + '#dlgpreco .dp-ops{display:flex;flex-direction:column;border:1px solid var(--line,#e5ebe7);border-radius:8px}#dlgpreco .dp-ops .dp-op{padding:11px 14px;border-bottom:1px solid var(--line,#e5ebe7)}#dlgpreco .dp-ops .dp-op:last-child{border-bottom:0}'
+    + '#dlgpreco .dp-op{flex-direction:row;align-items:flex-start;gap:12px;font-size:15px;color:var(--ink);cursor:pointer}#dlgpreco .dp-op input{width:18px;height:18px;min-height:0;flex:none;margin:2px 0 0;padding:0;accent-color:var(--g,#2f8f5b)}#dlgpreco .dp-op b{display:block;font-weight:600}#dlgpreco .dp-op small{font-size:13px;color:var(--mut,#6b7a72);font-weight:400}#dlgpreco [hidden]{display:none!important}</style>');
+
   // ---------- aplicar ----------
   // muda as linhas e os registos; devolve as cópias a gravar (Map col|id -> {col, o})
   function mudar(ls, esc0, M) {
-    const { onde, desde, proprios } = esc0;
+    const { onde, desde, proprios, outros } = esc0;
     const copia = (x) => { const k = x.col + '|' + x.a.id; if (!M.has(k)) M.set(k, { col: x.col, o: JSON.parse(JSON.stringify(x.a)) }); const o = M.get(k).o; return x.lista ? o[x.lista][x.i] : o; };
     ls.forEach((x) => {
+      if (x.outro && !outros) return;
       const dentro = !desde || s(x.a.data) >= desde;
       if (onde === 'futuros' || !dentro) { if (!x.proprio) copia(x)[x.campo] = r4(x.antes); return; }
-      if (onde === 'feitos') { if (!x.proprio || proprios) copia(x)[x.campo] = r4(x.depois); return; }
+      if (onde === 'feitos') { if (!x.proprio || proprios || x.outro) copia(x)[x.campo] = r4(x.depois); return; }
       // ambos: as linhas sem valor seguem a ficha; as que têm o valor antigo gravado passam ao novo
-      if (x.proprio && proprios) { if (x.campo === 'iva' || x.campo === 'iva_serv') copia(x)[x.campo] = r4(x.depois); else delete copia(x)[x.campo]; }
+      if (x.proprio && (proprios || x.outro)) { if (x.campo === 'iva' || x.campo === 'iva_serv') copia(x)[x.campo] = r4(x.depois); else delete copia(x)[x.campo]; }
       else if (!x.proprio && (x.campo === 'iva' || x.campo === 'iva_serv')) copia(x)[x.campo] = r4(x.depois); // o IVA fica sempre gravado
     });
     return M;
@@ -194,12 +203,22 @@
       const n = await gravarTodos(M);
       AG.toast(n ? (n === 1 ? '1 registo já feito atualizado.' : n + ' registos já feitos atualizados.') : 'O novo valor vale para os registos futuros.');
       return true;
-    } catch (e) { console.error(e); return true; }
+    } catch (e) { console.error(e); AG.toast('Não guardei: não consegui ver que registos mudam com o novo valor. Tente outra vez.'); return false; }
   };
 
   // ---------- gravar o IVA em cada registo ----------
   // Ao gravar, cada linha fica com a taxa de IVA em vigor nesse momento.
-  AG.carimbarIva = (col, o) => { try { return C.carimbarIva(col, o, C.index(AG.S()), cfgGeral()); } catch (e) { return 0; } };
+  // Ao gravar de novo um registo que já existia, as taxas que ele tinha mantêm-se (mesmo que as Definições já tenham mudado).
+  AG.carimbarIva = (col, o, velho) => {
+    try {
+      if (velho) {
+        // venda antiga com o IVA por indicar: fica por indicar até o operador o escrever
+        if (col === 'venda' && vazio(velho.iva) && vazio(o.iva)) return 0;
+        C.manterIva(col, o, velho);
+      }
+      return C.carimbarIva(col, o, C.index(AG.S()), cfgGeral());
+    } catch (e) { return 0; }
+  };
   // Registos antigos sem taxa gravada: grava-a uma vez, com as taxas atuais (as que estes registos já usavam).
   AG.ivaEmTodos = async () => {
     const S = AG.S(), ix = C.index(S), cfg = cfgGeral(); let n = 0;

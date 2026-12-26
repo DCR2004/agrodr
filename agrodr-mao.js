@@ -113,7 +113,7 @@
     const hd = l.hd != null ? l.hd : Math.round((N(l.h) + N(l.pausa)) * 100) / 100;
     const nova = novaLinha(box, { g, ts: l.t ? [l.t] : [], dias: l.dias != null ? l.dias : 1, hd, pausa: l.pausa != null ? l.pausa : 0, ch: l.ch, ferr: l.ferr, grupo: l.grupo });
     // o que o formulário não mostra (horas de início e fim, dia, subparcelas da linha, valor sem horas) não se perde ao gravar
-    const extra = {}; ['ini', 'fim', 'dia', 'subs', 'v'].forEach((k) => { if (l[k] != null && l[k] !== '') extra[k] = l[k]; });
+    const extra = {}; ['ini', 'fim', 'dia', 'subs', 'v', 'iva'].forEach((k) => { if (l[k] != null && l[k] !== '') extra[k] = l[k]; });
     if (nova && Object.keys(extra).length) nova.dataset.extra = JSON.stringify(extra);
     return nova;
   };

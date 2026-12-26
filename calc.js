@@ -128,6 +128,19 @@ C.ivaVenda = (v, cfg) => (!C.vazio(v && v.iva) ? C.N(v.iva) : C.taxaIva('iva_ven
 C.ivaReceita = (v, cfg) => (!C.vazio(v && v.iva) ? C.N(v.iva) : C.taxaIva('iva_receita', cfg));
 C.ivaCusto = (c, cfg) => (!C.vazio(c && c.iva) ? C.N(c.iva) : C.taxaIva(c && c.cat === 'Mão de obra' ? 'iva_mo' : 'iva_custo', cfg));
 C.ivaInv = (i, cfg) => (!C.vazio(i && i.iva) ? C.N(i.iva) : C.taxaIva('iva_inv', cfg));
+// Taxas que o registo já tinha: passam para as linhas que o formulário devolveu sem taxa (mesmo trabalhador, máquina ou produto).
+C.manterIva = (col, o, velho) => {
+  if (col !== 'atv' || !velho || !o) return o;
+  [['trab', 't'], ['maq', 'm'], ['prods', 'p'], ['serv', 'nome']].forEach(([k, id]) => {
+    const vs = (Array.isArray(velho[k]) ? velho[k] : []).filter((l) => !C.vazio(l.iva)); if (!vs.length) return;
+    (Array.isArray(o[k]) ? o[k] : []).forEach((l) => {
+      if (!C.vazio(l.iva)) return;
+      const x = vs.find((v) => v[id] === l[id]) || (k === 'trab' ? vs[0] : null);
+      if (x) l.iva = x.iva;
+    });
+  });
+  return o;
+};
 // Grava no registo as taxas que faltam (com as taxas em vigor no momento em que se grava). Devolve quantas taxas pôs.
 C.carimbarIva = (col, o, ix, cfg) => {
   let n = 0;

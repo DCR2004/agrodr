@@ -60,7 +60,7 @@
     return row;
   }
   // o que o formulário não mostra (custo próprio das alfaias, horas de início e fim, dia, valor sem horas) guarda-se na linha para não se perder ao gravar
-  const guardaExtra = (row, l) => { if (!row || !l || !l.m) return; const ex = {}; ['ini', 'fim', 'dia', 'v', ...(l.de ? ['ch'] : [])].forEach((k) => { if (l[k] != null && l[k] !== '') ex[k] = l[k]; }); if (Object.keys(ex).length) { row._ex = row._ex || {}; row._ex[l.m] = ex; } };
+  const guardaExtra = (row, l) => { if (!row || !l || !l.m) return; const ex = {}; ['ini', 'fim', 'dia', 'v', 'iva', ...(l.de ? ['ch'] : [])].forEach((k) => { if (l[k] != null && l[k] !== '') ex[k] = l[k]; }); if (Object.keys(ex).length) { row._ex = row._ex || {}; row._ex[l.m] = ex; } };
   AGDR.addMaq = (box, l) => {
     if (!l) return nova(box);
     if (l.de) { const r0 = l.eg ? box.querySelector('.lm[data-eg="' + CSS.escape(l.eg) + '"]') : null; if (r0) guardaExtra(r0, l); }
