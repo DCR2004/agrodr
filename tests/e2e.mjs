@@ -848,6 +848,34 @@ try {
     await page.screenshot({ path: join(out, 'limites-ficha.png') });
     await page.evaluate(async () => { document.querySelector('#dlg').close(); await AG.apagar('atv', 'tst-lima', true); await AG.apagar('prod', 'tst-lim', true); });
   }
+  // registo eletrónico dos tratamentos (UE 2023/564): OEPP e BBCH no formulário, página com o que falta e Excel no modelo da DGAV
+  {
+    await page.evaluate(async () => {
+      document.querySelectorAll('dialog[open]').forEach((d) => d.close()); RU.mapa = { Pereira: 'PYUCO', Ameixeira: 'PRNDO', Videira: 'VITVI' };
+      AG.abrirAtv({ tipo: 'pulverizacao', data: AG.hoje(), subs: ['ex-s1'], prods: [{ p: 'ex-p2', q: 0.3, mot: 'Psila' }], trab: [], maq: [] });
+    });
+    await page.waitForTimeout(500); const d = page.locator('#dlg');
+    ok(/PYUCO/.test(await d.locator('#ru-box').innerText()), 'o tratamento mostra o código OEPP da cultura e pede o estado BBCH');
+    ok(/falta .*estado BBCH/.test(await d.locator('#ru-falta').innerText()), 'o formulário diz o que falta para o registo eletrónico');
+    await d.locator('[name="bbch__Pereira"]').selectOption({ label: '59 – Balão: a maioria das flores em forma de balão' });
+    await marcarSub(d, 'Pomar Sul'); await page.waitForTimeout(300);
+    ok((await d.locator('#ru-box select').count()) === 2 && (await d.locator('[name="bbch__Pereira"]').inputValue()).startsWith('59'), 'com outra cultura aparece outro estado e o primeiro mantém-se');
+    await d.locator('[name="bbch__Ameixeira"]').selectOption('__novo__'); await d.locator('.ln-box input').fill('66 – 60 % das flores abertas'); await d.locator('.ln-box [data-ln="ok"]').click(); await page.waitForTimeout(300);
+    ok((await d.locator('[name="bbch__Ameixeira"]').inputValue()).startsWith('66'), '«criar novo» junta um estado BBCH à lista sem perder o registo');
+    await page.screenshot({ path: join(out, 'registo-ue-form.png') });
+    await d.locator('footer button[type="submit"]').click(); await page.waitForTimeout(500);
+    const f = await page.evaluate(() => { const a = AG.L('atv').find((x) => x.fit && Object.values(x.fit).some((y) => y.b === '66')); return a ? { id: a.id, fit: a.fit, sobra: Object.keys(a).some((k) => k.startsWith('bbch__')) } : null; });
+    ok(f && f.fit['ex-s1'].b === '59' && f.fit['ex-s1'].o === 'PYUCO' && f.fit['ex-s2'].o === 'PRNDO' && !f.sobra, 'a cultura, o código OEPP e o BBCH ficam gravados no tratamento');
+    await ir('#registoue'); await page.waitForTimeout(300);
+    const t = await page.locator('#view').innerText();
+    ok(/por completar/.test(t) && /O que falta nas fichas/.test(t) && /N.º de autorização do estabelecimento/.test(t), 'a página do registo eletrónico mostra o que falta nas fichas e nos tratamentos');
+    await page.screenshot({ path: join(out, 'registo-ue.png'), fullPage: true });
+    const s1 = page.locator('select[data-ru="ex-a10"]').first(); await s1.selectOption({ label: '00 – Repouso: gomos fechados' }); await page.waitForTimeout(500);
+    ok((await page.evaluate(() => AG.ST.data.atv.get('ex-a10').fit['ex-s1'].b)) === '00', 'o estado BBCH pode ser preenchido na própria lista');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('[data-act="rel-fich"][data-id="registoue"][data-f="xlsx"]').first().click()]);
+    const cam = join(out, 'registo-ue.xlsx'); await dl.saveAs(cam); const bytes = await readFile(cam); ok(bytes.length > 3000 && bytes.includes('Tratamento de superf') && bytes.includes('PYUCO'), 'o Excel sai no modelo da DGAV, com os códigos OEPP');
+    await page.evaluate((id) => AG.apagar('atv', id, true), f && f.id);
+  }
   // equipamentos (trabalhador, máquina e alfaias), serviço com entidade nova sem perder o registo, anexo antes de guardar
   await page.evaluate(() => AG.abrirAtv({ tipo: 'pulverizacao', data: AG.hoje(), subs: ['ex-s1'], prods: [], trab: [], maq: [] })); await page.waitForTimeout(500);
   const dq = page.locator('#dlg');

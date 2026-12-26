@@ -44,7 +44,7 @@
       const g = (porProduto[k] = porProduto[k] || { dic: [], ix: new Map(), usos: [] });
       const ref = (s) => { s = t(s); if (!s || s === '-') return -1; if (!g.ix.has(s)) { g.ix.set(s, g.dic.length); g.dic.push(s); } return g.ix.get(s); };
       g.usos.push([ref(cult), ref(inim), t(u.Dose), t(u.Concentracao), t(u.VolumeCalda), t(u.NºMaxAplic), t(u.IsIr), ref(u.ÉpocaAplic), ref(u.TécnAplic), ref(u.Condições), t(u.ArLivreProtInt), t(u.Um) === 'UM' ? 1 : 0, d(u.DataLimUtilF1), ref(u.SitPartic), ref(u.NomeCientInim)]);
-      if (cult) { (culturas[cult] = culturas[cult] || new Set()).add(k); if (!oepp[cult] && t(u.Oeppcult)) oepp[cult] = t(u.Oeppcult); if (!cient[cult] && t(u.NomeCientCult)) cient[cult] = t(u.NomeCientCult); }
+      if (cult) { (culturas[cult] = culturas[cult] || new Set()).add(k); if (!oepp[cult] && /\w/.test(t(u.Oeppcult))) oepp[cult] = t(u.Oeppcult); if (!cient[cult] && t(u.NomeCientCult)) cient[cult] = t(u.NomeCientCult); }
       if (inim) inimigos[inim] = (inimigos[inim] || 0) + 1;
     });
     const lista = Object.values(produtos).sort((a, b) => a.n.localeCompare(b.n, 'pt'));

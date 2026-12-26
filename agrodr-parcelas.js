@@ -73,7 +73,7 @@
     ['nome', 'Nome da subparcela', 'text', 1], ['parcela', 'Parcela associada', { l: 'parc', novo: '+ Criar nova parcela…' }, 1], ['area_ha', 'Área plantada (ha)', 'number', 1],
     ['data_plant', 'Data de plantação / sementeira', 'date'], ['data_remocao', 'Data de remoção da subparcela', 'date'], ['ocupacao', 'N.º de ocupação do solo'],
     ['', 'Cultura', 'tit'],
-    ['cultura', 'Cultura', 'list:dl-culturas', 1], ['variedade', 'Variedades', 'variedades'],
+    ['cultura', 'Cultura', 'list:dl-culturas', 1], ['variedade', 'Variedades', 'variedades'], ['oepp', 'Código OEPP da cultura', 'oepp'],
     ['porta_enxerto', 'Porta-enxerto', { l: 'porta_enxerto', o: PORTA, novo: '+ Criar novo porta-enxerto…' }], ['data_enxertia', 'Data de enxertia', 'date'], ['lote', 'Lote', { l: 'lote', novo: '+ Criar novo lote…' }], ['dias_colheita', 'Dias até à colheita', 'number'],
     ['', 'Plantação e compasso', 'tit'],
     ['dist_linha', 'Distância entre plantas na linha (m)', 'number'], ['entrelinha', 'Espaçamento da entrelinha (m)', 'number'], ['larg_planta', 'Largura da planta na linha (m)', 'number'],

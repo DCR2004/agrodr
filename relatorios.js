@@ -3,6 +3,7 @@
 (function (raiz, Cg) {
   const C = Cg || (typeof require !== 'undefined' ? require('./calc.js') : null);
   const XL = raiz.XL || (typeof require !== 'undefined' ? require('./xlsx-lite.js') : null);
+  const RUm = () => raiz.RU || (typeof require !== 'undefined' ? require('./registo-ue.js') : null);
   const SFm = () => raiz.SF || (typeof require !== 'undefined' ? require('./sifito-core.js') : null);
   const R = {};
   const N = (v) => C.N(v);
@@ -28,6 +29,7 @@
     ['stock', 'Inventário e movimentos', 'Stock atual, valor em armazém e movimentos de entrada e saída de produtos.'],
     ['fertilizacao', 'Nutrientes aplicados', 'Unidades de N, P2O5 e K2O por hectare em cada subparcela (fertilização e fertirrega).'],
     ['fitossanidade', 'Fitossanidade', 'Substâncias ativas aplicadas, número de aplicações e intervalos de segurança em curso.'],
+    ['registoue', 'Registo eletrónico dos tratamentos', 'Registo legal das aplicações com o código OEPP da cultura e o estado BBCH (Regulamento de Execução (UE) 2023/564 e Lei n.º 26/2013). O Excel segue o modelo da DGAV e pode ser lido por outros programas.'],
     ['conformidade', 'Conformidade dos tratamentos', 'Cada tratamento comparado com os limites da cultura: dose por hectare, número de aplicações e intervalo de segurança até à colheita.'],
     ['rega', 'Rega', 'Água aplicada por setor e subparcela (m³ e mm) e fertirregas.'],
     ['maodeobra', 'Mão de obra', 'Horas e custo por trabalhador, por mês, por operação e por subparcela.'],
@@ -250,6 +252,15 @@
   };
 
   // Cada produto aplicado, por subparcela, comparado com os limites oficiais da cultura (ou com os da ficha, se mais exigentes).
+  R.FAZ.registoue = (rp, { S, ix, atvs }) => {
+    const RU = RUm(), ls = RU.linhas(S, atvs, ix), gs = RU.porTrat(ls), inc = gs.filter((g) => g.falta.size), id = (x) => ({ id: x.a });
+    rp.orientacao = 'l';
+    rp.kpis = [['Tratamentos', String(gs.length)], ['Com todos os dados', String(gs.length - inc.length)], ['Por completar', String(inc.length)]];
+    rp.secoes.push({ titulo: 'Tratamento de superfícies', nota: 'Uma linha por produto e por subparcela. * Localização: n.º de parcelário (iSIP) ou, quando não existe, latitude; longitude. Conservar pelo menos 3 anos (Lei n.º 26/2013, artigo 17.º).', cols: RU.CAB.map((h, i) => T(h, i === 5 ? 'n3' : i === 12 ? 'n0' : 'txt', { semTotal: 1 })), rows: ls.map((x) => comId(RU.linhaDgav(x), id(x))) });
+    if (inc.length) rp.secoes.push({ titulo: 'Dados em falta', cols: [T('Data', 'data'), T('Subparcelas'), T('Produtos'), T('Falta')], rows: inc.map((g) => comId([g.data, [...new Set(g.linhas.map((x) => x.sub))].join(' + '), [...new Set(g.linhas.map((x) => x.produto))].join(', '), Object.keys(RU.FALTAS).filter((f) => g.falta.has(f)).map((f) => RU.FALTAS[f]).join(', ')], g)) });
+    rp.folhas = RU.folhas(ls, rp.cab);
+  };
+
   R.FAZ.conformidade = (rp, { S, cfg, ix, atvs }) => {
     const colh = (S.atv || []).filter((a) => a.tipo === 'colheita').sort((a, b) => a.data.localeCompare(b.data)), dias = {}, rows = [], falhas = [];
     let semL = 0, dose = 0, aMais = 0, is = 0;
@@ -451,6 +462,7 @@
 
   // Excel: uma folha de resumo e uma folha por tabela.
   R.xlsx = (rp) => {
+    if (rp.folhas) return XL.livro(rp.folhas, { titulo: rp.titulo }); // modelo oficial
     const folhas = [];
     const resumo = { nome: 'Resumo', titulo: rp.titulo, subtitulo: rp.subtitulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data'), cols: [T('Indicador'), T('Valor', 'n2'), T('Unidade')], rows: rp.kpis.map((k) => [k[0], typeof k[1] === 'number' ? { v: k[2] === 'pct' ? Math.round(k[1] * 10000) / 10000 : Math.round(k[1] * 1000) / 1000, f: k[2] === 'pct' ? 'pct' : k[2] === 'eur' ? 'eur' : k[2] === 'ha' ? 'n3' : k[2] === 'kg' ? 'n0' : 'n2' } : k[1], { eur: '€', ha: 'ha', kg: 'kg', m3: 'm³', pct: '%', n1: 'h' }[k[2]] || '']) };
     (rp.avisos || []).forEach((a) => resumo.rows.push(['Aviso', a, '']));

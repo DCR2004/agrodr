@@ -70,7 +70,7 @@
   };
 
   // ficha completa da entidade
-  SCH.ent = { t: 'Entidade', f: [['nome', 'Nome', 'text', 1], ['funcoes', 'Funções (pode ter várias)', 'funcoes'], ['nif', 'NIF', 'nifbox'], ['telefone', 'Telefone', 'tel'], ['email', 'E-mail', 'email'], ['web', 'Sítio na Internet', 'url'], ['morada', 'Morada'], ['cp', 'Código postal'], ['localidade', 'Localidade'], ['pais', 'País'], ['iban', 'IBAN (para pagamentos)'], ['contactos', 'Contactos na empresa (administração, financeiro…)', 'contactos'], ['notas', 'Notas', 'textarea']] };
+  SCH.ent = { t: 'Entidade', f: [['nome', 'Nome', 'text', 1], ['funcoes', 'Funções (pode ter várias)', 'funcoes'], ['nif', 'NIF', 'nifbox'], ['aut_venda', 'N.º de autorização de venda de fitofarmacêuticos'], ['telefone', 'Telefone', 'tel'], ['email', 'E-mail', 'email'], ['web', 'Sítio na Internet', 'url'], ['morada', 'Morada'], ['cp', 'Código postal'], ['localidade', 'Localidade'], ['pais', 'País'], ['iban', 'IBAN (para pagamentos)'], ['contactos', 'Contactos na empresa (administração, financeiro…)', 'contactos'], ['notas', 'Notas', 'textarea']] };
   const antes = AG.antesGravarGen;
   AG.antesGravarGen = (col, o) => {
     if (antes) antes(col, o);

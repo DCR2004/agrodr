@@ -76,7 +76,7 @@
     return id;
   }
   // Usados pelo formulário de pulverização (agrodr-prod.js).
-  Object.assign(AG, { sifAdicionar, sifUsos, sifCarregar, sifMeta, sifDatas, sifUnidade: unProd, cultSub: (s) => cultSub(s) });
+  Object.assign(AG, { sifAdicionar, sifUsos, sifCarregar, sifMeta, sifDatas, sifBase, sifUnidade: unProd, cultSub: (s) => cultSub(s) });
 
   // Filtros do catálogo: os mesmos do programa de referência (catálogo, subtipo, fabricante, uso, cultura, onde usar, causa,
   // intervalo de segurança, substância ativa, pesquisa, datas-limite de utilização e de venda, usos menores, produtos em stock).
@@ -261,7 +261,7 @@
   const REL_ST = { id: ls.get('rel_id') || 'rentabilidade', gerando: '', grupo: ls.get('rel_grupo') || '', opc: { loc: OPC0.loc || {}, reg: OPC0.reg || {}, sem: OPC0.sem || {}, semGraficos: !!OPC0.semGraficos, semKpis: !!OPC0.semKpis, semTotais: !!OPC0.semTotais, orientacao: OPC0.orientacao || '' }, aberto: !!OPC0.aberto };
   const guardaOpc = () => ls.set('rel_opc', JSON.stringify({ ...REL_ST.opc, aberto: REL_ST.aberto }));
   // Relatórios de cada menu (o botão «Relatórios» no topo de cada página abre só os do seu menu).
-  const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'analises', 'ndvi', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'conformidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'diario', 'maquinas'], definicoes: ['parcelas', 'stock', 'compras'], clima: ['fitossanidade', 'rega'] };
+  const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'analises', 'ndvi', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'registoue', 'conformidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'diario', 'maquinas'], definicoes: ['parcelas', 'stock', 'compras'], clima: ['fitossanidade', 'rega'] };
   const NOME_GRUPO = { inicio: 'Início', rega: 'Rega', fertilizacao: 'Fertilização', fitossanidade: 'Fitossanidade', atividades: 'Atividades de campo', custos: 'Custos', catalogos: 'Catálogos', maodeobra: 'Mão de obra', definicoes: 'Exploração', clima: 'Clima' };
   const secaoDe = (v) => { const M = (window.AGDR && window.AGDR.MENU) || []; const m = M.find((x) => x[2].includes(v)); return m ? m[0] : ''; };
   // todos os relatórios, agrupados pelo menu a que pertencem (Definições › Importar e cópias)
@@ -278,7 +278,7 @@
   AG.relBotao = () => '';
   AG.relBotaoAntigo = (v) => { if (v === 'relatorios' || v === 'entrada') return ''; const g = secaoDe(v); return GRUPOS[g] ? ' <button class="b" data-act="rel-grupo" data-g="' + g + '" title="Relatórios de ' + esc(NOME_GRUPO[g] || '') + ' em PDF e Excel">' + (window.AGDR && AGDR.ICON ? AGDR.ICON('relatorios', 18, 'duo') : '') + 'Relatórios</button>' : ''; };
   // Registos: que tipos de registo e filtros fazem sentido em cada relatório.
-  const REG_DIMS = { caderno: ['tipo', 'prod', 'sa', 'trab', 'maq'], atividades: ['tipo', 'operacao', 'prod', 'trab', 'maq', 'estado'], observacoes: ['operacao', 'trab'], colheitas: ['operacao', 'trab'], fertilizacao: ['tipo', 'prod'], fitossanidade: ['tipo', 'prod', 'sa'], rega: ['tipo', 'operacao'], maodeobra: ['tipo', 'operacao', 'trab'], maquinas: ['tipo', 'operacao', 'maq'], custos: ['tipo', 'operacao'], rentabilidade: [] };
+  const REG_DIMS = { caderno: ['tipo', 'prod', 'sa', 'trab', 'maq'], registoue: ['tipo', 'prod', 'sa', 'trab', 'maq'], atividades: ['tipo', 'operacao', 'prod', 'trab', 'maq', 'estado'], observacoes: ['operacao', 'trab'], colheitas: ['operacao', 'trab'], fertilizacao: ['tipo', 'prod'], fitossanidade: ['tipo', 'prod', 'sa'], rega: ['tipo', 'operacao'], maodeobra: ['tipo', 'operacao', 'trab'], maquinas: ['tipo', 'operacao', 'maq'], custos: ['tipo', 'operacao'], rentabilidade: [] };
   const locTxt = (loc) => { const S0 = S(), parts = []; const nz = Object.fromEntries((S0.zona || []).map((z) => [z.id, z.nome])), ns = Object.fromEntries((S0.sub || []).map((x) => [x.id, x.nome]));
     if ((loc.parcela || []).length) parts.push('Parcelas: ' + loc.parcela.join(', ')); if ((loc.zona || []).length) parts.push('Zonas: ' + loc.zona.map((z) => nz[z] || z).join(', ')); if ((loc.cultura || []).length) parts.push('Culturas: ' + loc.cultura.join(', ')); if ((loc.sub || []).length) parts.push('Subparcelas: ' + loc.sub.map((x) => ns[x] || x).join(', ')); return parts.join(' · '); };
   const regFiltro = (id) => { const r = REL_ST.opc.reg || {}, dims = (REG_DIMS[id] || []).filter((k) => (r[k] || []).length); if (!dims.length || !window.AGF) return null; const F = window.AGF; const ix = (() => { const S0 = S(), m = (k) => Object.fromEntries((S0[k] || []).map((x) => [x.id, x])); return { sub: m('sub'), zona: m('zona'), zonas: S0.zona || [], trab: m('trab'), maq: m('maq'), prod: m('prod'), ent: m('ent') }; })();

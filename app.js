@@ -151,6 +151,8 @@
     const id = obj.id || uid();
     // cada registo guarda a taxa de IVA em vigor quando é gravado (o Estado pode mudar as taxas)
     if (window.AG && AG.carimbarIva && ['atv', 'venda', 'receita', 'inv', 'custo'].includes(col)) { obj = JSON.parse(JSON.stringify(obj)); AG.carimbarIva(col, obj, ST.data[col] && obj.id && ST.data[col].get(obj.id)); }
+    // cada tratamento guarda a cultura, o código OEPP e o estado BBCH do dia (registo eletrónico, UE 2023/564)
+    if (col === 'atv' && window.RU) { obj = { ...obj }; const de = (k, ids) => Object.fromEntries(ids.map((x) => [x, ST.data[k].get(x)])); RU.carimbar(obj, obj.id && ST.data.atv.get(obj.id), { sub: de('sub', obj.subs || []), prod: de('prod', (obj.prods || []).map((l) => l.p)) }); }
     // quem grava: nome do perfil do utilizador; sem nome, o e-mail da conta
     const quem = (() => { try { const p = window.AGDR && AGDR.contaPerfil && AGDR.contaPerfil(); if (p && (p.nome || p.apelido)) return [p.nome, p.apelido].filter(Boolean).join(' '); const k = AG.bdCli && AG.bdCli(); return (k && k.sessao && k.sessao.user && k.sessao.user.email) || ''; } catch (e) { return ''; } })();
     const agora = new Date().toISOString(), velho = ST.data[col] && obj.id && ST.data[col].get(obj.id);
@@ -660,6 +662,7 @@
     ['dose', 'Dose máxima', 'Avisa quando a dose por hectare passa a máxima do produto.'],
     ['maxapl', 'Número de aplicações', 'Avisa quando um produto passa o máximo de aplicações por ciclo cultural numa subparcela.', [['camp_inicio', 'Início do ciclo (MM-DD)', 'text']]],
     ['siflim', 'Limites do SIFITO', 'Preenche sozinho, na ficha de cada produto ligado ao SIFITO, o intervalo de segurança, a dose máxima e o n.º de aplicações de cada cultura da unidade, e atualiza-os quando o catálogo da DGAV muda. Se escrever na ficha um valor mais exigente, os alertas usam o seu.'],
+    ['regue', 'Registo eletrónico dos tratamentos', 'Avisa quando falta um dado obrigatório num tratamento (estado BBCH, código OEPP, parcelário, n.º de autorização…) e conta os 30 dias para o completar. Obrigatório a partir de 01/01/2027.'],
     ['stock', 'Stock mínimo e negativo', 'Desconta o stock a cada aplicação e avisa quando fica abaixo do mínimo do produto.'],
     ['validade', 'Validade dos produtos', 'Avisa antes de um lote em stock perder a validade.', [['validade_dias', 'Dias de antecedência', 'number']]],
     ['manut', 'Manutenção de máquinas', 'Soma as horas das atividades e avisa quando chega a manutenção.', [['manut_aviso_h', 'Horas de antecedência', 'number']]],
