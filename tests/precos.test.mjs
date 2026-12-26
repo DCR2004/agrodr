@@ -80,3 +80,31 @@ test('o custo da operação passa à frente do custo do trabalhador', () => {
   assert.equal(C.chTrab({ t: 't1', h: 1, ch: 3 }, { operacao: 'Poda' }, ix, {}), 3);
   assert.equal(C.valTrab({ t: 't1', h: 0, v: 40 }, { operacao: 'X' }, ix, {}), 40);
 });
+
+test('cada registo grava a taxa de IVA em vigor e a mudança de taxa pergunta onde vale', async () => {
+  const { data, P } = montar();
+  data.venda.set('v1', { id: 'v1', data: '2026-02-01', fruta: 'Pera', kg: 100, valor: 100 });
+  const ix = C.index(window.AG.S()), cfg = data.cfg.get('geral');
+  const a = JSON.parse(JSON.stringify(data.atv.get('a1')));
+  assert.ok(C.carimbarIva('atv', a, ix, cfg) >= 3);
+  assert.equal(a.trab[0].iva, 0); assert.equal(a.maq[0].iva, 23);
+  data.atv.set('a1', a);
+  // o governo muda a taxa das máquinas de 23 % para 21 %
+  const novo = { ...cfg, iva_maq: 21 };
+  const gs = P.ivaAfetado('cfg', cfg, novo);
+  assert.equal(gs.length, 1); assert.equal(gs[0].chave, 'iva_maq');
+  assert.equal(gs[0].itens[0].proprio, true);
+  const M = P.mudar(gs[0].itens, { onde: 'futuros', desde: '', proprios: true }, new Map());
+  assert.equal(M.size, 0); // já tinha 23 % gravado: fica
+  const M2 = P.mudar(gs[0].itens, { onde: 'ambos', desde: '', proprios: true }, new Map());
+  assert.equal([...M2.values()][0].o.maq[0].iva, 21);
+  // venda sem taxa gravada também conta
+  const gv = P.ivaAfetado('cfg', cfg, { ...cfg, iva_venda: 0 });
+  assert.equal(gv[0].itens[0].col, 'venda');
+});
+
+test('a rentabilidade usa a taxa de IVA gravada em cada venda', () => {
+  const S = { sub: [{ id: 's', nome: 'A', area_ha: 1 }], atv: [], custo: [], inv: [], receita: [{ id: 'r', data: '2026-02-01', valor: 100, iva: 0 }], venda: [{ id: 'v1', data: '2026-02-01', sub: 's', kg: 10, valor: 100, iva: 6 }, { id: 'v2', data: '2026-02-02', sub: 's', kg: 10, valor: 100, iva: 0 }], prod: [], trab: [], maq: [], compra: [] };
+  const R = C.rentab(S, C.periodo('tudo', '2026-12-26'), { iva_venda: 23 });
+  assert.equal(Math.round(R.receitaTotal_i * 100) / 100, 306);
+});

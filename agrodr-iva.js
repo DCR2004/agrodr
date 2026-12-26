@@ -46,6 +46,7 @@
   AG.ON.submit.fiva = async (f) => {
     const g = { ...geral(), id: 'geral' };
     f.querySelectorAll('[name]').forEach((e) => { g[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value; });
+    if (AG.antesGravarPreco && (await AG.antesGravarPreco('cfg', g)) === false) return;
     await AG.gravar('cfg', g); AG.toast('Definições do IVA guardadas.'); AG.render();
   };
   const css = '.vi-s{display:block;font-size:11.5px;font-weight:400;color:var(--mut,#6b7a72);line-height:1.2;white-space:nowrap}.kpi .v .vi-s{font-size:12.5px;margin-top:2px}.rc-i b .vi-s{font-size:11px}'
