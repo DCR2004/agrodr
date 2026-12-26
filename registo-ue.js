@@ -12,7 +12,7 @@
   const RU = {}, N = (v) => (C ? C.N(v) : Number(v) || 0);
   const norm = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const r3 = (v) => Math.round(v * 1000) / 1000;
-  RU.DESDE = '2027-01-01'; // a DGAV só dispensa do formato eletrónico as utilizações anteriores a esta data
+  RU.DESDE = '2027-01-01'; // DGAV: os registos anteriores a esta data só têm de passar a formato eletrónico depois dela
   RU.PRAZO = 30; // dias para passar a formato eletrónico (artigo 3.º)
   RU.NA = 'NA'; // «se aplicável»: sem cultura (solo, caminhos, bordaduras)
 
