@@ -427,22 +427,26 @@
     const out = [], ent = doc.mov === 'Entrada', w = prefWc(doc.id), sinal = ehNC(doc) ? -1 : 1;
     const pre = w || { c: doc.id + '-c', v: doc.id + '-v' };
     const tm = doc.tipo_mov || (ent ? 'Compra' : 'Venda');
+    // a taxa de IVA de cada linha do documento passa para a compra, venda, receita, custo ou investimento que dela nasce
+    let cur = null; const poe = (x) => { if (cur && cur.iva !== undefined && cur.iva !== '' && cur.iva !== null && x[1].iva == null) x[1].iva = N(cur.iva); out.push(x); };
     (doc.linhas || []).forEach((l, i) => {
+      cur = l;
       if (ent) {
         if (!/^(Compra|Nota de crédito)$/.test(tm) || !l.p) return; // os outros movimentos contam no stock pelo próprio documento
-        out.push(['compra', { id: pre.c + i, data: l.data_rec || doc.data, prod: l.p, q: sinal * N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade), valor: r2(sinal * N(l.valor)), fornecedor: doc.entidade || '', doc: doc.codigo || '', lote: l.lote || '', validade: l.validade || '', pago: doc.pago || 'Não', doc_id: doc.id }]);
+        poe(['compra', { id: pre.c + i, data: l.data_rec || doc.data, prod: l.p, q: sinal * N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade), valor: r2(sinal * N(l.valor)), fornecedor: doc.entidade || '', doc: doc.codigo || '', lote: l.lote || '', validade: l.validade || '', pago: doc.pago || 'Não', doc_id: doc.id }]);
       } else {
         if (!/^(Venda|Venda \(Indústria\)|Revenda|Nota de crédito)$/.test(tm)) return;
-        if (l.p) { const P = ST.data.prod.get(l.p); out.push(['receita', { id: doc.id + '-r' + i, data: doc.data, desc: 'Venda de ' + ((P && P.nome) || l.produto || 'produto') + (doc.codigo ? ' (' + doc.codigo + ')' : ''), tipo: 'Venda de material', valor: r2(sinal * N(l.valor)), subs: [], pago: doc.pago || 'Não', doc_id: doc.id }]); }
+        if (l.p) { const P = ST.data.prod.get(l.p); poe(['receita', { id: doc.id + '-r' + i, data: doc.data, desc: 'Venda de ' + ((P && P.nome) || l.produto || 'produto') + (doc.codigo ? ' (' + doc.codigo + ')' : ''), tipo: 'Venda de material', valor: r2(sinal * N(l.valor)), subs: [], pago: doc.pago || 'Não', doc_id: doc.id }]); }
         else if (C.ehGuia && C.ehGuia(doc)) return; // a guia de remessa só leva a fruta para o comprador: a venda nasce da fatura
-        else if (l.fruta || l.produto) out.push(['venda', { id: pre.v + i, guia: l.guia || '', guia_l: l.guia ? l.guia_l : '', data: doc.data, doc: doc.codigo || '', cliente: doc.entidade || '', fruta: l.fruta || l.produto, kg: r4(sinal * kgDe(l)), valor: r2(sinal * N(l.valor)), lote: l.lote || '', sub: l.sub || '', pago: doc.pago || 'Não', tipo_venda: tm, doc_id: doc.id }]);
+        else if (l.fruta || l.produto) poe(['venda', { id: pre.v + i, guia: l.guia || '', guia_l: l.guia ? l.guia_l : '', data: doc.data, doc: doc.codigo || '', cliente: doc.entidade || '', fruta: l.fruta || l.produto, kg: r4(sinal * kgDe(l)), valor: r2(sinal * N(l.valor)), lote: l.lote || '', sub: l.sub || '', pago: doc.pago || 'Não', tipo_venda: tm, doc_id: doc.id }]);
       }
     });
     (doc.servicos || []).forEach((s, i) => {
+      cur = s;
       if (!N(s.valor) && !s.desc) return;
-      if (ent && ehInv(s)) out.push(['inv', { id: doc.id + '-i' + i, data: s.data_ini || doc.data, desc: s.desc || 'Equipamento', cat: /infra/i.test(s.cat) ? 'Infraestrutura' : 'Equipamento', valor: r2(sinal * N(s.valor)), vida: N(s.vida) || 10, residual: '', subs: s.subs || [], fornecedor: doc.entidade || '', doc_id: doc.id }]);
-      else if (ent) out.push(['custo', { id: doc.id + '-s' + i, data: s.data_ini || doc.data, desc: s.desc || s.cat || 'Serviço', cat: C.CATS.includes(s.cat) ? s.cat : 'Serviços', valor: r2(sinal * N(s.valor)), subs: s.subs || [], fornecedor: doc.entidade || '', pago: doc.pago || 'Não', doc_id: doc.id }]);
-      else out.push(['receita', { id: doc.id + '-rs' + i, data: doc.data, desc: s.desc || 'Serviço prestado', tipo: 'Serviço prestado', valor: r2(sinal * N(s.valor)), subs: s.subs || [], pago: doc.pago || 'Não', doc_id: doc.id }]);
+      if (ent && ehInv(s)) poe(['inv', { id: doc.id + '-i' + i, data: s.data_ini || doc.data, desc: s.desc || 'Equipamento', cat: /infra/i.test(s.cat) ? 'Infraestrutura' : 'Equipamento', valor: r2(sinal * N(s.valor)), vida: N(s.vida) || 10, residual: '', subs: s.subs || [], fornecedor: doc.entidade || '', doc_id: doc.id }]);
+      else if (ent) poe(['custo', { id: doc.id + '-s' + i, data: s.data_ini || doc.data, desc: s.desc || s.cat || 'Serviço', cat: C.CATS.includes(s.cat) ? s.cat : 'Serviços', valor: r2(sinal * N(s.valor)), subs: s.subs || [], fornecedor: doc.entidade || '', pago: doc.pago || 'Não', doc_id: doc.id }]);
+      else poe(['receita', { id: doc.id + '-rs' + i, data: doc.data, desc: s.desc || 'Serviço prestado', tipo: 'Serviço prestado', valor: r2(sinal * N(s.valor)), subs: s.subs || [], pago: doc.pago || 'Não', doc_id: doc.id }]);
     });
     // documento fora dos relatórios: as compras, vendas, receitas e custos que dele nascem também ficam de fora
     if (doc.exportavel === 'Não') out.forEach((x) => { x[1].exportavel = 'Não'; });
