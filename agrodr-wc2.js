@@ -190,11 +190,6 @@
   W.v2fim = (X, out, E, apagar) => {
     const L = X.listas || {};
     const stockWc = (L.stock || []).map((r) => ({ nome: low(cel(r, 0)), q: N(cel(r, 2)), pm: N(cel(r, 3)) }));
-    if (CC && CC.stock) {
-      out.prod.forEach((p) => { p.stock_inicial = 0; });
-      const st = CC.stock({ prod: out.prod, compra: out.compra, atv: out.atv, doc: out.doc });
-      out.prod.forEach((p) => { const w = stockWc.find((x) => x.nome === low(p.nome) || x.nome.startsWith(low(p.nome) + ' ')); const r = st[p.id]; p.stock_inicial = Math.round(((w ? w.q : 0) - (r ? r.stock : 0)) * 1000) / 1000; if (w && w.pm) p.preco_ref = w.pm; });
-    }
     const novos = new Set(out.custo.map((c) => c.id));
     apagar.custo = (apagar.custo || []).concat((E.custo || []).filter((c) => /^wc-custo-/.test(c.id) && !novos.has(c.id)).map((c) => c.id));
     delete out._absorvidos;
@@ -212,6 +207,16 @@
         return r;
       });
     });
+    // não apagar o que volta a ser gravado
+    Object.keys(apagar).forEach((col) => { const vem = new Set((out[col] || []).map((o) => o.id)); apagar[col] = (apagar[col] || []).filter((id) => !vem.has(id)); });
+    // stock inicial acertado sobre o estado final (o que já existe + o que vem), para o stock de hoje dar igual ao do sistema anterior
+    if (CC && CC.stock) {
+      const fim = {};
+      ['prod', 'compra', 'atv', 'doc', 'venda'].forEach((col) => { const m = new Map((E[col] || []).map((o) => [o.id, o])); (apagar[col] || []).forEach((id) => m.delete(id)); (out[col] || []).forEach((o) => m.set(o.id, o)); fim[col] = [...m.values()]; });
+      out.prod.forEach((p) => { p.stock_inicial = 0; });
+      const st = CC.stock(fim);
+      out.prod.forEach((p) => { const w = stockWc.find((x) => x.nome === low(p.nome) || x.nome.startsWith(low(p.nome) + ' ')); const r = st[p.id]; p.stock_inicial = Math.round(((w ? w.q : 0) - (r ? r.stock : 0)) * 1000) / 1000; if (w && w.pm) p.preco_ref = w.pm; });
+    }
   };
 
   // Confirmação: compara a extração com o que ficou no AgroDR, registo a registo e campo a campo.
