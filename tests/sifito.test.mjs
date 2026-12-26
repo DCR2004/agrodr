@@ -85,3 +85,9 @@ test('a verificação diária guarda a hora mesmo sem novidades e só corre uma 
   const m2 = meta(); assert.equal(m2.atualizado, m1.atualizado); assert.ok(m2.verificado > '2026-01-02'); assert.equal(statSync(join(dest, 'produtos.json')).mtimeMs, lista);
   assert.match(correr(aqui('./fixtures/sifito-amostra.json'), '--se-preciso'), /já foi verificado hoje/);
 });
+
+test('o catálogo traz o código OEPP e o nome científico de cada cultura', () => {
+  const c = SF.compactar(amostra.produtos, amostra.usos).culturas;
+  assert.equal(c.oepp.length, c.nomes.length); assert.equal(c.cient.length, c.nomes.length);
+  assert.equal(c.oepp[c.nomes.indexOf('Ameixeira')], 'PRNDO'); assert.equal(c.cient[c.nomes.indexOf('Ameixeira')], 'Prunus domestica');
+});

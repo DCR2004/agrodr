@@ -32,7 +32,7 @@
 
   // Converte as listas brutas (produtos e usos) no catálogo compacto.
   SF.compactar = (produtosBrutos, usosBrutos, agora) => {
-    const produtos = {}; const culturas = {}; const inimigos = {};
+    const produtos = {}; const culturas = {}; const inimigos = {}; const oepp = {}; const cient = {};
     produtosBrutos.forEach((o) => { const p = SF.produto(o); if (p.k) produtos[p.k] = p; });
     const porProduto = {};
     usosBrutos.forEach((u) => {
@@ -44,7 +44,7 @@
       const g = (porProduto[k] = porProduto[k] || { dic: [], ix: new Map(), usos: [] });
       const ref = (s) => { s = t(s); if (!s || s === '-') return -1; if (!g.ix.has(s)) { g.ix.set(s, g.dic.length); g.dic.push(s); } return g.ix.get(s); };
       g.usos.push([ref(cult), ref(inim), t(u.Dose), t(u.Concentracao), t(u.VolumeCalda), t(u.NºMaxAplic), t(u.IsIr), ref(u.ÉpocaAplic), ref(u.TécnAplic), ref(u.Condições), t(u.ArLivreProtInt), t(u.Um) === 'UM' ? 1 : 0, d(u.DataLimUtilF1), ref(u.SitPartic), ref(u.NomeCientInim)]);
-      if (cult) { (culturas[cult] = culturas[cult] || new Set()).add(k); }
+      if (cult) { (culturas[cult] = culturas[cult] || new Set()).add(k); if (!oepp[cult] && t(u.Oeppcult)) oepp[cult] = t(u.Oeppcult); if (!cient[cult] && t(u.NomeCientCult)) cient[cult] = t(u.NomeCientCult); }
       if (inim) inimigos[inim] = (inimigos[inim] || 0) + 1;
     });
     const lista = Object.values(produtos).sort((a, b) => a.n.localeCompare(b.n, 'pt'));
@@ -57,7 +57,7 @@
     return {
       meta: { fonte: SF.FONTE, atualizado: agora || new Date().toISOString(), produtos: lista.length, usos: usosBrutos.length, culturas: nomesC.length, campos_uso: ['cultura', 'inimigo', 'dose', 'concentracao', 'volume_calda', 'max_aplicacoes', 'is_ir', 'epoca', 'tecnica', 'condicoes', 'ar_livre_protegido', 'uso_menor', 'limite_utilizacao', 'situacao_particular', 'nome_cientifico_inimigo'] },
       produtos: lista,
-      culturas: { nomes: nomesC, produtos: nomesC.map((c) => [...culturas[c]].sort()) },
+      culturas: { nomes: nomesC, produtos: nomesC.map((c) => [...culturas[c]].sort()), oepp: nomesC.map((c) => oepp[c] || ''), cient: nomesC.map((c) => cient[c] || '') },
       inimigos: Object.keys(inimigos).sort((a, b) => a.localeCompare(b, 'pt')),
       usos,
       alvos,
