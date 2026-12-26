@@ -197,11 +197,13 @@
   };
   // S: { atv, rec, prod }. Devolve o que muda: recomendações completas, trabalhos feitos com a ligação e registos a tirar do caderno.
   W.passarRecs = (X, S) => {
-    const ids = W.idsRec(X), A = new Map((S.atv || []).map((a) => [a.id, a])), porNum = new Map((S.rec || []).filter((r) => r.num).map((r) => [r.num, r]));
+    const ids = W.idsRec(X), A = new Map((S.atv || []).map((a) => [a.id, a])), usadas = new Set();
+    // a mesma recomendação pode ter vários trabalhos com o mesmo número: cada um fica na sua ficha (primeiro a das mesmas subparcelas)
+    const fichaDe = (a) => { const l = (S.rec || []).filter((r) => r.num && r.num === a.rec_num && !usadas.has(r.id)), k = (x) => (x || []).slice().sort().join(); return l.find((r) => k(r.subs) === k(a.subs)) || l[0]; };
     const T = (CC && CC.TIPOS) || {}, P = new Map((S.prod || []).map((p) => [p.id, p])), rec = [], atv = [], apagar = [];
     ids.forEach((feitos, id) => {
       const a = A.get(id); if (!a) return;
-      const r = porNum.get(a.rec_num) || { id: 'wc-rec-de-' + id.replace('wc-atv-', ''), num: a.rec_num || '', estado: feitos.length ? 'Aplicada' : 'Pendente', fonte: a.fonte }, dados = {};
+      const r = fichaDe(a) || { id: 'wc-rec-de-' + id.replace('wc-atv-', ''), num: a.rec_num || '', estado: feitos.length ? 'Aplicada' : 'Pendente', fonte: a.fonte }, dados = {}; usadas.add(r.id);
       Object.entries(a).forEach(([k, v]) => { if (!['id', 'criado', 'criado_por', 'atualizado', 'por', 'rec_id', 'rec_num', 'wc', 'fonte'].includes(k)) dados[k] = v; });
       const limpa = (l) => { const x = { ...l }; ['ch', 'pu', 'v', 'iva'].forEach((k) => { if (!N(x[k]) || k === 'iva') delete x[k]; }); return x; };
       ['trab', 'maq', 'prods'].forEach((k) => { dados[k] = (dados[k] || []).map(limpa); });

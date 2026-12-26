@@ -104,3 +104,10 @@ test('uma recomendação do sistema anterior não entra no caderno como trabalho
   const m = W.passarRecs(X2, S); assert.deepEqual(m.apagar, ['wc-atv-pulverization-99']); assert.equal(m.rec[0].dados.prods.length, 1);
   assert.equal(m.prod.length, 1); assert.equal(m.prod[0].stock_inicial, p.stock_inicial);
 });
+
+test('dois trabalhos com o mesmo número de recomendação ficam em duas fichas', () => {
+  const X3 = { atividades: { operation: [{ id: '1', lista: ['Em progresso: 100 %'], f: {} }, { id: '2', lista: ['Em progresso: 0 %'], f: {} }, { id: '3', lista: ['Em progresso: 50 %'], f: {} }] } };
+  const at = (n, subs) => ({ id: 'wc-atv-operation-' + n, tipo: 'operacao', data: '2026-04-18', rec_num: 'GR7', subs, prods: [], trab: [], maq: [] });
+  const r = W.passarRecs(X3, { atv: [at(1, ['a']), at(2, ['b', 'c']), at(3, ['d'])], rec: [{ id: 'r1', num: 'GR7', subs: ['c', 'b'] }, { id: 'r2', num: 'GR7', subs: ['a'] }], prod: [] });
+  assert.deepEqual(r.rec.map((x) => [x.id, x.wc_atv.slice(-1)]), [['r2', '1'], ['r1', '2'], ['wc-rec-de-operation-3', '3']]);
+});
