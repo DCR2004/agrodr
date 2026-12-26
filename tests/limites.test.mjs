@@ -34,7 +34,7 @@ test('o valor escrito à mão só vale se for mais exigente', () => {
   assert.equal(d({ dose_max_ha: 1.2 }, 'p', 'ha'), 1.2); assert.equal(d({ dose_max_ha: 5 }, 'p', 'ha'), 2);
   assert.equal(d({ max_apl: 1 }, 'a', 'n'), 1); assert.equal(d({ max_apl: 1 }, 'v', 'n'), 1);
   assert.equal(novo({ is_dias: 35 }).is_dias, 35, 'não altera o valor escrito à mão');
-  assert.equal(d({}, 'v', 'ha'), 0);
+  assert.equal(d({}, 'v', 'ha'), 0); assert.equal(d({}, 'v', 'is'), 0, 'o IS de outra cultura não se aplica'); assert.equal(d({ is_dias: 30 }, 'v', 'is'), 30);
   assert.equal(C.limDe({ is_dias: 21 }, subs[0], 'is'), 21, 'produto sem ligação ao SIFITO usa a ficha');
   assert.equal(C.isSubs(novo({}), ['p', 'a'], C.index({ sub: subs })), 28);
 });
@@ -54,7 +54,7 @@ test('alertas por cultura: IS, colheita dentro do IS, dose pela área trabalhada
   assert.ok(t.some((x) => /não colher em Pera A antes de 2027-01-07/.test(x)), t.join('\n'));
   assert.ok(t.some((x) => /Colheita de 2026-12-20 em Pera A feita dentro/.test(x)));
   assert.ok(!t.some((x) => /Colheita.*Ameixa B/.test(x)), 'a ameixa já tinha passado os 7 dias');
-  assert.ok(t.some((x) => /1.80 kg\/ha em 2026-10-01/.test(x)));
+  assert.ok(t.some((x) => /1,80 kg\/ha em 2026-10-01/.test(x)));
   const M = { ...S, atv: [1, 2, 3, 4].map((i) => ({ id: 'm' + i, tipo: 'pulverizacao', data: '2026-0' + i + '-01', subs: ['p', 'a'], prods: [{ p: 'x', q: 1 }] })) };
   const m = C.alertas(M, { auto: {}, camp_inicio: '01-01' }, '2026-12-26').filter((x) => /vezes em/.test(x.t)).map((x) => x.t);
   assert.equal(m.length, 1); assert.match(m[0], /4 vezes em Pera A.*máximo 3/);
@@ -67,7 +67,8 @@ test('relatório de conformidade e alertas juntos por produto', () => {
     { id: '3', tipo: 'pulverizacao', data: '2026-06-01', subs: ['p'], prods: [{ p: 'x', q: 0.5 }] }, { id: '4', tipo: 'colheita', data: '2026-06-20', subs: ['p'], kg: 1 }, { id: '5', tipo: 'pulverizacao', data: '2024-05-01', subs: ['p'], prods: [{ p: 'x', q: 9 }] },
   ] };
   const t = C.alertas(S, { auto: {}, camp_inicio: '01-01' }, '2026-12-26').filter((x) => /dose máxima/.test(x.t)).map((x) => x.t);
-  assert.equal(t.length, 1); assert.match(t[0], /2 aplicações acima da dose máxima nos últimos 12 meses \(a maior, 3.00 kg\/ha em 2026-05-01, para um máximo de 2\)/);
+  assert.equal(t.length, 1); assert.match(t[0], /2 aplicações acima da dose máxima nos últimos 12 meses \(a maior, 3,00 kg\/ha em 2026-05-01, para um máximo de 2\)/);
+  const n = C.alertas(S, { auto: {}, camp_inicio: '01-01' }, '2026-12-26').filter((x) => /não consta dos usos/.test(x.t)); assert.equal(n.length, 1); assert.match(n[0].t, /aplicado a 2026-06-01 em Videira/);
   const rp = R.gerar('conformidade', S, { camp_inicio: '01-01' }, 2026, '2026-12-26', {});
   const res = rp.secoes[1].rows.map((r) => [r[0], r[1], r[8], r[13]]);
   assert.deepEqual(res, [

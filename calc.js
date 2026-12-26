@@ -386,7 +386,7 @@ C.limDe = (p, s, k) => {
   const f = C.N(p[C.LIMC[k]]), L = p.lim && p.lim.c && p.lim.c[C.chaveCult(s)];
   if (!L) return f;
   const auto = p.lim.f && C.N(p.lim.f[k]) === f, o = C.N(L[k]);
-  if (L.nao) return k === 'is' || !auto ? f : 0; // cultura sem uso autorizado: sem dose oficial; mantém-se o maior IS conhecido
+  if (L.nao) return auto ? 0 : f; // cultura sem uso autorizado: não há limites oficiais (o aviso é outro); só conta o que se escreveu à mão
   if (!f || auto) return o;
   if (!o) return f;
   return k === 'is' ? Math.max(f, o) : Math.min(f, o);
@@ -418,8 +418,13 @@ C.alertas = (S, cfg, hoje, meteo) => {
   }
   if (on('dose')) {
     const acima = {};
-    apl.filter((a) => a.data >= ha1).forEach((a) => { const ar = C.areaAtv(a, ix); if (!(ar > 0)) return; (a.prods || []).forEach((l) => { const p = ix.prod[l.p], mx = p ? C.limSubs(p, a.subs, ix, 'ha') : 0, d = C.N(l.q) / ar; if (mx && d > mx * 1.01) junta(acima, p.id, { p, d, r: d / mx, x: d.toFixed(2) + ' ' + (p.unidade || '') + '/ha em ' + a.data, sb: nome(a.subs), mx }); }); });
-    Object.values(acima).forEach((g) => { const m = g.sort((x, y) => y.r - x.r)[0]; out.push({ n: 'erro', a: 'Fitossanidade', t: g.length === 1 ? m.p.nome + ' a ' + m.x + ' (' + m.sb + '), acima da dose máxima de ' + m.mx + '.' : m.p.nome + ': ' + g.length + ' aplicações acima da dose máxima nos últimos 12 meses (a maior, ' + m.x + ', para um máximo de ' + m.mx + ').' + VER }); });
+    apl.filter((a) => a.data >= ha1).forEach((a) => { const ar = C.areaAtv(a, ix); if (!(ar > 0)) return; (a.prods || []).forEach((l) => { const p = ix.prod[l.p], mx = p ? C.limSubs(p, a.subs, ix, 'ha') : 0, d = C.N(l.q) / ar; if (mx && d > mx * 1.01) junta(acima, p.id, { p, d, r: d / mx, x: d.toFixed(2).replace('.', ',') + ' ' + (p.unidade || '') + '/ha em ' + a.data, sb: nome(a.subs), mx }); }); });
+    Object.values(acima).forEach((g) => { const m = g.sort((x, y) => y.r - x.r)[0]; out.push({ n: 'erro', a: 'Fitossanidade', t: g.length === 1 ? m.p.nome + ' a ' + m.x + ' (' + m.sb + '), acima da dose máxima de ' + String(m.mx).replace('.', ',') + '.' : m.p.nome + ': ' + g.length + ' aplicações acima da dose máxima nos últimos 12 meses (a maior, ' + m.x + ', para um máximo de ' + String(m.mx).replace('.', ',') + ').' + VER }); });
+  }
+  if (on('siflim')) {
+    const fora = {};
+    apl.filter((a) => a.data >= ha1).forEach((a) => (a.prods || []).forEach((l) => { const p = ix.prod[l.p], c = p && p.lim && p.lim.c; if (!c) return; const cs = [...new Set((a.subs || []).map((s) => C.chaveCult(ix.sub[s])))].filter((k) => c[k] && c[k].nao); if (cs.length) junta(fora, p.id, { p, cs: cs.map((k) => c[k].s), d: a.data }); }));
+    Object.values(fora).forEach((g) => out.push({ n: 'aviso', a: 'Fitossanidade', t: g[0].p.nome + ': ' + (g.length === 1 ? 'aplicado a ' + g[0].d : g.length + ' aplicações nos últimos 12 meses (a última a ' + g.map((x) => x.d).sort().pop() + ')') + ' em ' + [...new Set(g.flatMap((x) => x.cs))].join(' e ') + ', cultura que não consta dos usos autorizados no SIFITO de hoje. Confirme o rótulo.' }));
   }
   if (on('maxapl')) {
     // conta dias de aplicação: o mesmo produto duas vezes no mesmo dia e na mesma subparcela é uma aplicação
