@@ -1,10 +1,21 @@
 name: Catálogo SIFITO
 
-# Descarrega todas as semanas a lista pública de produtos fitofarmacêuticos autorizados
-# (sifito.dgav.pt, DGAV) e grava-a em dados/sifito/. Se mudou, faz commit e volta a publicar o site.
+# Descarrega todos os dias às 00:00 (hora de Portugal) a lista pública de produtos fitofarmacêuticos
+# autorizados (sifito.dgav.pt, DGAV) e grava-a em dados/sifito/, com a hora da verificação.
+# O GitHub pode atrasar ou saltar tarefas agendadas e o SIFITO pode estar em baixo: por isso há repetições
+# durante a madrugada, que terminam logo se o catálogo já foi verificado nesse dia (--se-preciso).
 on:
   schedule:
-    - cron: '17 4 * * 1'
+    - cron: '0 0 * * *'
+      timezone: 'Europe/Lisbon'
+    - cron: '20 0 * * *'
+      timezone: 'Europe/Lisbon'
+    - cron: '10 1 * * *'
+      timezone: 'Europe/Lisbon'
+    - cron: '40 2 * * *'
+      timezone: 'Europe/Lisbon'
+    - cron: '30 5 * * *'
+      timezone: 'Europe/Lisbon'
   workflow_dispatch:
 
 permissions:
@@ -25,7 +36,7 @@ jobs:
         with:
           node-version: 22
       - name: Descarregar do SIFITO
-        run: node scripts/sifito.mjs
+        run: node scripts/sifito.mjs ${{ github.event_name == 'schedule' && '--se-preciso' || '' }}
       - name: Gravar alterações
         id: commit
         run: |
@@ -36,8 +47,10 @@ jobs:
             echo "mudou=nao" >> "$GITHUB_OUTPUT"
             echo "Catálogo sem alterações."
           else
-            git commit -m "Catálogo SIFITO atualizado ($(date -u +%Y-%m-%d))"
-            git push
+            if git diff --cached --quiet -- . ':!dados/sifito/meta.json'; then t="verificado, sem novidades"; else t="atualizado"; fi
+            git commit -m "Catálogo SIFITO $t ($(TZ=Europe/Lisbon date +%Y-%m-%d))"
+            for i in 1 2 3; do git push && break; git pull --rebase origin main; done
+            git fetch origin main && git diff --quiet HEAD origin/main -- dados/sifito
             echo "mudou=sim" >> "$GITHUB_OUTPUT"
           fi
       - name: Publicar o site com o catálogo novo

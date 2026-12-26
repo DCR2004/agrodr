@@ -75,3 +75,11 @@ test('relatório de conformidade e alertas juntos por produto', () => {
     ['2026-06-01', 'Pera A', 2, 'Colhido dentro do IS'], ['2026-06-01', 'Vinha C', 1, 'Cultura sem uso autorizado no SIFITO'], ['2026-06-01', 'Pera A', 2, 'Dose acima da máxima · Colhido dentro do IS'], ['2026-05-01', 'Pera A', 1, 'Dose acima da máxima'],
   ]);
 });
+
+test('a data limite de utilização acompanha o SIFITO, mas não uma data escrita à mão', () => {
+  const f = (p, lu) => LIM.ficha({ id: 'x', nome: 'F', unidade: 'kg', sifito_k: 'AV1', ...p }, usos, chaves, '2026-12-26', '2026-12-26', { lu });
+  const a = f({}, '2028-01-31'); assert.equal(a.validade_aut, '2028-01-31');
+  const b = f(a, '2027-06-30'); assert.equal(b.validade_aut, '2027-06-30'); assert.equal(LIM.ficha(b, usos, chaves, '2026-12-27', '2026-12-27', { lu: '2027-06-30' }), b, 'sem novidades a ficha não é gravada outra vez');
+  assert.equal(f(b, '').validade_aut, '');
+  assert.equal(f({ ...b, validade_aut: '2027-01-15' }, '2027-06-30').validade_aut, '2027-01-15');
+});

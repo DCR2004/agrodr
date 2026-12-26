@@ -2,7 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const SF = require('../sifito-core.js');
 const amostra = JSON.parse(readFileSync(new URL('./fixtures/sifito-amostra.json', import.meta.url)));
@@ -69,4 +73,15 @@ test('resumo para os filtros: locais, usos menores, maior IS e produtos por alvo
   if (comIS) { const us = SF.expandir(cat.usos[comIS.k]); assert.equal(comIS.ism, Math.max(...us.map((u) => Number(u.is_dias) || 0))); }
   const i = cat.alvos.findIndex((a) => a.length);
   if (i >= 0) { const k = cat.alvos[i][0]; assert.ok(SF.expandir(cat.usos[k]).some((u) => u.inimigo === cat.inimigos[i])); }
+});
+
+test('a verificação diária guarda a hora mesmo sem novidades e só corre uma vez por dia', () => {
+  const dest = mkdtempSync(join(tmpdir(), 'sif-')), aqui = (f) => fileURLToPath(new URL(f, import.meta.url)), meta = () => JSON.parse(readFileSync(join(dest, 'meta.json')));
+  const correr = (...a) => execFileSync(process.execPath, [aqui('../scripts/sifito.mjs'), ...a], { env: { ...process.env, SIFITO_DEST: dest }, encoding: 'utf8' });
+  correr(aqui('./fixtures/sifito-amostra.json')); const m1 = meta(); assert.ok(m1.verificado >= m1.atualizado);
+  writeFileSync(join(dest, 'meta.json'), JSON.stringify({ ...m1, verificado: '2026-01-01T00:00:00.000Z' }));
+  const lista = statSync(join(dest, 'produtos.json')).mtimeMs;
+  assert.match(correr(aqui('./fixtures/sifito-amostra.json'), '--se-preciso'), /sem alterações/);
+  const m2 = meta(); assert.equal(m2.atualizado, m1.atualizado); assert.ok(m2.verificado > '2026-01-02'); assert.equal(statSync(join(dest, 'produtos.json')).mtimeMs, lista);
+  assert.match(correr(aqui('./fixtures/sifito-amostra.json'), '--se-preciso'), /já foi verificado hoje/);
 });

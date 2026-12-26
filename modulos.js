@@ -16,20 +16,38 @@
   const SIF = { meta: null, produtos: null, culturas: null, idx: null, usos: {}, erro: '', estado: 'por carregar', q: ls.get('sif_q') || '', cult: ls.get('sif_cult') || '', func: '', validos: true, sel: '', pag: 0, dataEst: '', estF: '' };
   AG.SIF = SIF;
   const sifBase = () => { const c = cfg(); if (c.sifito_url) return String(c.sifito_url).replace(/\/?$/, '/'); if (CONF.sifito_url) return CONF.sifito_url; if (/^https?:$/.test(location.protocol) && !AG.CLAUDE) return new URL('dados/sifito/', location.href).href; return 'https://dcr2004.github.io/agrodr/dados/sifito/'; };
-  async function sifCarregar() {
-    if (SIF.estado === 'a carregar' || SIF.estado === 'pronto') return;
-    SIF.estado = 'a carregar';
+  let sifVisto = 0; // quando foi lida a última vez a data do catálogo
+  // renovar: troca o catálogo por um mais recente sem o esconder enquanto lê (e fica o antigo se a leitura falhar)
+  async function sifCarregar(renovar) {
+    const troca = renovar === true && SIF.estado === 'pronto';
+    if (SIF.estado === 'a carregar' || (SIF.estado === 'pronto' && !troca)) return;
+    if (!troca) SIF.estado = 'a carregar';
     try {
       const b = sifBase(); const get = async (f) => { const r = await fetch(b + f, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status === 404 ? 'o catálogo ainda não foi descarregado' : 'erro ' + r.status); return r.json(); };
       const [meta, produtos, culturas] = await Promise.all([get('meta.json'), get('produtos.json'), get('culturas.json')]);
-      Object.assign(SIF, { meta, produtos, culturas, estado: 'pronto', erro: '' });
+      Object.assign(SIF, { meta, produtos, culturas, estado: 'pronto', erro: '', usos: {} }); sifVisto = Date.now();
       SIF.idx = new Map(produtos.map((p) => [p.k, p]));
       SIF.porCult = new Map(culturas.nomes.map((n, i) => [n, new Set(culturas.produtos[i])]));
       let dl = document.getElementById('sifito-culturas'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'sifito-culturas'; document.body.appendChild(dl); }
       dl.innerHTML = culturas.nomes.map((n) => '<option value="' + esc(n) + '">').join('');
-    } catch (e) { SIF.estado = 'erro'; SIF.erro = e.message || 'sem ligação'; }
+    } catch (e) { if (troca) return; SIF.estado = 'erro'; SIF.erro = e.message || 'sem ligação'; }
     render();
   }
+  // Data do catálogo publicado. O catálogo é verificado todos os dias às 00:00: se a página ficar aberta de um dia para o outro,
+  // passa a usar a lista nova sozinha (no máximo uma leitura a cada 20 minutos).
+  async function sifMeta() {
+    if (SIF.meta && Date.now() - sifVisto < 20 * 60000) return SIF.meta;
+    let m; try { const r = await fetch(sifBase() + 'meta.json', { cache: 'no-cache' }); if (!r.ok) throw new Error('erro ' + r.status); m = await r.json(); } catch (e) { if (SIF.meta) return SIF.meta; throw e; }
+    sifVisto = Date.now();
+    if (SIF.estado === 'pronto' && SIF.meta && m.atualizado !== SIF.meta.atualizado) await sifCarregar(true); else SIF.meta = m;
+    return SIF.meta;
+  }
+  setInterval(() => { if (!document.hidden && SIF.estado === 'pronto') sifMeta().catch(() => {}); }, 10 * 60000);
+  // «atualizado a 21/12/2026 · verificado a 27/12/2026 às 00:05», com aviso se a verificação diária falhar há mais de 2 dias
+  const sifDatas = (m) => {
+    const d = (x) => new Date(x).toLocaleDateString('pt-PT', { timeZone: 'Europe/Lisbon', day: '2-digit', month: '2-digit', year: 'numeric' }), v = m.verificado || m.atualizado;
+    return 'última alteração a ' + d(m.atualizado) + ' · verificado a ' + d(v) + ' às ' + new Date(v).toLocaleTimeString('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' }) + (Date.now() - new Date(v) > 2.5 * 864e5 ? ' (a verificação diária está atrasada)' : '');
+  };
   async function sifUsos(k) {
     if (SIF.usos[k]) return SIF.usos[k];
     const r = await fetch(sifBase() + 'u/' + k.replace(/[^A-Za-z0-9_-]/g, '_') + '.json', { cache: 'no-cache' });
@@ -51,13 +69,14 @@
     const un = unProd(base);
     const ex = L('prod').find((x) => x.sifito_k === k) || {}, uni = ex.unidade || un, em = SIF.meta ? SIF.meta.atualizado.slice(0, 10) : '';
     const lim = SF.fichaLimites(U.usos, window.LIM ? LIM.chaves(L('sub'), nomesCult()) : [], uni, hoje(), em);
+    if (p.lu) lim.lu = p.lu;
     const o = { ...ex, nome: ex.nome || p.n, tipo: 'Fitossanitário', unidade: uni, substancia: p.sa, num_aut: p.t + ' ' + p.num, titular: p.tit, formulacao: [p.f, p.teor].filter(Boolean).join(' · '), func: p.func || '', validade_aut: p.lu, is_dias: lim.f.is, dose_max_ha: lim.f.ha, max_apl: lim.f.n, lim, sifito_k: k, sifito_em: em };
     const id = await gravar('prod', o);
     if (!silencioso) toast((ex.id ? 'Ficha de ' : '') + p.n + (ex.id ? ' atualizada com o SIFITO.' : ' adicionado aos seus produtos, com IS, dose máxima e n.º de aplicações das suas culturas.'));
     return id;
   }
   // Usados pelo formulário de pulverização (agrodr-prod.js).
-  Object.assign(AG, { sifAdicionar, sifUsos, sifCarregar, sifMeta: async () => SIF.meta || (await fetch(sifBase() + 'meta.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('erro ' + r.status); return r.json(); })), sifUnidade: unProd, cultSub: (s) => cultSub(s) });
+  Object.assign(AG, { sifAdicionar, sifUsos, sifCarregar, sifMeta, sifDatas, sifUnidade: unProd, cultSub: (s) => cultSub(s) });
 
   // Filtros do catálogo: os mesmos do programa de referência (catálogo, subtipo, fabricante, uso, cultura, onde usar, causa,
   // intervalo de segurança, substância ativa, pesquisa, datas-limite de utilização e de venda, usos menores, produtos em stock).
@@ -142,7 +161,7 @@
     const totPag = Math.max(1, Math.ceil(lista.length / POR));
     const nav = '<div class="pag-nav"><label>Mostrar <select id="sif-por" aria-label="Produtos por página">' + [10, 25, 50, 100].map((n) => '<option' + (n === POR ? ' selected' : '') + '>' + n + '</option>').join('') + '</select> por página</label><span class="pag-bt"><button class="b s" data-act="sif-pag" data-v="' + (pag - 1) + '"' + (pag ? '' : ' disabled') + '>‹</button>' + (lista.length ? (pag * POR + 1) + '–' + Math.min(lista.length, pag * POR + POR) : '0') + ' de ' + fmt0.format(lista.length) + '<button class="b s" data-act="sif-pag" data-v="' + (pag + 1) + '"' + (pag + 1 < totPag ? '' : ' disabled') + '>›</button></span></div>';
     return {
-      t: 'Catálogo SIFITO', s: fmt0.format(SIF.meta.produtos) + ' produtos e ' + fmt0.format(SIF.meta.usos) + ' usos autorizados · atualizado da DGAV a ' + String(SIF.meta.atualizado).slice(0, 10).split('-').reverse().join('/'), ctl,
+      t: 'Catálogo SIFITO', s: fmt0.format(SIF.meta.produtos) + ' produtos e ' + fmt0.format(SIF.meta.usos) + ' usos autorizados na DGAV · ' + sifDatas(SIF.meta), ctl,
       h: det + '<div class="card sif-topo"><div class="sif-barra"><button class="b sif-fbt' + (SFIL.aberto ? ' on' : '') + '" data-act="sif-filtros" aria-expanded="' + SFIL.aberto + '" aria-label="Filtros">' + (AGDR.ICON ? AGDR.ICON('funil', 20) : '') + (nAtivos ? '<span class="sif-n">' + nAtivos + '</span>' : '') + '</button><input id="sif-q" type="search" value="' + esc(SIF.q) + '" placeholder="Pesquisar nome, substância, n.º de autorização ou titular" aria-label="Pesquisar"></div>'
         + filtros
         + (cults.length ? '<div class="chips" style="margin-top:10px"><span class="mut" style="font-size:13.5px">As suas culturas:</span>' + cults.map((c) => '<button class="chip ' + (SIF.cult === c ? 'on' : '') + '" data-act="sif-cult" data-v="' + esc(c) + '">' + esc(c) + '</button>').join('') + (SIF.cult ? '<button class="chip" data-act="sif-cult" data-v="">Todas</button>' : '') + '</div>' : '')

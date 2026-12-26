@@ -26,7 +26,7 @@ Sistema de gestão agrícola para pomares, vinha e viveiros, em português. Func
   - os serviços contratados.
 
   O custo é repartido pelas subparcelas conforme a área.
-- **Catálogo SIFITO (DGAV).** Tem os cerca de 1 900 produtos fitofarmacêuticos autorizados em Portugal e os seus cerca de 75 000 usos, atualizados sozinhos todas as semanas.
+- **Catálogo SIFITO (DGAV).** Tem os cerca de 1 900 produtos fitofarmacêuticos autorizados em Portugal e os seus cerca de 75 000 usos, verificados e atualizados sozinhos todos os dias às 00:00 (hora de Portugal). A página mostra a data da última verificação.
   - Procura por nome, substância ativa, n.º de autorização, cultura e função.
   - Ao adicionar um produto, a ficha vem preenchida com o IS, a dose máxima e o n.º de aplicações das suas culturas.
   - Cada pulverização é verificada contra os usos autorizados na cultura de cada subparcela: dose por ha e por hL, número de aplicações, alvo e prazo de utilização.
