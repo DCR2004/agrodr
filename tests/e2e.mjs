@@ -406,6 +406,14 @@ try {
   await page.evaluate(() => AG.abrirForm('sub', AG.L('sub').find((x) => x.nome === 'Linhas de ensaio'))); await page.waitForSelector('#des-mapa.leaflet-container'); await page.waitForTimeout(400);
   ok((await page.locator('.des-pt:not(.meio)').count()) === 4 && (await page.locator('.des-et.ini').count()) === 1, 'ao voltar a abrir, o desenho tem os mesmos pontos, linhas e manobras');
   await page.evaluate(async () => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); await AG.apagar('sub', AG.L('sub').find((x) => x.nome === 'Linhas de ensaio').id, true); });
+  // atalhos do rato e do teclado
+  await page.evaluate(() => AG.abrirForm('parc', {})); await page.waitForSelector('#des-mapa.leaflet-container'); await page.waitForTimeout(300); await page.locator('#des-q').fill('39.2430, -9.1030'); await page.locator('[data-act="des-procurar"]').click(); await page.waitForTimeout(400); await page.locator('#des-mapa').scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
+  const rato = async (x, y) => { const b = await page.locator('#des-mapa').boundingBox(); await page.mouse.move(b.x + b.width * x, b.y + b.height * y, { steps: 3 }); await page.waitForTimeout(80); };
+  await noMapa(0.3, 0.7); await rato(0.3, 0.4); await page.keyboard.press('8'); await page.keyboard.type('0'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  await rato(0.6, 0.4); ok((await page.locator('#des-comp').inputValue()) === '80' && (await page.locator('.des-pt').count()) === 2 && (await page.locator('#des-mapa path').count()) > 1, 'escrever os metros marca o próximo troço na direção do rato, e as linhas acompanham o rato');
+  await page.keyboard.press('s'); await noMapa(0.6, 0.4); await rato(0.6, 0.6); await page.keyboard.press('s'); await noMapa(0.6, 0.7); await rato(0.5, 0.5); await page.keyboard.press('c'); await page.waitForTimeout(150);
+  ok((await page.locator('.des-pt.curvo').count()) === 1 && (await page.locator('.des-rot').count()) === 1 && (await page.locator('[data-act="lp-usar"]').count()) === 0, 'S muda entre reto e curvo e C fecha o contorno, também numa parcela');
+  await page.evaluate(() => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); });
   // ---------- catálogos ----------
   await ir('#catalogos');
   ok((await page.locator('.itabs button').count()) === 7, 'catálogos com os 7 separadores do Wisecrop');

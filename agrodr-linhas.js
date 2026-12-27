@@ -71,14 +71,16 @@
   const redesenhar = (f) => { guarda(); DES.mudou = true; f(); atualizar(); };
   const gr = (g) => { const p = DES.cam[g]; if (p) p.clearLayers(); return p; };
   const contas = () => { const c = contornoDe(DES.pts, DES.fechado || DES.pts.length > 2); DES.c = c; DES.R = c.length > 2 ? LP.gerar(c, DES.op) : null; };
+  // enquanto se desenha com o rato, mostra já como fica com o ponto onde o rato está
+  const previsto = () => { if (DES.fechado || !DES.sobre || !DES.rato || DES.pts.length < 2) return null; const pts = DES.pts.concat([[...DES.rato, DES.curvo ? 1 : 0]]), c = contornoDe(pts, true); return { c, R: DES.linhas ? LP.gerar(c, DES.op) : null }; };
   let porFazer = 0;
   // enquanto se arrasta um ponto ou se roda, redesenha no máximo uma vez por imagem
   const jaVai = () => { if (porFazer) return; porFazer = requestAnimationFrame(() => { porFazer = 0; vetores(); valores(); }); };
   function vetores() {
-    const W = window.L, g = gr('v'); if (!g) return; contas();
-    if (DES.pts.length > 2) W.polygon(DES.c, { color: '#f5b400', weight: 2.5, fillColor: '#f5b400', fillOpacity: DES.linhas ? 0.12 : 0.25, interactive: false, dashArray: DES.fechado ? null : '7 5' }).addTo(g);
-    else if (DES.pts.length === 2) W.polyline(DES.c, { color: '#f5b400', weight: 2.5, interactive: false }).addTo(g);
-    if (DES.linhas && DES.R && !DES.R.erro) desenharLinhas(g, DES.R);
+    const W = window.L, g = gr('v'); if (!g) return; contas(); const pv = previsto(), c = pv ? pv.c : DES.c, R = pv ? pv.R : DES.R;
+    if (c.length > 2) W.polygon(c, { color: '#f5b400', weight: 2.5, fillColor: '#f5b400', fillOpacity: DES.linhas ? 0.12 : 0.25, interactive: false, dashArray: DES.fechado ? null : '7 5' }).addTo(g);
+    else if (DES.pts.length === 2) W.polyline(c, { color: '#f5b400', weight: 2.5, interactive: false }).addTo(g);
+    if (DES.linhas && R && !R.erro) desenharLinhas(g, R);
     if (DES.rot) { const e = DES.rot.getElement(); if (e) { e.querySelector('.des-rb').style.transform = 'rotate(' + DES.op.sentido + 'deg)'; e.querySelector('b').textContent = Math.round(DES.op.sentido) + '°'; } }
   }
   function marcas() {
@@ -148,9 +150,9 @@
     // avisos
     const av = des.querySelector('[data-lp-v="aviso"]');
     if (av) { let t = ''; if (R && R.erro) t = esc(R.erro); else if (man && R.fora) { const k = bordaCerta(); t = cj(R.fora, 'manobra sai', 'manobras saem') + ' da ' + (DES.col === 'sub' ? 'subparcela' : 'parcela') + ': o trator precisa de ' + fmt1.format(R.fundo) + ' m para dar a volta. ' + (k ? '<button type="button" class="b s" data-act="lp-bordK" data-k="' + k + '">Usar ' + cj(k, 'passada', 'passadas') + ' de bordadura</button>' : 'Aumente a bordadura ou diminua o raio.'); } av.innerHTML = t; av.hidden = !t; }
-    const dica = $('#des-dica'); if (dica) dica.textContent = DES.fechado ? 'arraste os pontos para ajustar' + (DES.linhas ? ' e o símbolo do centro para rodar as linhas' : '') : 'marque os cantos da ' + (DES.col === 'sub' ? 'subparcela' : 'parcela') + ' e feche o contorno no primeiro ponto';
+    const dica = $('#des-dica'); if (dica) dica.textContent = DES.fechado ? 'arraste os pontos para ajustar' + (DES.linhas ? ' e o símbolo do centro para rodar as linhas' : '') : 'marque os cantos da ' + (DES.col === 'sub' ? 'subparcela' : 'parcela') + ' e feche o contorno no primeiro ponto. No computador: S reto ou curvo, C fechar, U desfazer, ou escreva os metros do próximo troço';
     // comprimento do último troço, enquanto se desenha
-    const lc = des.querySelector('.des-comp'), ic2 = $('#des-comp'); if (lc) { lc.hidden = DES.fechado || n < 2; if (!lc.hidden && ic2 !== document.activeElement) ic2.value = pt(LP.distGeo(DES.pts[n - 2], DES.pts[n - 1])); $('#des-comp-l').textContent = DES.pts[n - 1] && DES.pts[n - 1][2] ? 'Distância entre os dois últimos pontos (m)' : 'Comprimento do último troço (m)'; }
+    const lc = des.querySelector('.des-comp'), ic2 = $('#des-comp'); if (lc) { const novo = ic2.dataset.novo === '1'; lc.hidden = DES.fechado || (n < 2 && !novo); if (n > 1 && !novo && ic2 !== document.activeElement) ic2.value = pt(LP.distGeo(DES.pts[n - 2], DES.pts[n - 1])); $('#des-comp-l').textContent = novo ? 'Comprimento do próximo troço (m), na direção do rato' : DES.pts[n - 1] && DES.pts[n - 1][2] ? 'Distância entre os dois últimos pontos (m)' : 'Comprimento do último troço (m)'; }
     if (inf) inf.innerHTML = n > 2 ? (DES.linhas && certo ? '<b>' + esc(resumo(R, o)) + '</b>' : 'Área calculada: <b>' + fmt3.format(ha) + ' ha</b> (' + fmt0.format(ha * 10000) + ' m²)') + (DES.fechado ? '' : ' · toque no primeiro ponto para fechar') + (DES.linhas && certo && !DES.mexeu && !DES.guardadas ? ' · linhas de exemplo: indique a entrelinha' : '') : n ? 'Marque pelo menos 3 pontos (' + n + (n === 1 ? ' marcado).' : ' marcados).') : 'Toque no mapa para marcar o primeiro canto.';
     // formulário: área, contorno e linhas
     const g = $('#des-geo'), li = $('#des-lin'), bom = n > 2 && !(R && /cruza/.test(R.erro || ''));
@@ -171,7 +173,7 @@
     // o desenho fica logo a seguir à área, para a área calculada se ver ao desenhar
     const fm = $('#fgen'), ar0 = $('#fgen [name="area_ha"]'), bl = el.closest('.des'); if (ar0 && bl) { const lb = ar0.closest('label'); if (lb && lb.nextSibling !== bl) lb.after(bl); }
     const ent = fm && fm.querySelector('[name="entrelinha"]'), l0 = o.linhas && o.linhas.larg ? o.linhas : null, r0 = AGDR.coords(o.geo), anel = r0 ? semFecho(r0[0]) : [];
-    Object.assign(DES, { col, pts: anel.map((p) => [p[0], p[1], 0]), fechado: anel.length > 2, curvo: false, mudou: false, mexeu: false, hist: [], R: null, c: anel, guardadas: !!l0, op: { ...OP } });
+    Object.assign(DES, { col, pts: anel.map((p) => [p[0], p[1], 0]), fechado: anel.length > 2, curvo: false, mudou: false, mexeu: false, hist: [], R: null, c: anel, sobre: false, rato: null, guardadas: !!l0, op: { ...OP } });
     if (l0) { Object.keys(OP).forEach((k) => { if (l0[k] != null) DES.op[k] = l0[k]; }); if (l0.pts && l0.pts.length > 2) { const c = contornoDe(l0.pts, true); if (Math.abs(LP.areaM2(c) - LP.areaM2(anel)) < 2 + LP.areaM2(anel) * 0.001 && LP.distGeo(c[0], anel[0]) < 1) DES.pts = l0.pts.map((p) => p.slice()); } }
     else if (ent && num(ent.value)) DES.op.larg = num(ent.value);
     // numa parcela já desenhada sem linhas, só aparecem quando se pedem
@@ -194,10 +196,10 @@
     if (DES.pts.length) m.fitBounds(W.latLngBounds(DES.c), { padding: [24, 24] });
     else if (ref.getLayers().length) m.fitBounds(ref.getBounds(), { padding: [10, 10] });
     else m.setView([N(c.lat) || 39.5, N(c.lon) || -8.5], N(c.lat) ? 16 : 7);
-    m.on('click', (e) => { if (DES.fechado) return; redesenhar(() => { DES.pts.push([e.latlng.lat, e.latlng.lng, DES.curvo ? 1 : 0]); }); if (DES.cam.r) DES.cam.r.clearLayers(); });
+    m.on('click', (e) => { if (DES.fechado) return; redesenhar(() => { DES.sobre = false; DES.pts.push([e.latlng.lat, e.latlng.lng, DES.curvo ? 1 : 0]); }); if (DES.cam.r) DES.cam.r.clearLayers(); });
     // troço até ao rato, com os metros
-    m.on('mousemove', (e) => { const g = DES.cam.r; g.clearLayers(); const u = DES.pts[DES.pts.length - 1]; if (DES.fechado || !u) return; const q = [e.latlng.lat, e.latlng.lng]; W.polyline([[u[0], u[1]], q], { color: '#fff', weight: 1.5, dashArray: '4 5', interactive: false }).addTo(g); etiqueta(q, km2(LP.distGeo(u, q)), 'met').addTo(g); });
-    m.on('mouseout', () => DES.cam.r.clearLayers());
+    m.on('mousemove', (e) => { const g = DES.cam.r, q = [e.latlng.lat, e.latlng.lng]; g.clearLayers(); DES.sobre = true; DES.rato = q; const u = DES.pts[DES.pts.length - 1]; if (DES.fechado || !u) return; if (DES.pts.length > 1) jaVai(); W.polyline([[u[0], u[1]], q], { color: '#fff', weight: 1.5, dashArray: '4 5', interactive: false }).addTo(g); etiqueta(q, km2(LP.distGeo(u, q)), 'met').addTo(g); });
+    m.on('mouseout', () => { DES.cam.r.clearLayers(); DES.sobre = false; if (!DES.fechado && DES.pts.length > 1) jaVai(); });
     atualizar(); setTimeout(() => m.invalidateSize(), 120);
   }
   const km2 = (m) => (m >= 1000 ? km(m) : fmt1.format(m) + ' m');
@@ -249,7 +251,10 @@
   document.addEventListener('input', (e) => { const i = e.target; if (!i || !i.dataset) return; if (i.dataset.lp === 'sentidoR') { if (!i.dataset.g) { i.dataset.g = '1'; guarda(); } DES.mexeu = true; DES.op.sentido = Number(i.value); jaVai(); } });
   document.addEventListener('change', (e) => {
     const i = e.target; if (!i || !i.dataset) return;
-    if (i.id === 'des-comp') { const v = num(i.value), n = DES.pts.length; if (v > 0 && n > 1) redesenhar(() => { const c = DES.pts[n - 1][2]; DES.pts[n - 1] = [...LP.aDistancia(DES.pts[n - 2], DES.pts[n - 1], v), c]; }); else valores(); return; }
+    if (i.id === 'des-comp') {
+      const v = num(i.value), n = DES.pts.length;
+      if (i.dataset.novo === '1') { delete i.dataset.novo; i.blur(); if (v > 0 && n && DES.rato) redesenhar(() => { DES.pts.push([...LP.aDistancia(DES.pts[n - 1], DES.rato, v), DES.curvo ? 1 : 0]); }); else valores(); return; }
+      if (v > 0 && n > 1) redesenhar(() => { const c = DES.pts[n - 1][2]; DES.pts[n - 1] = [...LP.aDistancia(DES.pts[n - 2], DES.pts[n - 1], v), c]; }); else valores(); return; }
     const k = i.dataset.lp; if (!k) return;
     if (k === 'linhas') { mexe(() => { DES.linhas = i.checked; }); painel(); atualizar(); return; }
     if (k === 'sentidoR') { delete i.dataset.g; atualizar(); return; }
@@ -262,6 +267,14 @@
     const i = e.target; if (!i) return;
     if (e.key === 'Enter' && i.id === 'des-q') { e.preventDefault(); procurarLocal(); return; }
     if (e.key === 'Enter' && i.closest && i.closest('.des') && i.matches('input')) { e.preventDefault(); i.dispatchEvent(new Event('change', { bubbles: true })); return; }
+    // atalhos com o rato sobre o mapa: S troço reto ou curvo, C ou Enter fecha, U desfaz, algarismos escrevem o comprimento do próximo troço
+    if (DES.sobre && $('.des') && !$('.sat-w') && !e.ctrlKey && !e.metaKey && !e.altKey && !i.matches('input,textarea,select')) {
+      const k = e.key.toLowerCase(), aberto = !DES.fechado;
+      if (k === 'u') { e.preventDefault(); A['des-desfazer'](); return; }
+      if (aberto && k === 's') { e.preventDefault(); DES.curvo = !DES.curvo; valores(); jaVai(); return; }
+      if (aberto && (k === 'c' || k === 'enter') && DES.pts.length > 2) { e.preventDefault(); fechar(); return; }
+      if (aberto && /^[1-9]$/.test(k) && DES.pts.length) { e.preventDefault(); const c = $('#des-comp'); c.dataset.novo = '1'; valores(); c.focus(); c.value = k; return; }
+    }
     if (e.key === 'Escape' && !$('.lp-w') && !$('.sat-w') && $('.des.cheio')) { e.preventDefault(); e.stopPropagation(); cheio(false); }
   }, true);
 
