@@ -75,7 +75,9 @@
   const previsto = () => { if (DES.fechado || !DES.sobre || !DES.rato || DES.pts.length < 2) return null; const pts = DES.pts.concat([[...DES.rato, DES.curvo ? 1 : 0]]), c = contornoDe(pts, true); return { c, R: DES.linhas ? LP.gerar(c, DES.op) : null }; };
   let porFazer = 0;
   // enquanto se arrasta um ponto ou se roda, redesenha no máximo uma vez por imagem
-  const jaVai = () => { if (porFazer) return; porFazer = requestAnimationFrame(() => { porFazer = 0; vetores(); valores(); }); };
+  const jaVai = () => { if (porFazer) return; porFazer = requestAnimationFrame(() => { porFazer = 0; if (!vivo()) return; vetores(); valores(); }); };
+  // o desenho pertence a uma janela: o que ficou por desenhar da anterior nunca pode escrever na ficha que se abriu a seguir
+  const vivo = () => !!DES.el && DES.el === $('#des-mapa');
   function vetores() {
     const W = window.L, g = gr('v'); if (!g) return; contas(); const pv = previsto(), c = pv ? pv.c : DES.c, R = pv ? pv.R : DES.R;
     if (c.length > 2) W.polygon(c, { color: '#f5b400', weight: 2.5, fillColor: '#f5b400', fillOpacity: DES.linhas ? 0.12 : 0.25, interactive: false, dashArray: DES.fechado ? null : '7 5' }).addTo(g);
@@ -135,7 +137,7 @@
     return falta;
   };
   function valores() {
-    const R = DES.R, o = DES.op, fm = $('#fgen'), des = $('.des'); if (!des) return;
+    const R = DES.R, o = DES.op, fm = $('#fgen'), des = $('.des'); if (!des || !vivo()) return;
     const p = (k, t) => des.querySelectorAll('[data-lp-v="' + k + '"]').forEach((e) => { e.textContent = t; }), inp = (k, v) => { const e = des.querySelector('[data-lp="' + k + '"]'); if (e && e !== document.activeElement) e.value = v; };
     const n = DES.pts.length, ha = n > 2 ? LP.areaM2(DES.c) / 10000 : 0, inf = $('#des-info'), certo = R && !R.erro, man = !!(certo && DES.linhas && R.nMan != null);
     inp('larg', pt(o.larg)); inp('raio', pt(o.raio)); inp('sentido', String(Math.round(o.sentido * 10) / 10).replace('.', ',')); inp('sentidoR', Math.round(o.sentido));
@@ -166,14 +168,14 @@
   }
   // menor n.º de passadas de bordadura com que todas as manobras ficam dentro da parcela
   const bordaCerta = () => { for (let k = DES.op.bord + 1; k <= DES.op.bord + 6; k++) { const r = LP.gerar(DES.c, { ...DES.op, bord: k }); if (r.erro) return 0; if (!r.fora) return k; } return 0; };
-  function atualizar() { if (!DES.m) return; if (DES.fechado) gr('r'); vetores(); marcas(); valores(); }
+  function atualizar() { if (!DES.m || !vivo()) return; if (DES.fechado) gr('r'); vetores(); marcas(); valores(); }
 
   async function iniciar(col, o) {
     const el = $('#des-mapa'); if (!el) return;
     // o desenho fica logo a seguir à área, para a área calculada se ver ao desenhar
     const fm = $('#fgen'), ar0 = $('#fgen [name="area_ha"]'), bl = el.closest('.des'); if (ar0 && bl) { const lb = ar0.closest('label'); if (lb && lb.nextSibling !== bl) lb.after(bl); }
     const ent = fm && fm.querySelector('[name="entrelinha"]'), l0 = o.linhas && o.linhas.larg ? o.linhas : null, r0 = AGDR.coords(o.geo), anel = r0 ? semFecho(r0[0]) : [];
-    Object.assign(DES, { col, pts: anel.map((p) => [p[0], p[1], 0]), fechado: anel.length > 2, curvo: false, mudou: false, mexeu: false, hist: [], R: null, c: anel, sobre: false, rato: null, guardadas: !!l0, op: { ...OP } });
+    Object.assign(DES, { el, col, pts: anel.map((p) => [p[0], p[1], 0]), fechado: anel.length > 2, curvo: false, mudou: false, mexeu: false, hist: [], R: null, c: anel, sobre: false, rato: null, guardadas: !!l0, op: { ...OP } });
     if (l0) { Object.keys(OP).forEach((k) => { if (l0[k] != null) DES.op[k] = l0[k]; }); if (l0.pts && l0.pts.length > 2) { const c = contornoDe(l0.pts, true); if (Math.abs(LP.areaM2(c) - LP.areaM2(anel)) < 2 + LP.areaM2(anel) * 0.001 && LP.distGeo(c[0], anel[0]) < 1) DES.pts = l0.pts.map((p) => p.slice()); } }
     else if (ent && num(ent.value)) DES.op.larg = num(ent.value);
     // numa parcela já desenhada sem linhas, só aparecem quando se pedem

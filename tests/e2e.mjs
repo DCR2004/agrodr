@@ -378,6 +378,15 @@ try {
   // ao guardar a análise, o sentido encontrado passa para as linhas do mapa
   ok(await page.evaluate(() => document.querySelector('[data-lp="sentido"]').value === '10' && document.querySelector('[data-lp="larg"]').value === '3,5'), 'o sentido e a entrelinha da imagem aérea passam para as linhas do mapa');
   await page.evaluate(() => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); });
+  // abrir outra subparcela no mesmo instante em que as linhas da anterior ainda se estão a desenhar: a nova fica em branco
+  await page.evaluate(() => { AG.abrirForm('sub', Object.assign({}, AG.L('sub')[0], { geo: JSON.stringify({ type: 'Polygon', coordinates: [[[-9.16, 39.32], [-9.159, 39.32], [-9.159, 39.321], [-9.16, 39.321], [-9.16, 39.32]]] }) })); });
+  await page.waitForSelector('#des-mapa.leaflet-container', { timeout: 15000 }); await page.waitForTimeout(200);
+  const nova = await page.evaluate(async () => {
+    document.querySelector('[data-lp="linhas"]').click(); document.querySelector('[data-act="lp-melhor"]').click(); const r = document.querySelector('[data-lp="sentidoR"]'); r.value = 20; r.dispatchEvent(new Event('input', { bubbles: true }));
+    AG.abrirForm('sub', {}); await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+    const v = () => ['n_linhas', 'comp_linha', 'area_ha', 'geo', 'des_linhas'].map((k) => (document.querySelector('#fgen [name="' + k + '"]') || {}).value || '').join('|'); const antes = v(); await new Promise((f) => setTimeout(f, 400)); return antes + ' / ' + v();
+  });
+  ok(nova === '|||| / ||||', 'uma subparcela nova nunca recebe as linhas nem o contorno da que estava aberta antes (' + nova + ')');
   // ---------- linhas, bordadura e manobras ao desenhar uma subparcela ----------
   await page.evaluate(() => AG.abrirForm('sub', {})); await page.waitForSelector('#des-mapa.leaflet-container', { timeout: 15000 }); await page.waitForTimeout(300);
   await page.locator('#des-q').fill('39.2430, -9.1030'); await page.locator('[data-act="des-procurar"]').click(); await page.waitForTimeout(400);
