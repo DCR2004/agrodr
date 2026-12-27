@@ -2,19 +2,28 @@ name: Catálogo SIFITO
 
 # Descarrega todos os dias às 00:00 (hora de Portugal) a lista pública de produtos fitofarmacêuticos
 # autorizados (sifito.dgav.pt, DGAV) e grava-a em dados/sifito/, com a hora da verificação.
-# O GitHub pode atrasar ou saltar tarefas agendadas e o SIFITO pode estar em baixo: por isso há repetições
-# durante a madrugada, que terminam logo se o catálogo já foi verificado nesse dia (--se-preciso).
+# O GitHub atrasa ou salta tarefas agendadas, sobretudo as marcadas para o início da hora (a 27-12-2026 a das
+# 00:00 só correu às 03:08), e o SIFITO pode estar em baixo: por isso há várias tentativas fora das horas certas,
+# que terminam em segundos se o catálogo já foi verificado nesse dia (--se-preciso).
 on:
   schedule:
-    - cron: '0 0 * * *'
+    - cron: '2 0 * * *'
       timezone: 'Europe/Lisbon'
-    - cron: '20 0 * * *'
+    - cron: '11 0 * * *'
       timezone: 'Europe/Lisbon'
-    - cron: '10 1 * * *'
+    - cron: '23 0 * * *'
       timezone: 'Europe/Lisbon'
-    - cron: '40 2 * * *'
+    - cron: '37 0 * * *'
       timezone: 'Europe/Lisbon'
-    - cron: '30 5 * * *'
+    - cron: '53 0 * * *'
+      timezone: 'Europe/Lisbon'
+    - cron: '19 1 * * *'
+      timezone: 'Europe/Lisbon'
+    - cron: '47 1 * * *'
+      timezone: 'Europe/Lisbon'
+    - cron: '33 2 * * *'
+      timezone: 'Europe/Lisbon'
+    - cron: '41 5 * * *'
       timezone: 'Europe/Lisbon'
   workflow_dispatch:
 
