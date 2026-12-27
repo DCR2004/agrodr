@@ -5,6 +5,7 @@
 //  · Explorações e dados: abrir qualquer exploração em modo de apoio (para ajudar o utilizador, sem misturar
 //    com os dados deste dispositivo), ver e corrigir qualquer registo, apagar;
 //  · Auditoria: tudo o que os administradores fazem fica registado (e o dono vê-o na sua conta);
+//  · Cópias de segurança: as últimas 3 e a ligação ao Google Drive (agrodr-copias.js);
 //  · Sistema: contas, registos, anexos, tamanho da base de dados.
 (function () {
   const AG = window.AG, AGDR = window.AGDR;
@@ -32,6 +33,7 @@
       else {
         [A.users, A.exps] = await Promise.all([c.rpc('admin_utilizadores'), c.rpc('admin_exploracoes')]);
         try { A.sis = await c.rpc('admin_sistema'); } catch (e) { A.sis = null; }
+        if (AGDR.copias) await AGDR.copias.carregar(c);
       }
       A.erro = '';
     } catch (e) { A.erro = e.message; }
@@ -147,8 +149,8 @@
     if (A.admin == null) return { t, s, h: '<p class="mut">A verificar as permissões…</p>' + (A.erro ? '<p class="neg">' + esc(A.erro) + '</p>' : '') };
     if (!A.admin) return { t, s, h: box('Sem permissão de administrador', '', A.ha === false ? '<p>Ainda não há nenhum administrador nesta base de dados. Quem carregar primeiro no botão fica administrador.</p><button class="b p" data-act="adm-reclamar">Tornar-me administrador</button>' : '<p>Só os administradores veem esta página. Peça acesso a um administrador.</p>') };
     const us = A.users || [], es = A.exps || [], sis = A.sis || {};
-    const tabs = '<div class="chips" style="margin-bottom:14px">' + [['users', 'Utilizadores (' + us.length + ')'], ['exps', 'Explorações e dados (' + es.length + ')'], ['apag', 'Apagados' + (Array.isArray(A.apag) && A.apag.length ? ' (' + A.apag.length + ')' : '')], ['aud', 'Auditoria'], ['sis', 'Sistema']].map(([v, tt]) => '<button class="chip ' + (A.tab === v ? 'on' : '') + '" data-act="adm-tab" data-v="' + v + '">' + tt + '</button>').join('') + '</div>';
-    let h = '<div class="kpis">' + AG.kpi('Utilizadores', String(us.length), (sis.ativos_30d != null ? sis.ativos_30d + ' ativos nos últimos 30 dias' : '')) + AG.kpi('Explorações', String(es.length), us.filter((u) => u.admin).length + ' administradores') + AG.kpi('Registos', fmt0.format(Number(sis.registos != null ? sis.registos : es.reduce((t2, x) => t2 + Number(x.registos || 0), 0))), sis.registos_7d != null ? fmt0.format(sis.registos_7d) + ' alterados em 7 dias' : '') + AG.kpi('Contas suspensas', String(us.filter((u) => u.suspenso).length), us.filter((u) => !u.confirmado).length + ' por confirmar') + '</div>' + tabs;
+    const tabs = '<div class="chips" style="margin-bottom:14px">' + [['users', 'Utilizadores (' + us.length + ')'], ['exps', 'Explorações e dados (' + es.length + ')'], ['apag', 'Apagados' + (Array.isArray(A.apag) && A.apag.length ? ' (' + A.apag.length + ')' : '')], ['copias', 'Cópias de segurança' + (AGDR.copias && AGDR.copias.mau() ? ' (!)' : '')], ['aud', 'Auditoria'], ['sis', 'Sistema']].map(([v, tt]) => '<button class="chip ' + (A.tab === v ? 'on' : '') + '" data-act="adm-tab" data-v="' + v + '">' + tt + '</button>').join('') + '</div>';
+    let h = (AGDR.copias && A.tab !== 'copias' ? AGDR.copias.aviso() : '') + '<div class="kpis">' + AG.kpi('Utilizadores', String(us.length), (sis.ativos_30d != null ? sis.ativos_30d + ' ativos nos últimos 30 dias' : '')) + AG.kpi('Explorações', String(es.length), us.filter((u) => u.admin).length + ' administradores') + AG.kpi('Registos', fmt0.format(Number(sis.registos != null ? sis.registos : es.reduce((t2, x) => t2 + Number(x.registos || 0), 0))), sis.registos_7d != null ? fmt0.format(sis.registos_7d) + ' alterados em 7 dias' : '') + AG.kpi('Contas suspensas', String(us.filter((u) => u.suspenso).length), us.filter((u) => !u.confirmado).length + ' por confirmar') + '</div>' + tabs;
     if (A.tab === 'users') {
       const q = (window.FATURA ? window.FATURA.norm : (x) => String(x || '').toLowerCase())(A.q);
       const nq = window.FATURA ? window.FATURA.norm : (x) => String(x || '').toLowerCase();
@@ -176,6 +178,8 @@
       if (!A.apag) { A.apag = 'a carregar'; c.rpc('admin_apagados').then((r) => { A.apag = r || []; render(); }, (e) => { A.apag = { erro: /admin_apagados/.test(e.message) ? 'Falta aplicar na base de dados o ficheiro db/2026-12-24-apagados-recuperaveis.sql.' : e.message }; render(); }); }
       const xs = Array.isArray(A.apag) ? A.apag : [];
       h += box('Contas e unidades apagadas', 'Quando alguém apaga a sua conta ou a sua unidade de exploração, os dados ficam guardados aqui: pode restaurá-los (por exemplo, se a conta tiver sido usada por outra pessoa) ou apagá-los definitivamente', A.apag === 'a carregar' ? '<p class="mut">A carregar…</p>' : A.apag && A.apag.erro ? '<p class="neg">' + esc(A.apag.erro) + '</p>' : xs.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Tipo</th><th>Nome</th><th>E-mail / proprietário</th><th>Apagada em</th><th>Por</th><th class="n">Registos</th><th></th></tr></thead><tbody>' + xs.map((x) => '<tr><td>' + (x.tipo === 'conta' ? 'Conta' : 'Unidade de exploração') + '</td><td><b>' + esc(x.nome || '—') + '</b></td><td>' + esc(x.email || '') + '</td><td class="d">' + dt(x.apagada_em) + '</td><td>' + esc(x.apagada_por || '') + '</td><td class="n">' + (x.tipo === 'conta' ? '' : fmt0.format(Number(x.registos || 0))) + '</td><td class="n" style="white-space:nowrap"><button class="b s p" data-act="adm-restaurar" data-tipo="' + esc(x.tipo) + '" data-id="' + esc(x.id) + '">Restaurar</button> <button class="b s d" data-act="adm-apagar-def" data-tipo="' + esc(x.tipo) + '" data-id="' + esc(x.id) + '">Apagar definitivamente</button></td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Não há contas nem unidades apagadas.</p>');
+    } else if (A.tab === 'copias') {
+      h += AGDR.copias ? AGDR.copias.painel() : '';
     } else if (A.tab === 'aud') {
       if (!A.aud) { A.aud = 'a carregar'; c.rpc('admin_auditoria', { limite: 1000 }).then((r) => { A.aud = r || []; render(); }, (e) => { A.aud = { erro: e.message }; render(); }); }
       const xs = Array.isArray(A.aud) ? A.aud : [];

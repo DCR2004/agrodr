@@ -525,6 +525,9 @@ try {
   // ---------- contas, administração e modo de apoio (Supabase simulado) ----------
   {
     const EXP = '0f0e0d0c-0b0a-4999-8888-777766665555';
+    const nomeCop = (d) => 'agrodr-copia-2026-12-' + d + '-031000.json.gz';
+    const cop = { agora: '2026-12-27T12:00:00Z', agendada: true, endereco: 'https://ierdewnspoxfmbzdhzxc.supabase.co/functions/v1/copia', anexos: 122, drive: { ligado: false },
+      copias: ['25', '24', '23'].map((d) => ({ nome: nomeCop(d), em: '2026-12-' + d + 'T03:10:00Z', origem: 'diaria', estado: 'pronta', registos: 1850, resumo: { exploracoes: 2, utilizadores: 3 }, bytes: 412000 })) };
     const chamadas = [];
     let perfil = { email: 'ana@x.pt', nome: '', apelido: '', admin: true, trocar_senha: false, exploracoes: [{ id: EXP, nome: 'Quinta Teste', papel: 'dono' }] };
     const users = [
@@ -537,6 +540,10 @@ try {
       chamadas.push({ m: rq.method(), p: pth, corpo });
       const j = (x, st) => route.fulfill({ status: st || 200, contentType: 'application/json', body: JSON.stringify(x) });
       const sess = { access_token: 'tok', refresh_token: 'ref', expires_in: 3600, user: { id: 'u-1', email: 'ana@x.pt' } };
+      if (/\/functions\/v1\/copia/.test(pth)) {
+        if (corpo.acao === 'descarregar') return j({ caminho: corpo.nome, url: 'https://ierdewnspoxfmbzdhzxc.supabase.co/storage/v1/object/sign/copias/' + corpo.nome + '?token=t' });
+        cop.copias = [{ ...cop.copias[0], nome: nomeCop('27'), em: '2026-12-27T11:59:00Z', origem: 'pedido', registos: 1853 }, ...cop.copias].slice(0, 3); return j({ nome: nomeCop('27'), bytes: 413000 });
+      }
       if (/\/auth\/v1\/(signup|token)/.test(pth)) return j(sess);
       if (/\/auth\/v1\/user/.test(pth)) return j({ id: 'u-1', email: 'ana@x.pt' });
       if (/\/auth\/v1\/recover/.test(pth)) return j({});
@@ -548,6 +555,9 @@ try {
         if (n === 'admin_utilizadores') return j(users);
         if (n === 'admin_exploracoes') return j([{ id: EXP, nome: 'Quinta Teste', criado_em: '2026-12-01T10:00:00Z', dono: 'ana@x.pt', membros: 1, registos: 3, ultima_alteracao: '2026-12-17T09:00:00Z' }]);
         if (n === 'admin_sistema') return j({ utilizadores: 2, confirmados: 1, ativos_30d: 1, suspensos: 0, admins: 1, exploracoes: 1, registos: 3, registos_7d: 3, apagados: 0, por_colecao: { sub: 2, atv: 1 }, anexos: { ficheiros: 1, bytes: 204800 }, rega_dispositivos: 0, tamanho_bd: 12582912, versao_pg: '17.4', agora: '2026-12-17T10:00:00Z' });
+        if (n === 'admin_copias') return j(cop);
+        if (n === 'admin_copia_drive_chave') { cop.drive = { ligado: true }; return j('rdr_chave-de-teste'); }
+        if (n === 'admin_copia_drive_desligar') { cop.drive = { ligado: false }; return j('Desligado.'); }
         if (n === 'admin_auditoria') return j([{ em: '2026-12-17T09:30:00Z', quem: 'ana@x.pt', acao: 'modo de apoio', alvo: null, exploracao: 'Quinta Teste', detalhe: {} }]);
         if (n === 'equipa') return j([{ user_id: 'u-1', email: 'ana@x.pt', papel: 'dono', nome: 'Ana Silva', telefone: '', profissao: 'Produtor', ultimo_acesso: '2026-12-17T09:00:00Z' }]);
         return j('Feito.');
@@ -613,6 +623,25 @@ try {
     await p2.locator('#fadmuser').getByRole('button', { name: 'Fechar' }).first().click();
     await p2.getByRole('button', { name: /Auditoria/ }).click(); await p2.waitForTimeout(400);
     ok(/modo de apoio/.test(await p2.locator('#view').innerText()), 'mostra a auditoria');
+    // cópias de segurança
+    ok((await p2.locator('#cop-aviso').count()) === 1 && /mais de um dia/.test(await p2.locator('#cop-aviso').innerText()), 'a administração avisa quando a última cópia de segurança já tem mais de um dia');
+    await p2.locator('#cop-aviso [data-act="adm-tab"]').click(); await p2.waitForTimeout(300);
+    ok((await p2.locator('[data-act="cop-baixar"]').count()) === 3 && (await p2.locator('#cop-aviso').count()) === 0, 'o separador mostra as últimas 3 cópias');
+    await p2.locator('[data-act="cop-fazer"]').click(); await p2.waitForTimeout(500);
+    ok(/1853/.test((await p2.locator('#view').innerText()).replace(/[\s.\u00a0]/g, '')) && /Em dia/.test(await p2.locator('#view').innerText()) && (await p2.locator('[data-act="cop-baixar"]').count()) === 3, '«Fazer cópia agora» acrescenta a cópia de hoje e continuam a ser 3');
+    await ctx2.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(base).origin });
+    await p2.locator('[data-act="cop-ligar"]').click(); await p2.waitForTimeout(400);
+    ok((await p2.locator('.cop-passos li').count()) === 5, 'ligar ao Google Drive mostra os passos');
+    await p2.locator('[data-act="cop-copiar"]').click(); await p2.waitForTimeout(300);
+    const prog = await p2.evaluate(() => navigator.clipboard.readText());
+    ok(/function instalar\(\)/.test(prog) && prog.includes('rdr_chave-de-teste') && prog.includes('/functions/v1/copia'), 'copia o programa já com o endereço e a chave');
+    await p2.screenshot({ path: join(out, 'copias-ligar.png'), fullPage: true });
+    cop.drive = { ligado: true, em: '2026-12-27T12:00:00Z', estado: { ok: true, copias: cop.copias.map((x) => x.nome), anexos: 122, faltam: 0, pasta: 'https://drive.google.com/drive/folders/x' } };
+    await p2.locator('[data-act="cop-verificar"]').click(); await p2.waitForTimeout(400);
+    ok((await p2.locator('.cop-passos').count()) === 0 && (await p2.locator('td .pill.ok', { hasText: 'Guardada' }).count()) === 3, 'depois de ligado, mostra que as 3 cópias também estão no Drive');
+    await p2.screenshot({ path: join(out, 'copias.png'), fullPage: true });
+    await p2.setViewportSize({ width: 390, height: 844 }); await p2.waitForTimeout(300); await p2.screenshot({ path: join(out, 'copias-telemovel.png'), fullPage: true });
+    ok((await p2.evaluate(() => document.documentElement.scrollWidth)) <= 391, 'as cópias de segurança cabem no telemóvel'); await p2.setViewportSize({ width: 1280, height: 900 });
     // modo de apoio: dados à parte dos deste dispositivo
     const local0 = await p2.evaluate(() => AG.L('sub').length);
     const p3 = await ctx2.newPage(); p3.on('pageerror', (e) => erros.push('erro na página (apoio): ' + e.message));
