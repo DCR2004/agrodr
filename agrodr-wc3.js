@@ -134,7 +134,7 @@
       if (vazio(f.year)) limpa('maq', o, 'ano', +d10(f.acquisition_date).slice(0, 4) || ''); else p('ano', N(f.year), +d10(f.acquisition_date).slice(0, 4) || '');
       p('amortizacao', f.apply_amortization === undefined ? 'Não' : sim(f.apply_amortization), 'Sim'); p('alugado', sim(f.rented)); p('valor_residual', pos(f.residual_value)); p('modelo', sem(f.model)); p('codigo', sem(f.code)); p('n_serie', sem(f.serial_number)); p('fornecedor', W.nomeEnt(tx(r, 'provider')), tx(r, 'provider'));
       if (alf) { const t = TIPO_ALF.find(([x]) => x.test(tipo)) || TIPO_ALF.find(([x]) => x.test(f.name || '')); if (t) p('tipo', t[1], 'Alfaia'); p('capacidade', pos(f.capacity), N(f.capacity) + ' ' + tx(r, 'capacity_units')); if (N(f.capacity)) p('capacidade_un', tx(r, 'capacity_units')); p('largura', pos(f.working_width)); } else {
-        p('tara', pos(f.tare_weight)); p('peso_bruto', pos(f.gross_weight)); p('inspecao_meses', N(f.inspection_frequency_years) ? N(f.inspection_frequency_years) * 12 : ''); p('inspecao_validade', d10(f.inspection_expiration_date));
+        if (f.vat_percentage !== undefined && !vazio(f.vat_percentage)) p('iva', N(f.vat_percentage)); p('tara', pos(f.tare_weight)); p('peso_bruto', pos(f.gross_weight)); p('inspecao_meses', N(f.inspection_frequency_years) ? N(f.inspection_frequency_years) * 12 : ''); p('inspecao_validade', d10(f.inspection_expiration_date));
       }
     };
     (cfg.equipment || []).forEach((r) => { const o = T.maq.get('wc-maq-' + r.id); if (o) maquina(r, o, false); });
@@ -287,6 +287,20 @@
       if (!/^wc-custo-/.test(o.id) || o.cat !== 'Produtos') return; const r = cus.get(o.id.replace('wc-custo-', '')), m = r && mov.get(String((r.a || {}).obj_id)); if (!m) return;
       const nome = sem((m.t || {}).product_name || (m.f || {}).product_name), pr = P.get(nome.toLowerCase()), tx0 = W.taxaMov(m.f || {}), t = tx0 != null ? tx0 : pr && CC ? CC.taxaProd(pr, S.cfgGeral) : null;
       if (pr) poe('custo', o, 'prod', pr.id); if (t != null) poe('custo', o, 'iva', t, 23);
+    });
+    // só as faturas de compra de produtos e a venda de fruta têm IVA no sistema anterior (Diogo, 27/12): a mão de obra, as máquinas, os
+    // serviços e os outros custos ficam a 0 %, salvo a taxa que a ficha de origem trouxer (três alfaias compradas a 13 %)
+    const so = (x, t, ...e) => { if (!x || (!vazio(x.iva) && !e.includes(N(x.iva))) || (!vazio(x.iva) && N(x.iva) === t)) return false; x.iva = t; return true; };
+    const atvF = new Map(); Object.entries(X.atividades || {}).forEach(([k, rs]) => (rs || []).forEach((r) => atvF.set('wc-atv-' + k + '-' + r.id, r)));
+    (S.atv || []).forEach((a) => {
+      if (!/^wc-/.test(a.id)) return; const r = atvF.get(a.id), lg = r && (a.serv || []).length ? linhas(r.linhas, 'service_log').filter((l) => N(l.cost) || N(l.cost_with_vat) || N(l.value) || N(l.total_cost)) : [];
+      let n = 0; (a.trab || []).forEach((l) => { n += so(l, 0); }); (a.maq || []).forEach((l) => { n += so(l, 0, 13, 23); }); (Array.isArray(a.serv) ? a.serv : []).forEach((l, i) => { n += so(l, N((lg[i] || {}).vat_percentage), 23); });
+      if (n) mudou.push(['atv', a.id, 'linhas.iva', '', n]);
+    });
+    const geralF = new Map((F.custos_gerais || []).map((r) => [String(r.id), r])), compradas = [].concat(cfg.equipment || [], cfg.implement || [], cfg.infrastructure || []);
+    (S.custo || []).forEach((o) => { if (!/^wc-custo-/.test(o.id) || o.cat === 'Produtos') return; const f = (geralF.get(o.id.slice(9)) || {}).f || {}, t = N(f.vat_percentage), v = o.iva; if (so(o, t, 23)) mudou.push(['custo', o.id, 'iva', v, t]); });
+    (S.inv || []).forEach((o) => {
+      if (!/^wc-inv-/.test(o.id)) return; const f = (compradas.find((r) => N((r.f || {}).cost) && Math.abs(N(r.f.cost) - N(o.valor)) < 0.01) || {}).f || {}, t = N(f.vat_percentage), v = o.iva; if (so(o, t, 23)) mudou.push(['inv', o.id, 'iva', v, t]);
     });
     (X.docs || []).forEach((d) => linhas(d.f, 'form').forEach((l, i) => { const o = T.compra.get('wc-compra-' + d.id + '-' + i); if (!o) return; if (N(l.vat_percentage)) poe('compra', o, 'iva', N(l.vat_percentage)); poe('compra', o, 'validade', d10(l.expiration_date)); }));
     return { mudou, fica, apagar };

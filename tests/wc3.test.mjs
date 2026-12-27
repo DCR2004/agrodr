@@ -71,6 +71,13 @@ test('registos: vazio não é zero, linhas com as suas subparcelas e alfaias lig
 test('IVA dos custos: a taxa da ficha de origem ou a do produto', () => {
   const S = S0(); W.acertar(X, S); assert.deepEqual(S.custo.map((c) => [c.iva, c.prod]), [[6, 'p1'], [13, 'p2']]);
 });
+test('IVA do que foi importado: só nas compras de produtos e na venda de fruta', () => {
+  const S = S0(); S.atv[0].maq.forEach((l) => { l.iva = 23; }); S.atv[0].serv = [{ nome: 'Colheita', custo: 300, iva: 23 }]; S.custo.push({ id: 'wc-custo-903', cat: 'Serviços', valor: 400, iva: 23 }, { id: 'meu', cat: 'Serviços', valor: 50, iva: 23 });
+  S.inv = [{ id: 'wc-inv-1', desc: 'Triturador', valor: 1000, iva: 23 }, { id: 'wc-inv-2', desc: 'Armazém', valor: 500, iva: 23 }, { id: 'meu', desc: 'Pulverizador', valor: 1000, iva: 23 }];
+  const X1 = { ...X, config: { ...X.config, implement: X.config.implement.concat({ id: '59', f: { name: 'Triturador', cost: '1000.0', vat_percentage: '13.0' }, t: {} }) } };
+  W.acertar(X1, S);
+  assert.deepEqual(S.atv[0].maq.map((l) => l.iva), [0, 0]); assert.equal(S.atv[0].serv[0].iva, 0); assert.deepEqual(S.custo.map((c) => c.iva), [6, 13, 0, 23]); assert.deepEqual(S.inv.map((c) => c.iva), [13, 0, 23]); assert.equal(S.compra[0].iva, 6);
+});
 test('rever: não mexe no original, respeita o que foi mudado no AgroDR e à segunda não muda nada', () => {
   const S = S0(); S.sub[0].tipo_solo = 'Franco'; S.maq[0].notas = 'Nota minha'; const antes = JSON.stringify(S), r = W.rever(X, S);
   assert.equal(JSON.stringify(S), antes);
