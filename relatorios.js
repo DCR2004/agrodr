@@ -400,20 +400,19 @@
   R.FAZ.compras = (rp, { S, cfg, y }) => {
     rp.orientacao = 'l';
     const Eb = C.embIx(S), docs = (S.doc || []).filter((d) => C.inCamp(d.data, y, cfg) && !C.ehDocEmb(d, Eb) && !C.ehMovStock(d)).sort(porData); // as guias só de embalagens têm o seu relatório; os acertos e abastecimentos estão no do stock
-    const cmp = (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg) && !c.doc_id).sort(porData);
+    const idD = new Set((S.doc || []).map((d) => d.id)), cmp = (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg) && !idD.has(C.docDaVenda(c))).sort(porData); // as que nascem de um documento já lá estão
     const pn = (id) => ((S.prod || []).find((p) => p.id === id) || {}).nome || '';
     const pu = (id) => ((S.prod || []).find((p) => p.id === id) || {}).unidade || '';
-    const ivaD = (d) => { const ls = (d.linhas || []).concat(d.servicos || []); if (d.iva_total != null && d.iva_total !== '') return N(d.iva_total); if (d.valor_iva != null && d.valor_iva !== '' && d.valor != null) return N(d.valor_iva) - N(d.valor); return ls.reduce((u, l) => u + (l.valor_iva !== '' && l.valor_iva != null ? N(l.valor_iva) - N(l.valor) : N(l.valor) * N(l.iva) / 100), 0); };
-    const totD = (d) => N(d.valor != null && d.valor !== '' ? d.valor : (d.linhas || []).concat(d.servicos || []).reduce((t, l) => t + N(l.valor), 0));
+    const dT = C.docTotais(S, cfg), ivaD = (d) => dT(d).iva, totD = (d) => dT(d).base, civa = (c) => C.comIva(c.valor, C.vazio(c.iva) ? C.taxaProd((S.prod || []).find((p) => p.id === c.prod), cfg) : c.iva);
     const cd = [T('Data', 'data'), T('Movimento'), T('Tipo'), T('Número'), T('Entidade'), T('NIF'), T('Linhas', 'n0'), T('Sem IVA', 'eur'), T('IVA', 'eur'), T('Total', 'eur'), T('Pago'), T('Vencimento', 'data')];
     const rd = docs.map((d) => { const t = totD(d), iva = ivaD(d); return [d.data, d.mov || '', d.tipo_mov || d.tipo_doc || '', d.codigo || '', d.entidade || '', d.nif || '', (d.linhas || []).length + (d.servicos || []).length, r2(t), r2(iva), r2(t + iva), d.pago || '', d.data_venc || '']; });
     const ent = {}; docs.forEach((d) => { const k = (d.mov || '') + '|' + (d.entidade || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], k.split('|')[0], 0, 0]); g[2]++; g[3] += totD(d) + ivaD(d); });
-    cmp.forEach((c) => { const k = 'Entrada|' + (c.fornecedor || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], 'Entrada', 0, 0]); g[2]++; g[3] += N(c.valor); });
+    cmp.forEach((c) => { const k = 'Entrada|' + (c.fornecedor || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], 'Entrada', 0, 0]); g[2]++; g[3] += civa(c); });
     const re = Object.values(ent).map((g) => [g[0], g[1], g[2], r2(g[3])]).sort((a, b) => b[3] - a[3]);
     const pr = {}; docs.forEach((d) => (d.linhas || []).filter((l) => !C.embLinha(l, Eb)).forEach((l) => { const n = pn(l.p) || l.produto || l.desc || '—'; const k = (d.mov || '') + '|' + n; const g = (pr[k] = pr[k] || [n, d.mov || '', 0, l.unidade || l.un || pu(l.p) || '', 0]); g[2] += N(l.quantidade); g[4] += N(l.valor); }));
     cmp.forEach((c) => { const n = pn(c.prod) || '—'; const k = 'Entrada|' + n; const g = (pr[k] = pr[k] || [n, 'Entrada', 0, c.unidade || pu(c.prod) || '', 0]); g[2] += N(c.q); g[4] += N(c.valor); });
     const rpd = Object.values(pr).map((g) => [g[0], g[1], r3(g[2]), g[3], r2(g[4]), g[2] ? r3(g[4] / g[2]) : '']).sort((a, b) => b[4] - a[4]);
-    const ent0 = rd.filter((r) => r[1] === 'Entrada').reduce((t, r) => t + r[9], 0) + cmp.reduce((t, c) => t + N(c.valor), 0), sai0 = rd.filter((r) => r[1] !== 'Entrada').reduce((t, r) => t + r[9], 0);
+    const ent0 = rd.filter((r) => r[1] === 'Entrada').reduce((t, r) => t + r[9], 0) + cmp.reduce((t, c) => t + civa(c), 0), sai0 = rd.filter((r) => r[1] !== 'Entrada').reduce((t, r) => t + r[9], 0);
     rp.kpis = [['Compras (entradas)', ent0, 'eur'], ['Vendas (saídas)', sai0, 'eur'], ['Documentos', docs.length + cmp.length, 'n'], ['Por pagar ou receber', rd.filter((r) => r[10] === 'Não').reduce((t, r) => t + r[9], 0), 'eur']];
     const ce = [T('Entidade'), T('Movimento'), T('Documentos', 'n0'), T('Total', 'eur')];
     rp.secoes.push({ titulo: 'Por fornecedor ou cliente', cols: ce, rows: re, tot: tot(ce, re) });

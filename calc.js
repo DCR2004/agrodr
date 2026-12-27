@@ -610,6 +610,17 @@ C.embTxt = (xs) => (xs || []).map((e) => { const t = C.N(e.n) === 1 ? e.tipo : e
 C.embPl = (t, n) => { const x = n === 1 ? t : embPlural(t); return x.charAt(0).toLowerCase() + x.slice(1); };
 // documento de que nasceu a venda ou a compra (ligado, ou no próprio id nos registos importados)
 C.docDaVenda = (o) => (o && (o.doc_id || ((/^wc-(?:compra|venda)-(.+)-\d+$/.exec(o.id || '') || [])[1] ? 'wc-doc-' + /^wc-(?:compra|venda)-(.+)-\d+$/.exec(o.id)[1] : ''))) || '';
+// totais de cada documento: base (sem IVA) e total (com IVA). Uma venda sem taxa gravada conta com a das Definições,
+// como na lista de vendas, e o documento fica marcado (semTaxa) até a taxa ser indicada; nada é alterado no registo.
+C.docTotais = (S, cfg) => {
+  const pend = {}; ((S && S.venda) || []).forEach((v) => { if (C.vazio(v.iva) && C.N(v.valor)) { const k = C.docDaVenda(v); if (k) pend[k] = (pend[k] || 0) + C.N(v.valor) * C.ivaVenda(v, cfg) / 100; } });
+  return (d) => {
+    const ls = (d.linhas || []).concat(d.servicos || []), base = C.vazio(d.valor) ? ls.reduce((t, l) => t + C.N(l.valor), 0) : C.N(d.valor);
+    let iva = !C.vazio(d.iva_total) ? C.N(d.iva_total) : !C.vazio(d.valor_iva) ? C.N(d.valor_iva) - base : ls.reduce((t, l) => t + (C.vazio(l.valor_iva) ? C.N(l.valor) * C.N(l.iva) / 100 : C.N(l.valor_iva) - C.N(l.valor)), 0);
+    const semTaxa = !!pend[d.id] && Math.abs(iva) < 0.005; if (semTaxa) iva = pend[d.id];
+    return { base: Math.round(base * 100) / 100, iva: Math.round(iva * 100) / 100, total: Math.round((base + iva) * 100) / 100, semTaxa };
+  };
+};
 // todos os movimentos: { col, id, data, empresa, codigo, tipo, n, s: +1 entra / -1 sai, modo: rec | fruta | vazias | acerto, fruta, kg }
 C.embMovs = (S, E0) => {
   const E = E0 || C.embIx(S), out = [], ids = new Set();

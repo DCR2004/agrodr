@@ -102,3 +102,17 @@ test('o vencimento de um acerto de stock não dá aviso de pagamento em falta', 
   assert.equal(C.prazos({ doc: [d({ tipo_mov: 'Acerto de stock' })] }, {}, '2026-03-01').length, 0);
   assert.equal(C.prazos({ doc: [d({ tipo_mov: 'Compra' })] }, {}, '2026-03-01').length, 1);
 });
+
+test('totais dos documentos: a venda sem taxa conta com a das Definições, e o que já tem IVA fica igual', () => {
+  const S = { venda: [{ id: 'wc-venda-1-0', valor: 100 }, { id: 'v2', doc_id: 'b', valor: 100, iva: 0 }, { id: 'v3', doc_id: 'c', valor: 100, iva: 6 }] }, T = C.docTotais(S, { iva_venda: 6 });
+  assert.deepEqual(T({ id: 'wc-doc-1', valor: 100, valor_iva: 100 }), { base: 100, iva: 6, total: 106, semTaxa: true });
+  assert.deepEqual(T({ id: 'b', valor: 100, valor_iva: 100 }), { base: 100, iva: 0, total: 100, semTaxa: false }); // taxa 0 % indicada
+  assert.deepEqual(T({ id: 'c', valor: 100, valor_iva: 106 }), { base: 100, iva: 6, total: 106, semTaxa: false });
+  assert.deepEqual(T({ id: 'd', linhas: [{ valor: 10, iva: 23 }], servicos: [{ valor: 10, valor_iva: 10.6 }] }), { base: 20, iva: 2.9, total: 22.9, semTaxa: false });
+  assert.deepEqual(T({ id: 'e' }), { base: 0, iva: 0, total: 0, semTaxa: false });
+});
+test('relatório de compras: uma compra importada com documento conta uma só vez', () => {
+  const R = require('../relatorios.js'), S = { prod: [{ id: 'g', nome: 'Gasóleo', tipo: 'Combustível', unidade: 'L' }], doc: [{ id: 'wc-doc-5', mov: 'Entrada', data: '2026-03-01', tipo_mov: 'Compra', entidade: 'P', codigo: 'F9', valor: 50, valor_iva: 61.5, pago: 'Sim', linhas: [{ p: 'g', produto: 'Gasóleo', quantidade: 40, valor: 50, iva: 23 }] }], compra: [{ id: 'wc-compra-5-0', data: '2026-03-01', prod: 'g', q: 40, valor: 50, fornecedor: 'P' }, { id: 'solta', data: '2026-03-02', prod: 'g', q: 1, valor: 2, fornecedor: 'P' }], venda: [], cfg: [] };
+  const r = R.gerar('compras', S, {}, C.campanhaDe ? C.campanhaDe('2026-03-01', {}) : 2025, '2026-04-01', {}), k = Object.fromEntries(r.kpis.map((x) => [x[0], x[1]]));
+  assert.equal(Math.round(k['Compras (entradas)'] * 100) / 100, 63.96); assert.equal(k.Documentos, 2);
+});
