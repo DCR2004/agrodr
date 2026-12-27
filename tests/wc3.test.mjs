@@ -8,7 +8,7 @@ const W = require('../agrodr-wc.js'); globalThis.WCI = W;
 require('../agrodr-wc2.js'); require('../agrodr-wc3.js');
 const X = {
   config: {
-    farm: [{ id: '1', f: { name: 'Quinta Teste' }, t: {} }],
+    farm: [{ id: '1', f: { name: 'Quinta Teste', address: 'Rua A', zip_code: '1000-001', city: 'Vila', locality: 'Freguesia B', country: 'PT', subdivision_iso_code: 'PT-11' }, t: { country: 'Portugal', subdivision_iso_code: 'Lisboa' } }],
     crop: [{ id: '20', f: { name: 'Pereiras A', start_date: '2025-02-23', width_row: '2.0', width_row_spacing: '4.0', user_plants_number: '1000.0', user_plants_number_unit: '1', field_rows: '9', soil_type: '3', soil_cover: '2', nursery: false, archived: false, irrigation_system: true }, t: { user_plants_number_unit: 'Plantas/ha', soil_type: 'Argilo-arenoso', soil_cover: 'Enrelvamento natural', agro_system_type: 'Tradicional' } }],
     sector: [{ id: '30', f: { crops: ['20'], width_row: '1.0', rampas_spacing: '3.5', larg_cama: '1.0', user_plants_number: '2000' }, t: { watering_type: 'Gota-a-gota', user_plants_number_unit: 'Plantas/ha', soil_moisture_control_option: 'Normal (Recomendado)' } }],
     worker: [{ id: '40', f: { phone_0: 'PT', applicator_code: '1-A' }, t: {} }],
@@ -148,4 +148,18 @@ test('custo geral com as suas subparcelas, unidade do produto e notas do documen
 test('serviço só de uma subparcela: o custo cai nela', () => {
   const p = C.partesAtv({ subs: ['a', 'b'], servico: 30, serv: [{ custo: 10, subs: ['a'] }, { custo: 20 }] });
   assert.deepEqual(p.map((x) => [x.subs, x.a.servico, x.a.serv.length]), [[['a', 'b'], 20, 1], [['a'], 10, 1]]);
+});
+
+test('morada da unidade: cada parte no seu campo; o que o utilizador mudou fica', () => {
+  const S = { ...S0(), cfg: [{ id: 'geral', morada: 'Rua A, 1000-001, Vila', localidade: 'Vila, Portugal' }] };
+  const g = W.rever(X, S).lotes.cfg[0];
+  assert.deepEqual([g.morada, g.cp, g.localidade, g.freguesia, g.distrito, g.pais], ['Rua A', '1000-001', 'Vila', 'Freguesia B', 'Lisboa', 'Portugal']);
+  assert.equal(W.rever(X, { ...S0(), cfg: [{ ...g, morada: 'Rua Nova' }] }).lotes.cfg, undefined);
+});
+
+test('mensagem da recomendação: sem os botões da página, com o texto escrito, o código e a subparcela', () => {
+  const m = W.mensagem('Enviado para: Dra X Recomendação TZ1 | Unid. de Prod.: Quinta Teste Pereiras A Obrigado pela requisição da análise. 1 year, 6 months atrás Mensagem ainda não lida Selecionar Ficheiro Nenhum ficheiro selecionado', S0().sub);
+  assert.deepEqual([m.num, m.subs, m.notas], ['TZ1', ['wc-sub-20'], 'Obrigado pela requisição da análise.']);
+  const n = W.mensagem('Enviado para: Recomendação GR1 | Unid. de Prod.: Quinta Teste Vinha; Vinha Recomendação: Pulverização Ver operação recomendada 6 months, 2 weeks atrás Mensagem ainda não lida Atualizado 6 months atrás', []);
+  assert.deepEqual([n.notas, n.texto], ['', 'Recomendação GR1 | Unid. de Prod.: Quinta Teste Vinha; Vinha Recomendação: Pulverização']);
 });

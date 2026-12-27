@@ -55,6 +55,15 @@
     return pares;
   };
 
+  // Texto da mensagem de uma recomendação, sem os botões e as datas relativas da página («6 months atrás», «Nenhum ficheiro selecionado»).
+  // Quando é uma mensagem escrita (pedido de análise, por exemplo) devolve também o texto, o código e a subparcela.
+  W.mensagem = (t, subs) => {
+    const texto = sem(String(t || '').replace(/Selecionar Ficheiro\s*Nenhum ficheiro selecionado/gi, ' ').replace(/(?:Atualizado\s+)?(?:\d+\s+(?:year|month|week|day|hour|minute)s?,?\s*)+atr[aá]s/gi, ' ').replace(/Mensagem (?:ainda n[aã]o )?lida/gi, ' ').replace(/Ver opera[cç][aã]o recomendada/gi, ' ').replace(/^\s*Enviado para:\s*/i, ''));
+    const m = /Recomendação (\S+) \| Unid\. de Prod\.: (.*)$/.exec(texto); if (!m || /Recomendação: /.test(m[2])) return { texto, notas: '', num: '', subs: [] };
+    const onde = (subs || []).filter((s) => s.nome && m[2].includes(' ' + s.nome + ' ')).sort((a, b) => b.nome.length - a.nome.length)[0];
+    return { texto, num: m[1], subs: onde ? [onde.id] : [], notas: sem(onde ? m[2].slice(m[2].indexOf(' ' + onde.nome + ' ') + onde.nome.length + 2) : m[2]).replace(/\s*-$/, '') };
+  };
+
   W.acertar = (X, S) => {
     const cfg = X.config || {}, L = X.listas || {}, F = X.forms || {}, mudou = [], fica = [];
     const ix = (c) => new Map((S[c] || []).map((o) => [o.id, o]));
@@ -67,6 +76,14 @@
     };
     const tira = (col, o, k, ...errados) => { if (o[k] === undefined || !(errados.length ? errados.some((e) => igual(o[k], e)) : true)) return; mudou.push([col, o.id, k, o[k], undefined]); delete o[k]; };
     const limpa = (col, o, k, ...errados) => { if (vazio(o[k]) || !errados.some((e) => igual(o[k], e))) return; mudou.push([col, o.id, k, o[k], '']); o[k] = ''; };
+
+    // ---------- morada da unidade: a rua, o código postal e a localidade cada um no seu campo ----------
+    const uni = (S.cfg || []).find((o) => o.id === 'geral'), qta = (cfg.farm || [])[0];
+    if (uni && qta) {
+      const f = qta.f || {}, junta = [f.address, f.zip_code, f.city].filter(Boolean).join(', ');
+      poe('cfg', uni, 'morada', sem(f.address), junta); poe('cfg', uni, 'cp', sem(f.zip_code)); poe('cfg', uni, 'localidade', sem(f.city), sem(f.city) + ', Portugal');
+      poe('cfg', uni, 'freguesia', sem(f.locality)); poe('cfg', uni, 'distrito', sem(tx(qta, 'subdivision_iso_code'))); poe('cfg', uni, 'pais', sem(tx(qta, 'country')));
+    }
 
     // ---------- parcelas, subparcelas e zonas ----------
     (cfg.field || []).forEach((r) => {
@@ -253,7 +270,10 @@
     // ---------- recomendações: quem enviou, e as notas sem os botões da página ----------
     (L.recomendacoes || []).forEach((r) => {
       const o = T.rec.get('wc-rec-' + r.id); if (!o) return; const bruto = (r.c || []).map(sem).join(' '), de = W.deQuem(o.notas) || W.deQuem(r.txt) || W.deQuem(bruto);
-      if (/^Duplicar\s/.test(sem(o.notas))) { mudou.push(['rec', o.id, 'notas', o.notas, '']); o.notas = ''; }
+      const m = W.mensagem(o.texto_original, S.sub);
+      if (/^Duplicar\s/.test(sem(o.notas))) { mudou.push(['rec', o.id, 'notas', o.notas, m.notas]); o.notas = m.notas; } else poe('rec', o, 'notas', m.notas);
+      if (m.notas) { if (!(o.subs || []).length) poe('rec', o, 'subs', m.subs); poe('rec', o, 'num', m.num); if (/an[áa]lise/i.test(m.notas)) poe('rec', o, 'tipo', 'Análise'); }
+      if (o.texto_original && m.texto !== o.texto_original) { mudou.push(['rec', o.id, 'texto_original', o.texto_original, m.texto]); o.texto_original = m.texto; }
       if (de && de !== o.tecnico) { const unidade = sem(((cfg.farm || [])[0] || { f: {} }).f.name); if (vazio(o.tecnico) || sem(o.tecnico) === unidade) { mudou.push(['rec', o.id, 'tecnico', o.tecnico, de]); o.tecnico = de; } }
     });
 
