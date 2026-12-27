@@ -3,7 +3,8 @@
   const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'setor', 'ent', 'parc', 'zona', 'rec', 'regra', 'anexo', 'presenca', 'doc', 'wcx', 'cfg', 'contador', 'oper', 'justif', 'embal', 'valdia', 'ordem'];
   const HOOK = { gravou: [], iniciou: [] };
   const CLAUDE = !!(window.claude && window.claude.use);
-  const ST = { db: null, mode: 'loading', data: {}, ok: new Set(), erro: '', undo: null, tomb: {} };
+  // meta: unidade de exploração a que pertencem os registos deste separador e até onde já recebeu os do servidor (guarda-se com eles)
+  const ST = { db: null, mode: 'loading', data: {}, ok: new Set(), erro: '', undo: null, tomb: {}, meta: null };
   COLS.forEach((c) => { ST.data[c] = new Map(); });
   const N = C.N;
   const fmt0 = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 0, useGrouping: 'always' });
@@ -86,7 +87,8 @@
     if (!saved) { saved = ls.get('local') || {}; migrar = Object.keys(saved).length > 0; }
     ST.mode = 'local';
     if (migrar) setTimeout(() => guardarLocal(), 500);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && tGuardar) { clearTimeout(tGuardar); tGuardar = null; const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); IDB.set(IDB_LOCAL, o).catch(() => {}); } });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && tGuardar) { clearTimeout(tGuardar); escreverLocal(); } });
+    { const uni = unidadeAberta(), m = saved._meta || {}; if (uni && m.exp && m.exp !== uni) saved = {}; ST.meta = { exp: uni, desde: (uni && m.exp === uni && m.desde) || '' }; }
     COLS.forEach((c) => { ST.data[c] = new Map(Object.entries(saved[c] || {})); });
     if (limparOrigem()) setTimeout(() => guardarLocal(), 800);
     // culturas com o nome da planta (Pera Rocha → Pereira, variedade Rocha; Ameixa → Ameixeira; Uva → Videira)
@@ -100,8 +102,25 @@
   }
   let tGuardar = null;
   // Apaga os registos guardados neste dispositivo (ao mudar de unidade de exploração ou de conta).
-  function limparLocal() { COLS.forEach((c) => ST.data[c].clear()); ST.tomb = {}; ls.set('tomb', {}); guardarLocal(); }
-  function guardarLocal() { clearTimeout(tGuardar); tGuardar = setTimeout(() => { const o = {}; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); IDB.set(IDB_LOCAL, o).then(() => { try { localStorage.removeItem(lsK('local')); } catch (e) {} }, () => ls.set('local', o)); }, 150); }
+  function limparLocal() { COLS.forEach((c) => ST.data[c].clear()); ST.tomb = {}; ls.set('tomb', {}); semFundir = true; guardarLocal(); }
+  let semFundir = false;
+  const unidadeAberta = () => (APOIO ? APOIO.exp : DEMO ? '' : (ls.get('sb_conf') || {}).exp || '');
+  function guardarLocal() { clearTimeout(tGuardar); tGuardar = setTimeout(escreverLocal, 150); }
+  // A cópia deste navegador é uma só para todos os separadores: lê-se e escreve-se de uma vez, sem perder o que outro separador
+  // guardou entretanto. Se outro separador abriu outra unidade de exploração, este já não escreve nela.
+  async function escreverLocal() {
+    tGuardar = null; const m = ST.meta || {}; if (unidadeAberta() !== (m.exp || '')) return;
+    const tudo = () => { const o = { _meta: { ...m } }; COLS.forEach((c) => { o[c] = Object.fromEntries(ST.data[c]); }); return o; }, limpo = semFundir; semFundir = false; let n = 0;
+    try {
+      const d = await IDB.abrir();
+      await new Promise((ok, falha) => {
+        const tx = d.transaction('kv', 'readwrite'), kv = tx.objectStore('kv'), r = kv.get(IDB_LOCAL); tx.oncomplete = () => ok(); tx.onerror = () => falha(tx.error); tx.onabort = () => falha(tx.error);
+        r.onsuccess = () => { const g = r.result; if (!limpo && !CLAUDE && window.SB && m.exp && m === ST.meta && g && g._meta && g._meta.exp === m.exp) { ST.tomb = SB.fundirTomb(ST.tomb, ls.get('tomb')); n = SB.fundir(g, ST.data, ST.tomb, COLS); } kv.put(tudo(), IDB_LOCAL); };
+      });
+      try { localStorage.removeItem(lsK('local')); } catch (e) {}
+    } catch (e) { ls.set('local', tudo()); }
+    if (n) agendar();
+  }
   // ---------- sincronização com um repositório GitHub ----------
   const b64e = (str) => { const by = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000)); return btoa(bin); };
   const b64d = (b) => new TextDecoder().decode(Uint8Array.from(atob(String(b).replace(/\s/g, '')), (c) => c.charCodeAt(0)));

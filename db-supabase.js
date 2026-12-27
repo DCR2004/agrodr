@@ -120,6 +120,22 @@
     });
     return n;
   };
+  // Dois separadores da mesma unidade partilham a cópia deste navegador. Antes de a substituir, este separador traz de lá
+  // o que o outro tem de mais recente. guardado: { colecao: { id: obj } }. Devolve quantos registos mudaram.
+  SB.fundir = (guardado, dados, tomb, cols) => {
+    let n = 0;
+    cols.forEach((c) => {
+      const m = dados[c], tb = tomb[c] || {};
+      Object.entries((guardado && guardado[c]) || {}).forEach(([id, o]) => {
+        const loc = m.get(id), ts = String((o && o.atualizado) || '');
+        if (loc ? ts > String(loc.atualizado || '') : ts > String(tb[id] || '')) { m.set(id, { ...o, id }); n++; }
+      });
+      Object.entries(tb).forEach(([id, ts]) => { const o = m.get(id); if (o && String(o.atualizado || '') <= String(ts)) { m.delete(id); n++; } });
+    });
+    return n;
+  };
+  // a data em que cada registo foi apagado, juntando as dos dois separadores (fica a mais recente)
+  SB.fundirTomb = (a, b) => { const o = {}; [a, b].forEach((x) => Object.entries(x || {}).forEach(([c, m]) => { o[c] = o[c] || {}; Object.entries(m || {}).forEach(([id, ts]) => { if (String(ts) > String(o[c][id] || '')) o[c][id] = ts; }); })); return o; };
   // Linhas a enviar para as chaves «colecao|id» alteradas localmente.
   SB.pendentes = (chaves, dados, tomb) => [...chaves].map((k) => {
     const i = k.indexOf('|'), c = k.slice(0, i), id = k.slice(i + 1);

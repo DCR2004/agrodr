@@ -602,33 +602,44 @@
   const BD = { conf: null, cli: null, exps: null, membros: null, estado: '', erro: '', sujos: new Set(ls.get('sb_sujos') || []), a: false };
   const bdConf = () => { const l = ls.get('sb_conf') || {}; const sb = CONF.supabase || {}; return { url: l.url || sb.url || '', chave: l.chave || sb.chave || '', exp: AG.APOIO ? AG.APOIO.exp : l.exp || '' }; };
   const cli = () => { if (AG.DEMO) return null; const c = bdConf(); if (!c.url || !c.chave) return null; if (!BD.cli || BD.cli._u !== c.url + c.chave) { BD.cli = SB.criar({ url: c.url, chave: c.chave, guarda: { ler: () => ls.get('sb_sess'), gravar: (s) => ls.set('sb_sess', s) } }); BD.cli._u = c.url + c.chave; } return BD.cli; };
-  const guardaSujos = () => ls.set('sb_sujos', [...BD.sujos]);
+  // a lista do que falta enviar é partilhada pelos separadores: cada um só tira dela o que ele próprio enviou
+  const guardaSujos = (enviados) => { const x = new Set(ls.get('sb_sujos') || []); (enviados || []).forEach((k) => x.delete(k)); BD.sujos.forEach((k) => x.add(k)); ls.set('sb_sujos', [...x]); };
   AG.HOOK.gravou.push((col, id) => { if (AG.ST.db) return; BD.sujos.add(col + '|' + id); guardaSujos(); const c = bdConf(); if (c.exp && ls.get('sb_sess')) { clearTimeout(BD.t); BD.t = setTimeout(() => bdSync(true), 3000); } });
   async function bdSync(silencioso) {
-    const c = bdConf(), k = cli(); if (!k || !k.sessao || !c.exp || AG.ST.db) return false;
+    if (!AG.ST.meta) { if (!AG.ST.db) setTimeout(() => bdSync(silencioso), 700); return false; } // os registos deste dispositivo ainda não foram lidos
+    const c = bdConf(), k = cli(); if (!AG.ST.meta.exp && c.exp) AG.ST.meta = { exp: c.exp, desde: '' };
+    // M: a unidade dos registos deste separador; muda de objeto quando se abre outra
+    const M = AG.ST.meta, exp = M.exp; if (!k || !k.sessao || !exp || AG.ST.db) return false;
     if (BD.a) return false; BD.a = true; BD.estado = 'a sincronizar';
     let ok = false;
     try {
-      const desde = ls.get('sb_desde_' + c.exp) || '';
-      const linhas = await k.puxar(c.exp, desde);
+      const desde = M.desde || '';
+      const linhas = await k.puxar(exp, desde);
+      if (AG.ST.meta !== M) throw new Error('mudou de unidade');
       const n = SB.juntar(linhas, AG.ST.data, AG.ST.tomb, AG.COLS);
       const max = linhas.reduce((m, l) => (String(l.servidor_em) > m ? String(l.servidor_em) : m), desde);
       // só vai para a base de dados o que esta pessoa pode editar (o resto fica neste dispositivo)
       const pg = (window.AGDR && AGDR.podeGravar) || (() => true), pm = (window.AGDR && AGDR.pode) || (() => true);
       const enviar = SB.pendentes(BD.sujos, AG.ST.data, AG.ST.tomb).filter((l) => (l.apagado ? pm('', 'e') : pg(l.colecao, l.dados)));
-      const enviados = new Set(BD.sujos);
-      if (enviar.length) await k.empurrar(c.exp, enviar);
-      enviados.forEach((x) => BD.sujos.delete(x)); guardaSujos();
-      ls.set('sb_desde_' + c.exp, max); ls.set('tomb', AG.ST.tomb); AG.guardarLocal();
+      const enviados = [...BD.sujos], foi = new Map(enviar.map((l) => [l.colecao + '|' + l.id, l.atualizado]));
+      if (enviar.length) await k.empurrar(exp, enviar);
+      if (AG.ST.meta !== M) throw new Error('mudou de unidade');
+      // o que voltou a mudar enquanto se enviava fica para o envio seguinte
+      const agora = (x) => { const i = x.indexOf('|'), col = x.slice(0, i), id = x.slice(i + 1), o = AG.ST.data[col] && AG.ST.data[col].get(id); return o ? o.atualizado : (AG.ST.tomb[col] || {})[id]; };
+      const feitos = enviados.filter((x) => !foi.has(x) || !agora(x) || agora(x) === foi.get(x)); feitos.forEach((x) => BD.sujos.delete(x)); guardaSujos(feitos);
+      if (BD.sujos.size) { clearTimeout(BD.t); BD.t = setTimeout(() => bdSync(true), 1500); }
+      M.desde = max; AG.ST.tomb = SB.fundirTomb(AG.ST.tomb, ls.get('tomb')); ls.set('tomb', AG.ST.tomb); AG.guardarLocal();
       ok = true; BD.erro = '';
       ls.set('sb_stat', { at: new Date().toISOString(), ok: true, rec: n, env: enviar.length });
       if (!silencioso) toast('Base de dados sincronizada: ' + n + ' recebidos, ' + enviar.length + ' enviados.');
-    } catch (e) { BD.erro = e.status === 401 ? 'sessão expirada: entre de novo' : e.message || 'sem ligação'; ls.set('sb_stat', { at: new Date().toISOString(), ok: false, msg: BD.erro }); if (!silencioso) toast('Sincronização falhou: ' + BD.erro); }
+    } catch (e) { if (AG.ST.meta !== M) { BD.a = false; BD.estado = ''; return bdSync(true); } BD.erro = e.status === 401 ? 'sessão expirada: entre de novo' : e.message || 'sem ligação'; ls.set('sb_stat', { at: new Date().toISOString(), ok: false, msg: BD.erro }); if (!silencioso) toast('Sincronização falhou: ' + BD.erro); }
     BD.a = false; BD.estado = ''; render();
     if (ok && window.AGDR && AGDR.ANX) AGDR.ANX.enviarPendentes().catch(() => {}); // anexos que só estão neste dispositivo
     return ok;
   }
   AG.bdSync = bdSync;
+  // até à versão 83 esta data guardava-se à parte dos registos, e outro separador podia adiantá-la
+  try { if (!AG.DEMO) Object.keys(localStorage).filter((x) => /^ag:(apoio_[0-9a-f-]+_)?sb_desde_/.test(x)).forEach((x) => localStorage.removeItem(x)); } catch (e) { /* sem armazenamento */ }
   AG.bdCli = cli; AG.bdConf = bdConf;
   // Depois de entrar: se a conta ainda não tem exploração escolhida neste dispositivo, escolhe a única que tem
   // ou cria uma e envia os registos deste dispositivo. Com várias, pede para escolher em «A minha conta › Equipa».
@@ -657,11 +668,11 @@
     if (c.exp === id && !op.novo) { if (AGDR.marcarUnidade) AGDR.marcarUnidade(id); if (!op.semIr) location.hash = 'painel'; return; }
     if (c.exp && BD.sujos.size) { await bdSync(true); if (BD.sujos.size) { toast('A unidade aberta ainda está a enviar ' + BD.sujos.size + ' alterações para a sua conta. Tente de novo dentro de momentos.'); render(); return; } }
     const dono = ls.get('local_exp'), temDados = AG.COLS.some((col) => AG.ST.data[col].size);
-    if (c.exp || (dono && dono !== id)) { AG.limparLocal(); BD.sujos.clear(); }
+    if (c.exp || (dono && dono !== id)) { AG.limparLocal(); BD.sujos.clear(); ls.set('sb_sujos', []); }
     else if (temDados) AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, x) => BD.sujos.add(col + '|' + x)));
     guardaSujos();
     const conf = ls.get('sb_conf') || {};
-    ls.set('sb_conf', { ...conf, url: c.url, chave: c.chave, exp: id }); ls.set('local_exp', id); ls.set('sb_desde_' + id, '');
+    ls.set('sb_conf', { ...conf, url: c.url, chave: c.chave, exp: id }); ls.set('local_exp', id); AG.ST.meta = { exp: id, desde: '' };
     if (AGDR.marcarUnidade) AGDR.marcarUnidade(id);
     BD.membros = null; BD.exps = null;
     if (!op.semIr) location.hash = 'painel';
@@ -669,7 +680,7 @@
   }
   AG.trocarUnidade = trocarUnidade;
   // Ao sair da conta: sem alterações por enviar, os registos saem deste dispositivo (outra pessoa pode entrar a seguir).
-  AG.bdSairLimpo = () => { const pend = BD.sujos.size; const conf = ls.get('sb_conf') || {}; ls.set('sb_conf', { url: conf.url, chave: conf.chave }); BD.auto = ''; BD.exps = null; BD.membros = null; if (!pend) { AG.limparLocal(); ls.set('local_exp', null); } return pend; };
+  AG.bdSairLimpo = () => { const pend = BD.sujos.size; const conf = ls.get('sb_conf') || {}; ls.set('sb_conf', { url: conf.url, chave: conf.chave }); AG.ST.meta = { exp: '', desde: '' }; BD.auto = ''; BD.exps = null; BD.membros = null; if (!pend) { AG.limparLocal(); ls.set('local_exp', null); } return pend; };
   async function bdExps() { const k = cli(); if (!k || !k.sessao) return; try { BD.exps = await k.exploracoes(); const c = bdConf(); if (c.exp) BD.membros = await k.membros(c.exp); } catch (e) { BD.erro = e.message; BD.exps = []; } render(); }
   function cardBD() {
     if (AG.ST.db || AG.DEMO) return '';
@@ -690,7 +701,7 @@
     }
     return h + (BD.erro ? '<p class="neg">' + esc(BD.erro) + '</p>' : '') + '</section>';
   }
-  AG.ON.submit.fbdconf = async (f) => { const url = f.elements.url.value.trim(), chave = f.elements.chave.value.trim(); if (!/^https:\/\//.test(url) || !chave) { toast('Indique o endereço https:// e a chave pública.'); return; } ls.set('sb_conf', { url, chave }); BD.cli = null; render(); };
+  AG.ON.submit.fbdconf = async (f) => { const url = f.elements.url.value.trim(), chave = f.elements.chave.value.trim(); if (!/^https:\/\//.test(url) || !chave) { toast('Indique o endereço https:// e a chave pública.'); return; } ls.set('sb_conf', { url, chave }); AG.ST.meta = { exp: '', desde: '' }; BD.cli = null; render(); };
   AG.ON.submit.fbdentrar = async (f, ev) => {
     const email = f.elements.email.value.trim(), senha = f.elements.senha.value, acao = (ev && ev.submitter && ev.submitter.value) || 'entrar';
     if (!email || !senha) { toast('Indique o e-mail e a palavra-passe.'); return; }
@@ -709,12 +720,22 @@
   Object.assign(AG.ACTS, {
     'bd-sync': async () => { await bdSync(false); },
     'bd-sair': () => { const k = cli(); AG.bdSairLimpo(); if (k) k.sair(); render(); },
-    'bd-desligar': () => { ls.set('sb_conf', {}); BD.cli = null; BD.exps = null; render(); },
+    'bd-desligar': () => { ls.set('sb_conf', {}); AG.ST.meta = { exp: '', desde: '' }; BD.cli = null; BD.exps = null; render(); },
   });
   // Sincroniza ao abrir, ao voltar a ter rede e de 2 em 2 minutos com a página visível.
   setTimeout(() => bdSync(true), 1500);
   window.addEventListener('online', () => bdSync(true));
   window.addEventListener('agrodr-rede', () => bdSync(true)); // a Internet voltou
+  // Outro separador do mesmo navegador: se guardou alterações, este recebe-as; se abriu outra unidade (ou saiu da conta),
+  // este envia o que lhe falta para a unidade dele e recarrega, sem interromper uma janela aberta.
+  let aMudar = false;
+  window.addEventListener('storage', (e) => {
+    if (AG.DEMO || AG.APOIO || !AG.ST.meta) return;
+    if (e.key === 'ag:sb_stat') { let s = null; try { s = JSON.parse(e.newValue); } catch (x) { /* sem estado */ } if (s && s.ok && s.env) { clearTimeout(BD.tv); BD.tv = setTimeout(() => bdSync(true), 400); } return; }
+    if (e.key !== 'ag:sb_conf' || aMudar || !AG.ST.meta.exp || bdConf().exp === AG.ST.meta.exp) return;
+    aMudar = true; const ir = () => { if (bdConf().exp === (AG.ST.meta || {}).exp) { aMudar = false; return; } if (document.querySelector('dialog[open]')) { setTimeout(ir, 1500); return; } location.reload(); };
+    (BD.sujos.size ? bdSync(true).catch(() => {}) : Promise.resolve()).then(() => setTimeout(ir, 300));
+  });
   setInterval(() => { if (document.visibilityState === 'visible') bdSync(true); }, 120000);
 
   // Automatismo novo na lista das definições.

@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { extname, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { telemovel } from './telemovel.mjs';
+import { separadores } from './separadores.mjs';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const tipos = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.mjs': 'text/javascript', '.pdf': 'application/pdf', '.gz': 'application/gzip', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.css': 'text/css' };
@@ -1257,6 +1258,8 @@ try {
   await page.evaluate(() => { const d = document.querySelector('#dlg'); delete d.dataset.sujo; d.close(); });
   // ---------- telemóvel, com toque: menus, janelas e páginas, ao alto e deitado ----------
   await telemovel(browser, base, ok, erros);
+  // ---------- dois separadores do mesmo navegador, com uma base de dados simulada ----------
+  await separadores(browser, base, ok, erros);
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});

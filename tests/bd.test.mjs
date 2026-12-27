@@ -57,3 +57,12 @@ test('cliente: entrar, puxar por páginas, empurrar e renovar a sessão', async 
   assert.equal(pE[0].o.headers.Prefer, 'resolution=merge-duplicates,return=minimal');
   assert.equal(JSON.parse(pE[1].o.body)[0].exploracao_id, 'e1');
 });
+
+test('fundir: traz da cópia do navegador só o que o outro separador tem de mais recente', () => {
+  const dados = { sub: new Map([['s1', { id: 's1', nome: 'Meu', atualizado: '2026-12-02' }], ['s2', { id: 's2', nome: 'Velho', atualizado: '2026-12-01' }], ['s3', { id: 's3', nome: 'Apagado no outro', atualizado: '2026-12-01' }]]) };
+  const tomb = SB.fundirTomb({ sub: { s4: '2026-12-01', s5: '2026-12-09' } }, { sub: { s3: '2026-12-05', s4: '2026-12-08' } });
+  assert.deepEqual(tomb, { sub: { s3: '2026-12-05', s4: '2026-12-08', s5: '2026-12-09' } });
+  const n = SB.fundir({ _meta: { exp: 'e' }, sub: { s1: { nome: 'Antigo', atualizado: '2026-12-01' }, s2: { nome: 'Novo', atualizado: '2026-12-03' }, s4: { nome: 'Apagado aqui', atualizado: '2026-12-07' }, s6: { nome: 'Criado no outro', atualizado: '2026-12-04' } } }, dados, tomb, ['sub']);
+  assert.equal(n, 3);
+  assert.deepEqual([...dados.sub.values()].map((o) => o.id + ' ' + o.nome).sort(), ['s1 Meu', 's2 Novo', 's6 Criado no outro']);
+});
