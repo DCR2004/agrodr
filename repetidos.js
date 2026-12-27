@@ -231,12 +231,15 @@
     return out.sort((a, b) => String(b.data).localeCompare(String(a.data)));
   };
   // cópias dos registos com as horas certas: as do horário de cada registo ou, quando estão à mesma hora, as do relógio repartidas na proporção das horas de cada um
+  const quando = (l, a) => inter(l.ini, l.fim) || doReg(a);
   RP.repartir = (g) => {
     const cop = new Map(g.rs.map((a) => [a.id, JSON.parse(JSON.stringify(a))]));
     g.linhas.forEach((e) => e.rs.forEach((a) => {
-      const meus = cop.get(a.id)[e.k].filter((l) => l[LIN[e.k]] === e.id && N(l.h) && !(l.dia_fim && l.dia_fim > (l.dia || a.data)) && (l.dia || a.data) === g.data);
+      const meus = cop.get(a.id)[e.k].filter((l) => l[LIN[e.k]] === e.id && N(l.h) && !(l.dia_fim && l.dia_fim > (l.dia || a.data)) && (l.dia || a.data) === g.data && quando(l, a)).sort((p, q) => quando(p, a)[0] - quando(q, a)[0]); // na mesma ordem de «e.ls»
       e.ls.filter((x) => x.a === a).forEach((x, i) => {
-        const l = meus[i]; if (!l || x.novo === x.h) return;
+        const l = meus[i]; if (!l) return;
+        // horas já certas, mas com um horário na linha fora do registo: fica o do registo, senão o aviso voltava
+        if (x.novo === x.h) { const r = doReg(a), q = quando(l, a); if (e.causa === 'horario' && (q[0] < r[0] || q[1] > r[1])) { delete l.ini; delete l.fim; } return; }
         if (!(x.novo > 0)) { const xs = cop.get(a.id)[e.k]; xs.splice(xs.indexOf(l), 1); return; }
         // as horas por dia do formulário (dias, horas e pausa) acompanham; o horário da linha passa a ser o do registo
         l.h = x.novo; ['hd', 'pausa', 'dias'].forEach((k) => delete l[k]); if (e.causa === 'horario') { delete l.ini; delete l.fim; }

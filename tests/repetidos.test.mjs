@@ -128,6 +128,11 @@ test('horas a mais: um trabalho de manhã e outro à tarde só contam quando uma
   assert.equal(RP.horasAMais({ atv: [a('x', '08:00', '17:00', [['t1', 5, '14:00', '19:00']]), a('y', '08:00', '10:00', [['t1', 2, '08:00', '10:00']])] }).length, 0);
   // a mesma pessoa em duas linhas do mesmo registo: fica a que está dentro do horário
   const dp = RP.horasAMais({ atv: [a('x', '11:59', '14:36', [['t1', 2.62, '09:59', '12:36'], ['t1', 2.62, '11:59', '14:36']])] }); assert.equal(dp[0].causa, 'horario'); assert.deepEqual(RP.repartir(dp[0])[0].trab, [{ t: 't1', h: 2.62, ini: '11:59', fim: '14:36' }]);
+  // a ordem das linhas no registo não muda qual fica
+  const od = RP.horasAMais({ atv: [a('x', '11:59', '14:36', [['t1', 2.62, '11:59', '14:36'], ['t1', 2.62, '09:59', '12:36']])] }); assert.deepEqual(RP.repartir(od[0])[0].trab, [{ t: 't1', h: 2.62, ini: '11:59', fim: '14:36' }]);
+  // uma linha com as horas certas mas com um horário fora do registo: depois do acerto o dia deixa de avisar
+  const fr = RP.horasAMais({ atv: [a('m', '08:00', '12:30', [['t1', 4.5, '08:00', '12:30']]), a('t', '16:00', '16:30', [['t1', 0.5, '09:00', '09:30']]), a('n', '16:30', '18:30', [['t1', 2.5, '16:00', '18:30']])] });
+  const fd = RP.repartir(fr[0]); assert.equal(RP.horasAMais({ atv: fd }).length, 0); assert.equal(fd.reduce((x, r) => x + r.trab[0].h, 0) <= 7, true);
   // linhas de três dias num registo de um só
   assert.equal(RP.horasAMais({ atv: [a('x', '15:00', '18:00', [['t1', 9, '15:00', '18:00', '2024-02-23']])] }).length, 0);
 });
