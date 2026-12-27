@@ -21,7 +21,6 @@
   ];
   const TIPOS = Object.fromEntries(CATS.filter((c) => c[2]).map((c) => [c[0], c[2]]));
   const UNID = ['un', 'h', 'dia', 'mês', 'ano', 'ha', 'kg', 'ton', 'L', 'm³', 'kWh', 'km', 'm', 'serviço'];
-  const IVAS = [23, 13, 6, 0];
 
   let ITENS = [], EDIT = null, CAT = '';
 
@@ -46,7 +45,7 @@
   }
 
   // ---------- formulário ----------
-  const itemVazio = (cat, tipo) => ({ cat: cat || 'Outros', tipo: tipo || '', desc: '', data: hoje(), data_fim: hoje(), valor: '', iva: 23, valor_iva: '', quantidade: 1, unidade: 'un', subs: [], zonas: [], notas: '' });
+  const itemVazio = (cat, tipo) => ({ cat: cat || 'Outros', tipo: tipo || '', desc: '', data: hoje(), data_fim: hoje(), valor: '', iva: '', valor_iva: '', quantidade: 1, unidade: 'un', subs: [], zonas: [], notas: '' });
   function abrir(itens, o) {
     EDIT = o || null; ITENS = itens; desenhar();
     if (!$('#dlg').open) $('#dlg').showModal();
@@ -66,7 +65,7 @@
       + '<label>' + req('Data de fim') + '<input type="date" name="data_fim" value="' + esc(it.data_fim || it.data || '') + '" required></label>'
       + '<label>' + req('Quantidade') + '<span class="cc-u"><input type="number" step="any" inputmode="decimal" name="quantidade" value="' + esc(it.quantidade == null ? '' : it.quantidade) + '" required><select name="unidade" data-lista="unidade" data-lista-txt="Nova unidade (ex.: palete)">' + opt((AGDR.listaValores ? AGDR.listaValores('unidade', UNID) : UNID).concat(UNID.includes(it.unidade) || !it.unidade ? [] : [it.unidade]), it.unidade || 'un') + '<option value="__novo__">+ Criar nova unidade…</option></select></span></label>'
       + '<label>' + req('Valor sem IVA') + '<span class="cc-u"><input type="number" step="any" inputmode="decimal" name="valor" value="' + esc(it.valor === '' || it.valor == null ? '' : it.valor) + '" required placeholder="0,00"><i>€</i></span></label>'
-      + '<label>' + req('IVA') + '<span class="cc-u"><input type="number" step="any" inputmode="decimal" name="iva" value="' + esc(it.iva == null ? '' : it.iva) + '" list="dl-iva" required><i>%</i></span></label>'
+      + '<label>' + req('IVA') + '<span class="cc-u"><input type="number" step="any" inputmode="decimal" name="iva" min="0" max="100" value="' + esc(it.iva == null ? '' : it.iva) + '" list="dl-taxas" placeholder="ex.: 6"' + (EDIT && EDIT.id && C.vazio(EDIT.iva) ? '' : ' required') + '><i>%</i></span></label>'
       + '<label>' + req('Valor com IVA') + '<span class="cc-u"><input type="number" step="any" inputmode="decimal" name="valor_iva" value="' + esc(it.valor_iva === '' || it.valor_iva == null ? '' : it.valor_iva) + '" placeholder="0,00"><i>€</i></span></label>'
       + (zonas.length ? '<div class="full"><span class="mut cc-lb">Zonas homogéneas associadas</span><div class="chips cc-z">' + zonas.map((z) => '<button type="button" class="chip' + (zs.has(z.id) ? ' on' : '') + '" data-act="cc-zona" data-z="' + esc(z.id) + '">' + esc(z.nome) + '</button>').join('') + '</div></div>' : '')
       + '<div class="full"><span class="mut cc-lb">Subparcelas associadas <i>(nenhuma = custo geral, repartido pela área)</i></span><div class="subsel cc-subs" data-name="subs">' + subs.map((s) => '<label><input type="checkbox" value="' + esc(s.id) + '"' + (sel.has(s.id) ? ' checked' : '') + '>' + esc(s.nome) + '</label>').join('') + '</div></div>'
@@ -81,7 +80,7 @@
       + '<div class="body cc-form">'
       + '<div class="full cc-doc"><label>Fornecedor' + AGDR.entSelect('fornecedor', g.fornecedor || '', 'Fornecedor') + '</label><label>N.º do documento<input name="doc" value="' + esc(g.doc || '') + '"></label>'
       + '<label class="cc-pago"><input type="checkbox" class="tog" name="pago"' + (g.pago === 'Sim' ? ' checked' : '') + '> Pago</label></div>'
-      + '<datalist id="dl-cc-ent">' + ents.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist><datalist id="dl-iva">' + IVAS.map((x) => '<option value="' + x + '">').join('') + '</datalist>'
+      + '<datalist id="dl-cc-ent">' + ents.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>'
       + ITENS.map(bloco).join('')
       + (EDIT ? '' : '<div class="full"><button type="button" class="b s" data-act="cc-add">' + I('mais', 16) + 'Adicionar item</button></div>')
       + '<p class="full req-nota">Campos obrigatórios <span class="req">*</span></p>'
@@ -104,15 +103,18 @@
     const p = $('#cc-tot'); if (!p) return;
     const f = $('#fcusto'); let s = 0, c = 0;
     f.querySelectorAll('.cc-item').forEach((b) => { s += N(b.querySelector('[name=valor]').value); c += N(b.querySelector('[name=valor_iva]').value); });
-    p.textContent = ITENS.length > 1 ? 'Total: ' + AG.eur2(s) + ' sem IVA · ' + AG.eur2(c) + ' com IVA (o custo conta sem IVA)' : 'O custo conta sem IVA na rentabilidade.';
+    const falta = [...f.querySelectorAll('.cc-item')].some((b) => N(b.querySelector('[name=valor]').value) && !b.querySelector('[name=valor_iva]').value);
+    p.textContent = ITENS.length > 1 ? 'Total: ' + (falta ? 'indique a taxa de IVA de cada custo' : AG.eur2(c) + ' com IVA') + ' · ' + AG.eur2(s) + ' sem IVA' : '';
   }
 
   // valores ligados: sem IVA × (1 + IVA) = com IVA
   AG.ON.input.push((e) => {
     const b = e.closest && e.closest('#fcusto .cc-item'); if (!b) return false;
     const v = b.querySelector('[name=valor]'), iv = b.querySelector('[name=iva]'), c = b.querySelector('[name=valor_iva]');
-    if (e === v || e === iv) { if (v.value !== '') c.value = r2(N(v.value) * (1 + N(iv.value) / 100)); }
-    else if (e === c) { if (c.value !== '') v.value = r2(N(c.value) / (1 + N(iv.value) / 100)); }
+    const sem = iv.value === ''; // sem taxa indicada não há valor com IVA
+    if (e === iv && !sem && v.value === '' && c.value !== '') v.value = r2(N(c.value) / (1 + N(iv.value) / 100));
+    else if (e === v || e === iv) { if (v.value !== '') c.value = sem ? '' : r2(N(v.value) * (1 + N(iv.value) / 100)); }
+    else if (e === c) { if (c.value !== '' && !sem) v.value = r2(N(c.value) / (1 + N(iv.value) / 100)); }
     if (e.name === 'data') { const fim = b.querySelector('[name=data_fim]'); if (fim && (!fim.value || fim.value < e.value)) fim.value = e.value; }
     total(); return true;
   });
@@ -134,7 +136,7 @@
     CAT = c; escolherCategoria();
   };
   A['cc-tipo'] = (b) => abrir([itemVazio(CAT, b.dataset.t)]);
-  A['cc-add'] = () => { ler(); const u = ITENS[ITENS.length - 1] || {}; ITENS.push({ ...itemVazio(u.cat, ''), data: u.data, data_fim: u.data_fim, iva: u.iva, subs: [...(u.subs || [])], zonas: [...(u.zonas || [])] }); desenhar(); sujo(); const its = document.querySelectorAll('#fcusto .cc-item'); const z = its[its.length - 1]; if (z) { z.scrollIntoView({ block: 'start' }); const t = z.querySelector('[name=tipo]'); if (t) t.focus(); } };
+  A['cc-add'] = () => { ler(); const u = ITENS[ITENS.length - 1] || {}; ITENS.push({ ...itemVazio(u.cat, ''), data: u.data, data_fim: u.data_fim, subs: [...(u.subs || [])], zonas: [...(u.zonas || [])] }); desenhar(); sujo(); const its = document.querySelectorAll('#fcusto .cc-item'); const z = its[its.length - 1]; if (z) { z.scrollIntoView({ block: 'start' }); const t = z.querySelector('[name=tipo]'); if (t) t.focus(); } };
   A['cc-rm'] = (b) => { ler(); ITENS.splice(Number(b.dataset.i), 1); desenhar(); sujo(); };
   A['cc-zona'] = (b) => {
     b.classList.toggle('on');
@@ -161,7 +163,7 @@
       const o = { ...(EDIT || {}), ...it };
       const sw = f && f.querySelector('#sw-exp'); if (sw) o.exportavel = sw.checked ? 'Sim' : 'Não';
       o.valor = r2(o.valor === '' ? N(o.valor_iva) / (1 + N(o.iva) / 100) : o.valor);
-      o.valor_iva = r2(o.valor_iva === '' ? o.valor * (1 + N(o.iva) / 100) : o.valor_iva);
+      if (C.vazio(o.iva)) delete o.valor_iva; else o.valor_iva = r2(o.valor_iva === '' ? o.valor * (1 + N(o.iva) / 100) : o.valor_iva);
       if (!o.desc) o.desc = o.tipo + (o.cat && o.cat !== 'Outros' ? ' (' + o.cat.toLowerCase() + ')' : '');
       delete o._col;
       const rep = AG.perguntaRepetido ? await AG.perguntaRepetido('custo', o) : 'guardar';
@@ -172,7 +174,7 @@
     if (f) f.dataset.sujo = '';
     if (!feitos.length) { delete $('#dlg').dataset.sujo; $('#dlg').close(); toast('Não guardei: já existia um custo igual.'); return; }
     toast(feitos.length > 1 ? feitos.length + ' custos guardados.' : 'Custo guardado.');
-    if (dup) { const b = feitos[feitos.length - 1]; abrir([{ ...itemVazio(b.cat, b.tipo), ...b, id: undefined, rep_ok: undefined }]); EDIT = null; toast('Guardado. Esta é a cópia: mude o que for diferente e guarde.'); return; }
+    if (dup) { const b = feitos[feitos.length - 1]; abrir([{ ...itemVazio(b.cat, b.tipo), ...b, id: undefined, rep_ok: undefined, iva: '', valor_iva: '' }]); EDIT = null; toast('Guardado. Esta é a cópia: mude o que for diferente e guarde.'); return; }
     $('#dlg').close();
   };
 
@@ -183,7 +185,7 @@
     editar: (o) => {
       const d = o.doc_id && ST.data.doc && ST.data.doc.get(o.doc_id);
       if (d && AGDR.abrirDoc) { AGDR.abrirDoc(d, { aba: 'serv' }); return true; }
-      abrir([{ ...itemVazio(o.cat, o.tipo), ...o, tipo: o.tipo || 'Outros', data_fim: o.data_fim || o.data, valor_iva: o.valor_iva == null ? r2(N(o.valor) * (1 + N(o.iva == null ? 0 : o.iva) / 100)) : o.valor_iva, iva: o.iva == null ? 0 : o.iva }], o);
+      abrir([{ ...itemVazio(o.cat, o.tipo), ...o, tipo: o.tipo || 'Outros', data_fim: o.data_fim || o.data, valor_iva: o.valor_iva == null ? (C.vazio(o.iva) ? '' : r2(N(o.valor) * (1 + N(o.iva) / 100))) : o.valor_iva, iva: C.vazio(o.iva) ? '' : o.iva }], o);
       return true;
     },
   };

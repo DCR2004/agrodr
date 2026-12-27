@@ -21,9 +21,9 @@
     ['colheita', 'Colheitas', [['Data', D], ['Subparcela'], ['Fruta'], ['Quilos'], ['Lote'], ['Trabalhador'], ['Horas'], ['Notas']]],
     ['rega', 'Regas', [['Data', D], ['Subparcela'], ['Horas'], ['Notas']]],
     ['operacao', 'Operações culturais', [['Data', D], ['Subparcela'], ['Operação'], ['Área (ha)'], ['Trabalhador'], ['Horas'], ['Máquina'], ['Notas']]],
-    ['compra', 'Compras', [['Data', D], ['Fornecedor'], ['Documento'], ['Produto'], ['Quantidade'], ['Unidade'], ['Valor sem IVA (€)'], ['Lote'], ['Notas']]],
-    ['venda', 'Vendas', [['Data', D], ['Cliente'], ['Documento'], ['Fruta'], ['Quilos'], ['Tipo de embalagem'], ['N.º de embalagens'], ['Valor sem IVA (€)'], ['Lote'], ['Notas']]],
-    ['custo', 'Custos', [['Data', D], ['Descrição'], ['Fornecedor'], ['Documento'], ['Valor sem IVA (€)'], ['Subparcela'], ['Notas']]],
+    ['compra', 'Compras', [['Data', D], ['Fornecedor'], ['Documento'], ['Produto'], ['Quantidade'], ['Unidade'], ['Valor sem IVA (€)'], ['Taxa de IVA (%)'], ['Lote'], ['Notas']]],
+    ['venda', 'Vendas', [['Data', D], ['Cliente'], ['Documento'], ['Fruta'], ['Quilos'], ['Tipo de embalagem'], ['N.º de embalagens'], ['Valor sem IVA (€)'], ['Taxa de IVA (%)'], ['Lote'], ['Notas']]],
+    ['custo', 'Custos', [['Data', D], ['Descrição'], ['Fornecedor'], ['Documento'], ['Valor sem IVA (€)'], ['Taxa de IVA (%)'], ['Subparcela'], ['Notas']]],
   ];
   // nome da folha → tipo de registo (para o modelo ser reconhecido sozinho)
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -38,7 +38,7 @@
       ['2', 'Data no formato dia/mês/ano (ex.: 15/03/2024). Números com vírgula (ex.: 2,5).'],
       ['3', 'Escreva os nomes como estão no AgroDR (folha «Nomes da unidade»): subparcelas, produtos, trabalhadores e máquinas. Os produtos e trabalhadores novos são criados ao importar.'],
       ['4', 'Vários trabalhadores na mesma linha: separe-os por vírgula. As horas são as de cada um.'],
-      ['5', 'Valores em euros sem IVA: o IVA é calculado com as taxas de Definições › Custos e IVA.'],
+      ['5', 'Valores em euros sem IVA. Escreva a taxa de IVA de cada linha (0 se não tiver IVA): o AgroDR não a adivinha. Se só tiver o valor com IVA, mude o nome da coluna para «Valor com IVA».'],
       ['6', 'Pode apagar as folhas de que não precisa. Em Definições › Importar dados, escolha o ficheiro: cada folha importa-se à vez (escolha a folha na lista) e pode rever e corrigir cada linha antes de importar.'],
     ];
     folhas.push({ nome: 'Instruções', titulo: 'Como preencher este modelo', cols: [{ h: 'Passo' }, { h: 'O que fazer' }], rows: ins });

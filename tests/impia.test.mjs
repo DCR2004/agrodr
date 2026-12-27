@@ -29,3 +29,12 @@ test('Excel: vendas com preço por quilo dão o valor', async () => {
   const t = tabs[0]; const d = I.detetar(t.linhas); const ps = I.propor(t.linhas, d);
   assert.equal(I.tipoTabela(d.mapa), 'venda'); assert.equal(ps[0].data, '2023-08-12'); assert.equal(ps[0].kg, 12500); assert.equal(ps[0].valor, 5625);
 });
+
+test('IVA na importação: a taxa vem do ficheiro ou fica por indicar, nunca se adivinha', () => {
+  assert.deepEqual(['IVA', 'IVA (%)', 'Taxa de IVA (%)', 'IVA (€)', 'Valor IVA', 'Valor sem IVA (€)', 'Valor com IVA', 'Total c/ IVA', 'Preço sem IVA (€/kg)'].map(I.campoDe), ['iva', 'iva', 'iva', '', '', 'valor', 'valor_iva', 'valor_iva', 'preco']);
+  assert.deepEqual([I.taxa('23 %'), I.taxa(0.06), I.taxa(0), I.taxa(''), I.taxa(230)], [23, 6, 0, null, null]);
+  const t = [['Data', 'Descrição', 'Fornecedor', 'Total c/ IVA', 'IVA'], ['01-02-2026', 'Seguro', 'Companhia', '123,00', 0.23], ['02-02-2026', 'Renda', 'Senhorio', '500', '']];
+  const [a, b] = I.propor(t, I.detetar(t), 'custo');
+  assert.deepEqual([a.valor, a.iva, I.faltaIva(a)], [100, 23, false], 'o valor sem IVA sai do valor com IVA e da taxa');
+  assert.ok(b.iva == null && b.valor == null && I.faltaIva(b) && I.avisos(b).includes('sem a taxa de IVA'));
+});

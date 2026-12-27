@@ -3,7 +3,8 @@
 //  · caderno: mesmo tipo, mesmo dia, pelo menos uma subparcela em comum e o mesmo produto; sem produtos, a mesma operação com a mesma
 //    máquina em horas que se cruzam, ou com a mesma pessoa e as mesmas horas;
 //  · documentos: a mesma entidade com o mesmo número; sem número, a mesma data e o mesmo total;
-//  · compras, vendas, custos, receitas e investimentos soltos: mesma data, mesma coisa e mesma quantidade ou valor.
+//  · compras, vendas, custos, receitas e investimentos soltos: mesma data, mesma coisa e mesma quantidade ou valor;
+//  · fichas (entidades, produtos, trabalhadores e máquinas): o mesmo nome, NIF ou número de autorização.
 // Nada é apagado nem impedido: quem regista decide. Quando confirma que não é repetido, o par fica em «rep_ok» e não volta a ser perguntado.
 (function (raiz, Cg) {
   'use strict';
@@ -92,20 +93,100 @@
   // ao editar: só os que passaram a ser iguais com a alteração feita agora
   RP.novos = (S, col, o, velho) => { const xs = RP.iguais(S, col, o); return velho ? xs.filter((x) => !RP.par(col, velho, x)) : xs; };
 
+  // junta em grupos os registos iguais dois a dois; «chaves» diz em que baldes se procura cada registo
+  const porIdade = (a, b) => String(a.criado || '').localeCompare(String(b.criado || '')) || String(a.id).localeCompare(String(b.id));
+  const agrupar = (col, rs, chaves, par) => {
+    const baldes = new Map(), pai = new Map(), raizDe = (i) => { while (pai.get(i) !== i) i = pai.get(i); return i; };
+    rs.forEach((o) => chaves(o).forEach((k) => { if (!baldes.has(k)) baldes.set(k, []); baldes.get(k).push(o); }));
+    baldes.forEach((b) => { for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) { const x = b[i], y = b[j]; if (x === y || aceite(x, y) || !par(x, y)) continue; [x, y].forEach((z) => { if (!pai.has(z.id)) pai.set(z.id, z.id); }); pai.set(raizDe(x.id), raizDe(y.id)); } });
+    if (!pai.size) return [];
+    const g = new Map(), por = new Map(rs.map((o) => [o.id, o]));
+    [...pai.keys()].forEach((id) => { const r = raizDe(id); if (!g.has(r)) g.set(r, []); g.get(r).push(por.get(id)); });
+    return [...g.values()].map((xs) => ({ col, rs: xs.sort(porIdade) }));
+  };
   // grupos de repetidos que já existem: [{ col, rs: [registos, do mais antigo para o mais recente] }]
   RP.grupos = (S) => {
+    const ks = (col) => (o) => (col === 'doc' ? ['d|' + (o.data || '')].concat(cod(o.codigo) ? ['n|' + cod(o.codigo)] : []) : !o.data ? [] : [o.data + (col === 'atv' ? '|' + o.tipo : '')]);
+    return RP.COLS.flatMap((col) => agrupar(col, S[col] || [], ks(col), (x, y) => RP.par(col, x, y))).sort((a, b) => String(b.rs[0].data || '').localeCompare(String(a.rs[0].data || '')));
+  };
+
+  // ---------- fichas repetidas ----------
+  RP.FICHAS = ['ent', 'prod', 'trab', 'maq'];
+  Object.assign(RP.NOME, { ent: 'entidade', prod: 'produto', trab: 'trabalhador', maq: 'máquina' });
+  const nif = (o) => { const n = String(o.nif || '').replace(/\D/g, ''); return n.length >= 9 ? n.slice(-9) : ''; };
+  const FICHA = {
+    ent: { ks: (o) => [cod(o.nome) && 'n|' + cod(o.nome), nif(o) && 'f|' + nif(o)], par: (a, b) => (nif(a) && nif(b) ? nif(a) === nif(b) : !!cod(a.nome) && cod(a.nome) === cod(b.nome)) },
+    prod: { ks: (o) => [cod(o.nome) && 'n|' + cod(o.nome)], par: (a, b) => ouVazio(a.tipo, b.tipo) && ouVazio(a.num_aut, b.num_aut, (x, y) => cod(x) === cod(y)) },
+    trab: { ks: (o) => [cod(o.nome) && 'n|' + cod(o.nome), nif(o) && 'f|' + nif(o)], par: (a, b) => (nif(a) && nif(b) ? nif(a) === nif(b) : cod(a.nome) === cod(b.nome)) },
+    maq: { ks: (o) => [cod(o.nome) && 'n|' + cod(o.nome)], par: (a, b) => ouVazio(a.tipo, b.tipo) && ouVazio(a.matricula, b.matricula, (x, y) => cod(x) === cod(y)) && ouVazio(a.num_serie, b.num_serie, (x, y) => cod(x) === cod(y)) },
+  };
+  RP.gruposFichas = (S) => RP.FICHAS.flatMap((col) => agrupar(col, S[col] || [], (o) => FICHA[col].ks(o).filter(Boolean), FICHA[col].par));
+  // cópia de um registo com tudo o que apontava para a ficha «de» a apontar para «para» (o id em qualquer sítio; nas entidades, também o nome)
+  const NOMES_ENT = ['cliente', 'fornecedor', 'entidade', 'lab', 'ent', 'prestador', 'empresa'];
+  RP.trocarFicha = (col, o, de, para) => {
+    let n = 0;
+    const nome = col === 'ent' && de.nome && de.nome !== para.nome;
+    const v = (x, k) => {
+      if (typeof x === 'string') { if (x === de.id) { n++; return para.id; } if (nome && x === de.nome && NOMES_ENT.includes(k)) { n++; return para.nome; } return x; }
+      if (Array.isArray(x)) { const n0 = n, ys = x.map((y) => v(y, k)); return n > n0 && ys.every((y) => typeof y === 'string') ? [...new Set(ys)] : ys; }
+      if (x && typeof x === 'object') { const r = {}; Object.keys(x).forEach((q) => { if (q === de.id) { n++; if (r[para.id] === undefined && x[para.id] === undefined) r[para.id] = v(x[q], q); } else r[q] = v(x[q], q); }); return r; }
+      return x;
+    };
+    const r = v(o, ''); return n ? r : null;
+  };
+  // registos que mudam se a ficha «de» passar a ser a «para»: [[coleção, registo novo, registo antigo]]
+  RP.ligadosFicha = (S, col, de, para) => Object.keys(S).flatMap((c) => (Array.isArray(S[c]) ? S[c] : []).filter((o) => o && o.id && !(c === col && (o.id === de.id || o.id === para.id))).map((o) => [c, RP.trocarFicha(col, o, de, para), o]).filter((x) => x[1]));
+  // ficha que fica, com o que só as outras têm; contactos diferentes ficam todos
+  RP.juntarFicha = (col, fica, outros) => {
+    const o = RP.juntar(fica, outros);
+    if (col === 'ent') {
+      const fs = [...new Set([fica, ...outros].flatMap((x) => String(x.funcoes || '').split(/\s*[,;]\s*/).concat(x.tipo || '')).filter(Boolean))], uteis = fs.filter((x) => x !== 'Outro');
+      if (fs.length > 1) { o.funcoes = (uteis.length ? uteis : fs).join(', '); if (uteis.length && (!o.tipo || o.tipo === 'Outro')) o.tipo = uteis[0]; }
+      const cs = [fica, ...outros].flatMap((x) => (Array.isArray(x.contactos) ? x.contactos : []));
+      outros.forEach((x) => { const tel = String(x.telefone || '').trim(), em = String(x.email || '').trim(); if ((tel && norm(tel) !== norm(o.telefone)) || (em && norm(em) !== norm(o.email))) cs.push({ area: 'Geral', nome: x.contacto || x.nome || '', telefone: tel, email: em }); });
+      const vistos = new Set(); const us = cs.filter((c) => { const k = [c.nome, c.telefone, c.email].map(norm).join('|'); if (vistos.has(k)) return false; vistos.add(k); return true; });
+      if (us.length) o.contactos = us;
+    }
+    if (col === 'prod') { const t = [fica, ...outros].reduce((a, x) => a + N(x.stock_inicial), 0); if (t) o.stock_inicial = t; o.catalogos = [...new Set([fica, ...outros].flatMap((x) => x.catalogos || []))]; if (!o.catalogos.length) delete o.catalogos; }
+    return o;
+  };
+  // produtos com unidades diferentes não se podem juntar: as quantidades deixavam de bater certo
+  RP.podeJuntar = (col, rs) => col !== 'prod' || new Set(rs.map((o) => norm(o.unidade))).size === 1;
+
+  // ---------- horas a mais ----------
+  // A mesma pessoa (ou máquina) em trabalhos à mesma hora, com as horas todas em cada um: num dia ficam mais horas do que as do relógio.
+  // Só os registos de um dia com hora de início e de fim. Devolve [{ data, rs, linhas: [{ k: 'trab'|'maq', id, h, real }], h, hm }], do dia mais recente para trás.
+  const min = (x) => N(String(x).slice(0, 2)) * 60 + N(String(x).slice(3, 5));
+  const LIN = { trab: 't', maq: 'm' };
+  RP.horasAMais = (S) => {
+    const dias = new Map();
+    (S.atv || []).forEach((a) => { if (!a.data || vazio(a.hora_ini) || vazio(a.hora_fim) || (a.data_fim && a.data_fim > a.data) || min(a.hora_fim) <= min(a.hora_ini) || !((a.trab || []).length + (a.maq || []).length)) return; if (!dias.has(a.data)) dias.set(a.data, []); dias.get(a.data).push(a); });
     const out = [];
-    RP.COLS.forEach((col) => {
-      const baldes = new Map(), rs = S[col] || [];
-      rs.forEach((o) => { if (col !== 'doc' && !o.data) return; const ks = col === 'doc' ? ['d|' + (o.data || '')].concat(cod(o.codigo) ? ['n|' + cod(o.codigo)] : []) : [o.data + (col === 'atv' ? '|' + o.tipo : '')]; ks.forEach((k) => { if (!baldes.has(k)) baldes.set(k, []); baldes.get(k).push(o); }); });
-      const pai = new Map(), raizDe = (i) => { while (pai.get(i) !== i) i = pai.get(i); return i; };
-      baldes.forEach((b) => { for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) { const x = b[i], y = b[j]; if (x === y || aceite(x, y) || !RP.par(col, x, y)) continue; [x, y].forEach((z) => { if (!pai.has(z.id)) pai.set(z.id, z.id); }); pai.set(raizDe(x.id), raizDe(y.id)); } });
-      if (!pai.size) return;
-      const g = new Map(), por = new Map(rs.map((o) => [o.id, o]));
-      [...pai.keys()].forEach((id) => { const r = raizDe(id); if (!g.has(r)) g.set(r, []); g.get(r).push(por.get(id)); });
-      g.forEach((xs) => out.push({ col, rs: xs.sort((a, b) => String(a.criado || '').localeCompare(String(b.criado || '')) || String(a.id).localeCompare(String(b.id))) }));
+    dias.forEach((as, data) => {
+      const pai = new Map(), raizDe = (i) => { while (pai.get(i) !== i) i = pai.get(i); return i; }, ex = [];
+      ['trab', 'maq'].forEach((k) => {
+        const por = new Map(); as.forEach((a) => (a[k] || []).forEach((l) => { const id = l[LIN[k]]; if (!id || !N(l.h)) return; if (!por.has(id)) por.set(id, []); por.get(id).push([a, N(l.h)]); }));
+        por.forEach((xs, id) => {
+          // blocos de registos que se cruzam no relógio
+          const rs = [...new Set(xs.map((x) => x[0]))].sort((x, y) => min(x.hora_ini) - min(y.hora_ini)); let bl = null; const blocos = [];
+          rs.forEach((a) => { if (bl && min(a.hora_ini) < bl.f) { bl.rs.push(a); bl.f = Math.max(bl.f, min(a.hora_fim)); } else { bl = { i: min(a.hora_ini), f: min(a.hora_fim), rs: [a] }; blocos.push(bl); } });
+          blocos.forEach((b) => { const h = xs.filter((x) => b.rs.includes(x[0])).reduce((t, x) => t + x[1], 0), real = (b.f - b.i) / 60; if (h > real + 0.25) ex.push({ k, id, h, real, rs: b.rs }); });
+        });
+      });
+      ex.forEach((e) => { e.rs.forEach((a) => { if (!pai.has(a.id)) pai.set(a.id, a.id); }); e.rs.slice(1).forEach((a) => pai.set(raizDe(a.id), raizDe(e.rs[0].id))); });
+      const g = new Map(); ex.forEach((e) => { const r = raizDe(e.rs[0].id); if (!g.has(r)) g.set(r, { data, rs: [], linhas: [], h: 0, hm: 0 }); const x = g.get(r); e.rs.forEach((a) => { if (!x.rs.includes(a)) x.rs.push(a); }); x.linhas.push(e); x[e.k === 'trab' ? 'h' : 'hm'] += e.h - e.real; });
+      g.forEach((x) => { x.rs.sort((a, b) => String(a.hora_ini).localeCompare(String(b.hora_ini))); if (!x.rs.every((a) => (a.horas_ok || []).length && x.rs.every((b) => a.horas_ok.includes(b.id)))) out.push(x); });
     });
-    return out.sort((a, b) => String(b.rs[0].data || '').localeCompare(String(a.rs[0].data || '')));
+    return out.sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  };
+  // cópias dos registos com as horas do relógio repartidas pelos trabalhos, na proporção das horas de cada um
+  RP.repartir = (g) => {
+    const cop = new Map(g.rs.map((a) => [a.id, JSON.parse(JSON.stringify(a))]));
+    g.linhas.forEach((e) => {
+      const ls = e.rs.flatMap((a) => cop.get(a.id)[e.k].filter((l) => l[LIN[e.k]] === e.id && N(l.h))); let falta = Math.round(e.real * 100);
+      ls.forEach((l, i) => { const v = i === ls.length - 1 ? falta : Math.round(N(l.h) * e.real / e.h * 100); falta -= v; l.h = v / 100; });
+    });
+    return [...cop.values()];
   };
 
   // ---------- comparação lado a lado: [{ l: campo, v: [texto de cada registo], dif: há diferenças }] ----------

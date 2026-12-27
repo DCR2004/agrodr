@@ -9,6 +9,7 @@
   const N = (v) => C.N(v);
   const r2 = (v) => Math.round(N(v) * 100) / 100;
   const r3 = (v) => Math.round(N(v) * 1000) / 1000;
+  const vI = (cfg, v, taxa) => (C.ivaOn(cfg) ? C.comIva(v, taxa) : N(v)); // valor com IVA (ou sem, se for essa a escolha em Definições)
   const soma = (rows, i) => rows.reduce((t, r) => t + (typeof r[i] === 'number' ? r[i] : 0), 0);
   // a linha de uma tabela guarda (sem aparecer no PDF/Excel) o registo de onde vem, para o ecrã mostrar ⋮ e «Detalhes»
   const comId = (r, a) => { if (r && a && a.id) Object.defineProperty(r, 'id', { value: a.id, enumerable: false }); return r; };
@@ -65,6 +66,8 @@
     if (o.atvFiltro) S = { ...S, atv: (S.atv || []).filter((a) => o.atvFiltro(a)) };
     const F = R.FAZ[id]; if (!F) throw new Error('Relatório desconhecido: ' + id);
     F(base, { S, cfg, y, hoje, ix, st, atvs, o });
+    // todos os valores em euros saem com IVA (ou sem, se for essa a escolha em Definições); as colunas que fogem à regra dizem-no no título
+    if (base.kpis.some((k) => k[2] === 'eur') || base.secoes.some((x) => (x.cols || []).some((c) => c.f === 'eur'))) base.subtitulo += ' · Valores ' + (C.ivaOn(cfg) ? 'com' : 'sem') + ' IVA';
     if (ids) {
       base.avisos = base.avisos || [];
       if (!ids.length) base.avisos.push('Nenhuma subparcela corresponde à localização escolhida.');
@@ -105,9 +108,9 @@
   };
 
   R.FAZ.rentabilidade = (rp, { S, cfg, y }) => {
-    const r = C.rentab(S, y, cfg);
-    const comI = !cfg || cfg.iva_modo !== 'sem', soCom = cfg && cfg.iva_modo === 'so_com';
-    rp.kpis = comI ? [['Receita com IVA', r.receitaTotal_i, 'eur'], ['Despesa com IVA', r.despesaTotal_i, 'eur'], ['Resultado com IVA', r.resultado_i, 'eur']].concat(soCom ? [] : [['Receita sem IVA', r.receitaTotal, 'eur'], ['Despesa sem IVA', r.despesaTotal, 'eur'], ['Resultado sem IVA', r.resultado, 'eur']]).concat([['Área', r.area, 'ha'], ['Margem', r.margem, 'pct']]) : [['Receita', r.receitaTotal, 'eur'], ['Despesa', r.despesaTotal, 'eur'], ['Resultado', r.resultado, 'eur'], ['Resultado por ha', r.res_ha, 'eur'], ['Área', r.area, 'ha'], ['Margem', r.margem, 'pct']];
+    const r0 = C.rentab(S, y, cfg);
+    const comI = C.ivaOn(cfg), soCom = cfg && cfg.iva_modo === 'so_com', r = comI ? C.rentabCom(r0) : r0;
+    rp.kpis = comI ? [['Receita com IVA', r.receitaTotal, 'eur'], ['Despesa com IVA', r.despesaTotal, 'eur'], ['Resultado com IVA', r.resultado, 'eur']].concat(soCom ? [] : [['Receita sem IVA', r0.receitaTotal, 'eur'], ['Despesa sem IVA', r0.despesaTotal, 'eur'], ['Resultado sem IVA', r0.resultado, 'eur']]).concat([['Área', r.area, 'ha'], ['Margem', r.margem, 'pct']]) : [['Receita', r.receitaTotal, 'eur'], ['Despesa', r.despesaTotal, 'eur'], ['Resultado', r.resultado, 'eur'], ['Resultado por ha', r.res_ha, 'eur'], ['Área', r.area, 'ha'], ['Margem', r.margem, 'pct']];
     const subs = r.rows.filter((x) => x.receita || x.despesa || x.area).sort((a, b) => b.res_ha - a.res_ha);
     rp.secoes.push({ tipo: 'grafico', titulo: 'Lucro ou prejuízo por hectare, por subparcela', itens: subs.map((x) => [x.nome, x.res_ha]), un: '€/ha' });
     rp.secoes.push({ tipo: 'grafico', titulo: 'Lucro ou prejuízo por hectare, por cultura', itens: r.culturas.filter((x) => x.receita || x.despesa).map((x) => [x.cultura, x.res_ha]), un: '€/ha' });
@@ -119,8 +122,7 @@
     const c2 = [T('Subparcela'), T('Cultura'), T('Área (ha)', 'n3'), T('kg'), T('kg/ha', 'n0', { semTotal: 1 }), T('Receita', 'eur'), T('Despesa', 'eur'), T('Resultado', 'eur'), T('Resultado/ha', 'eur', { semTotal: 1 }), T('Custo €/kg', 'n3', { semTotal: 1 }), T('Venda €/kg', 'n3', { semTotal: 1 })];
     c2[3].f = 'n0';
     const rs = subs.map((x) => [x.nome, x.cultura, r3(x.area), Math.round(x.kg), Math.round(x.kg_ha), r2(x.receita + x.outras), r2(x.despesa), r2(x.resultado), r2(x.res_ha), x.kg ? r3(x.custo_kg) : '', x.kg ? r3(x.rec_kg) : '']);
-    if (comI) { c2.splice(8, 0, T('Despesa c/ IVA', 'eur'), T('Resultado c/ IVA', 'eur')); rs.forEach((x, i) => x.splice(8, 0, r2(subs[i].despesa_i), r2(subs[i].resultado_i))); }
-    rp.secoes.push({ titulo: 'Por subparcela', cols: c2, rows: rs, tot: tot(c2, rs), nota: comI ? 'Valores sem IVA, com a despesa e o resultado com IVA ao lado (taxas em Definições › Custos e IVA).' : '' });
+    rp.secoes.push({ titulo: 'Por subparcela', cols: c2, rows: rs, tot: tot(c2, rs), nota: comI ? 'Valores com IVA, à taxa gravada em cada registo.' : '' });
     const c3 = [T('Subparcela'), T('Produtos', 'eur'), T('Mão de obra', 'eur'), T('Equipamentos', 'eur'), T('Serviços', 'eur'), T('Infraestrutura', 'eur'), T('Outros', 'eur'), T('Amortizações', 'eur'), T('Gerais repartidos', 'eur'), T('Despesa', 'eur')];
     const rd = subs.filter((x) => x.despesa).map((x) => [x.nome, r2(x.pr), r2(x.mo), r2(x.eq), r2(x.sv), r2(x.inf), r2(x.out), r2(x.am), r2(x.rep), r2(x.despesa)]);
     if (r.modo === 'nao' && r.geralTot) rd.push(['Custos gerais (sem subparcela)', r2(r.geral.pr), r2(r.geral.mo), r2(r.geral.eq), r2(r.geral.sv), r2(r.geral.inf), r2(r.geral.out), r2(r.geral.am), 0, r2(r.geralTot)]);
@@ -129,29 +131,28 @@
   };
 
   R.FAZ.custos = (rp, { S, cfg, y, ix, st, atvs }) => {
-    const r = C.rentab(S, y, cfg);
+    const r0 = C.rentab(S, y, cfg), comI = C.ivaOn(cfg), soCom = cfg && cfg.iva_modo === 'so_com', r = comI ? C.rentabCom(r0) : r0;
     const K = [['pr', 'Produtos'], ['mo', 'Mão de obra'], ['eq', 'Equipamentos'], ['sv', 'Serviços'], ['inf', 'Infraestrutura'], ['out', 'Outros'], ['am', 'Amortizações']];
     const totCat = K.map(([k, t]) => [t, r2(r.rows.reduce((s, x) => s + x[k], 0) + r.geral[k])]).filter((x) => x[1]);
     const total = totCat.reduce((t, x) => t + x[1], 0);
-    const comI = !cfg || cfg.iva_modo !== 'sem';
-    rp.kpis = (comI ? [['Despesa total com IVA', r.despesaTotal_i, 'eur']] : []).concat([['Despesa total' + (comI ? ' sem IVA' : ''), total, 'eur'], ['Por hectare', r.area ? total / r.area : 0, 'eur'], ['Custos sem subparcela', r.geralTot, 'eur']]);
+    rp.kpis = [['Despesa total' + (comI ? ' com IVA' : ''), total, 'eur']].concat(comI && !soCom ? [['Despesa total sem IVA', r0.despesaTotal, 'eur']] : []).concat([ ['Por hectare', r.area ? total / r.area : 0, 'eur'], ['Custos sem subparcela', r.geralTot, 'eur']]);
     rp.secoes.push({ tipo: 'grafico', titulo: 'Despesa por categoria', itens: totCat, un: '€' });
     rp.secoes.push({ titulo: 'Por categoria', cols: [T('Categoria'), T('Valor', 'eur'), T('Peso', 'pct')], rows: totCat.map((x) => [x[0], x[1], total ? x[1] / total : 0]), tot: ['Total', r2(total), 1] });
-    const ca = [T('Data', 'data'), T('Atividade'), T('Operação'), T('Subparcelas'), T('Produtos', 'eur'), T('Mão de obra', 'eur'), T('Máquinas', 'eur'), T('Serviço', 'eur'), T('Total', 'eur')].concat(comI ? [T('Total c/ IVA', 'eur')] : []);
-    const ra = atvs.map((a) => { const k = C.custoAtv(a, ix, st, cfg); return [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r2(k.pr), r2(k.mo), r2(k.eq), r2(k.sv), r2(k.total)].concat(comI ? [r2(k.total_iva)] : []); }).map((r, i) => comId(r, atvs[i])).filter((x) => x[8]);
+    const ca = [T('Data', 'data'), T('Atividade'), T('Operação'), T('Subparcelas'), T('Produtos', 'eur'), T('Mão de obra', 'eur'), T('Máquinas', 'eur'), T('Serviço', 'eur'), T('Total', 'eur')].concat(comI && !soCom ? [T('Total s/ IVA', 'eur')] : []), z = (k, c) => r2(comI ? k[c + '_iva'] : k[c]);
+    const ra = atvs.map((a) => { const k = C.custoAtv(a, ix, st, cfg); return [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', z(k, 'pr'), z(k, 'mo'), z(k, 'eq'), z(k, 'sv'), z(k, 'total')].concat(comI && !soCom ? [r2(k.total)] : []); }).map((r, i) => comId(r, atvs[i])).filter((x) => x[8]);
     rp.secoes.push({ titulo: 'Custos das atividades', cols: ca, rows: ra, tot: tot(ca, ra) });
-    const cc = [T('Data', 'data'), T('Descrição'), T('Categoria'), T('Subparcelas'), T('Fornecedor'), T('Pago'), T(comI ? 'Valor s/ IVA' : 'Valor', 'eur')].concat(comI ? [T('Valor c/ IVA', 'eur')] : []);
-    const rc = (S.custo || []).filter((c) => C.inCamp(c.data, y, cfg)).sort(porData).map((c) => [c.data, c.desc || '', c.cat || '', nomesSubs(c.subs, ix) || 'Geral', c.fornecedor || '', c.pago || '', r2(c.valor)].concat(comI ? [r2(N(c.valor_iva) > 0 ? N(c.valor_iva) : C.comIva(c.valor, c.iva !== undefined && c.iva !== '' ? c.iva : C.taxaIva('iva_custo', cfg)))] : []));
+    const cc = [T('Data', 'data'), T('Descrição'), T('Categoria'), T('Subparcelas'), T('Fornecedor'), T('Pago'), T('Valor', 'eur')].concat(comI && !soCom ? [T('Valor s/ IVA', 'eur')] : []);
+    const rc = (S.custo || []).filter((c) => C.inCamp(c.data, y, cfg)).sort(porData).map((c) => [c.data, c.desc || '', c.cat || '', nomesSubs(c.subs, ix) || 'Geral', c.fornecedor || '', c.pago || '', r2(!comI ? c.valor : N(c.valor_iva) > 0 ? N(c.valor_iva) : C.comIva(c.valor, C.ivaCusto(c, cfg)))].concat(comI && !soCom ? [r2(c.valor)] : []));
     rp.secoes.push({ titulo: 'Outros custos', cols: cc, rows: rc, tot: tot(cc, rc) });
     const ci = [T('Compra', 'data'), T('Descrição'), T('Tipo'), T('Valor', 'eur'), T('Vida útil (anos)', 'n0', { semTotal: 1 }), T('Neste período', 'eur')];
-    const ri = (S.inv || []).sort(porData).map((i) => [i.data, i.desc || '', i.cat || '', r2(i.valor), N(i.vida) || '', r2(C.amortizacao(i, y, cfg))]);
+    const ri = (S.inv || []).sort(porData).map((i) => [i.data, i.desc || '', i.cat || '', r2(vI(cfg, i.valor, C.ivaInv(i, cfg))), N(i.vida) || '', r2(vI(cfg, C.amortizacao(i, y, cfg), C.ivaInv(i, cfg)))]);
     rp.secoes.push({ titulo: 'Investimentos e amortização', cols: ci, rows: ri, tot: tot(ci, ri), nota: (cfg.invest_modo === 'total' ? 'O investimento entra todo na data da compra.' : 'Amortização em linha reta pela vida útil.') });
     rp.orientacao = 'l';
   };
 
   R.FAZ.atividades = (rp, { cfg, ix, st, atvs }) => {
     const cols = [T('Data', 'data'), T('Tipo'), T('Operação'), T('Subparcelas'), T('Área (ha)', 'n3'), T('Produtos'), T('Horas MO', 'n1'), T('Horas máq.', 'n1'), T('Custo', 'eur'), T('Notas')];
-    const rows = atvs.map((a) => [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r3(C.areaSubs(a.subs, ix)), (a.prods || []).map((l) => ((ix.prod[l.p] || {}).nome || '?') + ' ' + String(r3(l.q)).replace('.', ',') + ' ' + ((ix.prod[l.p] || {}).unidade || '')).join('; '), r2((a.trab || []).reduce((t, l) => t + N(l.h), 0)), r2((a.maq || []).reduce((t, l) => t + N(l.h), 0)), r2(C.custoAtv(a, ix, st, cfg).total), [a.alvo, a.estado, a.praga, a.nivel, a.kg ? a.kg + ' kg' : '', a.lote, a.notas].filter(Boolean).join(' · ')]);
+    const rows = atvs.map((a) => [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r3(C.areaSubs(a.subs, ix)), (a.prods || []).map((l) => ((ix.prod[l.p] || {}).nome || '?') + ' ' + String(r3(l.q)).replace('.', ',') + ' ' + ((ix.prod[l.p] || {}).unidade || '')).join('; '), r2((a.trab || []).reduce((t, l) => t + N(l.h), 0)), r2((a.maq || []).reduce((t, l) => t + N(l.h), 0)), r2(C.custoAtv(a, ix, st, cfg)[C.ivaOn(cfg) ? 'total_iva' : 'total']), [a.alvo, a.estado, a.praga, a.nivel, a.kg ? a.kg + ' kg' : '', a.lote, a.notas].filter(Boolean).join(' · ')]);
     rows.forEach((r, i) => comId(r, atvs[i]));
     const t = tot(cols, rows); t[4] = '';
     const porTipo = {}; atvs.forEach((a) => { porTipo[a.tipo] = (porTipo[a.tipo] || 0) + 1; });
@@ -176,13 +177,14 @@
   };
 
   R.FAZ.vendas = (rp, { S, cfg, y, ix }) => {
+    const val = (v) => vI(cfg, v.valor, C.ivaVenda(v, cfg)), valR = (v) => vI(cfg, v.valor, C.ivaReceita(v, cfg));
     const vs = (S.venda || []).filter((v) => C.inCamp(v.data, y, cfg)).sort(porData);
     const rec = (S.receita || []).filter((v) => C.inCamp(v.data, y, cfg)).sort(porData);
-    const agr = (k) => { const m = {}; vs.forEach((v) => { const g = (m[v[k] || '—'] = m[v[k] || '—'] || [v[k] || '—', 0, 0, 0, 0]); g[1] += N(v.kg); g[2] += N(v.valor); if (v.pago === 'Não') g[4] += N(v.valor); }); return Object.values(m).map((g) => [g[0], Math.round(g[1]), r2(g[2]), g[1] ? r3(g[2] / g[1]) : '', r2(g[4])]).sort((a, b) => b[2] - a[2]); };
+    const agr = (k) => { const m = {}; vs.forEach((v) => { const g = (m[v[k] || '—'] = m[v[k] || '—'] || [v[k] || '—', 0, 0, 0, 0]); g[1] += N(v.kg); g[2] += val(v); if (v.pago === 'Não') g[4] += val(v); }); return Object.values(m).map((g) => [g[0], Math.round(g[1]), r2(g[2]), g[1] ? r3(g[2] / g[1]) : '', r2(g[4])]).sort((a, b) => b[2] - a[2]); };
     const ca = (n) => [T(n), T('Quilos', 'n0'), T('Valor', 'eur'), T('€/kg', 'n3', { semTotal: 1 }), T('Por receber', 'eur')];
     const pf = agr('fruta'), pc = agr('cliente');
-    const totV = vs.reduce((t, v) => t + N(v.valor), 0), totR = rec.reduce((t, v) => t + N(v.valor), 0);
-    rp.kpis = [['Vendas', totV, 'eur'], ['Outras receitas', totR, 'eur'], ['Quilos vendidos', Math.round(vs.reduce((t, v) => t + N(v.kg), 0)), 'kg'], ['Por receber', vs.filter((v) => v.pago === 'Não').reduce((t, v) => t + N(v.valor), 0), 'eur']];
+    const totV = vs.reduce((t, v) => t + val(v), 0), totR = rec.reduce((t, v) => t + valR(v), 0);
+    rp.kpis = [['Vendas', totV, 'eur'], ['Outras receitas', totR, 'eur'], ['Quilos vendidos', Math.round(vs.reduce((t, v) => t + N(v.kg), 0)), 'kg'], ['Por receber', vs.filter((v) => v.pago === 'Não').reduce((t, v) => t + val(v), 0), 'eur']];
     const tf = tot(ca('Fruta'), pf); tf[3] = soma(pf, 1) ? r3(soma(pf, 2) / soma(pf, 1)) : '';
     rp.secoes.push({ titulo: 'Por fruta', cols: ca('Fruta'), rows: pf, tot: tf });
     rp.secoes.push({ titulo: 'Por cliente', cols: ca('Cliente'), rows: pc, tot: tot(ca('Cliente'), pc) });
@@ -191,10 +193,10 @@
     const te = {}; Object.values(Ej).forEach((xs) => xs.forEach((e) => { te[e.tipo] = (te[e.tipo] || 0) + e.n; }));
     Object.entries(te).forEach(([t, n]) => rp.kpis.push([C.embPl(t, 2).replace(/^./, (z) => z.toUpperCase()) + ' entregues', C.N(n).toLocaleString('pt-PT')]));
     const cv = [T('Data', 'data'), T('Documento'), T('Cliente'), T('Fruta'), T('Lote'), T('Embalagens entregues'), T('Quilos', 'n0'), T('Valor', 'eur'), T('€/kg', 'n3', { semTotal: 1 }), T('Recebido')];
-    const rv = vs.map((v) => [v.data, v.doc || '', v.cliente || '', v.fruta || '', v.lote || (v.sub ? nomesSubs([v.sub], ix) : ''), C.embTxt(Ej[v.id]), Math.round(N(v.kg)), r2(v.valor), N(v.kg) ? r3(N(v.valor) / N(v.kg)) : '', v.pago || '']);
+    const rv = vs.map((v) => [v.data, v.doc || '', v.cliente || '', v.fruta || '', v.lote || (v.sub ? nomesSubs([v.sub], ix) : ''), C.embTxt(Ej[v.id]), Math.round(N(v.kg)), r2(val(v)), N(v.kg) ? r3(val(v) / N(v.kg)) : '', v.pago || '']);
     rp.secoes.push({ titulo: 'Vendas', cols: cv, rows: rv, tot: tot(cv, rv) });
     const cr = [T('Data', 'data'), T('Descrição'), T('Tipo'), T('Subparcelas'), T('Valor', 'eur')];
-    const rr = rec.map((v) => [v.data, v.desc || '', v.tipo || '', nomesSubs(v.subs, ix) || 'Geral', r2(v.valor)]);
+    const rr = rec.map((v) => [v.data, v.desc || '', v.tipo || '', nomesSubs(v.subs, ix) || 'Geral', r2(valR(v))]);
     rp.secoes.push({ titulo: 'Outras receitas', cols: cr, rows: rr, tot: tot(cr, rr) });
   };
 
@@ -213,17 +215,18 @@
   };
 
   R.FAZ.stock = (rp, { S, cfg, y, ix, st }) => {
+    const tS = C.taxasStock(S, cfg), tC = C.taxasCompra(S, cfg);
     const ci = [T('Produto'), T('Tipo'), T('Substância ativa'), T('Un.'), T('Entradas', 'n3'), T('Gasto', 'n3'), T('Stock', 'n3'), T('Stock mínimo', 'n3', { semTotal: 1 }), T('Preço médio', 'eur', { semTotal: 1 }), T('Valor', 'eur')];
-    const ri = Object.values(st).filter((r) => r.p.tipo !== 'Embalagem' || (r.compras || []).length).sort((a, b) => a.p.nome.localeCompare(b.p.nome)).map((r) => [r.p.nome, r.p.tipo || '', r.p.substancia || '', r.p.unidade || '', r3(r.ent), r3(r.sai), r3(r.stock), N(r.p.stock_min) || '', r2(r.pm), r2(r.valor)]);
+    const ri = Object.values(st).filter((r) => r.p.tipo !== 'Embalagem' || (r.compras || []).length).sort((a, b) => a.p.nome.localeCompare(b.p.nome)).map((r) => [r.p.nome, r.p.tipo || '', r.p.substancia || '', r.p.unidade || '', r3(r.ent), r3(r.sai), r3(r.stock), N(r.p.stock_min) || '', r2(vI(cfg, r.pm, tS(r.p))), r2(vI(cfg, r.valor, tS(r.p)))]);
     const t = cols0(ci, ri, [9]);
     rp.kpis = [['Produtos', String(ri.length)], ['Valor em armazém', soma(ri, 9), 'eur'], ['Abaixo do mínimo', String(ri.filter((r) => r[7] !== '' && r[6] < r[7]).length)]];
     rp.secoes.push({ titulo: 'Inventário', cols: ci, rows: ri, tot: t });
     const cm = [T('Data', 'data'), T('Produto'), T('Movimento'), T('Origem / destino'), T('Quantidade', 'n3', { semTotal: 1 }), T('Valor', 'eur', { semTotal: 1 }), T('Lote'), T('Documento')];
     const rm = [];
-    (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg)).forEach((c) => rm.push([c.data, (ix.prod[c.prod] || {}).nome || '?', 'Entrada (compra)', c.fornecedor || '', r3(c.q), r2(c.valor), c.lote || '', c.doc || '']));
-    (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).forEach((a) => (a.prods || []).forEach((l) => rm.push([a.data, (ix.prod[l.p] || {}).nome || '?', 'Saída (' + (C.TIPOS[a.tipo] || a.tipo).toLowerCase() + ')', nomesSubs(a.subs, ix) || 'Geral', -r3(l.q), st[l.p] || !C.vazio(l.pu) ? -r2(C.valProd(l, a, st, cfg)) : '', '', ''])));
+    (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg)).forEach((c) => rm.push([c.data, (ix.prod[c.prod] || {}).nome || '?', 'Entrada (compra)', c.fornecedor || '', r3(c.q), r2(vI(cfg, c.valor, tC(c))), c.lote || '', c.doc || '']));
+    (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).forEach((a) => (a.prods || []).forEach((l) => rm.push([a.data, (ix.prod[l.p] || {}).nome || '?', 'Saída (' + (C.TIPOS[a.tipo] || a.tipo).toLowerCase() + ')', nomesSubs(a.subs, ix) || 'Geral', -r3(l.q), st[l.p] || !C.vazio(l.pu) ? -r2(vI(cfg, C.valProd(l, a, st, cfg), C.ivaProdL(l, ix, cfg))) : '', '', ''])));
     // acertos, abastecimentos, transferências e outras saídas registadas em documentos
-    const Es = C.embIx(S); (S.doc || []).filter((d) => d.ger && C.inCamp(d.data, y, cfg)).forEach((d) => { const ent = d.mov === 'Entrada', tm = d.tipo_mov || (ent ? 'Compra' : 'Venda'); if (ent && /^(Compra|Nota de crédito)$/.test(tm)) return; const s = ent || tm === 'Nota de crédito' ? 1 : -1; (d.linhas || []).forEach((l) => { if (!ix.prod[l.p] || C.embLinha(l, Es)) return; rm.push([d.data, ix.prod[l.p].nome, (s > 0 ? 'Entrada (' : 'Saída (') + tm.toLowerCase() + ')', d.entidade || '', r3(s * N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade)), N(l.valor) ? r2(s * N(l.valor)) : '', l.lote || '', d.codigo || '']); }); });
+    const Es = C.embIx(S); (S.doc || []).filter((d) => d.ger && C.inCamp(d.data, y, cfg)).forEach((d) => { const ent = d.mov === 'Entrada', tm = d.tipo_mov || (ent ? 'Compra' : 'Venda'); if (ent && /^(Compra|Nota de crédito)$/.test(tm)) return; const s = ent || tm === 'Nota de crédito' ? 1 : -1; (d.linhas || []).forEach((l) => { if (!ix.prod[l.p] || C.embLinha(l, Es)) return; rm.push([d.data, ix.prod[l.p].nome, (s > 0 ? 'Entrada (' : 'Saída (') + tm.toLowerCase() + ')', d.entidade || '', r3(s * N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade)), N(l.valor) ? r2(s * vI(cfg, l.valor, C.vazio(l.iva) ? tS(ix.prod[l.p]) : l.iva)) : '', l.lote || '', d.codigo || '']); }); });
     rm.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     rp.secoes.push({ titulo: 'Movimentos de produtos no período', cols: cm, rows: rm });
     rp.orientacao = 'l';
@@ -330,7 +333,7 @@
   R.FAZ.maodeobra = (rp, { cfg, ix, atvs }) => {
     const pt = {}, pm = {}, po = {}, ps = {};
     atvs.forEach((a) => (a.trab || []).forEach((l) => {
-      const h = N(l.h), c = C.valTrab(l, a, ix, cfg), nm = (ix.trab[l.t] || {}).nome || '?';
+      const h = N(l.h), c = vI(cfg, C.valTrab(l, a, ix, cfg), C.ivaTrabL(l, cfg)), nm = (ix.trab[l.t] || {}).nome || '?';
       const ad = (m, k) => { const g = (m[k] = m[k] || [k, 0, 0]); g[1] += h; g[2] += c; };
       ad(pt, nm); ad(pm, mes(a.data)); ad(po, a.operacao || C.TIPOS[a.tipo]);
       C.pesos(a.subs, ix).forEach(([s, w]) => { const k = (ix.sub[s] || {}).nome || '?'; const g = (ps[k] = ps[k] || [k, 0, 0]); g[1] += h * w; g[2] += c * w; });
@@ -356,7 +359,7 @@
   };
   R.FAZ.diario = (rp, { cfg, ix, atvs }) => {
     const m = {};
-    atvs.forEach((a) => (a.trab || []).forEach((l) => { const nm = (ix.trab[l.t] || {}).nome || '?', k = a.data + '|' + nm; const g = (m[k] = m[k] || { d: a.data, nm, h: 0, c: 0, ops: new Set(), subs: new Set() }); g.h += N(l.h); g.c += C.valTrab(l, a, ix, cfg); g.ops.add(a.operacao || C.TIPOS[a.tipo] || a.tipo); (a.subs || []).forEach((s) => g.subs.add((ix.sub[s] || {}).nome || '?')); }));
+    atvs.forEach((a) => (a.trab || []).forEach((l) => { const nm = (ix.trab[l.t] || {}).nome || '?', k = a.data + '|' + nm; const g = (m[k] = m[k] || { d: a.data, nm, h: 0, c: 0, ops: new Set(), subs: new Set() }); g.h += N(l.h); g.c += vI(cfg, C.valTrab(l, a, ix, cfg), C.ivaTrabL(l, cfg)); g.ops.add(a.operacao || C.TIPOS[a.tipo] || a.tipo); (a.subs || []).forEach((s) => g.subs.add((ix.sub[s] || {}).nome || '?')); }));
     const cols = [T('Data', 'data'), T('Trabalhador'), T('Operações'), T('Subparcelas'), T('Horas', 'n2'), T('Custo', 'eur')];
     const rows = Object.values(m).sort((a, b) => a.d.localeCompare(b.d) || a.nm.localeCompare(b.nm, 'pt')).map((g) => [g.d, g.nm, [...g.ops].join(', '), [...g.subs].join(' + ') || 'Geral', r2(g.h), r2(g.c)]);
     rp.kpis = [['Dias de trabalho', String(new Set(rows.map((r) => r[0])).size)], ['Horas', soma(rows, 4), 'n1'], ['Custo', soma(rows, 5), 'eur']];
@@ -403,14 +406,15 @@
     const idD = new Set((S.doc || []).map((d) => d.id)), cmp = (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg) && !idD.has(C.docDaVenda(c))).sort(porData); // as que nascem de um documento já lá estão
     const pn = (id) => ((S.prod || []).find((p) => p.id === id) || {}).nome || '';
     const pu = (id) => ((S.prod || []).find((p) => p.id === id) || {}).unidade || '';
-    const dT = C.docTotais(S, cfg), ivaD = (d) => dT(d).iva, totD = (d) => dT(d).base, civa = (c) => C.comIva(c.valor, C.vazio(c.iva) ? C.taxaProd((S.prod || []).find((p) => p.id === c.prod), cfg) : c.iva);
+    const dT = C.docTotais(S, cfg), ivaD = (d) => dT(d).iva, totD = (d) => dT(d).base, tC = C.taxasCompra(S, cfg), civa = (c) => C.comIva(c.valor, tC(c)), P = Object.fromEntries((S.prod || []).map((p) => [p.id, p]));
+    const vL = (d, l) => { const t = dT(d); return !C.ivaOn(cfg) ? N(l.valor) : t.semTaxa && t.base ? N(l.valor) * t.total / t.base : C.comIva(l.valor, C.vazio(l.iva) ? C.taxaProd(P[l.p], cfg) : l.iva); };
     const cd = [T('Data', 'data'), T('Movimento'), T('Tipo'), T('Número'), T('Entidade'), T('NIF'), T('Linhas', 'n0'), T('Sem IVA', 'eur'), T('IVA', 'eur'), T('Total', 'eur'), T('Pago'), T('Vencimento', 'data')];
     const rd = docs.map((d) => { const t = totD(d), iva = ivaD(d); return [d.data, d.mov || '', d.tipo_mov || d.tipo_doc || '', d.codigo || '', d.entidade || '', d.nif || '', (d.linhas || []).length + (d.servicos || []).length, r2(t), r2(iva), r2(t + iva), d.pago || '', d.data_venc || '']; });
     const ent = {}; docs.forEach((d) => { const k = (d.mov || '') + '|' + (d.entidade || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], k.split('|')[0], 0, 0]); g[2]++; g[3] += totD(d) + ivaD(d); });
     cmp.forEach((c) => { const k = 'Entrada|' + (c.fornecedor || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], 'Entrada', 0, 0]); g[2]++; g[3] += civa(c); });
     const re = Object.values(ent).map((g) => [g[0], g[1], g[2], r2(g[3])]).sort((a, b) => b[3] - a[3]);
-    const pr = {}; docs.forEach((d) => (d.linhas || []).filter((l) => !C.embLinha(l, Eb)).forEach((l) => { const n = pn(l.p) || l.produto || l.desc || '—'; const k = (d.mov || '') + '|' + n; const g = (pr[k] = pr[k] || [n, d.mov || '', 0, l.unidade || l.un || pu(l.p) || '', 0]); g[2] += N(l.quantidade); g[4] += N(l.valor); }));
-    cmp.forEach((c) => { const n = pn(c.prod) || '—'; const k = 'Entrada|' + n; const g = (pr[k] = pr[k] || [n, 'Entrada', 0, c.unidade || pu(c.prod) || '', 0]); g[2] += N(c.q); g[4] += N(c.valor); });
+    const pr = {}; docs.forEach((d) => (d.linhas || []).filter((l) => !C.embLinha(l, Eb)).forEach((l) => { const n = pn(l.p) || l.produto || l.desc || '—'; const k = (d.mov || '') + '|' + n; const g = (pr[k] = pr[k] || [n, d.mov || '', 0, l.unidade || l.un || pu(l.p) || '', 0]); g[2] += N(l.quantidade); g[4] += vL(d, l); }));
+    cmp.forEach((c) => { const n = pn(c.prod) || '—'; const k = 'Entrada|' + n; const g = (pr[k] = pr[k] || [n, 'Entrada', 0, c.unidade || pu(c.prod) || '', 0]); g[2] += N(c.q); g[4] += C.ivaOn(cfg) ? civa(c) : N(c.valor); });
     const rpd = Object.values(pr).map((g) => [g[0], g[1], r3(g[2]), g[3], r2(g[4]), g[2] ? r3(g[4] / g[2]) : '']).sort((a, b) => b[4] - a[4]);
     const ent0 = rd.filter((r) => r[1] === 'Entrada').reduce((t, r) => t + r[9], 0) + cmp.reduce((t, c) => t + civa(c), 0), sai0 = rd.filter((r) => r[1] !== 'Entrada').reduce((t, r) => t + r[9], 0);
     rp.kpis = [['Compras (entradas)', ent0, 'eur'], ['Vendas (saídas)', sai0, 'eur'], ['Documentos', docs.length + cmp.length, 'n'], ['Por pagar ou receber', rd.filter((r) => r[10] === 'Não').reduce((t, r) => t + r[9], 0), 'eur']];
@@ -419,7 +423,7 @@
     const cp = [T('Produto'), T('Movimento'), T('Quantidade', 'n3', { semTotal: 1 }), T('Un.'), T('Valor', 'eur'), T('Preço médio', 'n3', { semTotal: 1 })];
     rp.secoes.push({ titulo: 'Por produto', cols: cp, rows: rpd, tot: tot(cp, rpd) });
     rp.secoes.push({ titulo: 'Documentos', cols: cd, rows: rd, tot: tot(cd, rd) });
-    if (cmp.length) { const cc = [T('Data', 'data'), T('Produto'), T('Fornecedor'), T('Quantidade', 'n3'), T('Lote'), T('Valor', 'eur')]; const rc = cmp.map((c) => [c.data, pn(c.prod), c.fornecedor || '', r3(c.q), c.lote || '', r2(c.valor)]); rp.secoes.push({ titulo: 'Compras registadas sem documento', cols: cc, rows: rc, tot: tot(cc, rc) }); }
+    if (cmp.length) { const cc = [T('Data', 'data'), T('Produto'), T('Fornecedor'), T('Quantidade', 'n3'), T('Lote'), T('Valor', 'eur')]; const rc = cmp.map((c) => [c.data, pn(c.prod), c.fornecedor || '', r3(c.q), c.lote || '', r2(C.ivaOn(cfg) ? civa(c) : c.valor)]); rp.secoes.push({ titulo: 'Compras registadas sem documento', cols: cc, rows: rc, tot: tot(cc, rc) }); }
   };
   R.FAZ.parcelas = (rp, { S }) => {
     rp.orientacao = 'l';
@@ -438,10 +442,10 @@
     if (zs.length) { const cz = [T('Zona homogénea'), T('Subparcelas'), T('Área (ha)', 'n3'), T('Notas')]; rp.secoes.push({ titulo: 'Zonas homogéneas', cols: cz, rows: zs, tot: tot(cz, zs) }); }
   };
 
-  R.FAZ.maquinas = (rp, { S, ix, atvs }) => {
+  R.FAZ.maquinas = (rp, { S, cfg, ix, atvs }) => {
     const usadasTotal = (m) => N(m.horas_base) + (S.atv || []).reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0);
     const cols = [T('Máquina'), T('Tipo'), T('Horas no período', 'n1'), T('Custo no período', 'eur'), T('Contador total (h)', 'n0', { semTotal: 1 }), T('Próxima manutenção (h)', 'n0', { semTotal: 1 }), T('Faltam (h)', 'n0', { semTotal: 1 })];
-    const rows = (S.maq || []).map((m) => { const h = atvs.reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0); const tot = usadasTotal(m); const prox = N(m.manut_cada_h) ? N(m.ultima_manut_h) + N(m.manut_cada_h) : ''; return [m.nome, m.tipo || '', r2(h), r2(h * N(m.custo_hora)), Math.round(tot), prox, prox !== '' ? Math.round(prox - tot) : '']; }).sort((a, b) => b[2] - a[2]);
+    const rows = (S.maq || []).map((m) => { const h = atvs.reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0); const custo = atvs.reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + vI(cfg, C.valMaq(l, ix), C.ivaMaqL(l, ix, cfg)), 0), 0), tot = usadasTotal(m); const prox = N(m.manut_cada_h) ? N(m.ultima_manut_h) + N(m.manut_cada_h) : ''; return [m.nome, m.tipo || '', r2(h), r2(custo), Math.round(tot), prox, prox !== '' ? Math.round(prox - tot) : '']; }).sort((a, b) => b[2] - a[2]);
     rp.kpis = [['Horas de máquina', soma(rows, 2), 'n1'], ['Custo', soma(rows, 3), 'eur']];
     rp.secoes.push({ titulo: 'Máquinas e alfaias', cols, rows, tot: tot(cols, rows) });
     const po = {}; atvs.forEach((a) => (a.maq || []).forEach((l) => { const k = ((ix.maq[l.m] || {}).nome || '?') + ' | ' + (a.operacao || C.TIPOS[a.tipo]); po[k] = (po[k] || 0) + N(l.h); }));

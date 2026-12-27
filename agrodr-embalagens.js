@@ -6,7 +6,7 @@
   'use strict';
   const AG = window.AG, AGDR = window.AGDR; if (!AG || !AGDR || !C || !C.embContas) return;
   const { L, S, esc, ST, VIEWS, RENDER } = AG, I = (k, s) => (AGDR.ICON ? AGDR.ICON(k, s || 20) : '');
-  const nf = (n) => C.N(n).toLocaleString('pt-PT'), dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('-');
+  const nf = (n) => C.N(n).toLocaleString('pt-PT'), dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('/');
   const podeEditar = () => !AGDR.podeGravar || AGDR.podeGravar('doc', {});
   const MODO = { rec: ['Recebidas', 'av'], fruta: ['Entregues com a fruta', 'ok'], vazias: ['Entregues sem venda', ''], acerto: ['Acerto', ''] };
 

@@ -87,7 +87,7 @@
   const subst = (p) => String(p.sa || '').split(/\s*\+\s*|;\s*/).map((x) => x.trim()).filter(Boolean);
   const teores = (p) => { const s = subst(p), t = String(p.teor || '').split(/\s*\+\s*|;\s*/); return s.map((x, i) => [x, t[i] || '']); };
   const cmp = (op, a, b) => (op === '<' ? a < b : op === '>' ? a > b : op === '<=' ? a <= b : op === '>=' ? a >= b : a === b);
-  const dmy = (d) => (d ? String(d).split('-').reverse().join('-') : '');
+  const dmy = (d) => (d ? String(d).split('-').reverse().join('/') : '');
   const optL = (id, lst, v, todos) => '<select id="' + id + '"><option value="">' + (todos || 'Todos') + '</option>' + lst.map((x) => { const [k, t] = Array.isArray(x) ? x : [x, x]; return '<option value="' + esc(k) + '"' + (String(v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>';
   RENDER.sifito = () => {
     if (SIF.estado === 'por carregar') sifCarregar();
@@ -537,8 +537,9 @@
   // ---------- entidades ----------
   RENDER.entidades = () => {
     const es = L('ent').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
-    const vendas = {}; L('venda').forEach((v) => { if (v.cliente) vendas[v.cliente] = (vendas[v.cliente] || 0) + N(v.valor); });
-    const compras = {}; L('compra').forEach((v) => { if (v.fornecedor) compras[v.fornecedor] = (compras[v.fornecedor] || 0) + N(v.valor); }); L('custo').forEach((v) => { if (v.fornecedor) compras[v.fornecedor] = (compras[v.fornecedor] || 0) + N(v.valor); });
+    const com = (v, t) => (C.ivaOn(AG.cfg()) ? C.comIva(v, t) : N(v)), tC = C.taxasCompra(AG.S(), AG.cfg());
+    const vendas = {}; L('venda').forEach((v) => { if (v.cliente) vendas[v.cliente] = (vendas[v.cliente] || 0) + com(v.valor, C.ivaVenda(v, AG.cfg())); });
+    const compras = {}; L('compra').forEach((v) => { if (v.fornecedor) compras[v.fornecedor] = (compras[v.fornecedor] || 0) + com(v.valor, tC(v)); }); L('custo').forEach((v) => { if (v.fornecedor) compras[v.fornecedor] = (compras[v.fornecedor] || 0) + (C.ivaOn(AG.cfg()) && N(v.valor_iva) > 0 ? N(v.valor_iva) : com(v.valor, C.ivaCusto(v, AG.cfg()))); });
     return { t: 'Clientes e fornecedores', s: es.length + ' entidades', ctl: '<button class="b p" data-act="new" data-col="ent">+ Entidade</button>',
       h: '<div class="card">' + (es.length ? AG.tabelaGen('ent', es, [['nome', 'Nome'], [(o) => (window.AGDR && AGDR.funcoesDe ? AGDR.funcoesDe(o) : [o.tipo]).join(', '), 'Funções'], ['nif', 'NIF'], ['telefone', 'Telefone'], ['email', 'E-mail'], [(o) => { const cs = Array.isArray(o.contactos) ? o.contactos : []; return cs.length ? cs.map((c) => esc((c.area && c.area !== 'Geral' ? c.area + ': ' : '') + (c.nome || c.telefone || c.email))).join('<br>') : esc(o.contacto || ''); }, 'Contactos'], [(o) => (vendas[o.nome] ? eur(vendas[o.nome]) : ''), 'Vendas', 1], [(o) => (compras[o.nome] ? eur(compras[o.nome]) : ''), 'Compras e custos', 1]]) : vazio('Sem entidades', 'Registe clientes, fornecedores, prestadores e técnicos.')) + '</div>'
  };
@@ -684,7 +685,7 @@
     if (AG.APOIO) return h + '<p style="font-size:14px">Modo de apoio: ligado como <b>' + esc((s.user && s.user.email) || '') + '</b> à exploração do utilizador. As alterações vão diretamente para a conta dele.</p><div class="row"><button class="b p" data-act="bd-sync">Sincronizar agora</button></div></section>';
     h += '<div class="row" style="align-items:flex-end;gap:10px"><label style="flex:1;min-width:220px">Exploração<select id="bd-exp"><option value="">— escolher —</option>' + (BD.exps || []).map((x) => '<option value="' + esc(x.id) + '"' + (x.id === c.exp ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select></label><form id="fbdnova" class="row" style="gap:6px"><input name="nome" placeholder="Nova exploração" style="max-width:220px"><button class="b" type="submit">Criar</button></form></div>';
     if (c.exp) {
-      h += '<div class="row" style="margin-top:12px"><button class="b p" data-act="bd-sync"' + (BD.a ? ' disabled' : '') + '>' + (BD.a ? 'A sincronizar…' : 'Sincronizar agora') + '</button><span class="mut" style="font-size:14px">' + (BD.sujos.size ? 'a enviar ' + BD.sujos.size + ' alterações · ' : '') + (st ? 'última: ' + esc(String(st.at).slice(0, 16).replace('T', ' ')) + (st.ok ? ' (' + st.rec + ' recebidos, ' + st.env + ' enviados)' : ' · falhou: ' + esc(st.msg)) : '') + '</span></div>';
+      h += '<div class="row" style="margin-top:12px"><button class="b p" data-act="bd-sync"' + (BD.a ? ' disabled' : '') + '>' + (BD.a ? 'A sincronizar…' : 'Sincronizar agora') + '</button><span class="mut" style="font-size:14px">' + (BD.sujos.size ? 'a enviar ' + BD.sujos.size + ' alterações · ' : '') + (st ? 'última: ' + esc(AG.dataHora(st.at)) + (st.ok ? ' (' + st.rec + ' recebidos, ' + st.env + ' enviados)' : ' · falhou: ' + esc(st.msg)) : '') + '</span></div>';
       h += '<h3 style="margin:16px 0 6px">Pessoas com acesso</h3>' + ((BD.membros || []).length ? '<ul style="margin:0 0 8px;padding-left:20px">' + BD.membros.map((m) => '<li>' + esc(m.email || m.user_id) + ' · ' + esc(m.papel === 'dono' ? 'proprietário' : m.papel) + '</li>').join('') + '</ul>' : '') + '<form id="fbdconv" class="row" style="gap:6px"><input name="email" type="email" placeholder="e-mail da pessoa" style="max-width:260px"><select name="papel" style="max-width:140px"><option>editor</option><option>leitor</option><option value="dono">proprietário</option></select><button class="b" type="submit">Convidar</button></form>';
     }
     return h + (BD.erro ? '<p class="neg">' + esc(BD.erro) + '</p>' : '') + '</section>';

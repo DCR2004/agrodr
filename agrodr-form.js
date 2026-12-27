@@ -49,7 +49,7 @@
     const dados = [...le.querySelectorAll('.le-l')].map((r) => { const o = {}; cols.forEach((c) => { const e = r.querySelector('[data-c="' + c.k + '"]'); const v = e ? e.value.trim() : ''; if (v !== '') o[c.k] = c.t === 'number' ? Number(v) : v; }); return o; }).filter((o) => Object.keys(o).length);
     // serviços pagos à hora (ex.: empresa de trabalho temporário): custo = n.º de trabalhadores × horas × €/hora
     if (le.dataset.le === 'serv') [...le.querySelectorAll('.le-l')].forEach((r, i) => { const d = dados[i]; const g = (k) => r.querySelector('[data-c="' + k + '"]'); if (!d || !N(d.preco_h) || !N(d.horas)) return; d.custo = Math.round((N(d.trab) || 1) * N(d.horas) * N(d.preco_h) * 100) / 100; const c = g('custo'); if (c) c.value = d.custo; });
-    if (le.dataset.le === 'serv') [...le.querySelectorAll('.le-l')].forEach((r, i) => { const d = dados[i]; const e = r.querySelector('[data-c="custo_iva"]'); if (!d || !e) return; const tx = d.iva != null && d.iva !== '' ? N(d.iva) : C.taxaIva('iva_serv', AG.cfg()); if (N(d.custo)) { d.custo_iva = Math.round(N(d.custo) * (1 + tx / 100) * 100) / 100; e.value = d.custo_iva; } else { delete d.custo_iva; e.value = ''; } });
+    if (le.dataset.le === 'serv') [...le.querySelectorAll('.le-l')].forEach((r, i) => { const d = dados[i]; const e = r.querySelector('[data-c="custo_iva"]'); if (!d || !e) return; const tx = N(d.iva); if (N(d.custo) && !C.vazio(d.iva)) { d.custo_iva = Math.round(N(d.custo) * (1 + tx / 100) * 100) / 100; e.value = d.custo_iva; } else { delete d.custo_iva; e.value = ''; } });
     le.querySelector('input[type="hidden"]').value = JSON.stringify(dados);
     if (le.dataset.le === 'serv') somaServicos();
     contarAbas();
@@ -64,7 +64,7 @@
     const h = fm.querySelector('input[name="serv_json"]'), s = fm.querySelector('input[name="servico"]'); if (!h || !s) return;
     let xs = []; try { xs = JSON.parse(h.value || '[]'); } catch (e) {}
     if (xs.length) s.value = String(Math.round(xs.reduce((t, x) => t + N(x.custo), 0) * 100) / 100);
-    const tot = document.getElementById('serv-tot'); const txS = (x) => (x.iva != null && x.iva !== '' ? N(x.iva) : C.taxaIva('iva_serv', AG.cfg())); if (tot) tot.innerHTML = xs.length ? '<b>Total com IVA: ' + AG.eur2(xs.reduce((t, x) => t + N(x.custo) * (1 + txS(x) / 100), 0)) + '</b> · sem IVA: ' + AG.eur2(xs.reduce((t, x) => t + N(x.custo), 0)) : '';
+    const tot = document.getElementById('serv-tot'); const semT = xs.some((x) => N(x.custo) && C.vazio(x.iva)); if (tot) tot.innerHTML = xs.length ? '<b>Total com IVA: ' + (semT ? 'indique a taxa de IVA' : AG.eur2(xs.reduce((t, x) => t + N(x.custo) * (1 + N(x.iva) / 100), 0))) + '</b> · sem IVA: ' + AG.eur2(xs.reduce((t, x) => t + N(x.custo), 0)) : '';
   }
   function abaServicos(a) {
     // fornecedores: entidades da unidade com a função de prestador de serviços (ou empresa de trabalho temporário)
@@ -76,7 +76,7 @@
     const nomes = [...new Set(L('atv').flatMap((x) => (x.serv || []).map((s) => s.nome)).concat(['Trabalho temporário', 'Pulverização', 'Colheita', 'Poda', 'Transporte', 'Fertilização', 'Mobilização do solo', 'Análise laboratorial']).filter(Boolean))];
     return '<datalist id="dl-serv">' + nomes.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>'
       + '<p class="full mut" style="margin:0;font-size:13px">Serviços contratados (prestadores). Para uma empresa de trabalho temporário, indique o n.º de trabalhadores desse dia, as horas de cada um e o preço por hora: o custo calcula-se automaticamente. O custo entra na rentabilidade das subparcelas escolhidas.</p>'
-      + linhas('serv', [{ k: 'nome', l: 'Serviço', dl: 'dl-serv', w: '1.4fr' }, { k: 'ent', l: 'Fornecedor', t: 'select', o: ents, w: '1.4fr', lista: 'ent', func: 'Prestador de serviços', novo: '+ Criar nova entidade…' }, { k: 'trab', l: 'N.º trab.', t: 'number', w: '.6fr' }, { k: 'horas', l: 'Horas', t: 'number', w: '.6fr' }, { k: 'preco_h', l: '€/hora s/ IVA', t: 'number', w: '.7fr' }, { k: 'custo', l: 'Custo s/ IVA (€)', t: 'number', w: '.8fr' }, { k: 'iva', l: 'IVA %', t: 'number', w: '.5fr', ph: String(C.taxaIva('iva_serv', AG.cfg())) }, { k: 'custo_iva', l: 'Custo c/ IVA (€)', t: 'number', w: '.8fr', ro: 1 }, { k: 'desc', l: 'Descrição', w: '1.2fr' }], xs, 'Serviço')
+      + linhas('serv', [{ k: 'nome', l: 'Serviço', dl: 'dl-serv', w: '1.4fr' }, { k: 'ent', l: 'Fornecedor', t: 'select', o: ents, w: '1.4fr', lista: 'ent', func: 'Prestador de serviços', novo: '+ Criar nova entidade…' }, { k: 'trab', l: 'N.º trab.', t: 'number', w: '.6fr' }, { k: 'horas', l: 'Horas', t: 'number', w: '.6fr' }, { k: 'preco_h', l: '€/hora s/ IVA', t: 'number', w: '.7fr' }, { k: 'custo', l: 'Custo s/ IVA (€)', t: 'number', w: '.8fr' }, { k: 'iva', l: 'IVA %', t: 'number', w: '.5fr', ph: '%', dl: 'dl-taxas' }, { k: 'custo_iva', l: 'Custo c/ IVA (€)', t: 'number', w: '.8fr', ro: 1 }, { k: 'desc', l: 'Descrição', w: '1.2fr' }], xs, 'Serviço')
       + '<div class="full mut" id="serv-tot" style="font-size:13px"></div>';
   }
 
@@ -476,6 +476,9 @@
       if (k.endsWith('_json')) { let v = []; try { v = JSON.parse(o[k] || '[]'); } catch (e) {} delete o[k]; const nk = k.slice(0, -5); if (v.length || (o[nk] && o[nk].length)) o[nk] = v; }
       else if (/^(an_|pf_|cal_|geo_)/.test(k) && (o[k] === '' || o[k] == null)) delete o[k];
     });
+    // o IVA de cada serviço é indicado por quem regista
+    const vS = o.id && AG.ST.data.atv.get(o.id), semIva = (xs) => (Array.isArray(xs) ? xs : []).filter((x) => N(x.custo) && C.vazio(x.iva)).length;
+    if (semIva(o.serv) > semIva(vS && vS.serv)) { AG.toast('Indique a taxa de IVA do serviço (0 se não tiver IVA).'); const t = document.querySelector('#fatv .abas [data-aba="serv"]'); if (t) t.click(); const x = [...document.querySelectorAll('#fatv .le[data-le="serv"] [data-c="iva"]')].find((i) => !i.value); if (x) x.focus(); const e = new Error('cancelado'); e.cancelado = true; throw e; }
     if (Array.isArray(o.serv) && o.serv.length) o.servico = Math.round(o.serv.reduce((t, x) => t + N(x.custo), 0) * 100) / 100;
     if (antes) await antes(o);
   };
@@ -517,7 +520,7 @@
   document.addEventListener('change', (ev) => { const d = ev.target.closest && ev.target.closest('#dlg'); if (d && ev.target.closest('form') && ev.target.id !== 'sw-exp') d.dataset.sujo = '1'; }, true);
   const confirmar = (titulo, texto) => new Promise((ok) => {
     const w = document.createElement('div'); w.className = 'conf-w'; w.innerHTML = '<div class="conf" role="alertdialog" aria-modal="true" aria-labelledby="conf-t"><div class="conf-i">!</div><h3 id="conf-t">' + esc(titulo) + '</h3><p>' + esc(texto) + '</p><div class="row" style="justify-content:center"><button type="button" class="b" data-r="0">Não</button><button type="button" class="b p" data-r="1">Sim</button></div></div>';
-    (document.querySelector('#dlg[open]') || document.body).appendChild(w); w.querySelector('[data-r="0"]').focus();
+    (document.querySelector('#dlg[open]') || [...document.querySelectorAll('dialog[open]')].pop() || document.body).appendChild(w); w.querySelector('[data-r="0"]').focus();
     w.addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return; e.stopPropagation(); w.remove(); ok(b.dataset.r === '1'); });
   });
   AGDR.confirmar = confirmar;

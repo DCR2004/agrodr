@@ -8,7 +8,7 @@
   const { L, esc, ST, toast, render } = AG;
   const I = (k, s) => (AGDR.ICON ? AGDR.ICON(k, s || 20) : '');
   const kg = (v) => Math.round(Number(v) || 0).toLocaleString('pt-PT') + ' kg';
-  const dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('-');
+  const dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('/');
   const S = () => ({ doc: L('doc'), atv: L('atv'), venda: L('venda'), prod: L('prod'), embal: L('embal') });
   const SEL = new Set();
   const PILL = { 'Por faturar': 'bad', 'Faturada em parte': 'av', Faturada: 'ok', 'Sem quilos': '' };

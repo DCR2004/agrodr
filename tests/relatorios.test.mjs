@@ -42,7 +42,8 @@ test('lucros e prejuízos batem com o cálculo de rentabilidade', () => {
   assert.ok(r.despesaTotal_i >= r.despesaTotal);
   const sub = rp.secoes.find((s) => s.titulo === 'Por subparcela');
   const soma = sub.rows.reduce((t, x) => t + x[7], 0);
-  assert.ok(Math.abs(soma - r.rows.filter((x) => x.receita || x.despesa || x.area).reduce((t, x) => t + x.resultado, 0)) < 0.05);
+  assert.ok(Math.abs(soma - r.rows.filter((x) => x.receita || x.despesa || x.area).reduce((t, x) => t + x.resultado_i, 0)) < 0.05, 'os valores do relatório são com IVA');
+  assert.ok(rp.subtitulo.endsWith('Valores com IVA'));
   assert.ok(rp.secoes.some((s) => s.tipo === 'grafico' && /hectare, por cultura/.test(s.titulo)));
 });
 
@@ -82,7 +83,8 @@ test('Excel válido: ZIP, folhas e números', () => {
 });
 
 test('CSV com ponto e vírgula e vírgula decimal', () => {
-  const csv = R.csv(R.gerar('vendas', S, cfg, y, hoje));
+  const semIva = { ...cfg, iva_modo: 'sem' };
+  const csv = R.csv(R.gerar('vendas', S, semIva, y, hoje));
   assert.ok(csv.startsWith('﻿'));
   assert.ok(/;9310;|;9310,?\d*;/.test(csv) || csv.includes('9310'));
   assert.ok(!/\d\.\d{2};/.test(csv.split('\r\n').slice(3).join('\n')), 'sem ponto decimal');
@@ -134,4 +136,32 @@ test('novos relatórios: presenças, registo diário, análises e NDVI', () => {
   const d = R.gerar('diario', S, {}, y, '2026-12-18', {}); assert.deepEqual(d.secoes[0].rows[0].slice(1), ['Ana', 'Poda', 'Geral', 4, 20]);
   const a = R.gerar('analises', S, {}, y, '2026-12-18', {}); assert.equal(a.secoes[0].rows[0][4], 'pH 6');
   const n = R.gerar('ndvi', S, {}, y, '2026-12-18', {}); assert.equal(n.secoes[1].rows[0][3], 0.35); assert.equal(n.secoes[1].rows[0][4], 'Vigor baixo');
+});
+
+test('a rentabilidade com IVA soma o IVA de cada categoria', () => {
+  const r = C.rentab(S, y, cfg), v = C.rentabCom(r), K = ['pr', 'mo', 'eq', 'sv', 'inf', 'out', 'am'];
+  v.rows.forEach((x, i) => {
+    assert.ok(Math.abs(K.reduce((t, k) => t + x[k], 0) + x.rep - r.rows[i].despesa_i) < 0.01, x.nome);
+    assert.ok(Math.abs(x.receita + x.outras - r.rows[i].receita_i) < 0.01);
+  });
+  assert.ok(Math.abs(v.despesaTotal - (v.rows.reduce((t, x) => t + x.direta, 0) + v.geralTot)) < 0.01);
+  assert.equal(C.rentabVer(S, y, { ...cfg, iva_modo: 'sem' }).despesaTotal, C.rentab(S, y, { ...cfg, iva_modo: 'sem' }).despesaTotal);
+});
+
+test('stock e compras com IVA: a taxa da compra, a da linha do documento ou a do produto', () => {
+  const S2 = { cfg: [], sub: [], trab: [], maq: [], atv: [], venda: [], custo: [], inv: [], receita: [], embal: [],
+    prod: [{ id: 'p1', nome: 'Adubo', tipo: 'Fertilizante', unidade: 'kg' }, { id: 'p2', nome: 'Calda', tipo: 'Fitossanitário', unidade: 'kg' }],
+    doc: [{ id: 'wc-doc-9', mov: 'Entrada', linhas: [{ produto: 'Adubo', quantidade: 10, valor: 100, iva: 6 }] }],
+    compra: [{ id: 'wc-compra-9-0', data: '2026-02-01', prod: 'p1', q: 10, valor: 100 }, { id: 'c2', data: '2026-02-02', prod: 'p2', q: 1, valor: 50, iva: 13 }] };
+  const tx = C.taxasCompra(S2, {}), ts = C.taxasStock(S2, {});
+  assert.deepEqual(S2.compra.map(tx), [6, 13]);
+  assert.deepEqual(S2.prod.map(ts), [6, 13]);
+  const rp = R.gerar('stock', S2, {}, C.periodo('tudo', '2026-12-27'), '2026-12-27', {});
+  assert.deepEqual(rp.secoes[0].rows.map((x) => [x[0], x[8], x[9]]), [['Adubo', 10.6, 106], ['Calda', 56.5, 56.5]]);
+  assert.deepEqual(rp.secoes[1].rows.map((x) => x[5]), [106, 56.5]);
+});
+
+test('o custo das máquinas no relatório é o das linhas dos registos', () => {
+  const S3 = { cfg: [], sub: [], trab: [], prod: [], maq: [{ id: 'm1', nome: 'Trator', tipo: 'Trator', custo_hora: 20 }], atv: [{ id: 'a1', tipo: 'operacao', data: '2026-03-01', subs: [], trab: [], prods: [], maq: [{ m: 'm1', h: 2, ch: 10, iva: 0 }] }] };
+  assert.equal(R.gerar('maquinas', S3, {}, C.periodo('tudo', '2026-12-27'), '2026-12-27', {}).secoes[0].rows[0][3], 20);
 });

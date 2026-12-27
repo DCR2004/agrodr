@@ -13,7 +13,7 @@
   const COM_SIFITO = ['pulverizacao', 'biologico'];
   const nf = (v, d) => (Number.isFinite(v) ? v.toLocaleString('pt-PT', { maximumFractionDigits: d == null ? 3 : d }) : '');
   const r4 = (v) => (Number.isFinite(v) ? String(Math.round(v * 10000) / 10000) : '');
-  const dataPt = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('-') : '');
+  const dataPt = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
   const unNorm = (u) => (/^l$/i.test(u) ? 'L' : /^ml$/i.test(u) ? 'mL' : /^kg$/i.test(u) ? 'kg' : /^g$/i.test(u) ? 'g' : u || '');
   let seq = 0;
 

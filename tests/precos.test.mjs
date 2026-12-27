@@ -117,7 +117,7 @@ test('gravar de novo um registo antigo mantém as taxas de IVA que ele tinha', (
   assert.deepEqual([o.trab[0].iva, o.maq[0].iva, o.prods[0].iva], [0, 23, 6]);
   const v = { id: 'v', valor: 10 }; window.AG.carimbarIva('venda', v, { id: 'v', valor: 9 });
   assert.equal(v.iva, undefined); // venda antiga por indicar: não se inventa a taxa
-  const n = { id: 'n', valor: 10 }; window.AG.carimbarIva('venda', n); assert.equal(n.iva, 6);
+  const n = { id: 'n', valor: 10 }; window.AG.carimbarIva('venda', n); assert.equal(n.iva, undefined); // uma venda nova também não: é quem regista que indica o IVA
 });
 
 test('registos com outro valor gravado só mudam quando o operador o pede', async () => {

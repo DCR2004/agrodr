@@ -37,9 +37,9 @@
   RENDER.cfgiva = () => {
     const g = geral(), m = AGDR.ivaModo();
     const op = (v, t) => '<option value="' + v + '"' + (m === v ? ' selected' : '') + '>' + t + '</option>';
-    return { t: 'Custos e IVA', s: 'Como os valores aparecem em todo o site e as taxas de IVA usadas quando o registo não indica a taxa',
+    return { t: 'Custos e IVA', s: 'Como os valores aparecem em todo o site e as taxas de IVA do caderno de campo',
       h: '<form id="fiva" class="card"><h2>Como mostrar os valores</h2><div class="grid2"><label>Valores<select name="iva_modo">' + op('com', 'Com IVA em destaque e sem IVA ao lado') + op('so_com', 'Só com IVA') + op('sem', 'Só sem IVA') + '</select></label></div>'
-        + '<h2 style="margin-top:18px">Taxas de IVA por omissão (%)</h2><p class="mut" style="margin-top:0">Usadas quando a compra, o serviço, o custo ou a ficha da máquina não têm a taxa. As taxas vêm do Código do IVA (continente: 6 % reduzida, 13 % intermédia, 23 % normal; Açores e Madeira têm taxas próprias). Fonte: <a href="https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/pages/c-iva-listas.aspx" target="_blank" rel="noopener">Portal das Finanças, Código do IVA, Lista I</a>.</p>'
+        + '<h2 style="margin-top:18px">Taxas de IVA por omissão (%)</h2><p class="mut" style="margin-top:0">Em cada compra, venda, custo, receita ou serviço, o IVA abre em branco e é quem regista que o indica. Estas taxas servem para o que não tem campo de IVA (horas de trabalho e de máquinas, produtos aplicados sem compra registada) e, só como estimativa, para os registos antigos com «IVA por indicar». As taxas vêm do Código do IVA (continente: 6 % reduzida, 13 % intermédia, 23 % normal; Açores e Madeira têm taxas próprias). Fonte: <a href="https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/pages/c-iva-listas.aspx" target="_blank" rel="noopener">Portal das Finanças, Código do IVA, Lista I</a>.</p>'
         + '<div class="grid3 iva-t">' + TAXAS.map(([k, t, s]) => '<label>' + esc(t) + '<span class="cc-u"><input type="number" name="' + k + '" min="0" max="100" step="any" value="' + esc(C.taxaIva(k, g)) + '"><i>%</i></span><small class="mut">' + esc(s) + '</small></label>').join('') + '</div>'
         + '<div class="row" style="margin-top:14px"><button type="submit" class="b p">Guardar</button></div></form>' };
   };
@@ -52,4 +52,15 @@
   const css = '.vi-s{display:block;font-size:11.5px;font-weight:400;color:var(--mut,#6b7a72);line-height:1.2;white-space:nowrap}.kpi .v .vi-s{font-size:12.5px;margin-top:2px}.rc-i b .vi-s{font-size:11px}'
     + '.grid3.iva-t{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px}.iva-t label small{font-size:12px}@media(max-width:800px){.grid3.iva-t{grid-template-columns:1fr}}';
   document.head.insertAdjacentHTML('beforeend', '<style>' + css + '</style>');
+
+  // ---------- alerta: registos com valor e sem taxa de IVA ----------
+  const alIva = C.alertas;
+  C.alertas = (S, c, h, m) => {
+    const out = alIva(S, c, h, m);
+    try {
+      const falta = (col) => (S[col] || []).filter((o) => N(o.valor) > 0 && C.vazio(o.iva) && !(N(o.valor_iva) > 0)).length;
+      [['venda', 'venda', 'vendas', '#vendas'], ['receita', 'receita', 'receitas', '#vendas'], ['custo', 'custo', 'custos', '#custos'], ['inv', 'investimento', 'investimentos', '#custos']].forEach(([col, um, varios, ir]) => { const n = falta(col); if (n) out.push({ n: 'aviso', a: 'IVA', ir, botao: 'Ver', t: n + ' ' + (n === 1 ? um : varios) + ' com o IVA por indicar. Até indicar a taxa, a conta usa a das Definições, só como estimativa.' }); });
+    } catch (e) { console.warn('iva por indicar', e); }
+    return out;
+  };
 })();

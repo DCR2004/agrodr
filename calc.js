@@ -14,7 +14,7 @@ C.camp = (date, cfg) => { const s = (cfg && cfg.camp_inicio) || '10-01'; const y
 C.ePer = (y) => !!y && typeof y === 'object';
 C.range = (y0, cfg) => { if (C.ePer(y0)) return [y0.de || '0000-01-01', y0.ate ? C.addDays(y0.ate, 1) : '9999-12-31']; const s = (cfg && cfg.camp_inicio) || '10-01'; return [y0 + '-' + s, (y0 + 1) + '-' + s]; };
 C.inCamp = (date, y0, cfg) => { if (!date) return false; if (C.ePer(y0)) { const d = String(date).slice(0, 10); return (!y0.de || d >= y0.de) && (!y0.ate || d <= y0.ate); } const [a, b] = C.range(y0, cfg); return date >= a && date < b; };
-C.dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('-');
+C.dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
 C.label = (y0) => { if (!C.ePer(y0)) return y0 + '/' + (y0 + 1); if (!y0.de && !y0.ate) return 'em todo o período'; if (y0.de && y0.ate) return y0.de === y0.ate ? 'em ' + C.dmy(y0.de) : 'de ' + C.dmy(y0.de) + ' a ' + C.dmy(y0.ate); return y0.de ? 'desde ' + C.dmy(y0.de) : 'até ' + C.dmy(y0.ate); };
 C.ficheiro = (y0) => (!C.ePer(y0) ? y0 + '-' + (y0 + 1) : !y0.de && !y0.ate ? 'todos' : (y0.de || 'inicio') + '_a_' + (y0.ate || y0.hoje || 'hoje'));
 C.titulo = (y0) => { const t = C.label(y0); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -45,6 +45,7 @@ C.tipoAnaliseDe = (op) => { const s = String(op || '').toLowerCase(); if (!s) re
 // Preparação do tanque de fertirrega: registo próprio (antigo) ou Rega/Fertirrega com essa operação.
 C.ePrepTanque = (a) => !!a && (a.tipo === 'tanque' || (a.tipo === 'rega' && a.operacao === C.OP_TANQUE));
 C.index = (S) => { const ix = {}; ['sub', 'prod', 'trab', 'maq'].forEach((k) => { ix[k] = {}; (S[k] || []).forEach((o) => { ix[k][o.id] = o; }); });
+  ix.ivaComp = {}; (S.compra || []).forEach((c) => { if (C.vazio(c.iva) || !c.prod) return; const u = ix.ivaComp[c.prod]; if (!u || String(c.data || '') >= u.data) ix.ivaComp[c.prod] = { iva: c.iva, data: String(c.data || '') }; });
   ix.oper = {}; (S.oper || []).forEach((o) => { if (o && o.nome) ix.oper[String(o.nome).trim().toLowerCase()] = o; });
   // tanques cujos produtos já foram repartidos pelas fertirregas (o custo vai com cada fertirrega, não com a preparação)
   ix.tanqueUsado = new Set(); (S.atv || []).forEach((a) => (a.prods || []).forEach((l) => { if (l && l.tanque) ix.tanqueUsado.add(l.tanque); }));
@@ -126,7 +127,25 @@ C.valProd = (l, a, st, cfg) => (!C.N(l.q) && !C.vazio(l.v) ? C.N(l.v) : C.N(l.q)
 // Sem taxa gravada usa-se a da ficha (máquina, produto) ou a de Definições › Custos e IVA.
 C.ivaTrabL = (l, cfg) => (!C.vazio(l && l.iva) ? C.N(l.iva) : C.taxaIva('iva_mo', cfg));
 C.ivaMaqL = (l, ix, cfg) => { if (!C.vazio(l && l.iva)) return C.N(l.iva); const m = ix && ix.maq && ix.maq[l.m]; return m && !C.vazio(m.iva) ? C.N(m.iva) : C.taxaIva('iva_maq', cfg); };
-C.ivaProdL = (l, ix, cfg) => (!C.vazio(l && l.iva) ? C.N(l.iva) : C.taxaProd(ix && ix.prod && ix.prod[l.p], cfg));
+// produto aplicado: a taxa da ficha, a da última compra registada ou, sem compras, a das Definições
+C.taxaProdIx = (id, ix, cfg) => { const p = ix && ix.prod && ix.prod[id], u = ix && ix.ivaComp && ix.ivaComp[id]; return p && C.vazio(p.iva) && u ? C.N(u.iva) : C.taxaProd(p, cfg); };
+// taxa de cada compra: a da própria compra, a da linha do documento de onde veio ou a do produto (ficha ou Definições)
+C.ivaOn = (cfg) => !cfg || cfg.iva_modo !== 'sem';
+C.taxasCompra = (S, cfg) => {
+  const P = Object.fromEntries((S.prod || []).map((p) => [p.id, p])), D = Object.fromEntries((S.doc || []).map((d) => [d.id, d]));
+  return (c) => {
+    if (!C.vazio(c.iva)) return C.N(c.iva);
+    const p = P[c.prod], d = D[C.docDaVenda(c)], l = d && (d.linhas || []).find((x) => !C.vazio(x.iva) && (x.p === c.prod || (p && x.produto === p.nome)));
+    return l ? C.N(l.iva) : C.taxaProd(p, cfg);
+  };
+};
+// taxa média do que está em stock: pesa o IVA de cada compra do produto; sem compras, a do produto
+C.taxasStock = (S, cfg) => {
+  const tx = C.taxasCompra(S, cfg), g = {};
+  (S.compra || []).forEach((c) => { const v = C.N(c.valor); if (!(v > 0)) return; const o = (g[c.prod] = g[c.prod] || { v: 0, i: 0 }); o.v += v; o.i += v * tx(c); });
+  return (p) => (p && g[p.id] ? g[p.id].i / g[p.id].v : C.taxaProd(p, cfg));
+};
+C.ivaProdL = (l, ix, cfg) => (!C.vazio(l && l.iva) ? C.N(l.iva) : C.taxaProdIx(l && l.p, ix, cfg));
 C.ivaServL = (x, cfg) => (!C.vazio(x && x.iva) ? C.N(x.iva) : C.taxaIva('iva_serv', cfg));
 C.ivaVenda = (v, cfg) => (!C.vazio(v && v.iva) ? C.N(v.iva) : C.taxaIva('iva_venda', cfg));
 C.ivaReceita = (v, cfg) => (!C.vazio(v && v.iva) ? C.N(v.iva) : C.taxaIva('iva_receita', cfg));
@@ -146,17 +165,20 @@ C.manterIva = (col, o, velho) => {
   return o;
 };
 // Grava no registo as taxas que faltam (com as taxas em vigor no momento em que se grava). Devolve quantas taxas pôs.
-C.carimbarIva = (col, o, ix, cfg) => {
+// soLinhas: só a mão de obra, as máquinas e os produtos do caderno, que não têm campo de IVA; o resto é indicado por quem regista.
+C.carimbarIva = (col, o, ix, cfg, soLinhas) => {
   let n = 0;
   const poe = (x, t) => { if (x && C.vazio(x.iva)) { x.iva = t; n++; } };
   if (!o) return 0;
   if (col === 'atv') {
     (o.trab || []).forEach((l) => poe(l, C.taxaIva('iva_mo', cfg)));
     (o.maq || []).forEach((l) => poe(l, C.ivaMaqL({ m: l.m }, ix, cfg)));
-    (o.prods || []).forEach((l) => poe(l, C.taxaProd(ix && ix.prod && ix.prod[l.p], cfg)));
+    (o.prods || []).forEach((l) => poe(l, C.taxaProdIx(l.p, ix, cfg)));
+    if (soLinhas) return n;
     (Array.isArray(o.serv) ? o.serv : []).forEach((x) => poe(x, C.taxaIva('iva_serv', cfg)));
     if (C.N(o.servico) && !(Array.isArray(o.serv) && o.serv.length) && C.vazio(o.iva_serv)) { o.iva_serv = C.taxaIva('iva_serv', cfg); n++; }
-  } else if (col === 'venda') poe(o, C.taxaIva('iva_venda', cfg));
+  } else if (soLinhas) return n;
+  else if (col === 'venda') poe(o, C.taxaIva('iva_venda', cfg));
   else if (col === 'receita') poe(o, C.taxaIva('iva_receita', cfg));
   else if (col === 'inv') poe(o, C.taxaIva('iva_inv', cfg));
   else if (col === 'custo' && !(C.N(o.valor_iva) > 0)) poe(o, C.taxaIva(o.cat === 'Mão de obra' ? 'iva_mo' : 'iva_custo', cfg));
@@ -203,21 +225,21 @@ C.receitas = (S, y0, cfg, ix) => {
     (pool[v.fruta] = pool[v.fruta] || []).push(v);
   });
   const J = C.N(cfg && cfg.janela_dias) || 10;
-  let semColheita = 0;
+  let semColheita = 0, semColheita_i = 0;
   Object.entries(pool).forEach(([fruta, vs]) => {
     const tk = vs.reduce((t, v) => t + C.N(v.kg), 0), tv = vs.reduce((t, v) => t + C.N(v.valor), 0), tvi = vs.reduce((t, v) => t + C.N(v.valor) * fI(v), 0);
-    let atrib = 0;
+    let atrib = 0, atrib_i = 0;
     parts.filter((p) => p.fruta === fruta && !p.ligada).forEach((p) => {
       const d = C.day(p.data); let kg = 0, val = 0;
       let vali = 0;
       vs.forEach((v) => { const dv = C.day(v.data); if (dv >= d && dv <= d + J * 864e5) { kg += C.N(v.kg); val += C.N(v.valor); vali += C.N(v.valor) * fI(v); } });
       const pr = kg > 0 ? val / kg : (tk > 0 ? tv / tk : 0), fm = kg > 0 ? (val > 0 ? vali / val : 1) : (tv > 0 ? tvi / tv : 1);
-      const r = p.kg * pr; R(p.sub).rec += r; R(p.sub).rec_i += r * fm; p.rec += r; atrib += r;
+      const r = p.kg * pr; R(p.sub).rec += r; R(p.sub).rec_i += r * fm; p.rec += r; atrib += r; atrib_i += r * fm;
     });
-    semColheita += tv - atrib;
+    semColheita += tv - atrib; semColheita_i += tvi - atrib_i;
   });
-  if (S._loc) { total = Object.values(rec).reduce((t, r) => t + r.rec, 0); total_i = Object.values(rec).reduce((t, r) => t + r.rec_i, 0); semColheita = 0; }
-  return { rec, parts, semColheita, total, total_i };
+  if (S._loc) { total = Object.values(rec).reduce((t, r) => t + r.rec, 0); total_i = Object.values(rec).reduce((t, r) => t + r.rec_i, 0); semColheita = semColheita_i = 0; }
+  return { rec, parts, semColheita, semColheita_i, total, total_i };
 };
 C.amortizacao = (inv, y0, cfg) => {
   const v = C.N(inv.valor), vida = Math.max(1, C.N(inv.vida) || 1), res = C.N(inv.residual);
@@ -238,15 +260,16 @@ C.rentab = (S, y0, cfg) => {
   const ix = C.index(S), st = C.stock(S);
   const K = ['pr', 'mo', 'eq', 'sv', 'inf', 'out', 'am'];
   const KC = { 'Produtos': 'pr', 'Mão de obra': 'mo', 'Equipamentos': 'eq', 'Serviços': 'sv', 'Infraestrutura': 'inf', 'Outros': 'out', 'Amortizações': 'am' };
-  const cs = {}; (S.sub || []).forEach((s) => { cs[s.id] = { iva: 0 }; K.forEach((k) => (cs[s.id][k] = 0)); });
-  const geral = { iva: 0 }; K.forEach((k) => (geral[k] = 0));
+  const cs = {}; (S.sub || []).forEach((s) => { cs[s.id] = { iva: 0 }; K.forEach((k) => { cs[s.id][k] = 0; cs[s.id][k + '_v'] = 0; }); });
+  const geral = { iva: 0 }; K.forEach((k) => { geral[k] = 0; geral[k + '_v'] = 0; });
   const reparte = (ids, k, val) => { const ps = C.pesos(ids, ix); if (!ps.length) { geral[k] += val; return; } ps.forEach(([s, w]) => { cs[s][k] += val * w; }); };
-  (S.atv || []).filter((a) => C.inCamp(a.data, y0, cfg)).forEach((a) => { const c = C.custoAtv(a, ix, st, cfg); reparte(a.subs, 'pr', c.pr); reparte(a.subs, 'mo', c.mo); reparte(a.subs, 'eq', c.eq); reparte(a.subs, 'sv', c.sv); reparte(a.subs, 'iva', c.iva || 0); });
-  (S.custo || []).filter((c) => C.inCamp(c.data, y0, cfg)).forEach((c) => { const v = C.N(c.valor); reparte(c.subs, KC[c.cat] || 'out', v); const vi = C.N(c.valor_iva) > 0 ? C.N(c.valor_iva) - v : v * (c.iva !== undefined && c.iva !== '' && c.iva !== null ? C.N(c.iva) : C.taxaIva(KC[c.cat] === 'mo' ? 'iva_mo' : 'iva_custo', cfg)) / 100; reparte(c.subs, 'iva', vi); });
-  (S.inv || []).forEach((i) => { const a = C.amortizacao(i, y0, cfg); if (a) { reparte(i.subs, 'am', a); reparte(i.subs, 'iva', a * (i.iva !== undefined && i.iva !== '' && i.iva !== null ? C.N(i.iva) : C.taxaIva('iva_inv', cfg)) / 100); } });
+  const comV = (ids, k, val, iv) => { reparte(ids, k, val); reparte(ids, k + '_v', iv); reparte(ids, 'iva', iv); }; // valor e o seu IVA (_v), por categoria
+  (S.atv || []).filter((a) => C.inCamp(a.data, y0, cfg)).forEach((a) => { const c = C.custoAtv(a, ix, st, cfg); ['pr', 'mo', 'eq', 'sv'].forEach((k) => comV(a.subs, k, c[k], C.N(c[k + '_iva']) ? c[k + '_iva'] - c[k] : 0)); });
+  (S.custo || []).filter((c) => C.inCamp(c.data, y0, cfg)).forEach((c) => { const v = C.N(c.valor); const vi = C.N(c.valor_iva) > 0 ? C.N(c.valor_iva) - v : v * (c.iva !== undefined && c.iva !== '' && c.iva !== null ? C.N(c.iva) : C.taxaIva(KC[c.cat] === 'mo' ? 'iva_mo' : 'iva_custo', cfg)) / 100; comV(c.subs, KC[c.cat] || 'out', v, vi); });
+  (S.inv || []).forEach((i) => { const a = C.amortizacao(i, y0, cfg); if (a) comV(i.subs, 'am', a, a * C.ivaInv(i, cfg) / 100); });
   const R = C.receitas(S, y0, cfg, ix);
-  const outras = {}, outras_i = {}; let outrasGeral = 0, outrasTotal = 0, outrasTotal_i = 0;
-  (S.receita || []).filter((x) => C.inCamp(x.data, y0, cfg)).forEach((x) => { const v = C.N(x.valor), vi = v * (1 + C.ivaReceita(x, cfg) / 100); outrasTotal += v; outrasTotal_i += vi; const ps = C.pesos(x.subs, ix); if (!ps.length) { outrasGeral += v; return; } ps.forEach(([s, w]) => { outras[s] = (outras[s] || 0) + v * w; outras_i[s] = (outras_i[s] || 0) + vi * w; }); });
+  const outras = {}, outras_i = {}; let outrasGeral = 0, outrasGeral_i = 0, outrasTotal = 0, outrasTotal_i = 0;
+  (S.receita || []).filter((x) => C.inCamp(x.data, y0, cfg)).forEach((x) => { const v = C.N(x.valor), vi = v * (1 + C.ivaReceita(x, cfg) / 100); outrasTotal += v; outrasTotal_i += vi; const ps = C.pesos(x.subs, ix); if (!ps.length) { outrasGeral += v; outrasGeral_i += vi; return; } ps.forEach(([s, w]) => { outras[s] = (outras[s] || 0) + v * w; outras_i[s] = (outras_i[s] || 0) + vi * w; }); });
   const geralTot = K.reduce((t, k) => t + geral[k], 0);
   const modo = (cfg && cfg.reparticao) || 'nao';
   const prodSubs = (S.sub || []).filter((s) => C.N(s.area_ha) > 0);
@@ -260,9 +283,9 @@ C.rentab = (S, y0, cfg) => {
     const resultado = r.rec + ro - despesa;
     const repI = geralTot > 0 ? rep * geral.iva / geralTot : 0;
     const despesa_i = despesa + c.iva + repI, receita_i = (r.rec_i != null ? r.rec_i : r.rec) + (outras_i[s.id] || 0);
-    const prev_kg = C.N(s.prev_kg_ha) * a, prev_rec = prev_kg * C.N(s.prev_preco);
-    return { id: s.id, nome: s.nome, cultura: s.cultura || '—', grupo: s.grupo || '', area: a, plantas: C.N(s.plantas), kg: r.kg, receita: r.rec, outras: ro, ...c, rep, direta, despesa, resultado, despesa_i, receita_i, resultado_i: receita_i - despesa_i,
-      res_ha: a > 0 ? resultado / a : 0, kg_ha: a > 0 ? r.kg / a : 0, custo_kg: r.kg > 0 ? despesa / r.kg : 0, rec_kg: r.kg > 0 ? r.rec / r.kg : 0, prev_kg, prev_rec };
+    const prev_kg = C.N(s.prev_kg_ha) * a, prev_rec = prev_kg * C.N(s.prev_preco), prev_rec_i = C.comIva(prev_rec, C.taxaIva('iva_venda', cfg));
+    return { id: s.id, nome: s.nome, cultura: s.cultura || '—', grupo: s.grupo || '', area: a, plantas: C.N(s.plantas), kg: r.kg, receita: r.rec, outras: ro, outras_i: outras_i[s.id] || 0, ...c, rep, rep_v: repI, direta, despesa, resultado, despesa_i, receita_i, resultado_i: receita_i - despesa_i,
+      res_ha: a > 0 ? resultado / a : 0, kg_ha: a > 0 ? r.kg / a : 0, custo_kg: r.kg > 0 ? despesa / r.kg : 0, rec_kg: r.kg > 0 ? r.rec / r.kg : 0, prev_kg, prev_rec, prev_rec_i };
   });
   const cult = {};
   rows.forEach((r) => { const g = (cult[r.cultura] = cult[r.cultura] || { cultura: r.cultura, n: 0, area: 0, kg: 0, receita: 0, outras: 0, despesa: 0, resultado: 0, prev_kg: 0, prev_rec: 0 }); g.n++; g.area += r.area; g.kg += r.kg; g.receita += r.receita; g.outras += r.outras; g.despesa += r.despesa; g.resultado += r.resultado; g.despesa_i = (g.despesa_i || 0) + r.despesa_i; g.receita_i = (g.receita_i || 0) + r.receita_i; g.resultado_i = (g.resultado_i || 0) + r.resultado_i; g.prev_kg += r.prev_kg; g.prev_rec += r.prev_rec; });
@@ -272,9 +295,22 @@ C.rentab = (S, y0, cfg) => {
   const receitaTotal = R.total + outrasTotal;
   const resultado = receitaTotal - despesaTotal;
   const despesaTotal_i = despesaTotal + rows.reduce((t, r) => t + r.iva, 0) + geral.iva, receitaTotal_i = R.total_i + outrasTotal_i;
-  return { despesaTotal_i, receitaTotal_i, resultado_i: receitaTotal_i - despesaTotal_i, geralTot_i: geralTot + geral.iva, rows, culturas, geral, geralTot, modo, receitaVendas: R.total, outrasTotal, outrasGeral, receitaTotal, semColheita: R.semColheita, despesaTotal, resultado, area, res_ha: area > 0 ? resultado / area : 0, margem: receitaTotal > 0 ? resultado / receitaTotal : 0, parts: R.parts,
-    prev_rec: rows.reduce((t, r) => t + r.prev_rec, 0), prev_kg: rows.reduce((t, r) => t + r.prev_kg, 0) };
+  return { despesaTotal_i, receitaTotal_i, resultado_i: receitaTotal_i - despesaTotal_i, geralTot_i: geralTot + geral.iva, rows, culturas, geral, geralTot, modo, receitaVendas: R.total, receitaVendas_i: R.total_i, outrasTotal, outrasTotal_i, outrasGeral, outrasGeral_i, receitaTotal, semColheita: R.semColheita, semColheita_i: R.semColheita_i, despesaTotal, resultado, area, res_ha: area > 0 ? resultado / area : 0, margem: receitaTotal > 0 ? resultado / receitaTotal : 0, parts: R.parts,
+    prev_rec: rows.reduce((t, r) => t + r.prev_rec, 0), prev_rec_i: rows.reduce((t, r) => t + r.prev_rec_i, 0), prev_kg: rows.reduce((t, r) => t + r.prev_kg, 0) };
 };
+// A mesma rentabilidade com todos os valores já com IVA (receitas, cada categoria de despesa, resultados e valores por hectare e por quilo).
+C.rentabCom = (r) => {
+  const K = ['pr', 'mo', 'eq', 'sv', 'inf', 'out', 'am'], soma = (o) => { const n = { ...o }; K.forEach((k) => { n[k] = o[k] + o[k + '_v']; }); return n; };
+  const linha = (x) => { const a = x.area, despesa = x.despesa_i, resultado = x.receita_i - x.despesa_i, receita = x.receita_i - x.outras_i;
+    return { ...soma(x), s: x, receita, outras: x.outras_i, prev_rec: x.prev_rec_i, rep: x.rep + x.rep_v, direta: x.direta + x.iva, despesa, resultado, res_ha: a > 0 ? resultado / a : 0, custo_kg: x.kg > 0 ? despesa / x.kg : 0, rec_kg: x.kg > 0 ? receita / x.kg : 0 }; };
+  const rows = r.rows.map(linha), cult = {};
+  rows.forEach((x) => { const g = (cult[x.cultura] = cult[x.cultura] || { receita: 0, outras: 0 }); g.receita += x.receita; g.outras += x.outras; });
+  const culturas = r.culturas.map((g) => ({ ...g, s: g, ...cult[g.cultura], despesa: g.despesa_i, resultado: g.resultado_i, res_ha: g.area > 0 ? g.resultado_i / g.area : 0, custo_kg: g.kg > 0 ? g.despesa_i / g.kg : 0 })).sort((a, b) => b.res_ha - a.res_ha);
+  return { ...r, s: r, rows, culturas, prev_rec: r.prev_rec_i, geral: soma(r.geral), geralTot: r.geralTot_i, receitaVendas: r.receitaVendas_i, outrasTotal: r.outrasTotal_i, outrasGeral: r.outrasGeral_i, receitaTotal: r.receitaTotal_i, semColheita: r.semColheita_i,
+    despesaTotal: r.despesaTotal_i, resultado: r.resultado_i, res_ha: r.area > 0 ? r.resultado_i / r.area : 0, margem: r.receitaTotal_i > 0 ? r.resultado_i / r.receitaTotal_i : 0 };
+};
+// a que se mostra no ecrã e nos relatórios: com IVA, ou sem, conforme Definições › Custos e IVA (.s guarda a versão sem IVA)
+C.rentabVer = (S, y0, cfg) => { const r = C.rentab(S, y0, cfg); return C.ivaOn(cfg) ? C.rentabCom(r) : r; };
 C.KC = { 'Pereira': 0.95, 'Pereira-nashi': 0.95, 'Macieira': 0.95, 'Ameixeira': 0.9, 'Pessegueiro': 0.9, 'Cerejeira': 0.9, 'Videira': 0.6, 'Viveiro': 0.8, 'Ameixa': 0.9, 'Pera Rocha': 0.95, 'Pera Vitória': 0.95, 'Pera': 0.95, 'Pêra Rocha': 0.95, 'Pêra Vitória': 0.95, 'Pêra': 0.95, 'Uva': 0.6, 'Viveiros': 0.8 };
 // nomes de fruto (ou antigos) → nome da planta, como no catálogo SIFITO da DGAV
 C.PLANTA = [[/^(p[eê]ra|pereira)(?=\s|$)/i, 'Pereira'], [/^(ameixa|ameixeira|ameixoeira)(?=\s|$)/i, 'Ameixeira'], [/^(uva|vinha|videira)(?=\s|$)/i, 'Videira'], [/^(ma[cç][aã]|macieira)(?=\s|$)/i, 'Macieira'], [/^(cereja|cerejeira)(?=\s|$)/i, 'Cerejeira'],
@@ -458,7 +494,7 @@ C.alertas = (S, cfg, hoje, meteo) => {
   });
   if (on('qualidade')) {
     const vend = (S.venda || []).filter((v) => C.inCamp(v.data, y0, cfg) || C.inCamp(v.data, y0 - 1, cfg));
-    vend.forEach((v) => { const kg = C.N(v.kg), val = C.N(v.valor); if (kg > 100 && val > 0 && val / kg < 0.05) out.push({ n: 'aviso', a: 'Vendas', t: 'Venda ' + (v.doc || '') + ' de ' + v.data + ': ' + Math.round(kg) + ' kg de ' + (v.fruta || '') + ' por ' + val.toFixed(2) + ' €. Falta o valor?' }); });
+    vend.forEach((v) => { const kg = C.N(v.kg), val = C.N(v.valor); if (kg > 100 && val > 0 && val / kg < 0.05) out.push({ n: 'aviso', a: 'Vendas', t: 'Venda ' + (v.doc || '') + ' de ' + v.data + ': ' + Math.round(kg) + ' kg de ' + (v.fruta || '') + ' por ' + (C.ivaOn(cfg) ? C.comIva(val, C.ivaVenda(v, cfg)) : val).toFixed(2).replace('.', ',') + ' €' + (C.ivaOn(cfg) ? ' com IVA' : '') + '. Falta o valor?' }); });
   }
   // vendas de fruta sem valor: a fruta é vendida e só é paga (e o preço conhecido) mais tarde; o aviso fica até se inserir o valor
   const Emb = C.embIx(S);

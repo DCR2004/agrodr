@@ -47,8 +47,8 @@
   const eur = (v) => (AG.eur2 || AG.eur)(v);
   function resumo(row) {
     const ls = ler(row); const ix = {}; L('maq').forEach((m) => { ix[m.id] = m; });
-    const c = ls.reduce((t, l) => t + N(l.h) * (l.ch != null && l.ch !== '' ? N(l.ch) : (typeof C !== 'undefined' && C.custoHoraMaq ? C.custoHoraMaq(ix[l.m]) : N(ix[l.m] && ix[l.m].custo_hora))), 0);
-    const r = row.querySelector('.le-res'); if (r) r.textContent = ls.length ? (ls.length === 1 ? '1 equipamento' : ls.length + ' equipamentos') + ' · ' + AG.fmt1.format(N(ls[0].h)) + ' h · ' + eur(c) : 'escolha a máquina';
+    const c = ls.reduce((t, l) => t + C.valMaq(l, { maq: ix }), 0), ci = ls.reduce((t, l) => t + C.comIva(C.valMaq(l, { maq: ix }), C.ivaMaqL(l, { maq: ix }, AG.cfg())), 0);
+    const r = row.querySelector('.le-res'); if (r) r.textContent = ls.length ? (ls.length === 1 ? '1 equipamento' : ls.length + ' equipamentos') + ' · ' + AG.fmt1.format(N(ls[0].h)) + ' h · ' + eur(C.ivaOn(AG.cfg()) ? ci : c) + (C.ivaOn(AG.cfg()) ? ' com IVA' : '') : 'escolha a máquina';
   }
   function nova(box, l) {
     const eg = (l && l.eg) || 'e' + Date.now().toString(36) + (seq++);

@@ -689,6 +689,10 @@ try {
   ok(fq === 'Ameixa:1200' && (await page.locator('#fdoc [name="entidade"]').inputValue()) === 'Central Fruteira (exemplo)', 'faturar a guia abre a fatura com o cliente e os quilos da guia');
   await page.locator('#fdoc .dl-l[data-t="linhas"] [data-k="quantidade"]').first().fill('1000');
   await page.locator('#fdoc .dl-l[data-t="linhas"] [data-k="preco"]').first().fill('0.5');
+  ok((await page.locator('#fdoc .dl-l[data-t="linhas"] [data-k="iva"]').first().inputValue()) === '' && /Falta o IVA/.test(await page.locator('#fdoc').innerText()), 'o IVA abre sempre em branco e a fatura avisa que falta indicá-lo');
+  await page.locator('#fdoc').getByRole('button', { name: 'Guardar', exact: true }).click(); await page.waitForTimeout(500);
+  ok((await page.locator('#fdoc').isVisible()) && !(await page.evaluate(() => AG.L('venda').some((x) => x.valor === 500 && x.kg === 1000))), 'sem a taxa de IVA o documento não é guardado');
+  await page.locator('#fdoc .dl-l[data-t="linhas"] [data-k="iva"]').first().fill('6');
   await page.locator('#fdoc .abas [data-aba="doc"]').click(); await page.locator('#fdoc [name="codigo"]').fill('FT 2026/99');
   await page.locator('#fdoc').getByRole('button', { name: 'Guardar', exact: true }).click(); await page.waitForTimeout(1200);
   const rf = await page.evaluate(() => { const g = AG.L('doc').find((d) => d.codigo === 'GR 2026/99'); const R = C.remessas(AG.S()).guias.find((x) => x.id === g.id); const v = AG.L('venda').find((x) => x.guia === g.id); return { estado: R.estado, falta: R.falta, v: v && v.kg, valor: v && v.valor }; });
@@ -713,7 +717,8 @@ try {
     await f.locator('[name="entidade"]').selectOption(EX); await f.locator('[name="codigo"]').fill('FT E/1'); await f.locator('.abas [data-aba="prod"]').click(); await page.waitForTimeout(200);
     await f.locator('.dl-l[data-t="linhas"] [data-k="produto"]').first().fill('Pera'); await f.locator('.dl-l[data-t="linhas"] [data-k="quantidade"]').first().fill('14400'); await f.locator('.dl-l[data-t="linhas"] [data-k="preco"]').first().fill('0.4');
     ok((await f.locator('.emb-l').count()) === 1 && /palote/i.test(await f.locator('.emb-l [data-e="tipo"]').inputValue()), 'a venda nova traz a linha das embalagens pronta, com o tipo mais usado');
-    ok((await f.locator('.dl-l[data-t="linhas"] [data-k="iva"]').first().inputValue()) === '6' && (await f.locator('.dl-l[data-t="linhas"] [data-k="valor_iva"]').first().inputValue()) === '6105.6', 'a fruta vendida traz a taxa de IVA das Definições (6 %), não a taxa normal');
+    const iv0 = await f.locator('.dl-l[data-t="linhas"] [data-k="iva"]').first().inputValue(); await f.locator('[data-act="doc-iva"][data-v="6"]').click(); await page.waitForTimeout(250);
+    ok(iv0 === '' && (await f.locator('.dl-l[data-t="linhas"] [data-k="iva"]').first().inputValue()) === '6' && (await f.locator('.dl-l[data-t="linhas"] [data-k="valor_iva"]').first().inputValue()) === '6105.6', 'na venda nova o IVA vem em branco; ao escolher 6 %, o valor com IVA aparece');
     await f.locator('.emb-l [data-e="n"]').fill('48'); await page.waitForTimeout(200); const i1 = await info();
     ok(/Tem consigo 105 palotes/.test(i1) && /fica com 57 palotes/.test(i1) && /300 kg de fruta por palote/.test(i1), 'ao indicar os palotes, diz quantos ficam por devolver e o peso médio de cada um');
     await page.screenshot({ path: join(out, '20-venda-palotes.png') });
@@ -862,6 +867,9 @@ try {
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
+  // todas as páginas: datas à portuguesa, sem valores partidos e sem nomes de sistemas de fora
+  const pgs = await page.evaluate(async () => { const maus = [], antes = location.hash; for (const h of Object.keys(AG.RENDER).filter((x) => x !== 'admin')) { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); location.hash = h; await new Promise((r) => setTimeout(r, 120)); const t = document.getElementById('view').innerText, m = t.match(/\b20\d\d-\d\d-\d\d\b|undefined|\bNaN\b|\[object|wisecrop|github|supabase/i); if (m) maus.push(h + ': ' + m[0]); } location.hash = antes; return maus; });
+  ok(pgs.length === 0, 'todas as páginas mostram datas à portuguesa e valores completos' + (pgs.length ? ' (' + pgs.join(', ') + ')' : ''));
   for (const h of ['#painel', '#rentabilidade', '#atividades', '#stock', '#sifito', '#relatorios', '#rega', '#fitossanidade', '#catalogos', '#documentos']) {
     await ir(h);
     const w = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -879,11 +887,13 @@ try {
   await dlg.locator('[data-act="cc-cat"][data-c="Serviços"]').click();
   ok((await dlg.locator('.cc-tipo', { hasText: 'Energia' }).count()) === 1, 'cada categoria mostra os seus tipos de custo');
   await dlg.locator('.cc-tipo', { hasText: 'Energia' }).click();
+  const ivc = await dlg.locator('.cc-item [name="iva"]').first().inputValue(); await dlg.locator('.cc-item [name="iva"]').first().fill('23');
   await dlg.locator('.cc-item [name="valor"]').first().fill('100');
-  ok((await dlg.locator('.cc-item [name="valor_iva"]').first().inputValue()) === '123', 'valor com IVA calcula-se a partir do valor sem IVA (23 %)');
+  ok((await dlg.locator('.cc-item [name="valor_iva"]').first().inputValue()) === '123' && ivc === '', 'num custo novo o IVA vem em branco; depois de o indicar (23 %), o valor com IVA calcula-se sozinho');
   await dlg.locator('[data-act="cc-add"]').click();
   const it2 = dlg.locator('.cc-item').nth(1);
   await it2.locator('[name="tipo"]').selectOption('Água');
+  ok((await it2.locator('[name="iva"]').inputValue()) === '', 'o segundo item também começa sem taxa de IVA'); await it2.locator('[name="iva"]').fill('23');
   await it2.locator('[name="valor_iva"]').fill('61.5');
   ok((await it2.locator('[name="valor"]').inputValue()) === '50', 'valor sem IVA calcula-se a partir do valor com IVA');
   await dlg.locator('footer .b.p').click();
@@ -894,7 +904,7 @@ try {
   await ir('#painel');
   ok((await page.locator('.al', { hasText: 'Venda sem valor' }).count()) >= 1, 'venda sem valor fica com alerta no painel');
   await page.locator('.al', { hasText: 'Venda sem valor' }).first().locator('[data-act="edit"]').click();
-  await dlg.locator('[name="valor"]').fill('450');
+  await dlg.locator('[name="valor"]').fill('450'); if (await dlg.locator('[name="iva"]').count()) await dlg.locator('[name="iva"]').fill('6'); else await dlg.locator('[data-act="doc-iva"][data-v="6"]').click().catch(() => {});
   await dlg.locator('footer .b.p').click();
   await page.waitForTimeout(400);
   ok((await page.locator('.al', { hasText: 'Venda sem valor' }).count()) === 0, 'o alerta desaparece quando se insere o valor');
@@ -1026,6 +1036,45 @@ try {
     ok(await rep.evaluate((d) => d.getBoundingClientRect().right <= innerWidth + 1 && d.querySelector('footer').getBoundingClientRect().bottom <= innerHeight + 1), 'a pergunta cabe no telemóvel'); await rep.locator('[data-r="nao"]').click(); await page.setViewportSize({ width: 1280, height: 900 });
     await page.evaluate(async () => { for (const [c, i] of [['atv', 'tst-j1'], ['atv', 'tst-j2'], ['atv', 'tst-j3'], ['anexo', 'tst-ja'], ['doc', 'tst-rd'], ['doc', 'tst-rd2'], ['custo', 'tst-rc']]) if (AG.ST.data[c].get(i)) await AG.apagar(c, i, true); });
   }
+  // os repetidos aparecem sozinhos: janela ao abrir, aviso nas listas, marca em cada linha e fichas repetidas
+  {
+    const jan = page.locator('#dlgcasos'), y = new Date().getFullYear(), d1 = y + '-02-10';
+    await page.evaluate(async (d) => { document.querySelectorAll('dialog[open]').forEach((x) => x.close()); AG.REP_ESPERA = 300; const v = { data: d, fruta: 'Ameixa', kg: 1200, valor: 600, iva: 6, cliente: 'Cooperativa de teste', doc: 'FT 77' };
+      await AG.gravar('venda', { ...v, id: 'tst-v1' }); await AG.gravar('venda', { ...v, id: 'tst-v2', lote: 'L9' });
+      await AG.gravar('ent', { id: 'tst-e1', nome: 'Viveiros Teste, Lda.', nif: '501234567', email: 'a@teste.pt', tipo: 'Fornecedor' }); await AG.gravar('ent', { id: 'tst-e2', nome: 'VIVEIROS TESTE', nif: 'PT 501234567', email: 'b@teste.pt', tipo: 'Outro' }); await AG.gravar('custo', { id: 'tst-ec', data: d, desc: 'Estacas', cat: 'Outros', valor: 50, iva: 6, valor_iva: 53, fornecedor: 'VIVEIROS TESTE', subs: [] }); }, d1);
+    await ir('#vendas'); await jan.waitFor({ timeout: 4000 }); const t1 = await jan.innerText();
+    ok(/Parecem repetidos: 1 de 2/.test(t1) && /Ameixa/.test(t1) && /636,00/.test(t1) && /não apaga nada sozinho/.test(t1), 'os repetidos aparecem sozinhos ao utilizador, primeiro os que mexem mais dinheiro, com o valor com IVA');
+    await page.screenshot({ path: join(out, 'repetidos-janela.png') });
+    await jan.locator('[data-r="seg"]').click(); ok(/Viveiros/i.test(await jan.innerText()) && /ficam divididos/.test(await jan.innerText()), 'na mesma janela aparece a entidade criada duas vezes com o mesmo NIF');
+    await jan.locator('footer [data-r="fechar"]').click(); await page.waitForTimeout(700); await page.evaluate(() => AG.render()); await page.waitForTimeout(900);
+    ok((await jan.count()) === 0, '«Mais tarde» não volta a abrir a janela pelos mesmos casos');
+    ok(/Há uma venda que parece repetida/.test(await page.locator('.rep-av').innerText()) && /636,00/.test(await page.locator('.rep-av').innerText()) && (await page.locator('#view tbody .rep-p:visible').count()) === 2, 'a lista de vendas tem o aviso no cimo e a marca «Repetido?» nas duas linhas');
+    await page.screenshot({ path: join(out, 'repetidos-vendas.png') });
+    await page.locator('#view tbody .rep-p:visible').first().click(); await jan.waitFor(); ok(/Parece repetido/.test(await jan.innerText()) && /L9/.test(await jan.innerText()), 'a marca abre os dois registos lado a lado');
+    await jan.locator('[data-act="rep-apagar"]').last().click(); await jan.locator('.conf-w [data-r="1"]').click(); await page.waitForTimeout(700);
+    ok((await page.evaluate(() => ['tst-v1', 'tst-v2'].filter((i) => AG.ST.data.venda.get(i)).length)) === 1 && (await jan.count()) === 0 && (await page.locator('.rep-av').count()) === 0 && (await page.locator('#toast button').isVisible()), 'apagar um deles na janela resolve o caso, tira os avisos e deixa «Desfazer»');
+    await page.locator('#toast button').click(); await page.waitForTimeout(900); ok((await page.locator('.rep-av').count()) === 1, '«Desfazer» repõe a venda e o aviso');
+    await ir('#entidades'); await page.waitForTimeout(500); await page.locator('.rep-av [data-act="rep-comparar"]').click(); await jan.waitFor(); await jan.locator('[data-act="rep-ficha"]').click(); await jan.locator('.conf-w [data-r="1"]').click(); await page.waitForTimeout(900);
+    const e = await page.evaluate(() => { const xs = AG.L('ent').filter((x) => /viveiros teste/i.test(x.nome)); return { n: xs.length, x: xs[0], f: AG.ST.data.custo.get('tst-ec').fornecedor }; });
+    ok(e.n === 1 && e.f === e.x.nome && /Fornecedor/.test(e.x.funcoes || e.x.tipo) && JSON.stringify(e.x).includes('a@teste.pt') && JSON.stringify(e.x).includes('b@teste.pt'), 'juntar as fichas passa os registos para a que fica e guarda os dois contactos');
+    await page.locator('#toast button').click(); await page.waitForTimeout(900); ok(await page.evaluate(() => AG.L('ent').filter((x) => /viveiros teste/i.test(x.nome)).length === 2 && AG.ST.data.custo.get('tst-ec').fornecedor === 'VIVEIROS TESTE'), '«Desfazer» repõe as duas fichas e o custo');
+    await page.setViewportSize({ width: 390, height: 800 }); await ir('#painel'); await page.waitForTimeout(500); await page.locator('.rep-av [data-act="rep-comparar"]').click(); await jan.waitFor(); await page.waitForTimeout(200); await page.screenshot({ path: join(out, 'repetidos-janela-telemovel.png') });
+    ok(await jan.evaluate((d) => d.getBoundingClientRect().right <= innerWidth + 1 && d.querySelector('footer').getBoundingClientRect().bottom <= innerHeight + 1) && (await page.evaluate(() => document.documentElement.scrollWidth)) <= 391, 'a janela e o aviso do Início cabem no telemóvel');
+    await jan.locator('footer [data-r="fechar"]').click(); await page.setViewportSize({ width: 1280, height: 900 });
+    await page.evaluate(async () => { for (const [c, i] of [['venda', 'tst-v1'], ['venda', 'tst-v2'], ['ent', 'tst-e1'], ['ent', 'tst-e2'], ['custo', 'tst-ec']]) if (AG.ST.data[c].get(i)) await AG.apagar(c, i, true); delete AG.REP_ESPERA; });
+  }
+  // horas sobrepostas: a mesma pessoa em dois trabalhos à mesma hora
+  {
+    const y = new Date().getFullYear(), d = y + '-02-12', ler = () => page.evaluate(() => ['tst-h1', 'tst-h2'].map((i) => AG.ST.data.atv.get(i).trab[0].h).join());
+    await page.evaluate(async (d) => { const a = { tipo: 'operacao', operacao: 'Poda', data: d, hora_ini: '08:00', hora_fim: '12:00', subs: ['ex-s1'], prods: [], trab: [{ t: 'ex-t1', h: 4 }], maq: [] }; await AG.gravar('atv', { ...a, id: 'tst-h1' }); await AG.gravar('atv', { ...a, id: 'tst-h2', operacao: 'Monda' }); }, d);
+    await ir('#maodeobra'); await page.waitForTimeout(500); ok(/Há um dia com horas sobrepostas/.test(await page.locator('.rep-av').first().innerText()) && /4 h a mais|4,0 h a mais/.test(await page.locator('.rep-av').first().innerText()), 'a Mão de obra avisa quando a mesma pessoa está em dois trabalhos à mesma hora');
+    await page.locator('.rep-av [data-act="rep-horas"]').click(); await page.waitForTimeout(600); const c = page.locator('.rep-h[data-ids*="tst-h1"]'); await page.screenshot({ path: join(out, 'horas-sobrepostas.png'), fullPage: true });
+    ok((await c.count()) === 1 && /08:00–12:00/.test(await c.innerText()) && /com IVA/.test(await c.innerText()), 'mostra o dia, os dois trabalhos e o custo a mais com IVA');
+    await c.locator('[data-act="rep-hdiv"]').click(); await page.locator('.conf-w [data-r="1"]').click(); await page.waitForTimeout(700); ok((await ler()) === '2,2' && (await c.count()) === 0, '«Repartir as horas» deixa em cada trabalho as horas que lhe cabem');
+    await page.locator('#toast button').click(); await page.waitForTimeout(700); ok((await ler()) === '4,4' && (await c.count()) === 1, '«Desfazer» repõe as horas');
+    await c.locator('[data-act="rep-hok"]').click(); await page.waitForTimeout(600); ok((await c.count()) === 0 && (await ler()) === '4,4', '«Está certo assim» deixa as horas e não volta a avisar');
+    await page.evaluate(async () => { for (const i of ['tst-h1', 'tst-h2']) await AG.apagar('atv', i, true); });
+  }
   // equipamentos (trabalhador, máquina e alfaias), serviço com entidade nova sem perder o registo, anexo antes de guardar
   await page.evaluate(() => AG.abrirAtv({ tipo: 'pulverizacao', data: AG.hoje(), subs: ['ex-s1'], prods: [], trab: [], maq: [] })); await page.waitForTimeout(500);
   const dq = page.locator('#dlg');
@@ -1037,6 +1086,8 @@ try {
   await page.locator('#dlg2 [name="nome"]').fill('Prestador de teste'); await page.locator('#fent2 button[type="submit"]').click(); await page.waitForTimeout(400);
   ok((await dq.locator('.le-l select[data-c="ent"]').last().evaluate((s) => s.options[s.selectedIndex].text)) === 'Prestador de teste' && (await page.evaluate(() => document.getElementById('dlg').open)), 'criar uma entidade nova no serviço não fecha o registo e escolhe-a');
   await dq.locator('.le-l input[data-c="custo"]').last().fill('50');
+  ok((await dq.locator('.le-l [data-c="iva"]').last().inputValue()) === '', 'o IVA do serviço abre em branco');
+  await dq.locator('.le-l [data-c="iva"]').last().fill('23');
   await dq.locator('.abas [data-aba="anexos"]').click();
   await dq.locator('input[type=file][data-pend]').setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('teste') }); await page.waitForTimeout(300);
   await dq.locator('footer button[type="submit"]').click(); await page.waitForTimeout(900);

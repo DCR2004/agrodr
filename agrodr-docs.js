@@ -17,7 +17,7 @@
   const nf = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v)) ? '' : Number(v).toLocaleString('pt-PT', { maximumFractionDigits: d == null ? 3 : d }));
   const eur2 = AG.eur2;
   const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 10000) / 10000;
-  const dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('-');
+  const dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('/');
 
   const MOV = { Entrada: ['Compra', 'Nota de crédito', 'Transferência', 'Embalagens recebidas', 'Acerto de stock', 'Colheita', 'Outro'], 'Saída': ['Venda', 'Venda (Indústria)', 'Revenda', 'Remessa ao comprador', 'Nota de crédito', 'Embalagens entregues', 'Desperdício', 'Transferência', 'Acerto de stock', 'Roubo', 'Abastecimento de combustível', 'Outro'] };
   const TIPO_DOC = ['Fatura', 'Fatura-recibo', 'Fatura simplificada', 'Nota de crédito', 'Nota de débito', 'Guia de transporte', 'Guia de remessa', 'Recibo', 'Outro'];
@@ -65,17 +65,17 @@
   // ---------- documento a editar ----------
   let D = null, PEND = [], LIDA = null, ABA = 'doc', aLer = false;
   const novoDoc = (mov, extra) => ({ mov, data: hoje(), tipo_doc: 'Fatura', tipo_mov: MOV[mov][0], pago: 'Não', linhas: [], servicos: [], ...(extra || {}) });
-  // taxa de IVA de uma linha nova: a do produto, ou a de Definições › Custos e IVA (fruta vendida, produtos, serviços). Uma taxa escrita à mão ou lida da fatura não muda
-  const taxaLinha = (l) => { const c = AG.cfg(), P = l && l.p && ST.data.prod.get(l.p); return P ? C.taxaProd(P, c) : D && D.mov === 'Saída' && D.tipo_mov !== 'Revenda' ? C.taxaIva('iva_venda', c) : l && l.novo_tipo ? C.taxaProd({ tipo: l.novo_tipo }, c) : C.taxaIva('iva_prod', c); };
-  const taxaServ = () => C.taxaIva('iva_serv', AG.cfg());
-  const porTaxa = (l) => { if (l._iva || l._lida) return; l.iva = taxaLinha(l); l.valor_iva = l.valor === '' || l.valor == null ? '' : r2(N(l.valor) * (1 + l.iva / 100)); };
-  const linhaVazia = () => ({ produto: '', p: '', quantidade: '', unidade: '', preco: '', desconto: '', iva: taxaLinha(null), valor: '', valor_iva: '', lote: '', validade: '' });
+  // o IVA de cada linha nova abre em branco: quem regista é que o indica (ou vem escrito na fatura lida). Só as linhas com valor o pedem
+  const comIvaL = (l) => (C.vazio(l.valor) || C.vazio(l.iva) ? '' : r2(N(l.valor) * (1 + N(l.iva) / 100)));
+  const pedeIva = (l) => !!N(l.valor) && C.vazio(l.iva) && !l._semiva && !!D && !C.ehMovStock(D) && !C.ehGuia(D);
+  const linhaVazia = () => ({ produto: '', p: '', quantidade: '', unidade: '', preco: '', desconto: '', iva: '', valor: '', valor_iva: '', lote: '', validade: '' });
   function abrirDoc(o, opts) {
     D = JSON.parse(JSON.stringify(o)); D.linhas = D.linhas || []; D.servicos = D.servicos || [];
+    // venda antiga ainda sem a taxa indicada: o IVA mostra-se em branco, para quem regista o confirmar
+    const pend = !!D.id && C.docTotais(AG.S(), AG.cfg())(D).semTaxa; [...D.linhas, ...D.servicos].forEach((l) => { if (pend && !N(l.iva)) l.iva = l.valor_iva = ''; if (D.id && C.vazio(l.iva)) l._semiva = 1; });
     D.linhas.forEach((l) => {
       if (l.preco == null && N(l.quantidade)) l.preco = r4(N(l.valor) / N(l.quantidade));
-      if (l.valor_iva == null) l.valor_iva = r2(N(l.valor) * (1 + N(l.iva) / 100));
-      if (l.iva != null && l.iva !== '') l._iva = 1;
+      if (l.valor_iva == null) l.valor_iva = comIvaL(l);
       if (!l.p && l.produto && D.mov === 'Entrada') { const m = casarProd(l.produto); if (m) l.p = m.id; }
     });
     prepararEmb();
@@ -109,7 +109,7 @@
     const S = { doc: L('doc').map((d) => (d.id === D.id ? D : d)), atv: [], venda: [] };
     const R = C.remessas(S).guias.find((x) => x.id === g.id); if (!R) return;
     D.linhas = D.linhas.filter((l) => l.produto || N(l.quantidade) || N(l.valor));
-    R.linhas.filter((l) => l.falta > 0).forEach((l) => { const o = (g.linhas || [])[l.i] || {}; D.linhas.push({ ...linhaVazia(), produto: l.fruta, fruta: l.fruta, quantidade: l.falta, unidade: 'kg', iva: o.iva != null && o.iva !== '' ? o.iva : C.taxaIva('iva_venda', AG.cfg()), _iva: 1, lote: l.lote, sub: o.sub || '', guia: g.id, guia_l: l.i }); });
+    R.linhas.filter((l) => l.falta > 0).forEach((l) => { const o = (g.linhas || [])[l.i] || {}; D.linhas.push({ ...linhaVazia(), produto: l.fruta, fruta: l.fruta, quantidade: l.falta, unidade: 'kg', lote: l.lote, sub: o.sub || '', guia: g.id, guia_l: l.i }); });
     if (!D.entidade) { D.entidade = g.entidade || ''; D.nif = D.nif || g.nif || ''; }
     D.guias = [...new Set([...(D.guias || []), g.id])];
     if (!D.destino && g.destino) D.destino = g.destino;
@@ -210,7 +210,7 @@
       + '<select data-k="unidade" data-lista="unidade" data-lista-txt="Nova unidade">' + (AGDR.optsLista ? AGDR.optsLista('unidade', UNS, l.unidade || (P && P.unidade) || (ent ? '' : 'kg'), '+ Criar nova unidade…') : opt(UNS, l.unidade || (P && P.unidade) || (ent ? '' : 'kg'))) + '</select>'
       + '<input data-k="preco" type="number" step="any" value="' + esc(l.preco) + '">'
       + '<input data-k="desconto" type="number" step="any" value="' + esc(l.desconto) + '">'
-      + '<input data-k="iva" type="number" step="any" value="' + esc(l.iva) + '">'
+      + '<input data-k="iva" type="number" step="any" min="0" max="100" list="dl-taxas" placeholder="%" aria-label="IVA (%)" value="' + esc(l.iva) + '">'
       + '<input data-k="valor" type="number" step="any" value="' + esc(l.valor) + '">'
       + '<input data-k="valor_iva" type="number" step="any" value="' + esc(l.valor_iva) + '">'
       + '<input data-k="lote" value="' + esc(l.lote || '') + '">'
@@ -228,7 +228,7 @@
       const qs = paraUnidade(l.quantidade, l.unidade, P, l.desc_fat || l.produto);
       if (N(l.quantidade) && l.unidade && P.unidade && l.unidade !== P.unidade) partes.push(embDe(P, l.desc_fat || l.produto) || /^(g|kg|ton|mL|L)$/.test(l.unidade) ? '= ' + nf(qs) + ' ' + esc(P.unidade) + ' no stock' : '<span class="wrn">indique a quantidade por embalagem na ficha para converter em ' + esc(P.unidade) + '</span>');
       const ult = L('compra').filter((c) => c.prod === P.id && N(c.q) > 0 && c.doc_id !== (D && D.id)).sort((a, b) => String(b.data).localeCompare(String(a.data)))[0];
-      if (ult && ent) { const pu = N(ult.valor) / N(ult.q), agora = N(l.valor) / Math.max(1e-9, qs); partes.push('última compra ' + eur2(pu) + '/' + esc(P.unidade || 'un') + (N(l.valor) && qs && Math.abs(agora / pu - 1) > 0.1 ? ' <span class="wrn">(' + (agora > pu ? '+' : '') + nf((agora / pu - 1) * 100, 0) + '%)</span>' : '')); }
+      if (ult && ent) { const pu = N(ult.valor) / N(ult.q), agora = N(l.valor) / Math.max(1e-9, qs); partes.push('última compra ' + (C.ivaOn(AG.cfg()) ? eur2(C.comIva(pu, C.taxasCompra(AG.S(), AG.cfg())(ult))) + ' com IVA' : eur2(pu)) + '/' + esc(P.unidade || 'un') + (N(l.valor) && qs && Math.abs(agora / pu - 1) > 0.1 ? ' <span class="wrn">(' + (agora > pu ? '+' : '') + nf((agora / pu - 1) * 100, 0) + '%)</span>' : '')); }
     } else if (l.produto && ent) {
       const sif = AG.SIF && AG.SIF.estado === 'pronto' ? F.casar(l.produto, AG.SIF.produtos.map((x) => ({ id: x.k, nome: x.n }))) : null;
       partes.push('<span class="pill av">Produto novo</span> será criada a ficha como <select data-k="novo_tipo">' + opt(TIPOS_NOVO, l.novo_tipo || (sif ? 'Fitossanitário' : /\d+-\d+-\d+|adubo|fertiliz|nitrato|sulfato de am|ureia|superfosf/i.test(l.produto) ? 'Fertilizante' : /gas[óo]leo|gasolina|combust/i.test(l.produto) ? 'Combustível' : /palote|caixa|embalag|saco/i.test(l.produto) ? 'Embalagem' : 'Outro')).replace('<option value=""></option>', '') + '</select>' + (sif ? ' com a ficha do SIFITO (' + esc(sif.nome) + ')' : ''));
@@ -243,7 +243,7 @@
       + '<input data-k="quantidade" type="number" step="any" value="' + esc(s.quantidade) + '">'
       + '<select data-k="unidade" data-lista="unidade_serv" data-lista-txt="Nova unidade">' + (AGDR.optsLista ? AGDR.optsLista('unidade_serv', UNS_S, s.unidade, '+ Criar nova unidade…') : opt(UNS_S, s.unidade)) + '</select>'
       + '<input data-k="valor" type="number" step="any" value="' + esc(s.valor) + '">'
-      + '<input data-k="iva" type="number" step="any" value="' + esc(s.iva == null ? 23 : s.iva) + '">'
+      + '<input data-k="iva" type="number" step="any" min="0" max="100" list="dl-taxas" placeholder="%" aria-label="IVA (%)" value="' + esc(s.iva) + '">'
       + '<input data-k="valor_iva" type="number" step="any" value="' + esc(s.valor_iva) + '">'
       + '<details class="dl-subs"><summary>' + (sel.size ? sel.size + ' subparcelas' : 'Geral') + '</summary><div>' + L('sub').sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).map((x) => '<label><input type="checkbox" data-sub="' + esc(x.id) + '"' + (sel.has(x.id) ? ' checked' : '') + '>' + esc(x.nome) + '</label>').join('') + '</div></details>'
       + '<input data-k="data_ini" type="date" value="' + esc(s.data_ini || '') + '">'
@@ -260,8 +260,14 @@
     let chk = '';
     const alvo = LIDA && LIDA.total != null ? LIDA.total : null;
     if (alvo != null && Math.abs(alvo) > 0) { const dif = r2(Math.abs(t.total) - Math.abs(alvo)); chk = Math.abs(dif) <= 0.05 ? '<span class="pill ok">Confere com a fatura (' + eur2(alvo) + ')</span>' : '<span class="pill no">A fatura diz ' + eur2(alvo) + ': diferença de ' + eur2(dif) + '</span>'; }
-    return '<span>Base s/ IVA <b>' + eur2(t.base) + '</b></span><span>IVA <b>' + eur2(t.iva) + '</b></span><span>Total <b>' + eur2(t.total) + '</b></span>' + chk;
+    const falta = [...D.linhas, ...D.servicos].filter((l) => N(l.valor) && C.vazio(l.iva) && !C.ehMovStock(D) && !C.ehGuia(D)).length;
+    const pede = falta ? '<span class="doc-iva"><b class="neg">Falta o IVA em ' + falta + (falta === 1 ? ' linha' : ' linhas') + '</b>' + AGDR.TAXAS_IVA.map((x) => '<button type="button" class="chip" data-act="doc-iva" data-v="' + x + '">' + x + ' %</button>').join('') + '</span>' : '';
+    return '<span>Base s/ IVA <b>' + eur2(t.base) + '</b></span><span>IVA <b>' + (falta ? 'por indicar' : eur2(t.iva)) + '</b></span><span>Total <b>' + (falta ? '—' : eur2(t.total)) + '</b></span>' + pede + chk;
   }
+  AGDR.TAXAS_IVA = [0, 6, 13, 23];
+  document.body.insertAdjacentHTML('beforeend', '<datalist id="dl-taxas">' + AGDR.TAXAS_IVA.map((x) => '<option value="' + x + '">').join('') + '</datalist>');
+  // a taxa escolhida por quem regista passa para as linhas ainda em branco (as que já têm taxa não mudam)
+  AG.ACTS['doc-iva'] = (b) => { lerDOM(); [...D.linhas, ...D.servicos].forEach((l) => { if (N(l.valor) && C.vazio(l.iva)) { l.iva = Number(b.dataset.v); l.valor_iva = comIvaL(l); } }); const f = $('#dlg'); if (f) f.dataset.sujo = '1'; desenhar(); };
   // DOM → D (sem redesenhar)
   function lerDOM() {
     const f = $('#fdoc'); if (!f || !D) return;
@@ -277,9 +283,10 @@
     const g = (k) => r.querySelector('[data-k="' + k + '"]'); const v = (k) => N((g(k) || {}).value);
     const s = (k, x) => { const e = g(k); if (e && document.activeElement !== e) e.value = Number.isFinite(x) ? String(Math.round(x * (k === 'preco' ? 10000 : 100)) / (k === 'preco' ? 10000 : 100)) : ''; };
     const serv = r.dataset.t === 'servicos';
-    const q = serv ? (v('quantidade') || 1) : v('quantidade'), d = serv ? 0 : v('desconto'), iva = v('iva');
+    const q = serv ? (v('quantidade') || 1) : v('quantidade'), d = serv ? 0 : v('desconto'), semT = !g('iva') || g('iva').value === '', iva = semT ? NaN : v('iva'); // sem taxa não há valor com IVA
+    if (campo === 'iva' && !semT && g('valor').value === '' && g('valor_iva').value !== '') campo = 'valor_iva'; // só tinha o valor com IVA
     if (campo === 'valor') { if (!serv && q) s('preco', v('valor') / (q * (1 - d / 100))); s('valor_iva', v('valor') * (1 + iva / 100)); }
-    else if (campo === 'valor_iva') { const b = v('valor_iva') / (1 + iva / 100); s('valor', b); if (!serv && q) s('preco', b / (q * (1 - d / 100))); }
+    else if (campo === 'valor_iva') { if (semT) return; const b = v('valor_iva') / (1 + iva / 100); s('valor', b); if (!serv && q) s('preco', b / (q * (1 - d / 100))); }
     else if (serv) { if (campo === 'iva') s('valor_iva', v('valor') * (1 + iva / 100)); }
     else if (['quantidade', 'preco', 'desconto', 'iva'].includes(campo)) { if (g('preco').value !== '') { const b = q * v('preco') * (1 - d / 100); s('valor', b); s('valor_iva', b * (1 + iva / 100)); } else if (campo === 'iva') s('valor_iva', v('valor') * (1 + iva / 100)); }
   }
@@ -287,7 +294,7 @@
     if (!e.closest || !e.closest('#fdoc')) return false;
     const r = e.closest('.dl-l');
     if (r && e.dataset.k && e.type === 'number') recalcLinha(r, e.dataset.k);
-    lerDOM(); if (r && e.dataset.k === 'iva') { const l = D[r.dataset.t][Number(r.dataset.i)]; if (l) l._iva = 1; } const t = $('#doc-tot'); if (t) t.innerHTML = totaisHTML(); atualizaEmb();
+    lerDOM(); const t = $('#doc-tot'); if (t) t.innerHTML = totaisHTML(); atualizaEmb();
     return true;
   });
   AG.ON.change.push((e) => {
@@ -309,20 +316,19 @@
       const l = D[r.dataset.t][Number(r.dataset.i)]; const P = L('prod').find((p) => F.norm(p.nome) === F.norm(e.value)) || (D.mov === 'Entrada' ? null : null);
       l.p = P ? P.id : ''; if (P && !l.unidade) l.unidade = P.unidade || '';
       if (P && l.preco === '' && N(P.preco_ref) && D.mov === 'Entrada') l.preco = N(P.preco_ref);
-      porTaxa(l);
       desenhar(); const nr = document.querySelector('#fdoc .dl-l[data-t="linhas"][data-i="' + r.dataset.i + '"] [data-k="quantidade"]'); if (nr && !nr.value) nr.focus(); return true;
     }
-    if (r && e.dataset.k === 'novo_tipo') { const l = D.linhas[Number(r.dataset.i)], x = r.querySelector('[data-k="iva"]'); porTaxa(l); if (x) { x.value = l.iva; recalcLinha(r, 'iva'); lerDOM(); const t = $('#doc-tot'); if (t) t.innerHTML = totaisHTML(); } return true; }
+    if (r && e.dataset.k === 'novo_tipo') return true;
     if (r && (e.dataset.k === 'unidade' || e.dataset.sub)) { if (e.dataset.sub) { const s = r.querySelector('summary'); const n = r.querySelectorAll('input[data-sub]:checked').length; if (s) s.textContent = n ? n + ' subparcelas' : 'Geral'; } else { const inf = r.querySelector('.dl-info'); if (inf) inf.innerHTML = infoLinha(D.linhas[Number(r.dataset.i)], D.mov === 'Entrada'); } return true; }
     if (e.name === 'entidade') { const x = entPorNome(e.value); if (x && x.nif && !D.nif) { D.nif = x.nif; const n = $('#fdoc [name="nif"]'); if (n) n.value = x.nif; } return true; }
-    if (e.name === 'tipo_mov') { if (C.EMB_MOV.test(e.value) || ehVendaFruta(D)) { D.embs = D.embs || []; if (soEmb(D)) { D.pago = ''; if (/^(Fatura|Fatura-recibo|Fatura simplificada)$/.test(D.tipo_doc || '')) D.tipo_doc = 'Guia de transporte'; } if (!D.embs.length && !guiasEmb().length) D.embs.push(novaEmb()); } else D.embs = embCheias(D); if (!D.pago && !soEmb(D) && !C.ehGuia(D)) D.pago = 'Não'; D.linhas.forEach(porTaxa); if (!D.linhas.length && !soEmb(D)) D.linhas.push(linhaVazia()); desenhar(); return true; }
+    if (e.name === 'tipo_mov') { if (C.EMB_MOV.test(e.value) || ehVendaFruta(D)) { D.embs = D.embs || []; if (soEmb(D)) { D.pago = ''; if (/^(Fatura|Fatura-recibo|Fatura simplificada)$/.test(D.tipo_doc || '')) D.tipo_doc = 'Guia de transporte'; } if (!D.embs.length && !guiasEmb().length) D.embs.push(novaEmb()); } else D.embs = embCheias(D); if (!D.pago && !soEmb(D) && !C.ehGuia(D)) D.pago = 'Não'; if (!D.linhas.length && !soEmb(D)) D.linhas.push(linhaVazia()); desenhar(); return true; }
     if (e.name === 'nif') { const x = entPorNif(e.value); if (x && !D.entidade) { D.entidade = x.nome; const n = $('#fdoc [name="entidade"]'); if (n) n.value = x.nome; atualizaEmb(); } return true; }
     if (e.name === 'tipo_doc') { if (/recibo|simplificada/i.test(e.value) && D.pago !== 'Sim') { D.pago = 'Sim'; const n = $('#fdoc [name="pago"]'); if (n) n.value = 'Sim'; } if (/nota de cr/i.test(e.value)) { D.tipo_mov = 'Nota de crédito'; const n = $('#fdoc [name="tipo_mov"]'); if (n) n.value = 'Nota de crédito'; } return true; }
     return true;
   });
-  AG.ACTS['doc-add'] = (b) => { lerDOM(); D[b.dataset.t].push(b.dataset.t === 'linhas' ? linhaVazia() : { cat: 'Serviços', desc: '', quantidade: 1, unidade: 'un', valor: '', iva: taxaServ(), valor_iva: '', subs: [] }); ABA = b.dataset.t === 'linhas' ? 'prod' : 'serv'; desenhar(); const rs = document.querySelectorAll('#fdoc .dl-l[data-t="' + b.dataset.t + '"]'); const u = rs[rs.length - 1]; if (u) { const x = u.querySelector('input'); if (x) x.focus(); } };
+  AG.ACTS['doc-add'] = (b) => { lerDOM(); D[b.dataset.t].push(b.dataset.t === 'linhas' ? linhaVazia() : { cat: 'Serviços', desc: '', quantidade: 1, unidade: 'un', valor: '', iva: '', valor_iva: '', subs: [] }); ABA = b.dataset.t === 'linhas' ? 'prod' : 'serv'; desenhar(); const rs = document.querySelectorAll('#fdoc .dl-l[data-t="' + b.dataset.t + '"]'); const u = rs[rs.length - 1]; if (u) { const x = u.querySelector('input'); if (x) x.focus(); } };
   AG.ACTS['doc-rm'] = (b) => { lerDOM(); D[b.dataset.t].splice(Number(b.dataset.i), 1); desenhar(); };
-  AG.ACTS['doc-mov'] = (b) => { lerDOM(); D.mov = b.dataset.v; D.tipo_mov = MOV[D.mov][0]; D.embs = embCheias(D); if (ehVendaFruta(D) && !D.embs.length) D.embs.push(novaEmb()); D.linhas.forEach(porTaxa); desenhar(); };
+  AG.ACTS['doc-mov'] = (b) => { lerDOM(); D.mov = b.dataset.v; D.tipo_mov = MOV[D.mov][0]; D.embs = embCheias(D); if (ehVendaFruta(D) && !D.embs.length) D.embs.push(novaEmb()); desenhar(); };
   AG.ACTS['doc-pend-rm'] = (b) => { lerDOM(); PEND.splice(Number(b.dataset.i), 1); desenhar(); };
   // a aba escolhida fica lembrada ao redesenhar
   document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('#fdoc .abas [data-aba]'); if (b) ABA = b.dataset.aba; }, true);
@@ -401,8 +407,8 @@
     const novas = [], servs = [];
     (r.linhas || []).forEach((l) => {
       const m = D.mov === 'Entrada' ? casarProd(l.desc) : (frutas().find((f) => F.norm(l.desc).includes(F.norm(f))) ? null : casarProd(l.desc));
-      const iva = l.iva != null ? l.iva : ivaUnico != null ? ivaUnico : taxaLinha(m ? { p: m.id } : null);
-      const base = { quantidade: l.quantidade, preco: l.preco, desconto: l.desconto || '', iva, valor: l.valor, valor_iva: r2(l.valor * (1 + iva / 100)), _lida: true };
+      const iva = l.iva != null ? l.iva : ivaUnico != null ? ivaUnico : ''; // só o que está escrito na fatura; o resto fica para quem regista
+      const base = { quantidade: l.quantidade, preco: l.preco, desconto: l.desconto || '', iva, valor: l.valor, valor_iva: iva === '' ? '' : r2(l.valor * (1 + iva / 100)), _lida: true };
       if (!m && SERV_RX.test(l.desc) && D.mov === 'Entrada') { servs.push({ cat: /m[ãa]o[- ]de[- ]obra/i.test(l.desc) ? 'Mão de obra' : /aluguer|m[áa]quina|trator/i.test(l.desc) ? 'Equipamentos' : 'Serviços', desc: l.desc, quantidade: l.quantidade, unidade: F.unidade(l.unidade) || l.unidade || 'un', subs: [], ...base }); return; }
       const P = m && ST.data.prod.get(m.id);
       const fr = D.mov === 'Saída' && !P ? frutas().find((f) => F.norm(l.desc).includes(F.norm(f))) : '';
@@ -440,6 +446,12 @@
     if (e && /^(un|emb|cx)$/.test(l.unidade || 'un')) o.emb_q = e.q;
     return gravar('prod', o);
   }
+  // a taxa de IVA é sempre de quem regista: enquanto faltar numa linha com valor, o documento não se guarda e o formulário fica como está
+  function faltaIva() {
+    const semT = D.linhas.concat(D.servicos).filter(pedeIva); if (!semT.length) return false;
+    ABA = D.linhas.some(pedeIva) ? 'prod' : 'serv'; const t = ABA === 'prod' ? 'linhas' : 'servicos', i = D[t].findIndex(pedeIva); desenhar(); const x = document.querySelector('#fdoc .dl-l[data-t="' + t + '"][data-i="' + i + '"] [data-k="iva"]'); if (x) x.focus();
+    toast('Indique a taxa de IVA ' + (semT.length === 1 ? 'da linha que falta' : 'das ' + semT.length + ' linhas que faltam') + ' (0 se não tiver IVA).'); return true;
+  }
   async function guardarDoc() {
     lerDOM();
     if (D.tipo_mov !== 'Revenda') D = C.embArruma(D, EIX());
@@ -455,7 +467,7 @@
     // linhas de produtos
     const linhas = [];
     for (const l0 of D.linhas) {
-      const l = { ...l0 }; delete l._lida; delete l._iva;
+      const l = { ...l0 }; delete l._lida; delete l._semiva;
       if (!String(l.produto || '').trim() && !N(l.valor) && !N(l.quantidade)) continue;
       let P = l.p && ST.data.prod.get(l.p);
       if (P && F.norm(P.nome) !== F.norm(l.produto) && l.produto) P = null;
@@ -471,7 +483,7 @@
       } else { l.p = ''; if (fruta) l.fruta = l.produto; }
       linhas.push(l);
     }
-    const servicos = D.servicos.filter((s) => s.desc || N(s.valor)).map((s) => { const o = { ...s }; delete o._lida; delete o._iva; return o; });
+    const servicos = D.servicos.filter((s) => s.desc || N(s.valor)).map((s) => { const o = { ...s }; delete o._lida; delete o._semiva; return o; });
     const t = (() => { const ls = [...linhas, ...servicos]; const base = r2(ls.reduce((x, l) => x + N(l.valor), 0)), tot = r2(ls.reduce((x, l) => x + (l.valor_iva !== '' && l.valor_iva != null ? N(l.valor_iva) : N(l.valor) * (1 + N(l.iva) / 100)), 0)); return { base, total: tot }; })();
     const doc = { ...D, id, entidade: (E && E.nome) || D.entidade || '', ent: E ? E.id : '', nif: String(D.nif || '').replace(/\s/g, ''), linhas, servicos, valor: t.base, valor_iva: t.total, iva_total: r2(t.total - t.base), ger: 1 };
     if (LIDA) doc.lido = { ficheiro: LIDA.ficheiro, fonte: LIDA.fonte, total_fatura: LIDA.total, em: new Date().toISOString() };
@@ -488,6 +500,7 @@
     if (!D.data) { toast('Indique a data do documento.'); return; }
     if (soEmb(D) && !embCheias(D).length) { toast('Indique quantas embalagens.'); return; }
     if (soEmb(D) && !String(D.entidade || '').trim()) { toast('Indique a empresa: a conta das embalagens faz-se por empresa.'); return; }
+    if (faltaIva()) return;
     const novo = ev && ev.submitter && ev.submitter.dataset.novo;
     if (AG.antesRepetido && !(await AG.antesRepetido('doc', D))) return;
     const doc = await guardarDoc();

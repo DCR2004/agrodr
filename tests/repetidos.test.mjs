@@ -88,3 +88,29 @@ test('comparação lado a lado: nomes em vez de códigos e diferenças assinalad
   const t = RP.comparar('atv', [a, { ...a, id: '', prods: [{ p: 'p1', q: 3 }] }], ix, { valor: () => '10,00 €' }), de = (l) => t.find((x) => x.l === l);
   assert.deepEqual(de('Data').v, ['10/05/2026 08:00–10:00', '10/05/2026 08:00–10:00']); assert.deepEqual(de('Produtos').v, ['Cobre 2 kg', 'Cobre 3 kg']); assert.ok(de('Produtos').dif && !de('Subparcelas').dif); assert.equal(de('Custo com IVA').v[0], '10,00 €'); assert.equal(de('Área trabalhada').v[0], '2 ha'); assert.deepEqual(de('Inserido').v, ['Rui, 10/05/2026', 'a guardar agora']); assert.ok(!de('Colheita'));
 });
+
+test('fichas repetidas: mesmo NIF ou nome, junção sem perder contactos e referências atualizadas', () => {
+  const S = { ent: [{ id: 'e1', nome: 'Viveiros Lda.', nif: '501 234 567', email: 'a@x.pt', tipo: 'Fornecedor' }, { id: 'e2', nome: 'VIVEIROS', nif: 'PT501234567', email: 'b@x.pt', tipo: 'Outro' }, { id: 'e3', nome: 'Viveiros Lda', nif: '509999999' }],
+    prod: [{ id: 'p1', nome: 'Cobre 50', tipo: 'Fitossanitário', unidade: 'kg', stock_inicial: 2 }, { id: 'p2', nome: 'cobre-50', tipo: 'Fitossanitário', unidade: 'kg', stock_inicial: 3 }, { id: 'p3', nome: 'Cobre 50', num_aut: '1', tipo: 'Fertilizante', unidade: 'L' }],
+    trab: [{ id: 't1', nome: 'Rui' }], maq: [], custo: [{ id: 'c1', fornecedor: 'VIVEIROS', desc: 'VIVEIROS' }], atv: [{ id: 'a1', prods: [{ p: 'p2', q: 1 }], serv: [{ ent: 'e2' }] }] };
+  const g = RP.gruposFichas(S);
+  assert.deepEqual(g.map((x) => [x.col, x.rs.map((o) => o.id).join()]), [['ent', 'e1,e2'], ['prod', 'p1,p2']], 'NIF diferentes e tipos diferentes não são a mesma ficha');
+  const e = RP.juntarFicha('ent', S.ent[0], [S.ent[1]]);
+  assert.equal(e.email, 'a@x.pt'); assert.deepEqual(e.contactos.map((c) => c.email), ['b@x.pt']); assert.equal(e.tipo, 'Fornecedor');
+  assert.equal(RP.juntarFicha('prod', S.prod[0], [S.prod[1]]).stock_inicial, 5);
+  const l = RP.ligadosFicha(S, 'ent', S.ent[1], S.ent[0]);
+  assert.deepEqual(l.map(([c, n]) => [c, n.id]), [['custo', 'c1'], ['atv', 'a1']]);
+  assert.equal(l[0][1].fornecedor, 'Viveiros Lda.'); assert.equal(l[0][1].desc, 'VIVEIROS', 'o texto livre não muda'); assert.equal(l[1][1].serv[0].ent, 'e1'); assert.equal(S.custo[0].fornecedor, 'VIVEIROS', 'não mexe no original');
+  assert.equal(RP.ligadosFicha(S, 'prod', S.prod[1], S.prod[0])[0][1].prods[0].p, 'p1');
+  assert.ok(RP.podeJuntar('prod', S.prod.slice(0, 2)) && !RP.podeJuntar('prod', [S.prod[0], S.prod[2]]));
+});
+
+test('horas a mais: a mesma pessoa em dois trabalhos à mesma hora, e a repartição pelas horas do relógio', () => {
+  const a = (id, i, f, h, x) => ({ id, tipo: 'pulverizacao', data: '2026-05-04', hora_ini: i, hora_fim: f, trab: [{ t: 't1', h, ch: 7 }], maq: [{ m: 'm1', h }], ...x });
+  const S = { atv: [a('a', '08:00', '12:00', 4), a('b', '08:00', '12:00', 4), a('c', '13:00', '15:00', 2), a('d', '08:00', '17:00', 9, { data: '2026-05-05' }), a('e', '08:00', '12:00', 9, { data: '2026-05-06' }), a('f', '08:00', '17:00', 27, { data: '2026-05-07', data_fim: '2026-05-09' })] };
+  const g = RP.horasAMais(S);
+  assert.deepEqual(g.map((x) => [x.data, x.rs.map((r) => r.id).join(), x.h, x.hm]), [['2026-05-06', 'e', 5, 5], ['2026-05-04', 'a,b', 4, 4]]);
+  const r = RP.repartir(g[1]); assert.deepEqual(r.map((x) => [x.trab[0].h, x.maq[0].h, x.trab[0].ch]), [[2, 2, 7], [2, 2, 7]]); assert.equal(S.atv[0].trab[0].h, 4);
+  assert.equal(RP.horasAMais({ atv: r }).length, 0);
+  assert.equal(RP.horasAMais({ atv: S.atv.slice(0, 2).map((x) => ({ ...x, horas_ok: ['a', 'b'] })) }).length, 0, 'os que já foram confirmados não voltam');
+});

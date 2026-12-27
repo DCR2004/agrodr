@@ -14,7 +14,7 @@
   const I = (k, s) => (AGDR.ICON ? AGDR.ICON(k, s || 20) : '');
   const box = AGDR.box;
   const k = () => (AG.bdCli ? AG.bdCli() : null);
-  const dt = (d) => (d ? String(d).slice(0, 16).replace('T', ' ').split(' ').map((x, i) => (i ? x : x.split('-').reverse().join('-'))).join(' ') : '—');
+  const dt = (d) => (d ? AG.dataHora(d) : '—');
   if (!VIEWS.some((v) => v[0] === 'conta')) VIEWS.push(['conta', 'A minha conta']);
 
   const CT = { perfil: null, estado: '', erro: '', aba: 'perfil', modo: 'entrar', equipa: null, equipaExp: '', aud: null };

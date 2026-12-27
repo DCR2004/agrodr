@@ -207,25 +207,14 @@
   };
 
   // ---------- gravar o IVA em cada registo ----------
-  // Ao gravar, cada linha fica com a taxa de IVA em vigor nesse momento.
+  // Ao gravar um registo do caderno, a mão de obra, as máquinas e os produtos ficam com a taxa em vigor nesse momento.
+  // Compras, vendas, custos, receitas, investimentos e serviços: a taxa é sempre indicada por quem regista; sem ela, ficam «IVA por indicar».
   // Ao gravar de novo um registo que já existia, as taxas que ele tinha mantêm-se (mesmo que as Definições já tenham mudado).
   AG.carimbarIva = (col, o, velho) => {
     try {
-      if (velho) {
-        // venda antiga com o IVA por indicar: fica por indicar até o operador o escrever
-        if (col === 'venda' && vazio(velho.iva) && vazio(o.iva)) return 0;
-        C.manterIva(col, o, velho);
-      }
-      return C.carimbarIva(col, o, C.index(AG.S()), cfgGeral());
+      if (velho) C.manterIva(col, o, velho);
+      return C.carimbarIva(col, o, C.index(AG.S()), cfgGeral(), true);
     } catch (e) { return 0; }
-  };
-  // Registos antigos sem taxa gravada: grava-a uma vez, com as taxas atuais (as que estes registos já usavam).
-  AG.ivaEmTodos = async () => {
-    const S = AG.S(), ix = C.index(S), cfg = cfgGeral(); let n = 0;
-    for (const col of ['atv', 'venda', 'receita', 'inv', 'custo']) {
-      for (const o0 of S[col] || []) { const o = JSON.parse(JSON.stringify(o0)); if (C.carimbarIva(col, o, ix, cfg)) { await AG.gravar(col, o); n++; } }
-    }
-    return n;
   };
   AG.precos = { linhasAfetadas, ivaAfetado, aplicar, mudar };
 })();

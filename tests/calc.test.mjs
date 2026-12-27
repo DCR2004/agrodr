@@ -117,7 +117,7 @@ test('datas escolhidas pelo operador em vez de campanhas', () => {
   assert.deepEqual([ano.de, ano.ate], ['2026-01-01', '']);
   assert.ok(C.inCamp('2026-01-01', ano) && !C.inCamp('2025-12-31', ano));
   const m = C.periodo('datas', h, '2026-03-01', '2026-03-31');
-  assert.equal(C.label(m), 'de 01-03-2026 a 31-03-2026');
+  assert.equal(C.label(m), 'de 01/03/2026 a 31/03/2026');
   assert.ok(C.inCamp('2026-03-31', m) && !C.inCamp('2026-04-01', m));
   assert.deepEqual(C.range(m), ['2026-03-01', '2026-04-01']);
   assert.deepEqual(C.limites(tudo, { atv: [{ data: '2024-02-03' }] }, h), ['2024-02-03', h]);
