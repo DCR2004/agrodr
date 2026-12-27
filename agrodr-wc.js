@@ -163,7 +163,7 @@
     // Registos da importação antiga (relatório de custos) que esta substitui
     const apagar = {};
     ['custo', 'atv', 'venda', 'inv'].forEach((c) => { apagar[c] = (E[c] || []).filter((o) => /^wc-(c|colh|v|inv)-/.test(o.id)).map((o) => o.id); });
-    if (V2 && W.v2fim) W.v2fim(X, out, E, apagar);
+    if (V2 && W.v2fim) W.v2fim(X, out, E, apagar); else if (W.embsFim) W.embsFim(out, E, apagar);
     const resumo = Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.length]));
     return { lotes: out, apagar, resumo };
   };

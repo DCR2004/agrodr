@@ -55,6 +55,7 @@ Sistema de gestão agrícola para pomares, vinha e viveiros, em português. Func
 
   O AgroDR precisa sempre de Internet. Sem ligação, um ecrã diz que não é possível aceder ao site (`agrodr-rede.js`) e sai sozinho quando ela volta. Uma alteração apanhada a meio da falha segue para a conta nessa altura.
 - **Stock de produtos** com preço médio, desconto automático a cada aplicação, stock mínimo e validade dos lotes.
+- **Embalagens de quem compra a fruta** (palotes, caixas…). Não são vendas nem compras: o comprador entrega-as vazias com guia de transporte e voltam com a fruta. Cada venda ou guia de remessa indica quantas foram, no mesmo registo; Custos › Embalagens mostra a conta de cada empresa (recebidas, entregues com a fruta, por devolver), avisa quando saem mais do que as que entraram e tem relatório próprio. «Palotes 40» lido numa fatura, num ficheiro importado ou escrito como produto passa para o seu lugar.
 - **Vendas e outras receitas** (subsídios, serviços prestados). A receita é atribuída a cada subparcela pelo lote, ou pela colheita da mesma fruta nos dias anteriores à venda.
 - **Rentabilidade** por subparcela, cultura, hectare e quilo, com o custo por kg.
   - Os custos gerais podem ficar à parte, ou ser repartidos por área ou pelo n.º de plantas.

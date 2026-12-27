@@ -60,14 +60,17 @@
   // ---------- documentos e valores ----------
   const mesmaEnt = (a, b) => (a.ent && a.ent === b.ent) || (cod(a.nif) && cod(a.nif) === cod(b.nif)) || (norm(a.entidade) && norm(a.entidade) === norm(b.entidade));
   RP.totalDoc = (d) => { if (!vazio(d.valor_iva)) return N(d.valor_iva); const ls = [...(d.linhas || []), ...(d.servicos || [])]; return ls.length ? ls.reduce((t, l) => t + (vazio(l.valor_iva) ? N(l.valor) * (1 + N(l.iva) / 100) : N(l.valor_iva)), 0) : N(d.valor); };
+  // as embalagens (palotes…) contam para saber se é o mesmo documento, estejam na linha antiga a 0 € ou no seu lugar
+  const E0 = C.embIx(null), embTx = (o) => C.embTxt(C.embsDoc(o, E0)), mesmasEmbs = (a, b) => !!embTx(a) && embTx(a) === embTx(b);
   const doc = (a, b) => {
     if (a.mov !== b.mov || !mesmaEnt(a, b)) return false;
     if (norm(a.tipo_doc) !== norm(b.tipo_doc)) return false; // a guia e a fatura da mesma venda são dois documentos
     if (cod(a.codigo) && cod(b.codigo)) {
       if (cod(a.codigo) !== cod(b.codigo)) return false;
       // um movimento interno pode ter várias entradas com o mesmo número: só se repete com o mesmo produto e a mesma quantidade
-      return !/movimento interno/.test(norm(a.tipo_doc)) || (a.linhas || []).some((x) => (b.linhas || []).some((y) => (x.p && x.p === y.p || norm(x.produto) === norm(y.produto)) && igualN(x.quantidade, y.quantidade)));
+      return !/movimento interno/.test(norm(a.tipo_doc)) || mesmasEmbs(a, b) || (a.linhas || []).some((x) => (b.linhas || []).some((y) => (x.p && x.p === y.p || norm(x.produto) === norm(y.produto)) && igualN(x.quantidade, y.quantidade)));
     }
+    if (C.ehDocEmb(a, E0) && C.ehDocEmb(b, E0)) return a.data === b.data && mesmasEmbs(a, b) && !/movimento interno/.test(norm(a.tipo_doc));
     return a.data === b.data && Math.abs(RP.totalDoc(a)) > 0 && igualN(RP.totalDoc(a), RP.totalDoc(b));
   };
   // documento de que nasceu a compra, a venda, o custo… (ligado ou, nos importados, no próprio id): essas linhas comparam-se pelo documento
@@ -118,9 +121,9 @@
         ['Produtos', (o) => junta((o.prods || []).map((l) => (nm('prod', l.p) || '?') + ' ' + fq(l.q) + ' ' + (((ix.prod || {})[l.p] || {}).unidade || '')).map((x) => x.trim()))], ['Inimigo', (o) => o.alvo || ''], ['Calda', (o) => (N(o.calda) ? fq(o.calda) + ' L' : '')], ['Colheita', (o) => (N(o.kg) ? fq(o.kg) + ' kg' + (o.fruta ? ' de ' + o.fruta : '') : '')], ['Lote', (o) => o.lote || ''],
         ['Rega', (o) => junta([N(o.horas_rega) ? fq(o.horas_rega) + ' h' : '', N(o.m3) ? fq(o.m3) + ' m³' : ''])], ['Leitura', (o) => (o.tipo === 'contador' ? fq(o.leitura) + ' ' + (o.leitura_un || 'm³') : '')], ['Análise', (o) => junta([o.tipo_analise, o.an_ref, o.lab])],
         ['Pessoas', (o) => junta((o.trab || []).map((l) => (nm('trab', l.t) || '?') + ' ' + fq(l.h) + ' h'))], ['Máquinas', (o) => junta((o.maq || []).map((l) => (nm('maq', l.m) || '?') + ' ' + fq(l.h) + ' h'))], ['Serviços', (o) => junta((Array.isArray(o.serv) ? o.serv : []).map((x) => x.nome))], ['Custo com IVA', val], ['Notas', (o) => o.notas || '']],
-      doc: [['Data', (o) => dt(o.data)], ['Documento', (o) => junta([o.tipo_doc, o.tipo_mov])], ['Número', (o) => o.codigo || ''], ['Entidade', (o) => o.entidade || ''], ['Linhas', (o) => junta(un(o).map((l) => ((l.produto || l.desc || '') + ' ' + (N(l.quantidade) ? fq(l.quantidade) + ' ' + (l.unidade || '') : '')).trim()))], ['Total com IVA', val]],
+      doc: [['Data', (o) => dt(o.data)], ['Documento', (o) => junta([o.tipo_doc, o.tipo_mov])], ['Número', (o) => o.codigo || ''], ['Entidade', (o) => o.entidade || ''], ['Linhas', (o) => junta(un(o).filter((l) => !C.embLinha(l, E0)).map((l) => ((l.produto || l.desc || '') + ' ' + (N(l.quantidade) ? fq(l.quantidade) + ' ' + (l.unidade || '') : '')).trim()))], ['Embalagens', embTx], ['Total com IVA', val]],
       compra: [['Data', (o) => dt(o.data)], ['Produto', (o) => nm('prod', o.prod)], ['Quantidade', (o) => fq(o.q) + ' ' + (((ix.prod || {})[o.prod] || {}).unidade || '')], ['Fornecedor', (o) => o.fornecedor || ''], ['Documento', (o) => o.doc || ''], ['Lote', (o) => o.lote || ''], ['Valor com IVA', val]],
-      venda: [['Data', (o) => dt(o.data)], ['Fruta', (o) => o.fruta || ''], ['Peso', (o) => fq(o.kg) + ' kg'], ['Cliente', (o) => o.cliente || ''], ['Documento', (o) => o.doc || ''], ['Lote', (o) => o.lote || ''], ['Valor com IVA', val]],
+      venda: [['Data', (o) => dt(o.data)], ['Fruta', (o) => o.fruta || ''], ['Peso', (o) => fq(o.kg) + ' kg'], ['Embalagens', (o) => C.embTxt(C.embsVenda(o))], ['Cliente', (o) => o.cliente || ''], ['Documento', (o) => o.doc || ''], ['Lote', (o) => o.lote || ''], ['Valor com IVA', val]],
       custo: [['Data', (o) => dt(o.data)], ['Custo', (o) => junta([o.desc, o.cat])], ['Fornecedor', (o) => o.fornecedor || ''], ['Subparcelas', (o) => subs(o) || 'Geral'], ['Documento', (o) => o.doc || ''], ['Valor com IVA', val], ['Notas', (o) => o.notas || '']],
       receita: [['Data', (o) => dt(o.data)], ['Receita', (o) => junta([o.desc, o.tipo])], ['Subparcelas', (o) => subs(o) || 'Geral'], ['Valor com IVA', val]],
       inv: [['Data', (o) => dt(o.data)], ['Investimento', (o) => junta([o.desc, o.cat])], ['Fornecedor', (o) => o.fornecedor || ''], ['Valor com IVA', val]],

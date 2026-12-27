@@ -672,7 +672,7 @@ try {
   if (await page.locator('.conf-w').count()) await descartar();
   // Colheita → armazém → guia de remessa (sem preço) → fatura a partir da guia.
   await ir('#vendas');
-  ok(/Fruta no armazém/.test(await page.locator('#view').innerText()) && (await page.locator('#view tr', { hasText: 'GR 2026/1 (exemplo)' }).count()) === 1, 'Vendas mostra a fruta no armazém e as guias de remessa');
+  ok(/Fruta no armazém/.test(await page.locator('#view').innerText()) && (await page.locator('#view tr', { hasText: 'GR 2026/1 (exemplo)', has: page.locator('[data-act="doc-abrir"]') }).count()) === 1, 'Vendas mostra a fruta no armazém e as guias de remessa');
   await page.locator('#view [data-act="guia-nova"]').first().click(); await page.waitForTimeout(400);
   const gd = page.locator('#fdoc');
   ok((await gd.locator('[name="tipo_doc"]').inputValue()) === 'Guia de remessa', 'a nova guia de remessa abre como documento de saída do tipo «Guia de remessa»');
@@ -693,6 +693,67 @@ try {
   await page.locator('#fdoc').getByRole('button', { name: 'Guardar', exact: true }).click(); await page.waitForTimeout(1200);
   const rf = await page.evaluate(() => { const g = AG.L('doc').find((d) => d.codigo === 'GR 2026/99'); const R = C.remessas(AG.S()).guias.find((x) => x.id === g.id); const v = AG.L('venda').find((x) => x.guia === g.id); return { estado: R.estado, falta: R.falta, v: v && v.kg, valor: v && v.valor }; });
   ok(rf.estado === 'Faturada em parte' && rf.falta === 200 && rf.v === 1000 && rf.valor === 500, 'a fatura fatura parte da guia (1000 de 1200 kg) e cria a venda com o valor; faltam 200 kg');
+  // Embalagens de quem compra a fruta: guia de palotes recebidos, venda da fruta com os palotes no mesmo registo e conta por empresa.
+  {
+    const EX = 'Central Fruteira (exemplo)', f = page.locator('#fdoc'), guardar = async () => { await f.getByRole('button', { name: 'Guardar', exact: true }).click(); await page.waitForTimeout(1000); }, info = () => page.locator('#emb-info').innerText().catch(() => '');
+    const conta = () => page.evaluate((e) => { const c = C.embContas(AG.S(), null, AG.cfg()).find((x) => x.empresa === e && x.tipo === 'Palote'); return [c.rec, c.fruta, c.vazias, c.saldo].join('|'); }, EX);
+    await ir('#embalagens'); const v0 = await page.locator('#view').innerText();
+    ok(/Conta por empresa/.test(v0) && (await conta()) === '220|215|0|5' && /Central Fruteira/.test(v0) && /300 kg em cada|303 kg em cada/.test(v0), 'a página Embalagens mostra a conta de cada empresa e os movimentos');
+    await page.screenshot({ path: join(out, '20-embalagens.png'), fullPage: true });
+    await page.locator('#view [data-act="emb-guia"][data-mov="Entrada"]').last().click(); await page.waitForTimeout(400);
+    ok((await page.locator('#dlgt').innerText()) === 'Guia de embalagens recebidas' && (await f.locator('.abas [data-aba]').count()) === 2 && (await f.locator('[name="pago"]').count()) === 0 && (await f.locator('[data-t="linhas"]').count()) === 0, 'a guia de palotes não pede preços, produtos nem pagamento');
+    await f.locator('[name="entidade"]').selectOption(EX); await f.locator('[name="codigo"]').fill('GT E/1'); await f.locator('.emb-l [data-e="n"]').fill('100'); await page.waitForTimeout(150);
+    ok(/Tem consigo 5 palotes de Central Fruteira \(exemplo\); com esta guia fica com 105 palotes/.test(await info()), 'a guia diz com quantos palotes da empresa fica');
+    await page.screenshot({ path: join(out, '20-guia-palotes.png') }); await guardar();
+    const g1 = await page.evaluate(() => { const d = AG.L('doc').find((x) => x.codigo === 'GT E/1'); return { t: d.tipo_mov, p: d.pago, e: JSON.stringify(d.embs), c: AG.L('compra').filter((c) => c.doc_id === d.id).length }; });
+    ok(g1.t === 'Embalagens recebidas' && g1.p === '' && g1.e === '[{"tipo":"Palote","n":100}]' && g1.c === 0 && (await conta()) === '320|215|0|105', 'os palotes recebidos entram na conta da empresa e não criam compras');
+    // venda: fruta e palotes num só registo
+    const nv = await page.evaluate(() => [AG.L('venda').length, AG.L('receita').length]);
+    await ir('#vendas'); await page.locator('[data-act="new"][data-col="venda"]:visible').first().click(); await page.waitForTimeout(400);
+    await f.locator('[name="entidade"]').selectOption(EX); await f.locator('[name="codigo"]').fill('FT E/1'); await f.locator('.abas [data-aba="prod"]').click(); await page.waitForTimeout(200);
+    await f.locator('.dl-l[data-t="linhas"] [data-k="produto"]').first().fill('Pera'); await f.locator('.dl-l[data-t="linhas"] [data-k="quantidade"]').first().fill('14400'); await f.locator('.dl-l[data-t="linhas"] [data-k="preco"]').first().fill('0.4');
+    ok((await f.locator('.emb-l').count()) === 1 && /palote/i.test(await f.locator('.emb-l [data-e="tipo"]').inputValue()), 'a venda nova traz a linha das embalagens pronta, com o tipo mais usado');
+    ok((await f.locator('.dl-l[data-t="linhas"] [data-k="iva"]').first().inputValue()) === '6' && (await f.locator('.dl-l[data-t="linhas"] [data-k="valor_iva"]').first().inputValue()) === '6105.6', 'a fruta vendida traz a taxa de IVA das Definições (6 %), não a taxa normal');
+    await f.locator('.emb-l [data-e="n"]').fill('48'); await page.waitForTimeout(200); const i1 = await info();
+    ok(/Tem consigo 105 palotes/.test(i1) && /fica com 57 palotes/.test(i1) && /300 kg de fruta por palote/.test(i1), 'ao indicar os palotes, diz quantos ficam por devolver e o peso médio de cada um');
+    await page.screenshot({ path: join(out, '20-venda-palotes.png') });
+    // «Palotes» escrito como produto passa para o seu lugar
+    await f.locator('[data-act="doc-add"][data-t="linhas"]').click(); await page.waitForTimeout(250);
+    const nl = await f.locator('.dl-l[data-t="linhas"]').count();
+    if (nl > 1) { const p2 = f.locator('.dl-l[data-t="linhas"] [data-k="produto"]').nth(1); await p2.fill('Caixas'); await p2.dispatchEvent('change'); await page.waitForTimeout(300); }
+    ok(nl > 1 && (await f.locator('.dl-l[data-t="linhas"]').count()) === 1 && (await f.locator('.emb-l').count()) === 2 && /caixa/i.test(await f.locator('.emb-l [data-e="tipo"]').nth(1).inputValue()), 'uma embalagem escrita como produto da venda passa para as embalagens');
+    // «criar novo» sem perder o que já está preenchido
+    await f.locator('.emb-l [data-e="tipo"]').nth(1).selectOption('__novo__'); await page.waitForTimeout(300);
+    await f.locator('.ln-box input').fill('Contentor azul'); await f.locator('.ln-box [data-ln="ok"]').click(); await page.waitForTimeout(400);
+    ok((await f.locator('.emb-l [data-e="tipo"]').nth(1).inputValue()) === 'Contentor azul' && (await f.locator('.emb-l [data-e="n"]').first().inputValue()) === '48' && (await f.locator('.dl-l[data-t="linhas"] [data-k="quantidade"]').first().inputValue()) === '14400', '«Criar novo tipo de embalagem» guarda o tipo sem perder a venda');
+    await f.locator('.emb-l [data-act="emb-rm"]').nth(1).click(); await page.waitForTimeout(200); await guardar();
+    const v1 = await page.evaluate(() => { const d = AG.L('doc').find((x) => x.codigo === 'FT E/1'), vs = AG.L('venda').filter((v) => v.doc_id === d.id); return { n: vs.length, f: vs[0].fruta, kg: vs[0].kg, v: vs[0].valor, e: C.embTxt(vs[0].embs), t: [AG.L('venda').length, AG.L('receita').length] }; });
+    ok(v1.n === 1 && v1.f === 'Pera' && v1.kg === 14400 && v1.v === 5760 && v1.e === '48 palotes' && v1.t[0] === nv[0] + 1 && v1.t[1] === nv[1], 'fica um só registo de venda: a fruta, os quilos e os 48 palotes, sem outra venda nem receita');
+    await ir('#vendas'); const lin = page.locator('#view table tr', { hasText: 'FT E/1' });
+    ok((await lin.count()) === 1 && /48 palotes/.test(await lin.innerText()) && /300 kg em cada/.test(await lin.innerText()) && (await conta()) === '320|263|0|57', 'a lista de vendas mostra uma linha com a fruta e os palotes entregues');
+    await page.screenshot({ path: join(out, '20-vendas-palotes.png'), fullPage: true });
+    ok(!/palote/i.test(await page.evaluate(() => C.alertas(AG.S(), AG.cfg(), AG.hoje()).filter((a) => /sem valor/i.test(a.t)).map((a) => a.t).join())), 'os palotes não aparecem como venda sem valor');
+    // lista de documentos: guia de palotes sem valor nem pagamento
+    await ir('#documentos'); await page.locator('#view [data-act="doc-f"][data-v="emb"]').click(); await page.waitForTimeout(300);
+    const dg = await page.locator('#view tr', { hasText: 'GT E/1' }).innerText(), dv = await page.locator('#view tr', { hasText: 'FT E/1' }).innerText();
+    ok(/100 palotes/.test(dg) && /não se aplica/.test(dg) && !/€|Por pagar/.test(dg) && /48 palotes/.test(dv) && /€/.test(dv), 'nos documentos, a guia de palotes não tem valor nem fica por pagar');
+    await page.locator('#view [data-act="doc-f"][data-k="mov"][data-v=""]').click();
+    // faturar uma guia que já levou os palotes não os pede outra vez
+    await page.evaluate(() => AGDR.faturarGuias(['ex-gr1'])); await page.waitForTimeout(500); await f.locator('.abas [data-aba="prod"]').click().catch(() => {}); await page.waitForTimeout(200);
+    const fg = await f.innerText(); ok(!(await f.locator('.emb-l').count()) || /já foram 152 palotes/.test(fg), 'ao faturar uma guia de remessa, os palotes que já foram com ela não se repetem');
+    await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(250); if (await page.locator('.conf-w').count()) await descartar();
+    // relatório e telemóvel
+    const rl = await page.evaluate(() => { const r = REL.gerar('embalagens', AG.S(), AG.cfg(), AG.campanhaAtual(), AG.hoje(), {}); const w = REL.gerar('vendas', AG.S(), AG.cfg(), AG.campanhaAtual(), AG.hoje(), {}); return { s: r.secoes.map((x) => x.titulo).join('|'), v: w.secoes.find((x) => x.titulo === 'Vendas').cols.some((c) => c.t === 'Embalagens entregues' || c.h === 'Embalagens entregues') }; });
+    ok(rl.s === 'Conta por empresa|Movimentos' && rl.v, 'há um relatório de embalagens e o de vendas tem a coluna das embalagens entregues');
+    const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await ir('#embalagens'); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'a página Embalagens cabe no telemóvel'); await page.screenshot({ path: join(out, '20-embalagens-telemovel.png'), fullPage: true }); await page.setViewportSize(vp);
+    // apagar a venda na lista apaga o documento inteiro, com a entrega dos palotes
+    await ir('#vendas'); const idv = await page.evaluate(() => AG.L('venda').find((v) => v.doc === 'FT E/1').id);
+    await page.evaluate((id) => { const b = document.createElement('button'); b.dataset.col = 'venda'; b.dataset.id = id; AG.ACTS['gen-apagar'] ? AG.ACTS['gen-apagar'](b) : 0; }, idv); await page.waitForTimeout(400);
+    const cf = await page.locator('.conf-w').innerText().catch(() => ''); await descartar(); await page.waitForTimeout(900);
+    ok(/48 palotes/.test(cf) && (await page.evaluate(() => !AG.L('doc').some((d) => d.codigo === 'FT E/1') && !AG.L('venda').some((v) => v.doc === 'FT E/1'))) && (await conta()) === '320|215|0|105', 'apagar a venda apaga o documento inteiro e devolve os palotes à conta');
+    await page.evaluate(async () => { const d = AG.L('doc').find((x) => x.codigo === 'GT E/1'); if (d) await AG.apagar('doc', d.id, true); });
+  }
   // Ler só o código QR da fatura (com a câmara): preenche o documento.
   await ir('#documentos');
   await page.locator('[data-act="doc-novo"][data-mov="Entrada"]:visible').first().click(); await page.waitForTimeout(400);

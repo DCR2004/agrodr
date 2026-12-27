@@ -28,6 +28,8 @@
     ['entidade', 'Cliente / fornecedor', ['cliente', 'fornecedor', 'entidade', 'empresa', 'comprador', 'prestador', 'destinatario']],
     ['doc', 'Documento', ['documento', 'fatura', 'factura', 'n doc', 'n.o doc', 'n documento', 'guia', 'n fatura', 'n.o fatura', 'referencia', 'n.o']],
     ['lote', 'Lote', ['lote', 'n lote', 'lote n']],
+    ['emb_n', 'N.º de embalagens (palotes…)', ['palotes', 'embalagens', 'caixas', 'n palotes', 'n embalagens', 'numero de palotes', 'numero de embalagens']],
+    ['emb_tipo', 'Tipo de embalagem', ['tipo de embalagem', 'tipo embalagem', 'embalagem']],
     ['alvo', 'Alvo / motivo', ['alvo', 'praga', 'doenca', 'inimigo', 'finalidade', 'motivo', 'inimigo a combater', 'praga/doenca', 'objetivo']],
     ['calda', 'Calda (L)', ['calda', 'volume de calda', 'agua', 'volume calda', 'calda l']],
     ['desc', 'Descrição', ['descricao', 'designacao', 'descritivo', 'despesa', 'rubrica']],
@@ -39,6 +41,7 @@
   I.campoDe = (h) => {
     const n = norm(h).replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim(); if (!n) return '';
     if (SIN[n]) return SIN[n];
+    if (/palote|palox|embalage/.test(n) && !/€|preco|valor|peso|(^| )kg( |$)/.test(n)) return /tipo/.test(n) ? 'emb_tipo' : 'emb_n';
     if (/(^| )kg( |$)/.test(n) && !/€|preco/.test(n)) return 'kg';
     if (/€|eur/.test(n) && /kg|un|unit/.test(n)) return 'preco';
     if (/€|eur/.test(n)) return 'valor';
@@ -174,6 +177,18 @@
   };
   I.TIPOS = [['pulverizacao', 'Tratamento fitossanitário'], ['fertilizacao', 'Fertilização'], ['colheita', 'Colheita'], ['rega', 'Rega'], ['operacao', 'Operação cultural'], ['compra', 'Compra'], ['venda', 'Venda'], ['custo', 'Custo']];
   I.NOME_TIPO = Object.fromEntries(I.TIPOS);
+  // «Palotes» numa lista de vendas, sem valor, não é uma venda: são as embalagens da fruta do mesmo documento
+  const RX_EMB = /^(palotes?|palox(es|e)?|paletes?|caixas?|grades?|tabuleiros?|contentor(es)?|bins?|embalage(m|ns))\b/;
+  I.ehEmb = (p) => p.tipo === 'venda' && !p.valor && RX_EMB.test(norm(p.fruta || p.produto));
+  I.juntarEmbs = (ps) => {
+    const out = ps.filter((p) => !I.ehEmb(p));
+    ps.filter(I.ehEmb).forEach((e) => {
+      const n = e.q != null ? e.q : e.emb_n != null ? e.emb_n : e.kg, nome = e.fruta || e.produto;
+      const f = out.find((p) => p.tipo === 'venda' && p.data === e.data && p.emb_n == null && (!p.doc || !e.doc || norm(p.doc) === norm(e.doc)) && (!p.entidade || !e.entidade || norm(p.entidade) === norm(e.entidade)));
+      if (f && n > 0) { f.emb_n = n; f.emb_tipo = nome; } else if (n > 0) out.push({ ...e, soEmb: true, emb_n: n, emb_tipo: nome });
+    });
+    return out.sort((a, b) => a.linha - b.linha);
+  };
   // Tipo de registo para a tabela toda, pelos campos que existem.
   I.tipoTabela = (mapa) => {
     const h = (k) => mapa.includes(k);
@@ -205,7 +220,7 @@
       if (!Object.keys(r).length) return;
       const txt = norm(Object.values(r).join(' '));
       if (/^(total|subtotal|soma|totais)\b/.test(txt)) return;
-      const p = { linha: det.inicio + i + 1, data: I.data(r.data), dataTxt: r.data == null ? '' : String(r.data), operacao: String(r.operacao || '').trim(), sub: String(r.sub || '').trim(), produto: String(r.produto || '').trim(), q: I.num(r.q), dose: I.num(r.dose), unidade: String(r.unidade || '').trim(), area: I.num(r.area), horas: I.num(r.horas), trab: String(r.trab || '').trim(), maq: String(r.maq || '').trim(), kg: I.num(r.kg), fruta: String(r.fruta || '').trim(), valor: I.num(r.valor), preco: I.num(r.preco), entidade: String(r.entidade || '').trim(), doc: String(r.doc == null ? '' : r.doc).trim(), lote: String(r.lote || '').trim(), alvo: String(r.alvo || '').trim(), calda: I.num(r.calda), desc: String(r.desc || '').trim(), notas: String(r.notas || '').trim() };
+      const p = { linha: det.inicio + i + 1, data: I.data(r.data), dataTxt: r.data == null ? '' : String(r.data), operacao: String(r.operacao || '').trim(), sub: String(r.sub || '').trim(), produto: String(r.produto || '').trim(), q: I.num(r.q), dose: I.num(r.dose), unidade: String(r.unidade || '').trim(), area: I.num(r.area), horas: I.num(r.horas), trab: String(r.trab || '').trim(), maq: String(r.maq || '').trim(), kg: I.num(r.kg), fruta: String(r.fruta || '').trim(), valor: I.num(r.valor), preco: I.num(r.preco), entidade: String(r.entidade || '').trim(), doc: String(r.doc == null ? '' : r.doc).trim(), lote: String(r.lote || '').trim(), alvo: String(r.alvo || '').trim(), calda: I.num(r.calda), desc: String(r.desc || '').trim(), emb_n: I.num(r.emb_n), emb_tipo: String(r.emb_tipo || '').trim(), notas: String(r.notas || '').trim() };
       if (p.valor == null && p.preco != null && (p.kg != null || p.q != null)) p.valor = Math.round(p.preco * (p.kg != null ? p.kg : p.q) * 100) / 100;
       p.tipo = I.tipoLinha(p, base);
       const ant = out[out.length - 1];
@@ -213,7 +228,7 @@
       if (!p.data && ant && !p.dataTxt) p.data = ant.data;
       out.push(p);
     });
-    return out;
+    return I.juntarEmbs(out);
   };
   // Avisos de cada registo proposto (ctx: funções para procurar subparcelas e produtos)
   I.avisos = (p, ctx) => {
@@ -223,7 +238,8 @@
     if (['pulverizacao', 'fertilizacao', 'compra'].includes(p.tipo) && !p.produto) a.push('sem produto');
     if (['pulverizacao', 'fertilizacao', 'compra'].includes(p.tipo) && p.produto && ctx && ctx.prod && !ctx.prod(p.produto)) a.push('produto novo (será criado)');
     if (p.tipo === 'colheita' && p.kg == null) a.push('sem quilos');
-    if (p.tipo === 'venda' && p.kg == null && p.valor == null) a.push('sem quilos nem valor');
+    if (p.soEmb) a.push('sem fruta: são só embalagens. Registe-as em Custos › Embalagens');
+    else if (p.tipo === 'venda' && p.kg == null && p.valor == null) a.push('sem quilos nem valor');
     if (['compra', 'custo'].includes(p.tipo) && p.valor == null) a.push('sem valor');
     return a;
   };
@@ -274,7 +290,7 @@
     const t = ST.tabs[ST.ti]; if (!t) return;
     if (!ST.det || ST.det._t !== ST.ti) { ST.det = I.detetar(t.linhas); ST.det._t = ST.ti; }
     // as linhas que já existem na unidade ficam por marcar: importar o mesmo ficheiro duas vezes não cria repetidos
-    const Sx = AG.S(); ST.props = I.propor(t.linhas, ST.det, ST.tipo || '').map((p) => ({ ...p, on: !jaExiste(p, Sx).length }));
+    const Sx = AG.S(); ST.props = I.propor(t.linhas, ST.det, ST.tipo || '').map((p) => ({ ...p, on: !p.soEmb && !jaExiste(p, Sx).length }));
   }
   // registo que a linha vai criar, só para o comparar com os que já existem (os produtos e as pessoas novas não podem estar repetidos)
   function rascunho(p) {
@@ -338,7 +354,7 @@
       const comum = { data: p.data || '', fonte: 'Importação', imp: imp(p), ...(nota ? { notas: nota } : {}) };
       let col = 'atv', o;
       if (p.tipo === 'compra') { col = 'compra'; o = { ...comum, prod: await prodId(p.produto || p.desc || 'Produto importado', p.unidade, 'compra'), q: p.q != null ? p.q : '', valor: p.valor != null ? p.valor : '', fornecedor: p.entidade, doc: p.doc, lote: p.lote }; }
-      else if (p.tipo === 'venda') { col = 'venda'; o = { ...comum, cliente: p.entidade, fruta: p.fruta || p.produto, kg: p.kg != null ? p.kg : p.q, valor: p.valor != null ? p.valor : '', doc: p.doc, lote: p.lote }; }
+      else if (p.tipo === 'venda') { col = 'venda'; o = { ...comum, cliente: p.entidade, fruta: p.fruta || p.produto, kg: p.kg != null ? p.kg : p.q, valor: p.valor != null ? p.valor : '', doc: p.doc, lote: p.lote, ...(p.emb_n > 0 ? { emb_n: p.emb_n, emb_tipo: C.embNome(p.emb_tipo || 'Palote', C.embIx(AG.S())) } : {}) }; }
       else if (p.tipo === 'custo') { col = 'custo'; o = { ...comum, desc: p.desc || p.operacao || p.produto || 'Custo importado', cat: 'Outros', valor: p.valor != null ? p.valor : '', fornecedor: p.entidade, doc: p.doc, subs: subsDe(p.sub) }; }
       else {
         o = { ...comum, tipo: p.tipo, operacao: p.operacao || I.NOME_TIPO[p.tipo], subs: subsDe(p.sub) };
@@ -377,9 +393,9 @@
         + '<td>' + (o ? inp(i, 'entidade', p.entidade, '', 140) : inp(i, 'sub', p.sub, '', 120) + (ns && norm(ns) !== norm(p.sub) ? '<small class="mut">' + esc(ns) + '</small>' : '')) + '</td>'
         + '<td>' + (p.tipo === 'custo' ? inp(i, 'desc', p.desc || p.operacao, '', 150) : ['venda', 'colheita'].includes(p.tipo) ? inp(i, 'fruta', p.fruta || p.produto, '', 110) : inp(i, 'operacao', p.operacao, '', 130)) + '</td>'
         + '<td>' + (['pulverizacao', 'fertilizacao', 'compra'].includes(p.tipo) ? inp(i, 'produto', p.produto, '', 140) + (p.extra && p.extra.length ? '<small class="mut">+ ' + p.extra.map((x) => esc(x.produto)).join(', ') + '</small>' : '') : '') + '</td>'
-        + '<td>' + (['venda', 'colheita'].includes(p.tipo) ? inp(i, 'kg', p.kg, '', 80) + ' kg' : inp(i, 'q', p.q != null ? p.q : p.dose, '', 70) + ' ' + esc(p.unidade || '')) + '</td>'
+        + '<td>' + (['venda', 'colheita'].includes(p.tipo) ? inp(i, 'kg', p.kg, '', 80) + ' kg' + (p.tipo === 'venda' && p.emb_n > 0 ? '<small class="mut">em ' + esc(C.embTxt([{ tipo: C.embNome(p.emb_tipo || 'Palote', null), n: p.emb_n }])) + '</small>' : '') : inp(i, 'q', p.q != null ? p.q : p.dose, '', 70) + ' ' + esc(p.unidade || '')) + '</td>'
         + '<td>' + (['compra', 'venda', 'custo'].includes(p.tipo) ? inp(i, 'valor', p.valor, '', 80) : p.horas != null || p.trab ? inp(i, 'horas', p.horas, '', 60) + ' h' + (p.trab ? '<small class="mut">' + esc(p.trab) + '</small>' : '') : '') + '</td>'
-        + '<td>' + (av.length ? '<small class="' + (av.some((x) => /sem |não encontrada|já existe/.test(x)) ? 'neg' : 'mut') + '">' + av.map(esc).join('<br>') + '</small>' : '<small class="pos">pronto</small>') + '</td>'
+        + '<td>' + (av.length ? '<small class="' + (av.some((x) => /sem |não encontrada|já existe|só embalagens/.test(x)) ? 'neg' : 'mut') + '">' + av.map(esc).join('<br>') + '</small>' : '<small class="pos">pronto</small>') + '</td>'
         + '<td><button type="button" class="b s x" data-act="imp-rm" data-i="' + i + '" aria-label="Apagar esta linha">×</button></td></tr>';
     }).join('');
     return '<div class="scroll"><table class="imp-t"><thead><tr><th></th><th>Tipo</th><th>Data</th><th>Subparcela / entidade</th><th>Operação / fruta</th><th>Produto</th><th>Quantidade</th><th>Valor / horas</th><th>Verificação</th><th></th></tr></thead><tbody>' + linhas + '</tbody></table></div>';

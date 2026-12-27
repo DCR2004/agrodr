@@ -47,13 +47,15 @@
     fruta: { t: 'Fruta', de: (o) => uniq([o.fruta]) },
     pago: { t: 'Pagamento', de: (o) => (o.pago == null && o.valor == null ? [] : [o.pago === 'Sim' ? 'Pago' : o.pago === 'Não' ? 'Por pagar' : 'Sem indicação']) },
     exportavel: { t: 'Exportável', de: (o) => (o.exportavel == null ? [] : [o.exportavel === false || o.exportavel === 'Não' ? 'Não exportável' : 'Exportável']) },
+    emb_modo: { t: 'Movimento', de: (o) => uniq([o.modo]), nome: (v) => ({ rec: 'Recebidas', fruta: 'Entregues com a fruta', vazias: 'Entregues sem venda', acerto: 'Acerto' })[v] || v },
+    emb_tipo: { t: 'Embalagem', de: (o) => uniq([o.tipo]) },
     sec: { t: 'Secção', de: (o) => uniq([o.sec]) },
     formato: { t: 'Tipo de ficheiro', de: (o) => uniq([String(o.nome || o.tipo || '').split('.').pop().toUpperCase()].filter((x) => x && x.length <= 5)) },
   };
   // Procura de texto: junta os campos de texto e os nomes ligados (subparcelas, produtos, pessoas, máquinas).
   const texto = (o, ix) => norm([o.desc, o.operacao, o.notas, o.titulo, o.nome, o.fruta, o.lote, o.doc, o.codigo, o.cliente, o.fornecedor, o.entidade, o.nif, o.praga, o.cultura, o.variedade, o.parcela, o.cat, o.tipo && (C.TIPOS || {})[o.tipo],
     ...subsDe(o).map((s) => (ix.sub[s] || {}).nome), ...(o.prods || []).map((l) => (ix.prod[l.p] || {}).nome), o.prod && (ix.prod[o.prod] || {}).nome, ...(o.trab || []).map((l) => (ix.trab[l.t] || {}).nome), ...(o.maq || []).map((l) => (ix.maq[l.m] || {}).nome),
-    ...(o.linhas || []).map((l) => l.produto || l.desc), o.p && o.p.nome, o.p && o.p.sa].filter(Boolean).join(' · '));
+    ...(o.linhas || []).map((l) => l.produto || l.desc), C.embTxt(o.embs), o.empresa, o.p && o.p.nome, o.p && o.p.sa].filter(Boolean).join(' · '));
   // Aplica o texto e os filtros escolhidos. extra(o) devolve texto adicional para procurar.
   F.aplicar = (ch, rows, dims, extra) => {
     const e = ler(ch), ix = indice(), q = norm(e.txt).trim();

@@ -9,7 +9,7 @@
   const I = (k, s) => (AGDR.ICON ? AGDR.ICON(k, s || 20) : '');
   const kg = (v) => Math.round(Number(v) || 0).toLocaleString('pt-PT') + ' kg';
   const dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('-');
-  const S = () => ({ doc: L('doc'), atv: L('atv'), venda: L('venda') });
+  const S = () => ({ doc: L('doc'), atv: L('atv'), venda: L('venda'), prod: L('prod'), embal: L('embal') });
   const SEL = new Set();
   const PILL = { 'Por faturar': 'bad', 'Faturada em parte': 'av', Faturada: 'ok', 'Sem quilos': '' };
 
@@ -21,7 +21,7 @@
     const porFat = gs.filter((g) => g.falta > 0);
     const linha = (g) => '<tr class="reg-l"><td style="width:34px">' + (g.falta > 0 ? '<input type="checkbox" data-guia-sel="' + esc(g.id) + '"' + (SEL.has(g.id) ? ' checked' : '') + ' aria-label="Escolher a guia ' + esc(g.codigo) + '">' : '') + '</td>'
       + '<td class="d">' + dt(g.data) + '</td><td><b>' + esc(g.codigo || '—') + '</b>' + (g.destino ? '<br><span class="mut" style="font-size:12px">' + esc(g.destino) + '</span>' : '') + '</td><td>' + esc(g.cliente) + '</td>'
-      + '<td>' + g.linhas.map((l) => esc(l.fruta) + (l.lote ? ' <span class="mut">(' + esc(l.lote) + ')</span>' : '')).join('<br>') + '</td>'
+      + '<td>' + g.linhas.map((l) => esc(l.fruta) + (l.lote ? ' <span class="mut">(' + esc(l.lote) + ')</span>' : '')).join('<br>') + (g.embs.length ? '<br><span class="mut" style="font-size:12px">em ' + esc(C.embTxt(g.embs)) + '</span>' : '') + '</td>'
       + '<td class="n">' + kg(g.kg) + '</td><td class="n">' + kg(g.faturado) + '</td><td><span class="pill ' + (PILL[g.estado] || '') + '">' + esc(g.estado) + '</span>' + (g.faturas.length ? '<br><span class="mut" style="font-size:12px">' + g.faturas.length + (g.faturas.length === 1 ? ' fatura' : ' faturas') + '</span>' : '') + '</td>'
       + '<td class="acoes"><button class="b s" data-act="doc-abrir" data-id="' + esc(g.id) + '">Abrir</button>' + (g.falta > 0 ? ' <button class="b s p" data-act="guia-faturar" data-id="' + esc(g.id) + '">Faturar</button>' : '') + '</td></tr>';
     return '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2>Fruta no armazém</h2><button class="b" data-act="guia-nova">' + I('mais', 16) + 'Guia de remessa</button></div>'

@@ -55,13 +55,17 @@ C.stock = (S) => {
   (S.compra || []).forEach((c) => { const r = m[c.prod]; if (r) { r.ent += C.N(c.q); r.val += C.N(c.valor); if (C.N(c.q) > 0 && C.N(c.valor) > 0) (r.compras = r.compras || []).push({ d: String(c.data || ''), pu: C.N(c.valor) / C.N(c.q) }); } });
   // os produtos saem do stock quando entram no tanque; as fertirregas feitas com a mistura do tanque (l.tanque) já não descontam outra vez
   (S.atv || []).forEach((a) => (a.prods || []).forEach((l) => { const r = m[l.p]; if (r && !l.tanque) r.sai += C.N(l.q); }));
+  // embalagens (palotes, caixas…): entram com a guia de quem compra a fruta e saem com ela; contam em todos os documentos
+  const E = C.embIx(S), emb = {};
+  Object.values(m).forEach((r) => { if (r.p.tipo === 'Embalagem') emb[C.embK(r.p.nome)] = r; });
+  if (Object.keys(emb).length) C.embMovs(S, E).forEach((x) => { const r = emb[C.embK(x.tipo)]; if (r) { if (x.s > 0) r.ent += x.n; else r.sai += x.n; } });
   // documentos do AgroDR: as compras já entram acima; transferências, acertos e saídas (venda, revenda, desperdício…) entram aqui
   (S.doc || []).forEach((d) => {
     if (!d.ger) return;
     const ent = d.mov === 'Entrada', tm = d.tipo_mov || (ent ? 'Compra' : 'Venda');
     if (ent && /^(Compra|Nota de crédito)$/.test(tm)) return;
     const entra = ent || /^Nota de crédito$/.test(tm);
-    (d.linhas || []).forEach((l) => { const r = m[l.p]; if (!r) return; const q = C.N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade); if (entra) { r.ent += q; r.val += ent ? C.N(l.valor) : 0; } else r.sai += q; });
+    (d.linhas || []).forEach((l) => { const r = m[l.p]; if (!r || C.embLinha(l, E)) return; const q = C.N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade); if (entra) { r.ent += q; r.val += ent ? C.N(l.valor) : 0; } else r.sai += q; });
   });
   Object.values(m).forEach((r) => { (r.compras || []).sort((x, y) => x.d.localeCompare(y.d)); r.stock = r.ent - r.sai; r.pm = r.ent > 0 && r.val > 0 ? r.val / r.ent : C.N(r.p.preco_ref); r.valor = Math.max(0, r.stock) * r.pm; });
   return m;
@@ -354,7 +358,7 @@ C.exemplo = (hoje) => {
     { id: 'ex-a9', tipo: 'observacao', data: d(4, 2, 1), operacao: 'Estado fenológico', subs: ['ex-s1'], estado: 'F2 – Plena floração', fonte: F },
   ];
   const venda = [
-    { id: 'ex-v1', data: d(7, 10, 1), doc: 'FT EX/1', cliente: 'Central Fruteira (exemplo)', fruta: 'Ameixa', kg: 19000, valor: 9310, lote: 'Ameixa-EX1', pago: 'Sim', fonte: F },
+    { id: 'ex-v1', data: d(7, 10, 1), doc: 'FT EX/1', cliente: 'Central Fruteira (exemplo)', fruta: 'Ameixa', kg: 19000, valor: 9310, emb_tipo: 'Palote', emb_n: 63, lote: 'Ameixa-EX1', pago: 'Sim', fonte: F },
     { id: 'ex-v2', guia: 'ex-gr1', guia_l: 0, data: d(8, 20, 1), doc: 'FT EX/2', cliente: 'Central Fruteira (exemplo)', fruta: 'Pera', kg: 46000, valor: 19780, pago: 'Não', fonte: F },
     { id: 'ex-v3', data: d(9, 16, 1), doc: 'FT EX/3', cliente: 'Adega (exemplo)', fruta: 'Uva', kg: 7200, valor: 2520, pago: 'Não', fonte: F },
   ];
@@ -372,7 +376,10 @@ C.exemplo = (hoje) => {
   atv.push({ id: 'ex-a13', tipo: 'contador', data: d(6, 1, 1), hora_ini: '08:00', operacao: 'Leitura de contador', contador_id: 'ex-ct1', leitura: 1480, leitura_un: 'm³', variacao: '', subs: ['ex-s1', 'ex-s2', 'ex-s3'], fonte: F });
   atv.push({ id: 'ex-a14', tipo: 'contador', data: d(7, 1, 1), hora_ini: '08:00', operacao: 'Leitura de contador', contador_id: 'ex-ct1', leitura: 1612, leitura_un: 'm³', variacao: 132, subs: ['ex-s1', 'ex-s2', 'ex-s3'], fonte: F });
   // guia de remessa ainda por faturar (a fruta já está no armazém do comprador; o preço chega depois)
-  const doc = [{ id: 'ex-gr1', mov: 'Saída', tipo_doc: 'Guia de remessa', tipo_mov: 'Remessa ao comprador', codigo: 'GR 2026/1 (exemplo)', data: d(8, 18, 1), entidade: 'Central Fruteira (exemplo)', origem: 'Armazém da exploração', destino: 'Armazém da Central Fruteira', linhas: [{ produto: 'Pera', fruta: 'Pera', quantidade: 46000, unidade: 'kg', lote: 'Pera-EX1', iva: 6 }], servicos: [], fonte: F }];
+  const doc = [{ id: 'ex-gr1', mov: 'Saída', tipo_doc: 'Guia de remessa', tipo_mov: 'Remessa ao comprador', codigo: 'GR 2026/1 (exemplo)', data: d(8, 18, 1), entidade: 'Central Fruteira (exemplo)', origem: 'Armazém da exploração', destino: 'Armazém da Central Fruteira', linhas: [{ produto: 'Pera', fruta: 'Pera', quantidade: 46000, unidade: 'kg', lote: 'Pera-EX1', iva: 6 }], embs: [{ tipo: 'Palote', n: 152 }], servicos: [], fonte: F },
+    // palotes vazios que o comprador entrega antes de cada colheita: voltam com a fruta
+    { id: 'ex-ge1', mov: 'Entrada', tipo_doc: 'Guia de transporte', tipo_mov: 'Embalagens recebidas', codigo: 'GT 2026/11 (exemplo)', data: d(7, 4, 1), entidade: 'Central Fruteira (exemplo)', linhas: [], embs: [{ tipo: 'Palote', n: 70 }], servicos: [], fonte: F },
+    { id: 'ex-ge2', mov: 'Entrada', tipo_doc: 'Guia de transporte', tipo_mov: 'Embalagens recebidas', codigo: 'GT 2026/19 (exemplo)', data: d(8, 14, 1), entidade: 'Central Fruteira (exemplo)', linhas: [], embs: [{ tipo: 'Palote', n: 150 }], servicos: [], fonte: F }];
   return { sub, prod, compra, trab, maq, atv, venda, custo, inv, receita, tarefa, setor, ent, contador, doc };
 };
 // ---------- limites de cada produto por cultura ----------
@@ -434,6 +441,7 @@ C.alertas = (S, cfg, hoje, meteo) => {
     Object.values(mais).forEach((g) => { const x = g[0]; out.push({ n: 'erro', a: 'Fitossanidade', t: g.length === 1 ? x.p.nome + ' aplicado ' + x.n + ' vezes em ' + x.s + ' nesta campanha (máximo ' + x.mx + ').' : x.p.nome + ' acima do número máximo de aplicações em ' + g.length + ' subparcelas nesta campanha: ' + g.slice(0, 4).map((y) => y.s + ' (' + y.n + ' de ' + y.mx + ')').join(', ') + (g.length > 4 ? '…' : '') + '.' + VER }); });
   }
   if (on('stock')) Object.values(st).forEach((r) => {
+    if (r.p.tipo === 'Embalagem' && !(r.compras || []).length) return; // as embalagens de quem compra a fruta têm conta própria (C.embAlertas)
     if (r.stock < -0.0001) out.push({ n: 'erro', a: 'Stock', t: r.p.nome + ': stock negativo (' + r.stock.toFixed(2) + ' ' + (r.p.unidade || '') + '). Falta registar compras.' });
     else if (C.N(r.p.stock_min) && r.stock < C.N(r.p.stock_min)) out.push({ n: 'aviso', a: 'Stock', t: r.p.nome + ': restam ' + r.stock.toFixed(2) + ' ' + (r.p.unidade || '') + ', abaixo do mínimo de ' + r.p.stock_min + '.', tarefa: 'Comprar ' + r.p.nome });
   });
@@ -453,7 +461,9 @@ C.alertas = (S, cfg, hoje, meteo) => {
     vend.forEach((v) => { const kg = C.N(v.kg), val = C.N(v.valor); if (kg > 100 && val > 0 && val / kg < 0.05) out.push({ n: 'aviso', a: 'Vendas', t: 'Venda ' + (v.doc || '') + ' de ' + v.data + ': ' + Math.round(kg) + ' kg de ' + (v.fruta || '') + ' por ' + val.toFixed(2) + ' €. Falta o valor?' }); });
   }
   // vendas de fruta sem valor: a fruta é vendida e só é paga (e o preço conhecido) mais tarde; o aviso fica até se inserir o valor
-  (S.venda || []).filter((v) => !(C.N(v.valor) > 0)).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((v) => out.push({ n: 'erro', a: 'Vendas', t: 'Venda sem valor: ' + (v.doc ? v.doc + ', ' : '') + (v.data || '') + (v.cliente ? ', ' + v.cliente : '') + ' · ' + Math.round(C.N(v.kg)) + ' kg de ' + (v.fruta || 'fruta') + '. Insira o valor assim que o souber.', edit: { col: 'venda', id: v.id }, semValor: true }));
+  const Emb = C.embIx(S);
+  (S.venda || []).filter((v) => !(C.N(v.valor) > 0) && !C.embVenda(v, Emb)).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((v) => out.push({ n: 'erro', a: 'Vendas', t: 'Venda sem valor: ' + (v.doc ? v.doc + ', ' : '') + (v.data || '') + (v.cliente ? ', ' + v.cliente : '') + ' · ' + Math.round(C.N(v.kg)) + ' kg de ' + (v.fruta || 'fruta') + '. Insira o valor assim que o souber.', edit: { col: 'venda', id: v.id }, semValor: true }));
+  if (on('embal')) out.push(...C.embAlertas(S, cfg, hoje));
   // fruta entregue com guia de remessa e ainda sem fatura (o preço chega mais tarde)
   if (C.remessas) C.remessas(S).guias.filter((g) => g.falta > 0 && g.kg > 0).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((g) => out.push({ n: 'aviso', a: 'Vendas', t: 'Guia de remessa por faturar: ' + (g.codigo ? g.codigo + ', ' : '') + (g.data || '') + (g.cliente ? ', ' + g.cliente : '') + ' · faltam faturar ' + Math.round(g.falta) + ' de ' + Math.round(g.kg) + ' kg. Emita a fatura quando souber o preço.', edit: { col: 'doc', id: g.id }, botao: 'Faturar', guia: g.id }));
   // fertirregas do RegaDR sem litros (o painel não tem caudal no depósito): o aviso fica até se indicarem os litros
@@ -558,15 +568,114 @@ C.subsDaEscolha = (S, e) => {
   return algum ? ids : null;
 };
 
+// ---------- embalagens que vão e vêm (palotes, caixas…) ----------
+// Quem compra a fruta entrega as embalagens vazias, com guia de transporte; elas voltam cheias, com a fruta vendida.
+// Não são fruta nem produto à venda. Cada documento guarda-as em «embs»: [{ tipo, n }], à parte das linhas com valor.
+// Nos documentos antigos vinham como uma linha a 0 € («Palotes 40»): C.embsDoc lê as duas formas.
+C.EMB_TIPOS = ['Palote', 'Caixa', 'Palete', 'Reboque', 'Saco'];
+C.EMB_MOV = /^Embalagens (recebidas|entregues)$/;
+C.EMB_NOME_MOV = { Entrada: 'Embalagens recebidas', 'Saída': 'Embalagens entregues' };
+const embNorm = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+// singular da primeira palavra: Palotes → Palote, Contentores → Contentor, Embalagens → Embalagem
+const embSing = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/^\S+/, (w) => (/res$/i.test(w) ? w.slice(0, -2) : /ens$/i.test(w) ? w.slice(0, -2) + 'm' : /[^s]s$/i.test(w) ? w.slice(0, -1) : w));
+const embPlural = (s) => s.replace(/^\S+/, (w) => (/[rz]$/i.test(w) ? w + 'es' : /m$/i.test(w) ? w.slice(0, -1) + 'ns' : /s$/i.test(w) ? w : w + 's'));
+C.embK = (s) => embNorm(embSing(s));
+const EMB_RX = /^(palote|palox|paloxe|palete|palet|caixa|grade|tabuleiro|contentor|bin|embalagem)\b/;
+C.embIx = (S) => {
+  const E = { prod: {}, nome: new Map(), tipo: new Map() };
+  ((S && S.prod) || []).forEach((p) => { E.prod[p.id] = p; E.nome.set(embNorm(p.nome), p); });
+  ((S && S.embal) || []).forEach((t) => { if (t.nome) E.tipo.set(C.embK(t.nome), t.nome); });
+  return E;
+};
+// o nome é o de uma embalagem? Manda a ficha do produto; sem ficha, o próprio nome
+C.ehEmb = (nome, E) => { const p = E && E.nome.get(embNorm(nome)); return p ? p.tipo === 'Embalagem' : (!!E && E.tipo.has(C.embK(nome))) || EMB_RX.test(C.embK(nome)); };
+C.embNome = (nome, E) => { const k = C.embK(nome); if (!k) return 'Embalagem'; const t = (E && E.tipo.get(k)) || embSing(nome); return t.charAt(0).toUpperCase() + t.slice(1); };
+// tipos à escolha: os da unidade (Definições › Mão de obra e máquinas), os habituais e os já usados
+C.embTipos = (S) => { const xs = ((S && S.embal) || []).filter((t) => t.visivel !== 'Não').sort((a, b) => C.N(a.ordem) - C.N(b.ordem)).map((t) => t.nome).concat(C.EMB_TIPOS).concat(((S && S.doc) || []).flatMap((d) => (d.embs || []).map((e) => e.tipo))).filter(Boolean); return xs.filter((x, i) => xs.findIndex((z) => C.embK(z) === C.embK(x)) === i); };
+// linha de um documento que é só a embalagem (sem valor); com valor é uma compra ou venda de material
+C.embLinha = (l, E) => { if (!l || C.N(l.valor) || C.N(l.valor_iva)) return false; const p = l.p && E.prod[l.p], nome = l.produto || l.fruta; return p ? p.tipo === 'Embalagem' : !!nome && C.ehEmb(nome, E); };
+const embSoma = (xs, E) => { const m = new Map(); xs.forEach((x) => { const n = C.N(x.n); if (!(n > 0)) return; const k = C.embK(x.tipo) || 'embalagem', g = m.get(k) || { tipo: C.embNome(x.tipo, E), n: 0 }; g.n += n; m.set(k, g); }); return [...m.values()]; };
+C.embsDoc = (d, E) => embSoma((d.embs || []).concat((d.linhas || []).filter((l) => C.embLinha(l, E)).map((l) => ({ tipo: l.produto || l.fruta || (E.prod[l.p] || {}).nome, n: l.quantidade }))), E);
+// documento com as embalagens no sítio próprio (o mesmo objeto, quando não há nada a mudar)
+C.embArruma = (d, E) => { if (!(d.linhas || []).some((l) => C.embLinha(l, E) && C.N(l.quantidade) > 0)) return d; return { ...d, embs: C.embsDoc(d, E), linhas: d.linhas.filter((l) => !(C.embLinha(l, E) && C.N(l.quantidade) > 0)) }; };
+const embCheia = (l) => !!l && (!!String(l.produto || l.fruta || l.desc || '').trim() || !!C.N(l.valor));
+// documento só com embalagens: a guia de quem as entrega, ou a sua devolução
+C.ehDocEmb = (d, E) => !!d && !(d.servicos || []).some(embCheia) && !(d.linhas || []).some((l) => embCheia(l) && !C.embLinha(l, E)) && (C.EMB_MOV.test(d.tipo_mov || '') || C.embsDoc(d, E).length > 0);
+// embalagens de uma venda: as do documento, ou as do próprio registo quando a venda não tem documento
+C.embsVenda = (v, E) => embSoma((v.embs || []).length ? v.embs : C.N(v.emb_n) ? [{ tipo: v.emb_tipo || 'Palote', n: v.emb_n }] : [], E);
+C.embVenda = (v, E) => !!v && !C.N(v.valor) && !!v.fruta && C.ehEmb(v.fruta, E);
+C.embTxt = (xs) => (xs || []).map((e) => { const t = C.N(e.n) === 1 ? e.tipo : embPlural(e.tipo); return C.N(e.n).toLocaleString('pt-PT') + ' ' + t.charAt(0).toLowerCase() + t.slice(1); }).join(' + ');
+C.embPl = (t, n) => { const x = n === 1 ? t : embPlural(t); return x.charAt(0).toLowerCase() + x.slice(1); };
+// documento de que nasceu a venda ou a compra (ligado, ou no próprio id nos registos importados)
+C.docDaVenda = (o) => (o && (o.doc_id || ((/^wc-(?:compra|venda)-(.+)-\d+$/.exec(o.id || '') || [])[1] ? 'wc-doc-' + /^wc-(?:compra|venda)-(.+)-\d+$/.exec(o.id)[1] : ''))) || '';
+// todos os movimentos: { col, id, data, empresa, codigo, tipo, n, s: +1 entra / -1 sai, modo: rec | fruta | vazias | acerto, fruta, kg }
+C.embMovs = (S, E0) => {
+  const E = E0 || C.embIx(S), out = [], ids = new Set();
+  ((S && S.doc) || []).forEach((d) => {
+    ids.add(d.id); const es = C.embsDoc(d, E); if (!es.length) return;
+    const nc = /nota de cr/i.test((d.tipo_mov || '') + ' ' + (d.tipo_doc || '')), entra = (d.mov === 'Entrada') !== nc;
+    const fr = (d.linhas || []).filter((l) => !l.p && !C.embLinha(l, E) && (l.fruta || l.produto));
+    const modo = /acerto|desperd|roubo/i.test(d.tipo_mov || '') ? 'acerto' : entra ? 'rec' : fr.length ? 'fruta' : 'vazias';
+    es.forEach((e) => out.push({ col: 'doc', id: d.id, data: String(d.data || '').slice(0, 10), empresa: d.entidade || '', codigo: d.codigo || '', tipo: e.tipo, n: e.n, s: entra ? 1 : -1, modo, fruta: [...new Set(fr.map((l) => l.fruta || l.produto))].join(' e '), kg: fr.reduce((t, l) => t + C.kgLinha(l), 0) }));
+  });
+  ((S && S.venda) || []).forEach((v) => { if (ids.has(C.docDaVenda(v))) return; C.embsVenda(v, E).forEach((e) => out.push({ col: 'venda', id: v.id, data: String(v.data || '').slice(0, 10), empresa: v.cliente || '', codigo: v.doc || '', tipo: e.tipo, n: e.n, s: -1, modo: 'fruta', fruta: v.fruta || '', kg: C.N(v.kg) })); });
+  return out;
+};
+// Conta de cada empresa: o que já lá estava, o que entrou e saiu no período, e o que está por devolver no fim dele.
+// Saldo positivo: embalagens da empresa que estão consigo. Negativo: entregou mais do que as que recebeu.
+C.embContas = (S, y, cfg, E0) => {
+  const [a, b] = y === undefined || y === null ? ['0000-01-01', '9999-12-31'] : C.range(y, cfg), m = new Map();
+  C.embMovs(S, E0).forEach((x) => {
+    if (x.data >= b) return; const k = embNorm(x.empresa) + '|' + C.embK(x.tipo);
+    const g = m.get(k) || { empresa: x.empresa, tipo: x.tipo, ant: 0, rec: 0, fruta: 0, vazias: 0, acerto: 0, saldo: 0, ult: '', nrec: 0 }; m.set(k, g);
+    if (x.data < a) g.ant += x.s * x.n; else if (x.modo === 'acerto') g.acerto += x.s * x.n; else g[x.modo] += x.n;
+    g.saldo += x.s * x.n; if (x.modo === 'rec') g.nrec++; if (x.data > g.ult) g.ult = x.data;
+  });
+  return [...m.values()].sort((p, q) => (p.empresa ? 0 : 1) - (q.empresa ? 0 : 1) || p.empresa.localeCompare(q.empresa, 'pt') || p.tipo.localeCompare(q.tipo, 'pt'));
+};
+// Movimentos sem empresa: quando num ano só uma empresa tem embalagens desse tipo, é quase de certeza dela.
+C.embSugere = (S) => {
+  const E = C.embIx(S), por = {}, ms = C.embMovs(S, E);
+  ms.forEach((x) => { if (x.empresa) (por[x.data.slice(0, 4) + '|' + C.embK(x.tipo)] = por[x.data.slice(0, 4) + '|' + C.embK(x.tipo)] || new Map()).set(embNorm(x.empresa), x.empresa); });
+  return ms.filter((x) => !x.empresa && x.col === 'doc').map((x) => { const c = por[x.data.slice(0, 4) + '|' + C.embK(x.tipo)]; return { id: x.id, data: x.data, n: x.n, s: x.s, tipo: x.tipo, empresa: c && c.size === 1 ? [...c.values()][0] : '' }; });
+};
+C.embAlertas = (S, cfg, hoje) => {
+  const E = C.embIx(S), out = [], dias = C.N(cfg && cfg.emb_dias) || 60, ir = { ir: '#embalagens', botao: 'Ver a conta', a: 'Embalagens' };
+  C.embContas(S, null, cfg, E).forEach((g) => {
+    if (!g.empresa || !g.nrec) return; const pl = (n) => C.embPl(g.tipo, n), q = (n) => C.N(n).toLocaleString('pt-PT') + ' ' + pl(n);
+    if (g.saldo < 0) {
+      // a mesma fatura registada duas vezes é a causa mais comum
+      const c = {}; (S.doc || []).forEach((d) => { if (d.mov === 'Saída' && d.codigo && embNorm(d.entidade) === embNorm(g.empresa) && C.embsDoc(d, E).some((e) => C.embK(e.tipo) === C.embK(g.tipo))) { const k = embNorm(d.codigo); (c[k] = c[k] || []).push(d.codigo); } });
+      const rep = Object.values(c).filter((x) => x.length > 1).map((x) => x[0]);
+      out.push({ n: 'aviso', ...ir, t: g.empresa + ': saíram mais ' + q(-g.saldo) + ' do que entraram. ' + (rep.length ? 'O documento ' + rep.join(' e ') + ' está registado mais do que uma vez e pode estar a contar a dobrar.' : 'Falta registar uma guia de entrega ou há um número errado numa venda.') });
+    } else if (g.saldo > 0 && g.ult && C.addDays(g.ult, dias) < hoje) out.push({ n: 'info', ...ir, t: g.empresa + ': tem ' + q(g.saldo) + ' por devolver, sem movimentos desde ' + C.dmy(g.ult) + '.' });
+  });
+  return out;
+};
+// Vendas para mostrar: uma por documento, com as frutas e as embalagens que foram com elas. As embalagens que já tinham ido
+// com a guia de remessa aparecem na primeira fatura dessa guia (guia: n.º), sem voltarem a contar.
+C.vendasJuntas = (vs, S) => {
+  const E = C.embIx(S), D = new Map(((S && S.doc) || []).map((d) => [d.id, d])), G = new Map(), chave = (v) => { const d = C.docDaVenda(v); return D.has(d) ? d : v.id; };
+  const prim = {}; ((S && S.venda) || []).filter((v) => v.guia).sort((a, b) => String(a.data).localeCompare(String(b.data)) || String(a.id).localeCompare(String(b.id))).forEach((v) => { if (!prim[v.guia]) prim[v.guia] = chave(v); });
+  vs.forEach((v) => {
+    const k = chave(v); let g = G.get(k);
+    if (!g) { const d = D.get(k); g = { id: v.id, k, data: v.data, doc: v.doc || '', cliente: v.cliente || '', pago: v.pago, vs: [], embs: d ? C.embsDoc(d, E) : C.embsVenda(v, E), guias: [] }; G.set(k, g); }
+    g.vs.push(v);
+    if (v.guia && prim[v.guia] === k && !g.guias.some((x) => x.id === v.guia)) { const d = D.get(v.guia), es = d ? C.embsDoc(d, E) : []; if (es.length) g.guias.push({ id: v.guia, codigo: d.codigo || '', embs: es }); }
+  });
+  G.forEach((g) => { g.vs.sort((a, b) => C.N(b.kg) - C.N(a.kg)); g.id = g.vs[0].id; g.kg = g.vs.reduce((t, v) => t + C.N(v.kg), 0); g.valor = g.vs.reduce((t, v) => t + C.N(v.valor), 0); g.todas = embSoma(g.embs.concat(...g.guias.map((x) => x.embs)), E); });
+  return [...G.values()];
+};
+
 // ---------- fruta no armazém e guias de remessa ----------
 // Colheita → armazém próprio → guia de remessa (a fruta vai para o armazém do comprador, ainda sem preço)
 // → uma ou várias faturas, cada linha ligada à linha da guia (guia, guia_l). Uma fatura pode juntar várias guias.
-C.ehGuia = (d) => !!d && d.mov === 'Saída' && /guia/i.test(d.tipo_doc || '');
+C.ehGuia = (d) => !!d && d.mov === 'Saída' && /guia/i.test(d.tipo_doc || '') && !C.EMB_MOV.test(d.tipo_mov || '');
 C.kgLinha = (l) => { const q = C.N(l.quantidade); const u = l.unidade || 'kg'; return u === 'ton' ? q * 1000 : u === 'g' ? q / 1000 : u === 'kg' ? q : 0; };
 C.remessas = (S) => {
   const nk = (s) => String(s || '').trim().toLowerCase();
   const docs = S.doc || [];
-  const guias = docs.filter(C.ehGuia);
+  const E = C.embIx(S), guias = docs.filter((d) => C.ehGuia(d) && !C.ehDocEmb(d, E)); // as guias só de embalagens não levam fruta
   const fat = {}; // faturado por guia e por linha
   const soma = (g, li, q, quem) => { const k = g + '|' + (li == null || li === '' ? 0 : li); fat[k] = (fat[k] || 0) + q; fat[g] = (fat[g] || 0) + q; (fat['f:' + g] = fat['f:' + g] || new Set()).add(quem); };
   docs.filter((d) => d.mov === 'Saída' && !C.ehGuia(d)).forEach((d) => {
@@ -577,16 +686,16 @@ C.remessas = (S) => {
   const ids = new Set(docs.map((d) => d.id));
   (S.venda || []).filter((v) => v.guia && !(v.doc_id && ids.has(v.doc_id))).forEach((v) => soma(v.guia, v.guia_l, C.N(v.kg), 'v:' + v.id));
   const G = guias.map((g) => {
-    const linhas = (g.linhas || []).map((l, i) => { const kg = C.kgLinha(l), f = Math.max(0, fat[g.id + '|' + i] || 0); return { i, fruta: l.fruta || l.produto || '', lote: l.lote || '', kg, faturado: Math.min(kg, f), falta: Math.max(0, Math.round((kg - f) * 1000) / 1000) }; }).filter((l) => l.kg > 0 || l.fruta);
+    const linhas = (g.linhas || []).map((l, i) => { const kg = C.embLinha(l, E) ? 0 : C.kgLinha(l), f = Math.max(0, fat[g.id + '|' + i] || 0); return { i, fruta: l.fruta || l.produto || '', lote: l.lote || '', kg, faturado: Math.min(kg, f), falta: Math.max(0, Math.round((kg - f) * 1000) / 1000) }; }).filter((l) => l.kg > 0 || (l.fruta && !C.ehEmb(l.fruta, E)));
     const kg = linhas.reduce((t, l) => t + l.kg, 0), faturado = Math.min(kg, Math.max(0, fat[g.id] || 0));
     const falta = linhas.reduce((t, l) => t + l.falta, 0);
-    return { id: g.id, doc: g, data: g.data || '', codigo: g.codigo || '', cliente: g.entidade || '', destino: g.destino || '', linhas, kg, faturado, falta, faturas: [...(fat['f:' + g.id] || [])], estado: kg <= 0 ? 'Sem quilos' : falta <= 0.0005 ? 'Faturada' : faturado > 0 ? 'Faturada em parte' : 'Por faturar' };
+    return { id: g.id, doc: g, data: g.data || '', codigo: g.codigo || '', cliente: g.entidade || '', destino: g.destino || '', linhas, embs: C.embsDoc(g, E), kg, faturado, falta, faturas: [...(fat['f:' + g.id] || [])], estado: kg <= 0 ? 'Sem quilos' : falta <= 0.0005 ? 'Faturada' : faturado > 0 ? 'Faturada em parte' : 'Por faturar' };
   }).sort((a, b) => String(b.data).localeCompare(String(a.data)));
   const A = {};
   const ac = (fr) => { const k = nk(fr); if (!k) return null; return (A[k] = A[k] || { fruta: String(fr).trim(), colhido: 0, remetido: 0, vendido: 0, saldo: 0 }); };
   (S.atv || []).filter((a) => a.tipo === 'colheita').forEach((a) => { const x = ac(a.fruta); if (x) x.colhido += C.N(a.kg); });
   G.forEach((g) => g.linhas.forEach((l) => { const x = ac(l.fruta); if (x) x.remetido += l.kg; }));
-  (S.venda || []).filter((v) => !v.guia).forEach((v) => { const x = ac(v.fruta); if (x) x.vendido += C.N(v.kg); });
+  (S.venda || []).filter((v) => !v.guia && !C.embVenda(v, E)).forEach((v) => { const x = ac(v.fruta); if (x) x.vendido += C.N(v.kg); });
   const armazem = Object.values(A).map((x) => ({ ...x, saldo: Math.round((x.colhido - x.remetido - x.vendido) * 1000) / 1000 })).sort((a, b) => a.fruta.localeCompare(b.fruta, 'pt'));
   return { guias: G, armazem };
 };

@@ -26,6 +26,7 @@
     ['atividades', 'Atividades de campo', 'Todas as atividades do período com horas, produtos e custo calculado.'],
     ['colheitas', 'Colheitas e produção', 'Quilos por subparcela e por hectare, lotes e qualidade.'],
     ['vendas', 'Vendas e receitas', 'Vendas por fruta e por cliente, outras receitas e valores por receber.'],
+    ['embalagens', 'Embalagens de quem compra a fruta', 'Palotes, caixas e outras embalagens recebidas com guia, entregues com a fruta e por devolver a cada empresa.'],
     ['stock', 'Inventário e movimentos', 'Stock atual, valor em armazém e movimentos de entrada e saída de produtos.'],
     ['fertilizacao', 'Nutrientes aplicados', 'Unidades de N, P2O5 e K2O por hectare em cada subparcela (fertilização e fertirrega).'],
     ['fitossanidade', 'Fitossanidade', 'Substâncias ativas aplicadas, número de aplicações e intervalos de segurança em curso.'],
@@ -185,17 +186,35 @@
     const tf = tot(ca('Fruta'), pf); tf[3] = soma(pf, 1) ? r3(soma(pf, 2) / soma(pf, 1)) : '';
     rp.secoes.push({ titulo: 'Por fruta', cols: ca('Fruta'), rows: pf, tot: tf });
     rp.secoes.push({ titulo: 'Por cliente', cols: ca('Cliente'), rows: pc, tot: tot(ca('Cliente'), pc) });
-    const cv = [T('Data', 'data'), T('Documento'), T('Cliente'), T('Fruta'), T('Lote'), T('Quilos', 'n0'), T('Valor', 'eur'), T('€/kg', 'n3', { semTotal: 1 }), T('Recebido')];
-    const rv = vs.map((v) => [v.data, v.doc || '', v.cliente || '', v.fruta || '', v.lote || (v.sub ? nomesSubs([v.sub], ix) : ''), Math.round(N(v.kg)), r2(v.valor), N(v.kg) ? r3(N(v.valor) / N(v.kg)) : '', v.pago || '']);
+    // embalagens entregues com a fruta: na primeira fruta de cada venda, para não contarem duas vezes
+    const Ej = {}; C.vendasJuntas(vs, S).forEach((g) => { if (g.todas.length) Ej[g.id] = g.todas; });
+    const te = {}; Object.values(Ej).forEach((xs) => xs.forEach((e) => { te[e.tipo] = (te[e.tipo] || 0) + e.n; }));
+    Object.entries(te).forEach(([t, n]) => rp.kpis.push([C.embPl(t, 2).replace(/^./, (z) => z.toUpperCase()) + ' entregues', C.N(n).toLocaleString('pt-PT')]));
+    const cv = [T('Data', 'data'), T('Documento'), T('Cliente'), T('Fruta'), T('Lote'), T('Embalagens entregues'), T('Quilos', 'n0'), T('Valor', 'eur'), T('€/kg', 'n3', { semTotal: 1 }), T('Recebido')];
+    const rv = vs.map((v) => [v.data, v.doc || '', v.cliente || '', v.fruta || '', v.lote || (v.sub ? nomesSubs([v.sub], ix) : ''), C.embTxt(Ej[v.id]), Math.round(N(v.kg)), r2(v.valor), N(v.kg) ? r3(N(v.valor) / N(v.kg)) : '', v.pago || '']);
     rp.secoes.push({ titulo: 'Vendas', cols: cv, rows: rv, tot: tot(cv, rv) });
     const cr = [T('Data', 'data'), T('Descrição'), T('Tipo'), T('Subparcelas'), T('Valor', 'eur')];
     const rr = rec.map((v) => [v.data, v.desc || '', v.tipo || '', nomesSubs(v.subs, ix) || 'Geral', r2(v.valor)]);
     rp.secoes.push({ titulo: 'Outras receitas', cols: cr, rows: rr, tot: tot(cr, rr) });
   };
 
+  // Conta das embalagens: o que cada empresa entregou vazio, o que voltou com a fruta e o que falta devolver
+  R.FAZ.embalagens = (rp, { S, cfg, y }) => {
+    const E = C.embIx(S), cs = C.embContas(S, y, cfg, E), ms = C.embMovs(S, E).filter((x) => C.inCamp(x.data, y, cfg)).sort(porData), cap = (t) => C.embPl(t, 2).replace(/^./, (z) => z.toUpperCase());
+    const M = { rec: 'Recebidas', fruta: 'Entregues com a fruta', vazias: 'Entregues sem venda', acerto: 'Acerto' };
+    rp.kpis = [['Recebidas', cs.reduce((t, x) => t + x.rec, 0), 'n0'], ['Entregues com a fruta', cs.reduce((t, x) => t + x.fruta, 0), 'n0'], ['Entregues sem venda', cs.reduce((t, x) => t + x.vazias, 0), 'n0'], ['Por devolver', cs.reduce((t, x) => t + x.saldo, 0), 'n0']];
+    const cc = [T('Empresa'), T('Embalagem'), T('Já tinha', 'n0'), T('Recebidas', 'n0'), T('Entregues com a fruta', 'n0'), T('Entregues sem venda', 'n0'), T('Acertos', 'n0'), T('Por devolver', 'n0'), T('Último movimento', 'data')];
+    const rc = cs.map((x) => [x.empresa || 'Sem empresa indicada', cap(x.tipo), x.ant, x.rec, x.fruta, x.vazias, x.acerto, x.saldo, x.ult]);
+    rp.secoes.push({ titulo: 'Conta por empresa', cols: cc, rows: rc, tot: tot(cc, rc), nota: 'Por devolver = já tinha + recebidas − entregues. Um número negativo quer dizer que saíram mais embalagens do que as que entraram: falta uma guia ou há um número errado.' });
+    const cm = [T('Data', 'data'), T('Movimento'), T('Empresa'), T('Documento'), T('Embalagem'), T('Entrou', 'n0'), T('Saiu', 'n0'), T('Fruta'), T('Quilos', 'n0'), T('kg por embalagem', 'n0', { semTotal: 1 })];
+    const rm = ms.map((x) => [x.data, M[x.modo], x.empresa || '', x.codigo || '', cap(x.tipo), x.s > 0 ? x.n : '', x.s < 0 ? x.n : '', x.fruta || '', x.kg ? Math.round(x.kg) : '', x.kg ? Math.round(x.kg / x.n) : '']);
+    rp.secoes.push({ titulo: 'Movimentos', cols: cm, rows: rm, tot: tot(cm, rm) });
+    rp.orientacao = 'l';
+  };
+
   R.FAZ.stock = (rp, { S, cfg, y, ix, st }) => {
     const ci = [T('Produto'), T('Tipo'), T('Substância ativa'), T('Un.'), T('Entradas', 'n3'), T('Gasto', 'n3'), T('Stock', 'n3'), T('Stock mínimo', 'n3', { semTotal: 1 }), T('Preço médio', 'eur', { semTotal: 1 }), T('Valor', 'eur')];
-    const ri = Object.values(st).sort((a, b) => a.p.nome.localeCompare(b.p.nome)).map((r) => [r.p.nome, r.p.tipo || '', r.p.substancia || '', r.p.unidade || '', r3(r.ent), r3(r.sai), r3(r.stock), N(r.p.stock_min) || '', r2(r.pm), r2(r.valor)]);
+    const ri = Object.values(st).filter((r) => r.p.tipo !== 'Embalagem' || (r.compras || []).length).sort((a, b) => a.p.nome.localeCompare(b.p.nome)).map((r) => [r.p.nome, r.p.tipo || '', r.p.substancia || '', r.p.unidade || '', r3(r.ent), r3(r.sai), r3(r.stock), N(r.p.stock_min) || '', r2(r.pm), r2(r.valor)]);
     const t = cols0(ci, ri, [9]);
     rp.kpis = [['Produtos', String(ri.length)], ['Valor em armazém', soma(ri, 9), 'eur'], ['Abaixo do mínimo', String(ri.filter((r) => r[7] !== '' && r[6] < r[7]).length)]];
     rp.secoes.push({ titulo: 'Inventário', cols: ci, rows: ri, tot: t });
@@ -378,7 +397,7 @@
   };
   R.FAZ.compras = (rp, { S, cfg, y }) => {
     rp.orientacao = 'l';
-    const docs = (S.doc || []).filter((d) => C.inCamp(d.data, y, cfg)).sort(porData);
+    const Eb = C.embIx(S), docs = (S.doc || []).filter((d) => C.inCamp(d.data, y, cfg) && !C.ehDocEmb(d, Eb)).sort(porData); // as guias só de embalagens têm o seu relatório
     const cmp = (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg) && !c.doc_id).sort(porData);
     const pn = (id) => ((S.prod || []).find((p) => p.id === id) || {}).nome || '';
     const pu = (id) => ((S.prod || []).find((p) => p.id === id) || {}).unidade || '';
@@ -389,7 +408,7 @@
     const ent = {}; docs.forEach((d) => { const k = (d.mov || '') + '|' + (d.entidade || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], k.split('|')[0], 0, 0]); g[2]++; g[3] += totD(d) + ivaD(d); });
     cmp.forEach((c) => { const k = 'Entrada|' + (c.fornecedor || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], 'Entrada', 0, 0]); g[2]++; g[3] += N(c.valor); });
     const re = Object.values(ent).map((g) => [g[0], g[1], g[2], r2(g[3])]).sort((a, b) => b[3] - a[3]);
-    const pr = {}; docs.forEach((d) => (d.linhas || []).forEach((l) => { const n = pn(l.p) || l.produto || l.desc || '—'; const k = (d.mov || '') + '|' + n; const g = (pr[k] = pr[k] || [n, d.mov || '', 0, l.unidade || l.un || pu(l.p) || '', 0]); g[2] += N(l.quantidade); g[4] += N(l.valor); }));
+    const pr = {}; docs.forEach((d) => (d.linhas || []).filter((l) => !C.embLinha(l, Eb)).forEach((l) => { const n = pn(l.p) || l.produto || l.desc || '—'; const k = (d.mov || '') + '|' + n; const g = (pr[k] = pr[k] || [n, d.mov || '', 0, l.unidade || l.un || pu(l.p) || '', 0]); g[2] += N(l.quantidade); g[4] += N(l.valor); }));
     cmp.forEach((c) => { const n = pn(c.prod) || '—'; const k = 'Entrada|' + n; const g = (pr[k] = pr[k] || [n, 'Entrada', 0, c.unidade || pu(c.prod) || '', 0]); g[2] += N(c.q); g[4] += N(c.valor); });
     const rpd = Object.values(pr).map((g) => [g[0], g[1], r3(g[2]), g[3], r2(g[4]), g[2] ? r3(g[4] / g[2]) : '']).sort((a, b) => b[4] - a[4]);
     const ent0 = rd.filter((r) => r[1] === 'Entrada').reduce((t, r) => t + r[9], 0) + cmp.reduce((t, c) => t + N(c.valor), 0), sai0 = rd.filter((r) => r[1] !== 'Entrada').reduce((t, r) => t + r[9], 0);

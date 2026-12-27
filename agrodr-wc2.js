@@ -6,6 +6,7 @@
 //  - trabalhadores, máquinas e alfaias com a ficha completa;
 //  - tarefas feitas no trator (sem registo de campo) passam a registos de operação;
 //  - movimentos de stock manuais (acertos, abastecimentos, outros) passam a documentos do AgroDR;
+//  - as embalagens de quem compra a fruta (palotes) deixam de ser vendas a 0 €: ficam na venda da fruta com que foram;
 //  - junta-se ao que já existe no AgroDR sem apagar o que foi preenchido ou editado cá.
 (function (raiz) {
   const W = raiz.WCI || (typeof require !== 'undefined' ? require('./agrodr-wc.js') : null);
@@ -218,10 +219,71 @@
     return { rec, atv, prod, apagar };
   };
 
+  // Embalagens (palotes, caixas…). No sistema anterior iam numa linha a 0 € do documento de venda e chegavam numa «compra» ou
+  // «transferência» sem fruta. No AgroDR não são vendas nem compras: cada documento guarda-as em «embs» e contam na conta da empresa.
+  // S: { doc, venda, compra, receita, atv, prod, embal, ent }. Devolve só o que muda; correr outra vez não muda mais nada.
+  W.arrumarEmbs = (S) => {
+    const R = { doc: [], venda: [], prod: [], apagar: { doc: [], venda: [], compra: [], receita: [] }, juntos: [], sugeridos: [] };
+    if (!CC || !CC.embArruma) return R;
+    const Ex = CC.embIx(S), D = new Map((S.doc || []).map((d) => [d.id, d])), novos = new Map(), cod = (s) => low(s).replace(/[^a-z0-9]/g, '');
+    const ler = (id) => novos.get(id) || D.get(id), poe = (d) => novos.set(d.id, d);
+    const cheia = (l) => !!sem(l.produto || l.fruta || l.desc) || !!N(l.valor);
+    const temFruta = (d) => (d.linhas || []).some((l) => !l.p && cheia(l) && !CC.embLinha(l, Ex));
+    // 1. as linhas a 0 € passam para «embs»; o documento que só tem embalagens é uma guia de embalagens, sem pagamento
+    (S.doc || []).forEach((d) => {
+      let x = CC.embArruma(d, Ex); const ls = x.linhas || [];
+      if (!(x.servicos || []).some(cheia) && !ls.some((l) => cheia(l) && !CC.embLinha(l, Ex)) && ((x.embs || []).length || ls.some((l) => CC.embLinha(l, Ex))) && !CC.EMB_MOV.test(x.tipo_mov || '') && !/acerto|desperd|roubo/i.test(x.tipo_mov || ''))
+        x = { ...x, linhas: [], embs: x.embs || [], tipo_mov: CC.EMB_NOME_MOV[x.mov] || CC.EMB_NOME_MOV.Entrada, pago: '', tipo_doc: x.tipo_doc || (/^GT\b/i.test(sem(x.codigo)) ? 'Guia de transporte' : '') };
+      if (x !== d) poe(x);
+    });
+    // 2. a saída de embalagens registada à parte, com o número e a data de uma venda que não as tem, é a dessa venda
+    const todos = () => (S.doc || []).map((d) => ler(d.id)).filter((d) => !R.apagar.doc.includes(d.id));
+    todos().filter((d) => d.mov === 'Saída' && /movimento interno/i.test(d.tipo_doc || '') && cod(d.codigo) && (d.embs || []).length && CC.ehDocEmb(d, Ex)).forEach((m) => {
+      const v = todos().filter((d) => d.id !== m.id && d.mov === 'Saída' && d.data === m.data && cod(d.codigo) === cod(m.codigo) && temFruta(d) && !CC.embsDoc(d, Ex).length);
+      if (v.length !== 1) return;
+      poe({ ...v[0], embs: m.embs, embs_mov: m.id }); novos.delete(m.id); R.apagar.doc.push(m.id); R.juntos.push({ de: m.id, para: v[0].id, n: m.embs.reduce((t, e) => t + e.n, 0) });
+    });
+    // 3. movimentos sem empresa: a única empresa com embalagens nesse ano
+    CC.embSugere({ ...S, doc: todos() }).filter((x) => x.empresa).forEach((x) => {
+      const d = ler(x.id), e = (S.ent || []).find((y) => low(y.nome) === low(x.empresa)), nota = 'Empresa indicada pelo AgroDR: era a única com embalagens registadas nesse ano.';
+      if (sem(d.entidade)) return; poe({ ...d, entidade: x.empresa, ent: e ? e.id : '', nif: d.nif || (e && e.nif) || '', emb_sug: 1, notas: [sem(d.notas), nota].filter(Boolean).join(' · ') }); R.sugeridos.push({ id: d.id, empresa: x.empresa, n: x.n * x.s });
+    });
+    // 4. as vendas de embalagens a 0 € saem; a primeira fruta do documento leva o número delas
+    const prim = new Map(), nl = (v) => N((/-v?(\d+)$/.exec(v.id) || [])[1]);
+    (S.venda || []).filter((v) => D.has(CC.docDaVenda(v))).sort((a, b) => nl(a) - nl(b)).forEach((v) => {
+      const k = CC.docDaVenda(v), d = ler(k); if (CC.embVenda(v, Ex)) { if ((d.embs || []).length) R.apagar.venda.push(v.id); return; }
+      if (prim.has(k)) return; prim.set(k, v.id);
+      if ((d.embs || []).length && JSON.stringify(v.embs || []) !== JSON.stringify(d.embs)) R.venda.push({ ...v, embs: d.embs });
+    });
+    // 5. receitas «Venda de Palotes» e compras de embalagens a 0 € que nasceram desses documentos
+    const comEmbs = (id) => { const d = id && ler(id); return !!d && (d.embs || []).length > 0; };
+    (S.receita || []).forEach((r) => { if (!N(r.valor) && comEmbs(r.doc_id) && /^Venda de /.test(r.desc || '') && CC.ehEmb(String(r.desc).replace(/^Venda de /, '').replace(/ \([^)]*\)$/, ''), Ex)) R.apagar.receita.push(r.id); });
+    (S.compra || []).forEach((c) => { const p = Ex.prod[c.prod]; if (!N(c.valor) && p && p.tipo === 'Embalagem' && comEmbs(CC.docDaVenda(c))) R.apagar.compra.push(c.id); });
+    R.doc = [...novos.values()];
+    // 6. o stock de hoje fica igual: antes só contavam os documentos feitos no AgroDR, e a diferença estava escondida no stock inicial
+    if (R.doc.length) {
+      const fora = (col) => new Set(R.apagar[col]), S2 = { ...S, doc: todos(), venda: (S.venda || []).filter((v) => !fora('venda').has(v.id)), compra: (S.compra || []).filter((c) => !fora('compra').has(c.id)) }, st = CC.stock(S2);
+      (S.prod || []).filter((p) => p.tipo === 'Embalagem' && st[p.id]).forEach((p) => {
+        let antes = N(p.stock_inicial) + (S.compra || []).filter((c) => c.prod === p.id).reduce((t, c) => t + N(c.q), 0) - (S.atv || []).reduce((t, a) => t + (a.prods || []).filter((l) => l.p === p.id && !l.tanque).reduce((u, l) => u + N(l.q), 0), 0);
+        (S.doc || []).forEach((d) => { const s = d.mov === 'Entrada' ? 1 : -1; if (d.ger) (d.linhas || []).filter((l) => l.p === p.id && !(d.mov === 'Entrada' && /^(Compra|)$/.test(d.tipo_mov || ''))).forEach((l) => { antes += s * N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade); }); (d.embs || []).filter((e) => CC.embK(e.tipo) === CC.embK(p.nome)).forEach((e) => { antes += s * N(e.n); }); });
+        const si = Math.round((N(p.stock_inicial) + antes - st[p.id].stock) * 1000) / 1000; if (Math.abs(si - N(p.stock_inicial)) > 1e-6) R.prod.push({ ...p, stock_inicial: si });
+      });
+    }
+    return R;
+  };
+  // o mesmo, sobre o que o conversor vai gravar
+  W.embsFim = (out, E, apagar) => {
+    const r = W.arrumarEmbs(out), nd = new Map(r.doc.map((d) => [d.id, d])), nv = new Map(r.venda.map((v) => [v.id, v])), sai = (col, id) => r.apagar[col].includes(id);
+    out.doc = out.doc.filter((d) => !sai('doc', d.id)).map((d) => nd.get(d.id) || d); out.venda = out.venda.filter((v) => !sai('venda', v.id)).map((v) => nv.get(v.id) || v); out.compra = out.compra.filter((c) => !sai('compra', c.id));
+    ['doc', 'venda', 'compra'].forEach((col) => { const x = (E[col] || []).filter((o) => sai(col, o.id)).map((o) => o.id); if (x.length) apagar[col] = (apagar[col] || []).concat(x); });
+    r.prod.forEach((p) => { const q = out.prod.find((x) => x.id === p.id); if (q) q.stock_inicial = p.stock_inicial; });
+  };
+
   // Depois do conversor: stock inicial calibrado pelo stock final do sistema anterior (já com os acertos manuais),
   // apagar os itens de custo que passaram para os registos e juntar ao que já existe sem perder o que se preencheu cá.
   W.v2fim = (X, out, E, apagar) => {
     const L = X.listas || {};
+    W.embsFim(out, E, apagar);
     const pr = W.passarRecs(X, { atv: out.atv, rec: out.rec, prod: out.prod });
     if (pr.apagar.length) {
       const fora = new Set(pr.apagar), nr = new Map(pr.rec.map((r) => [r.id, r])), na = new Map(pr.atv.map((a) => [a.id, a]));
@@ -242,6 +304,7 @@
         const e = ex.get(o.id); if (!e) return o;
         const r = { ...e };
         Object.entries(o).forEach(([k, v]) => { const vazio = v === '' || v == null || (Array.isArray(v) && !v.length); if (vazio) return; if (MANDA_CA.has(col) && e[k] !== '' && e[k] != null && !(Array.isArray(e[k]) && !e[k].length)) return; r[k] = v; });
+        if (col === 'doc' && o.embs) { r.linhas = o.linhas || []; r.pago = o.pago; } // a linha antiga dos palotes não pode voltar
         if (col === 'atv') { delete r.wc_custos; ['trab', 'maq'].forEach((k) => { r[k] = o[k] || []; }); }
         delete r.atualizado;
         return r;
@@ -252,7 +315,7 @@
     // stock inicial acertado sobre o estado final (o que já existe + o que vem), para o stock de hoje dar igual ao do sistema anterior
     if (CC && CC.stock) {
       const fim = {};
-      ['prod', 'compra', 'atv', 'doc', 'venda'].forEach((col) => { const m = new Map((E[col] || []).map((o) => [o.id, o])); (apagar[col] || []).forEach((id) => m.delete(id)); (out[col] || []).forEach((o) => m.set(o.id, o)); fim[col] = [...m.values()]; });
+      ['prod', 'compra', 'atv', 'doc', 'venda', 'embal'].forEach((col) => { const m = new Map((E[col] || []).map((o) => [o.id, o])); (apagar[col] || []).forEach((id) => m.delete(id)); (out[col] || []).forEach((o) => m.set(o.id, o)); fim[col] = [...m.values()]; });
       out.prod.forEach((p) => { p.stock_inicial = 0; });
       const st = CC.stock(fim);
       out.prod.forEach((p) => { const w = stockWc.find((x) => x.nome === low(p.nome) || x.nome.startsWith(low(p.nome) + ' ')); const r = st[p.id]; p.stock_inicial = Math.round(((w ? w.q : 0) - (r ? r.stock : 0)) * 1000) / 1000; if (w && w.pm) p.preco_ref = w.pm; });
@@ -298,7 +361,9 @@
     const tr = (X.listas.tarefas || []).filter((r) => r.a && r.a.source === 'tractors');
     conta('Tarefas do trator', tr.length, tr.filter((r) => A.has('wc-atv-trator-' + r.id)).length);
     const D = idx('doc'); conta('Documentos de compra e venda', (X.docs || []).length, (X.docs || []).filter((d) => D.has('wc-doc-' + d.id)).length);
-    (X.docs || []).forEach((d) => { const o = D.get('wc-doc-' + d.id); if (!o) return; const nl = linhas(d.f, 'form').length; if (nl !== (o.linhas || []).length) R.dif.push('Documento ' + (o.codigo || d.id) + ': ' + (o.linhas || []).length + ' linhas de ' + nl); if (Math.abs(N(d.f.value) - N(o.valor)) > 0.01) R.dif.push('Documento ' + (o.codigo || d.id) + ': valor ' + o.valor + ' ≠ ' + N(d.f.value)); });
+    (X.docs || []).forEach((d) => { const o = D.get('wc-doc-' + d.id); if (!o) return; const E1 = CC.embIx(S), lw = linhas(d.f, 'form').map((l) => ({ produto: l.product_name || linT(d.t, 'form', l.i).product_name || '', quantidade: Math.abs(N(l.quantity)), valor: N(l.value) })), ehE = (l) => CC.embLinha(l, E1), nl = lw.filter((l) => !ehE(l)).length, na = (o.linhas || []).filter((l) => !ehE(l)).length; if (nl !== na) R.dif.push('Documento ' + (o.codigo || d.id) + ': ' + na + ' linhas de ' + nl);
+      const soma = (xs) => xs.reduce((t, e) => t + N(e.n), 0), ew = soma(CC.embsDoc({ linhas: lw }, E1)), ea = soma(CC.embsDoc(o, E1)); if (!o.embs_mov && Math.abs(ew - ea) > 0.001) R.dif.push('Documento ' + (o.codigo || d.id) + ': ' + ea + ' embalagens de ' + ew);
+      if (Math.abs(N(d.f.value) - N(o.valor)) > 0.01) R.dif.push('Documento ' + (o.codigo || d.id) + ': valor ' + o.valor + ' ≠ ' + N(d.f.value)); });
     // custos: o total do sistema anterior tem de ser igual ao do AgroDR (registos + custos soltos)
     if (CC && CC.custoAtv && CC.index) {
       const ix = CC.index(S), st = CC.stock(S); let tA = 0;

@@ -5,6 +5,8 @@
 //  · «Ler a fatura»: o AgroDR lê o código QR da AT e o texto (PDF ou OCR da fotografia) e preenche
 //    fornecedor, NIF, número, ATCUD, data, vencimento, produtos, quantidades, preços, IVA e totais;
 //    reconhece os produtos do catálogo (e aprende os nomes usados por cada fornecedor);
+//  · as embalagens (palotes, caixas…) que vão com a fruta, ou que chegam vazias com a guia de quem a compra, ficam
+//    à parte das linhas com valor: não são uma venda, contam na conta de embalagens de cada empresa;
 //  · ao guardar cria e mantém as compras (stock e preço médio), as vendas, as outras receitas e os custos
 //    dos serviços, ligados ao documento; apagar o documento apaga-os.
 (function (C) {
@@ -17,7 +19,7 @@
   const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 10000) / 10000;
   const dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('-');
 
-  const MOV = { Entrada: ['Compra', 'Nota de crédito', 'Transferência', 'Acerto de stock', 'Colheita', 'Outro'], 'Saída': ['Venda', 'Venda (Indústria)', 'Revenda', 'Remessa ao comprador', 'Nota de crédito', 'Desperdício', 'Transferência', 'Acerto de stock', 'Roubo', 'Abastecimento de combustível', 'Outro'] };
+  const MOV = { Entrada: ['Compra', 'Nota de crédito', 'Transferência', 'Embalagens recebidas', 'Acerto de stock', 'Colheita', 'Outro'], 'Saída': ['Venda', 'Venda (Indústria)', 'Revenda', 'Remessa ao comprador', 'Nota de crédito', 'Embalagens entregues', 'Desperdício', 'Transferência', 'Acerto de stock', 'Roubo', 'Abastecimento de combustível', 'Outro'] };
   const TIPO_DOC = ['Fatura', 'Fatura-recibo', 'Fatura simplificada', 'Nota de crédito', 'Nota de débito', 'Guia de transporte', 'Guia de remessa', 'Recibo', 'Outro'];
   const UNS = (AGDR.CAT && AGDR.CAT.UNS) || ['L', 'kg', 'g', 'mL', 'un', 'ton', 'm³', 'm', 'cx', 'emb', 'palote'];
   const UNS_S = ['un', 'h', 'dia', 'ha', 'km', 'm³', 'kWh', 'L', 'kg', 'mês', 'ano', 'serviço'];
@@ -46,23 +48,46 @@
   };
   const kgDe = (l) => { const q = N(l.quantidade); return l.unidade === 'ton' ? q * 1000 : l.unidade === 'g' ? q / 1000 : q; };
 
+  // ---------- embalagens que vão com a fruta ou chegam vazias ----------
+  const EIX = () => C.embIx(AG.S());
+  const cheia = (l) => !!String(l.produto || l.desc || '').trim() || !!N(l.valor);
+  // documento só de embalagens: sem preços, sem pagamento e sem serviços
+  const soEmb = (d) => C.EMB_MOV.test(d.tipo_mov || '') && !(d.linhas || []).some(cheia) && !(d.servicos || []).some(cheia);
+  const ehVendaFruta = (d) => d.mov === 'Saída' && /^(Venda|Venda \(Indústria\)|Remessa ao comprador)$/.test(d.tipo_mov || 'Venda');
+  const embCheias = (d) => (d.embs || []).filter((e) => N(e.n) > 0);
+  // o tipo mais usado nos últimos documentos aparece já escolhido
+  const embHab = () => { const d = L('doc').filter((x) => (x.embs || []).length).sort((a, b) => String(b.data).localeCompare(String(a.data)))[0], xs = C.embTipos(AG.S()); return d ? d.embs[0].tipo : xs.find((x) => C.embK(x) === 'palote') || xs[0] || 'Palote'; };
+  const guiasEmb = () => { const E = EIX(), ids = new Set((D.linhas || []).map((l) => l.guia).filter(Boolean)); return [...ids].map((id) => ST.data.doc.get(id)).filter(Boolean).map((g) => ({ g, es: C.embsDoc(g, E) })).filter((x) => x.es.length); };
+  const novaEmb = () => ({ tipo: embHab(), n: '' });
+  // ao abrir: as embalagens dos documentos antigos (uma linha a 0 €) passam para o seu lugar, e a venda nova traz uma linha pronta a preencher
+  const prepararEmb = () => { const E = EIX(); if (D.tipo_mov !== 'Revenda') D = C.embArruma(D, E); D.embs = (D.embs || []).map((e) => ({ ...e })); if (!D.embs.length && (soEmb(D) || (!D.id && ehVendaFruta(D) && !guiasEmb().length))) D.embs.push(novaEmb()); };
+
   // ---------- documento a editar ----------
   let D = null, PEND = [], LIDA = null, ABA = 'doc', aLer = false;
   const novoDoc = (mov, extra) => ({ mov, data: hoje(), tipo_doc: 'Fatura', tipo_mov: MOV[mov][0], pago: 'Não', linhas: [], servicos: [], ...(extra || {}) });
-  const linhaVazia = () => ({ produto: '', p: '', quantidade: '', unidade: '', preco: '', desconto: '', iva: 23, valor: '', valor_iva: '', lote: '', validade: '' });
+  // taxa de IVA de uma linha nova: a do produto, ou a de Definições › Custos e IVA (fruta vendida, produtos, serviços). Uma taxa escrita à mão ou lida da fatura não muda
+  const taxaLinha = (l) => { const c = AG.cfg(), P = l && l.p && ST.data.prod.get(l.p); return P ? C.taxaProd(P, c) : D && D.mov === 'Saída' && D.tipo_mov !== 'Revenda' ? C.taxaIva('iva_venda', c) : l && l.novo_tipo ? C.taxaProd({ tipo: l.novo_tipo }, c) : C.taxaIva('iva_prod', c); };
+  const taxaServ = () => C.taxaIva('iva_serv', AG.cfg());
+  const porTaxa = (l) => { if (l._iva || l._lida) return; l.iva = taxaLinha(l); l.valor_iva = l.valor === '' || l.valor == null ? '' : r2(N(l.valor) * (1 + l.iva / 100)); };
+  const linhaVazia = () => ({ produto: '', p: '', quantidade: '', unidade: '', preco: '', desconto: '', iva: taxaLinha(null), valor: '', valor_iva: '', lote: '', validade: '' });
   function abrirDoc(o, opts) {
     D = JSON.parse(JSON.stringify(o)); D.linhas = D.linhas || []; D.servicos = D.servicos || [];
     D.linhas.forEach((l) => {
       if (l.preco == null && N(l.quantidade)) l.preco = r4(N(l.valor) / N(l.quantidade));
       if (l.valor_iva == null) l.valor_iva = r2(N(l.valor) * (1 + N(l.iva) / 100));
+      if (l.iva != null && l.iva !== '') l._iva = 1;
       if (!l.p && l.produto && D.mov === 'Entrada') { const m = casarProd(l.produto); if (m) l.p = m.id; }
     });
-    if (!D.linhas.length && !D.servicos.length) D.linhas.push(linhaVazia());
+    prepararEmb();
+    if (!D.linhas.length && !D.servicos.length && !soEmb(D)) D.linhas.push(linhaVazia());
     PEND = []; LIDA = null; ABA = (opts && opts.aba) || 'doc';
     desenhar(); $('#dlg').showModal();
     if (opts && opts.ficheiro) lerFatura(opts.ficheiro);
   }
   AGDR.abrirDoc = abrirDoc; AGDR.novoDoc = novoDoc;
+  // guia de quem compra a fruta (embalagens vazias que chegam) ou embalagens que saem sem fruta
+  AGDR.novaGuiaEmb = (mov, extra) => abrirDoc(novoDoc(mov || 'Entrada', { tipo_doc: 'Guia de transporte', tipo_mov: C.EMB_NOME_MOV[mov || 'Entrada'], pago: '', ...(extra || {}) }));
+  AG.ACTS['emb-guia'] = (b) => AGDR.novaGuiaEmb(b.dataset.mov, b.dataset.ent ? { entidade: b.dataset.ent } : {});
 
   const opt = (xs, v) => '<option value=""></option>' + xs.map((x) => '<option' + (String(v) === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + (v && !xs.includes(String(v)) ? '<option selected>' + esc(v) + '</option>' : '');
   const lida = (k) => (LIDA && LIDA.campos.has(k) ? ' lida' : '');
@@ -84,11 +109,12 @@
     const S = { doc: L('doc').map((d) => (d.id === D.id ? D : d)), atv: [], venda: [] };
     const R = C.remessas(S).guias.find((x) => x.id === g.id); if (!R) return;
     D.linhas = D.linhas.filter((l) => l.produto || N(l.quantidade) || N(l.valor));
-    R.linhas.filter((l) => l.falta > 0).forEach((l) => { const o = (g.linhas || [])[l.i] || {}; D.linhas.push({ ...linhaVazia(), produto: l.fruta, fruta: l.fruta, quantidade: l.falta, unidade: 'kg', iva: o.iva != null && o.iva !== '' ? o.iva : 6, lote: l.lote, sub: o.sub || '', guia: g.id, guia_l: l.i }); });
+    R.linhas.filter((l) => l.falta > 0).forEach((l) => { const o = (g.linhas || [])[l.i] || {}; D.linhas.push({ ...linhaVazia(), produto: l.fruta, fruta: l.fruta, quantidade: l.falta, unidade: 'kg', iva: o.iva != null && o.iva !== '' ? o.iva : C.taxaIva('iva_venda', AG.cfg()), _iva: 1, lote: l.lote, sub: o.sub || '', guia: g.id, guia_l: l.i }); });
     if (!D.entidade) { D.entidade = g.entidade || ''; D.nif = D.nif || g.nif || ''; }
     D.guias = [...new Set([...(D.guias || []), g.id])];
     if (!D.destino && g.destino) D.destino = g.destino;
     const ref = 'Guia ' + (g.codigo || dt(g.data)); if (!String(D.notas || '').includes(ref)) D.notas = [D.notas, ref].filter(Boolean).join(' · ');
+    if (guiasEmb().length) D.embs = embCheias(D); // já foram com a guia: não se repetem na fatura
     ABA = 'prod'; desenhar(); toast('Linhas da guia ' + (g.codigo || '') + ' juntas à fatura. Indique o preço por kg.');
   };
   AGDR.faturarGuias = (ids) => {
@@ -98,11 +124,11 @@
   };
   AGDR.novaGuia = () => abrirDoc(novoDoc('Saída', { tipo_doc: 'Guia de remessa', tipo_mov: 'Remessa ao comprador', pago: '' }), { aba: 'prod' });
   function desenhar() {
-    const ent = D.mov === 'Entrada';
+    const ent = D.mov === 'Entrada', se = soEmb(D); if (se && ABA !== 'anx') ABA = 'doc';
     const nP = D.linhas.filter((l) => l.produto || N(l.valor)).length, nS = D.servicos.filter((s) => s.desc || N(s.valor)).length;
     const anx = D.id ? AGDR.ANX.de('doc', D.id) : [];
-    const abas = [['doc', 'Documento', 'fatura', ''], ['prod', 'Produtos', ent ? 'fertilizacao' : 'colheita', nP || ''], ['serv', ent ? 'Serviços e equipamentos' : 'Serviços prestados', 'custos', nS || ''], ['anx', 'Anexos', 'ficheiros', anx.length + PEND.length || '']];
-    const cab = [
+    const abas = [['doc', 'Documento', 'fatura', ''], ['prod', 'Produtos', ent ? 'fertilizacao' : 'colheita', nP || ''], ['serv', ent ? 'Serviços e equipamentos' : 'Serviços prestados', 'custos', nS || ''], ['anx', 'Anexos', 'ficheiros', anx.length + PEND.length || '']].filter(([k]) => !se || k === 'doc' || k === 'anx');
+    const cab = se ? cabEmb(ent) : [
       fld('tipo_doc', 'Tipo de documento', '<select name="tipo_doc">' + opt(TIPO_DOC, D.tipo_doc) + '</select>'),
       fld('codigo', 'N.º do documento', inp('codigo', 'text', ' placeholder="FT 2026/123"')),
       fld('data', 'Data', inp('data', 'date', ' required')),
@@ -120,21 +146,61 @@
       '<label class="full">Notas<textarea name="notas" rows="2">' + esc(D.notas || '') + '</textarea></label>',
     ].join('');
     const linhasP = guiasHTML(ent) + '<div class="full"><div class="dl-tab' + (ent ? '' : ' saida') + '"><div class="dl-cab"><span>' + (ent ? 'Produto' : 'Produto ou fruta') + '</span><span>Qtd.</span><span>Un.</span><span>Preço s/ IVA</span><span>Desc. %</span><span>IVA %</span><span>Total s/ IVA</span><span>Total c/ IVA</span><span>Lote</span><span>' + (ent ? 'Validade' : 'Subparcela') + '</span><span></span></div>'
-      + D.linhas.map((l, i) => linhaP(l, i, ent)).join('') + '</div><div class="row" style="margin-top:6px"><button type="button" class="b s" data-act="doc-add" data-t="linhas">' + I('mais', 16) + 'Produto</button>' + (D.linhas.length > 1 ? '<span class="mut" style="font-size:13px">' + nP + ' linhas</span>' : '') + '</div></div>';
+      + D.linhas.map((l, i) => linhaP(l, i, ent)).join('') + '</div><div class="row" style="margin-top:6px"><button type="button" class="b s" data-act="doc-add" data-t="linhas">' + I('mais', 16) + 'Produto</button>' + (D.linhas.length > 1 ? '<span class="mut" style="font-size:13px">' + nP + ' linhas</span>' : '') + '</div></div>' + embHTML(ent);
     const linhasS = '<div class="full"><div class="dl-tab serv"><div class="dl-cab"><span>Categoria</span><span>Descrição</span><span>Qtd.</span><span>Un.</span><span>Valor s/ IVA</span><span>IVA %</span><span>Valor c/ IVA</span><span>Subparcelas</span><span>Início</span><span>Fim</span><span></span></div>'
       + D.servicos.map((s, i) => linhaS(s, i)).join('') + '</div><div class="row" style="margin-top:6px"><button type="button" class="b s" data-act="doc-add" data-t="servicos">' + I('mais', 16) + 'Serviço</button><span class="mut" style="font-size:13px">' + (ent ? 'Os serviços entram nos custos (por subparcela, se as indicar); escolha «Investimento: equipamento» para um trator, um pulverizador ou outra máquina, que entra nos investimentos e é amortizado (10 anos por omissão).' : 'Os serviços prestados entram nas outras receitas.') + '</span></div></div>';
     const anexos = '<div class="full"><div class="anx" style="margin:6px 0">' + anx.map((a) => '<a href="#" data-act="anx-abrir" data-id="' + esc(a.id) + '"><span class="fi">' + I('ficheiros', 30) + '</span>' + esc(a.nome || 'anexo') + '</a>').join('') + PEND.map((f, i) => '<span class="anx-p"><span class="fi">' + I('fatura', 30) + '</span>' + esc(f.name) + ' <i class="mut">(a juntar ao guardar)</i> <button type="button" class="b s" data-act="doc-pend-rm" data-i="' + i + '">Retirar</button></span>').join('') + (!anx.length && !PEND.length ? '<span class="mut" style="font-size:13px">Sem anexos. A fatura que ler fica aqui.</span>' : '') + '</div><label class="b s" style="cursor:pointer">' + I('ficheiros', 16) + 'Juntar ficheiro<input type="file" id="doc-anx" multiple hidden></label></div>';
-    $('#dlg').innerHTML = '<form method="dialog" id="fdoc"><header><h2 id="dlgt">' + (D.id ? 'Documento ' : 'Novo documento ') + (ent ? 'de compra (entrada)' : 'de venda (saída)') + '</h2>'
-      + (D.id ? '' : '<div class="chips"><button type="button" class="chip' + (ent ? ' on' : '') + '" data-act="doc-mov" data-v="Entrada">Compra</button><button type="button" class="chip' + (!ent ? ' on' : '') + '" data-act="doc-mov" data-v="Saída">Venda</button></div>')
+    $('#dlg').innerHTML = '<form method="dialog" id="fdoc"><header><h2 id="dlgt">' + (se ? (ent ? 'Guia de embalagens recebidas' : 'Entrega de embalagens vazias') : (D.id ? 'Documento ' : 'Novo documento ') + (ent ? 'de compra (entrada)' : 'de venda (saída)')) + '</h2>'
+      + (D.id || se ? '' : '<div class="chips"><button type="button" class="chip' + (ent ? ' on' : '') + '" data-act="doc-mov" data-v="Entrada">Compra</button><button type="button" class="chip' + (!ent ? ' on' : '') + '" data-act="doc-mov" data-v="Saída">Venda</button></div>')
       + '<button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header>'
-      + '<div class="fat-drop" id="fat-drop">' + I('ler', 34) + '<div class="fat-t"><b>Ler a fatura automaticamente</b><span id="fat-est" class="mut">' + estadoTxt() + '</span></div><label class="b p s" style="cursor:pointer">PDF ou fotografia<input type="file" id="fat-file" accept="application/pdf,image/*" hidden></label><label class="b s fat-cam" style="cursor:pointer">Fotografar<input type="file" id="fat-cam" accept="image/*" capture="environment" hidden></label><button type="button" class="b s" data-act="fat-qr">' + I('ler', 16) + 'Ler o código QR</button></div>'
+      + '<div class="fat-drop" id="fat-drop">' + I('ler', 34) + '<div class="fat-t"><b>' + (se ? 'Ler a guia automaticamente' : 'Ler a fatura automaticamente') + '</b><span id="fat-est" class="mut">' + estadoTxt() + '</span></div><label class="b p s" style="cursor:pointer">PDF ou fotografia<input type="file" id="fat-file" accept="application/pdf,image/*" hidden></label><label class="b s fat-cam" style="cursor:pointer">Fotografar<input type="file" id="fat-cam" accept="image/*" capture="environment" hidden></label><button type="button" class="b s" data-act="fat-qr">' + I('ler', 16) + 'Ler o código QR</button></div>'
       + '<nav class="abas" role="tablist">' + abas.map(([k, t, ic, n]) => '<button type="button" role="tab" data-act="aba" data-aba="' + k + '" class="' + (k === ABA ? 'on' : '') + '">' + I(ic, 22) + '<span>' + esc(t) + '</span><i class="aba-n">' + n + '</i></button>').join('') + '</nav>'
-      + '<div class="body">' + '<div class="aba-p" data-aba="doc"' + (ABA === 'doc' ? '' : ' hidden') + '>' + cab + '</div><div class="aba-p" data-aba="prod"' + (ABA === 'prod' ? '' : ' hidden') + '>' + linhasP + '</div><div class="aba-p" data-aba="serv"' + (ABA === 'serv' ? '' : ' hidden') + '>' + linhasS + '</div><div class="aba-p" data-aba="anx"' + (ABA === 'anx' ? '' : ' hidden') + '>' + anexos + '</div></div>'
-      + '<div class="doc-tot" id="doc-tot">' + totaisHTML() + '</div>'
+      + '<div class="body">' + '<div class="aba-p" data-aba="doc"' + (ABA === 'doc' ? '' : ' hidden') + '>' + cab + '</div>' + (se ? '' : '<div class="aba-p" data-aba="prod"' + (ABA === 'prod' ? '' : ' hidden') + '>' + linhasP + '</div><div class="aba-p" data-aba="serv"' + (ABA === 'serv' ? '' : ' hidden') + '>' + linhasS + '</div>') + '<div class="aba-p" data-aba="anx"' + (ABA === 'anx' ? '' : ' hidden') + '>' + anexos + '</div></div>'
+      + (se ? '' : '<div class="doc-tot" id="doc-tot">' + totaisHTML() + '</div>')
       + '<datalist id="doc-dl-prod">' + (ent ? [] : frutas().map((f) => '<option value="' + esc(f) + '" label="Fruta">')).join('') + L('prod').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt')).map((p) => '<option value="' + esc(p.nome) + '" label="' + esc([p.tipo, p.unidade].filter(Boolean).join(' · ')) + '">').join('') + '</datalist>'
       + '<footer>' + (D.id ? '<button type="button" class="b d" data-act="doc-del">Apagar</button>' : '') + (AG.swExp ? AG.swExp(D) : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b" data-novo="1">Guardar e novo</button><button type="submit" class="b p">Guardar</button></footer></form>';
   }
-  const estadoTxt = () => (LIDA && LIDA.camara ? 'Código QR lido com a câmara. Confirme os campos a amarelo e indique os produtos antes de guardar.' : LIDA ? 'Lido de «' + esc(LIDA.ficheiro) + '» (' + esc(LIDA.fonte) + '). Confirme os campos a amarelo antes de guardar.' : 'Escolha a fatura em PDF ou tire uma fotografia: o AgroDR lê o código QR e as linhas e preenche o documento. A fatura fica anexada.');
+  // guia só de embalagens: quem, quando, quantas
+  const cabEmb = (ent) => [
+    fld('tipo_doc', 'Tipo de documento', '<select name="tipo_doc">' + opt(TIPO_DOC, D.tipo_doc) + '</select>'),
+    fld('codigo', 'N.º da guia', inp('codigo', 'text', ' placeholder="GT 2026/123"')),
+    fld('data', 'Data', inp('data', 'date', ' required')),
+    fld('entidade', ent ? 'Empresa que entregou as embalagens' : 'Empresa que recebe as embalagens', AGDR.entSelect('entidade', D.entidade, 'Cliente')),
+    fld('nif', 'NIF', inp('nif', 'text', ' inputmode="numeric" maxlength="12"')),
+    fld('matricula', 'Matrícula da viatura', inp('matricula', 'text', ' maxlength="12"')),
+    embHTML(ent),
+    '<label class="full">Notas<textarea name="notas" rows="2">' + esc(D.notas || '') + '</textarea></label>',
+  ].join('');
+  // bloco das embalagens. Numa compra só aparece quando as há (ou pelo botão)
+  function embHTML(ent) {
+    const se = soEmb(D), tem = (D.embs || []).length > 0, mostra = se || tem || ehVendaFruta(D);
+    if (!mostra) return D.tipo_mov === 'Revenda' || ehNC(D) ? '' : '<div class="full"><button type="button" class="b s" data-act="emb-add">' + I('mais', 16) + (ent ? 'Também trouxe embalagens vazias' : 'Embalagens') + '</button></div>';
+    const tipos = C.embTipos(AG.S());
+    return '<div class="full emb-bl"><h3>' + (ent ? 'Embalagens recebidas' : se ? 'Embalagens entregues' : 'Embalagens que vão com a fruta') + '</h3>'
+      + (ent ? '<p class="mut">Palotes, caixas ou outras embalagens que a empresa entrega vazias. Não são uma compra: voltam para ela com a fruta.</p>' : se ? '' : '<p class="mut">Palotes, caixas ou outras embalagens que seguem com a fruta. Não são uma venda e não têm valor.</p>')
+      + (D.embs || []).map((e, i) => '<div class="emb-l" data-i="' + i + '"><label>Tipo<select data-e="tipo" data-lista="emb_tipo" data-lista-txt="Nome do novo tipo de embalagem">' + AGDR.optsLista('emb_tipo', tipos, tipos.find((t) => C.embK(t) === C.embK(e.tipo)) || e.tipo, '+ Criar novo tipo de embalagem…', false) + '</select></label><label>Quantidade<input data-e="n" type="number" min="0" step="1" inputmode="numeric" value="' + esc(e.n) + '"></label><button type="button" class="b s d" data-act="emb-rm" data-i="' + i + '" title="Retirar" aria-label="Retirar esta embalagem">×</button></div>').join('')
+      + '<div class="row"><button type="button" class="b s" data-act="emb-add">' + I('mais', 16) + (tem ? 'Outro tipo' : 'Embalagens') + '</button></div><div id="emb-info" class="mut">' + embInfo() + '</div></div>';
+  }
+  // conta da empresa antes e depois deste documento, e o peso médio de cada embalagem
+  function embInfo() {
+    const E = EIX(), ent = D.mov === 'Entrada', es = C.embsDoc({ embs: D.embs }, E), out = [], nome = String(D.entidade || '').trim(), q = (t, n) => '<b>' + nf(n, 0) + ' ' + esc(C.embPl(t, n)) + '</b>';
+    guiasEmb().forEach(({ g, es: x }) => out.push('Com a guia ' + esc(g.codigo || dt(g.data)) + ' já foram <b>' + esc(C.embTxt(x)) + '</b>: não os repita aqui.'));
+    if (!nome) return out.concat(es.length ? ['Escolha a empresa para ver quantas embalagens dela tem consigo.'] : []).join('<br>');
+    const S0 = AG.S(), cs = C.embContas({ ...S0, doc: (S0.doc || []).filter((d) => d.id !== D.id), venda: (S0.venda || []).filter((v) => !D.id || C.docDaVenda(v) !== D.id) }, null, null, E).filter((g) => F.norm(g.empresa) === F.norm(nome));
+    const tipos = [...new Map(es.map((e) => [C.embK(e.tipo), e.tipo]).concat(cs.map((g) => [C.embK(g.tipo), g.tipo]))).entries()];
+    tipos.forEach(([k, t]) => {
+      const g = cs.find((x) => C.embK(x.tipo) === k), a = g ? g.saldo : 0, n = (es.find((e) => C.embK(e.tipo) === k) || {}).n || 0, d = a + (ent ? n : -n);
+      if (!n && !a) return;
+      out.push((a >= 0 ? 'Tem consigo ' + q(t, a) : 'A conta está com ' + q(t, -a) + ' entregues a mais') + ' de ' + esc(nome) + (n ? (ent ? '; com esta guia ' : '; depois desta entrega ') + (d >= 0 ? 'fica com ' + q(t, d) + '.' : '<span class="wrn">saem mais ' + nf(-d, 0) + ' do que entraram: confirme o número, ou registe a guia de entrega que falta.</span>') : '.'));
+    });
+    const kg = (D.linhas || []).filter((l) => !l.p).reduce((s, l) => s + C.kgLinha(l), 0);
+    if (!ent && es.length === 1 && kg > 0) out.push('Média: ' + nf(kg / es[0].n, 0) + ' kg de fruta por ' + esc(C.embPl(es[0].tipo, 1)) + '.');
+    return out.join('<br>');
+  }
+  const atualizaEmb = () => { const e = $('#emb-info'); if (e) e.innerHTML = embInfo(); };
+  AG.ACTS['emb-add'] = () => { lerDOM(); D.embs.push(novaEmb()); desenhar(); const xs = document.querySelectorAll('#fdoc .emb-l [data-e="n"]'); if (xs.length) xs[xs.length - 1].focus(); };
+  AG.ACTS['emb-rm'] = (b) => { lerDOM(); D.embs.splice(Number(b.dataset.i), 1); desenhar(); };
+  const estadoTxt = () => (LIDA && LIDA.camara ? 'Código QR lido com a câmara. Confirme os campos a amarelo e indique os produtos antes de guardar.' : LIDA ? 'Lido de «' + esc(LIDA.ficheiro) + '» (' + esc(LIDA.fonte) + '). Confirme os campos a amarelo antes de guardar.' : 'Escolha a fatura em PDF ou tire uma fotografia: o AgroDR lê o código QR e as linhas e preenche o documento. A fatura fica anexada.').replace(...(soEmb(D) ? [/Escolha a fatura(.*)A fatura fica anexada/, 'Escolha a guia$1A guia fica anexada'] : ['', '']));
   function linhaP(l, i, ent) {
     const P = l.p && ST.data.prod.get(l.p);
     const sub = L('sub').sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
@@ -205,6 +271,7 @@
       r.querySelectorAll('[data-k]').forEach((e) => { const k = e.dataset.k; o[k] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value; });
       if (r.dataset.t === 'servicos') o.subs = [...r.querySelectorAll('input[data-sub]:checked')].map((x) => x.dataset.sub);
     });
+    f.querySelectorAll('.emb-l').forEach((r) => { const o = D.embs[Number(r.dataset.i)]; if (!o) return; const t = r.querySelector('[data-e="tipo"]').value, n = r.querySelector('[data-e="n"]').value; if (t !== '__novo__') o.tipo = t; o.n = n === '' ? '' : Number(n); });
   }
   function recalcLinha(r, campo) {
     const g = (k) => r.querySelector('[data-k="' + k + '"]'); const v = (k) => N((g(k) || {}).value);
@@ -220,30 +287,42 @@
     if (!e.closest || !e.closest('#fdoc')) return false;
     const r = e.closest('.dl-l');
     if (r && e.dataset.k && e.type === 'number') recalcLinha(r, e.dataset.k);
-    lerDOM(); const t = $('#doc-tot'); if (t) t.innerHTML = totaisHTML();
+    lerDOM(); if (r && e.dataset.k === 'iva') { const l = D[r.dataset.t][Number(r.dataset.i)]; if (l) l._iva = 1; } const t = $('#doc-tot'); if (t) t.innerHTML = totaisHTML(); atualizaEmb();
     return true;
   });
   AG.ON.change.push((e) => {
     if (!e.closest || !e.closest('#fdoc')) return false;
     if (e.id === 'fat-file' || e.id === 'fat-cam') { const f = e.files[0]; e.value = ''; if (f) lerFatura(f); return true; }
     if (e.id === 'doc-anx') { lerDOM(); PEND.push(...e.files); e.value = ''; desenhar(); return true; }
-    lerDOM();
-    const r = e.closest('.dl-l');
+    lerDOM(); atualizaEmb();
+    if (e.closest('.emb-bl')) return true;
+    const r = e.closest('.dl-l'); if (r && !(D[r.dataset.t] || [])[Number(r.dataset.i)]) return true; // a linha acabou de sair
+    // «Palotes» numa linha de venda: são a embalagem da fruta, passam para o seu lugar
+    if (r && e.dataset.k === 'produto' && (ehVendaFruta(D) || C.EMB_MOV.test(D.tipo_mov || '')) && C.embLinha(D.linhas[Number(r.dataset.i)], EIX())) {
+      const l = D.linhas.splice(Number(r.dataset.i), 1)[0], tipo = C.embNome(l.produto, EIX()), vaga = D.embs.find((x) => !N(x.n));
+      if (vaga) { vaga.tipo = tipo; vaga.n = l.quantidade; } else D.embs.push({ tipo, n: l.quantidade });
+      if (!D.linhas.length && !soEmb(D)) D.linhas.push(linhaVazia());
+      desenhar(); const xs = [...document.querySelectorAll('#fdoc .emb-l [data-e="n"]')], x = xs.find((i) => !i.value) || xs[xs.length - 1]; if (x) x.focus();
+      toast('As embalagens vão com a fruta: indique aqui quantas. Para as vender com preço, escolha o movimento «Revenda».'); return true;
+    }
     if (r && e.dataset.k === 'produto') {
       const l = D[r.dataset.t][Number(r.dataset.i)]; const P = L('prod').find((p) => F.norm(p.nome) === F.norm(e.value)) || (D.mov === 'Entrada' ? null : null);
       l.p = P ? P.id : ''; if (P && !l.unidade) l.unidade = P.unidade || '';
       if (P && l.preco === '' && N(P.preco_ref) && D.mov === 'Entrada') l.preco = N(P.preco_ref);
+      porTaxa(l);
       desenhar(); const nr = document.querySelector('#fdoc .dl-l[data-t="linhas"][data-i="' + r.dataset.i + '"] [data-k="quantidade"]'); if (nr && !nr.value) nr.focus(); return true;
     }
+    if (r && e.dataset.k === 'novo_tipo') { const l = D.linhas[Number(r.dataset.i)], x = r.querySelector('[data-k="iva"]'); porTaxa(l); if (x) { x.value = l.iva; recalcLinha(r, 'iva'); lerDOM(); const t = $('#doc-tot'); if (t) t.innerHTML = totaisHTML(); } return true; }
     if (r && (e.dataset.k === 'unidade' || e.dataset.sub)) { if (e.dataset.sub) { const s = r.querySelector('summary'); const n = r.querySelectorAll('input[data-sub]:checked').length; if (s) s.textContent = n ? n + ' subparcelas' : 'Geral'; } else { const inf = r.querySelector('.dl-info'); if (inf) inf.innerHTML = infoLinha(D.linhas[Number(r.dataset.i)], D.mov === 'Entrada'); } return true; }
     if (e.name === 'entidade') { const x = entPorNome(e.value); if (x && x.nif && !D.nif) { D.nif = x.nif; const n = $('#fdoc [name="nif"]'); if (n) n.value = x.nif; } return true; }
-    if (e.name === 'nif') { const x = entPorNif(e.value); if (x && !D.entidade) { D.entidade = x.nome; const n = $('#fdoc [name="entidade"]'); if (n) n.value = x.nome; } return true; }
+    if (e.name === 'tipo_mov') { if (C.EMB_MOV.test(e.value) || ehVendaFruta(D)) { D.embs = D.embs || []; if (soEmb(D)) { D.pago = ''; if (/^(Fatura|Fatura-recibo|Fatura simplificada)$/.test(D.tipo_doc || '')) D.tipo_doc = 'Guia de transporte'; } if (!D.embs.length && !guiasEmb().length) D.embs.push(novaEmb()); } else D.embs = embCheias(D); D.linhas.forEach(porTaxa); if (!D.linhas.length && !soEmb(D)) D.linhas.push(linhaVazia()); desenhar(); return true; }
+    if (e.name === 'nif') { const x = entPorNif(e.value); if (x && !D.entidade) { D.entidade = x.nome; const n = $('#fdoc [name="entidade"]'); if (n) n.value = x.nome; atualizaEmb(); } return true; }
     if (e.name === 'tipo_doc') { if (/recibo|simplificada/i.test(e.value) && D.pago !== 'Sim') { D.pago = 'Sim'; const n = $('#fdoc [name="pago"]'); if (n) n.value = 'Sim'; } if (/nota de cr/i.test(e.value)) { D.tipo_mov = 'Nota de crédito'; const n = $('#fdoc [name="tipo_mov"]'); if (n) n.value = 'Nota de crédito'; } return true; }
     return true;
   });
-  AG.ACTS['doc-add'] = (b) => { lerDOM(); D[b.dataset.t].push(b.dataset.t === 'linhas' ? linhaVazia() : { cat: 'Serviços', desc: '', quantidade: 1, unidade: 'un', valor: '', iva: 23, valor_iva: '', subs: [] }); ABA = b.dataset.t === 'linhas' ? 'prod' : 'serv'; desenhar(); const rs = document.querySelectorAll('#fdoc .dl-l[data-t="' + b.dataset.t + '"]'); const u = rs[rs.length - 1]; if (u) { const x = u.querySelector('input'); if (x) x.focus(); } };
+  AG.ACTS['doc-add'] = (b) => { lerDOM(); D[b.dataset.t].push(b.dataset.t === 'linhas' ? linhaVazia() : { cat: 'Serviços', desc: '', quantidade: 1, unidade: 'un', valor: '', iva: taxaServ(), valor_iva: '', subs: [] }); ABA = b.dataset.t === 'linhas' ? 'prod' : 'serv'; desenhar(); const rs = document.querySelectorAll('#fdoc .dl-l[data-t="' + b.dataset.t + '"]'); const u = rs[rs.length - 1]; if (u) { const x = u.querySelector('input'); if (x) x.focus(); } };
   AG.ACTS['doc-rm'] = (b) => { lerDOM(); D[b.dataset.t].splice(Number(b.dataset.i), 1); desenhar(); };
-  AG.ACTS['doc-mov'] = (b) => { lerDOM(); D.mov = b.dataset.v; D.tipo_mov = MOV[D.mov][0]; desenhar(); };
+  AG.ACTS['doc-mov'] = (b) => { lerDOM(); D.mov = b.dataset.v; D.tipo_mov = MOV[D.mov][0]; D.embs = embCheias(D); if (ehVendaFruta(D) && !D.embs.length) D.embs.push(novaEmb()); D.linhas.forEach(porTaxa); desenhar(); };
   AG.ACTS['doc-pend-rm'] = (b) => { lerDOM(); PEND.splice(Number(b.dataset.i), 1); desenhar(); };
   // a aba escolhida fica lembrada ao redesenhar
   document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('#fdoc .abas [data-aba]'); if (b) ABA = b.dataset.aba; }, true);
@@ -321,9 +400,9 @@
     const ivaUnico = q && q.taxas.length === 1 ? q.taxas[0].taxa : null;
     const novas = [], servs = [];
     (r.linhas || []).forEach((l) => {
-      const iva = l.iva != null ? l.iva : ivaUnico != null ? ivaUnico : 23;
-      const base = { quantidade: l.quantidade, preco: l.preco, desconto: l.desconto || '', iva, valor: l.valor, valor_iva: r2(l.valor * (1 + iva / 100)), _lida: true };
       const m = D.mov === 'Entrada' ? casarProd(l.desc) : (frutas().find((f) => F.norm(l.desc).includes(F.norm(f))) ? null : casarProd(l.desc));
+      const iva = l.iva != null ? l.iva : ivaUnico != null ? ivaUnico : taxaLinha(m ? { p: m.id } : null);
+      const base = { quantidade: l.quantidade, preco: l.preco, desconto: l.desconto || '', iva, valor: l.valor, valor_iva: r2(l.valor * (1 + iva / 100)), _lida: true };
       if (!m && SERV_RX.test(l.desc) && D.mov === 'Entrada') { servs.push({ cat: /m[ãa]o[- ]de[- ]obra/i.test(l.desc) ? 'Mão de obra' : /aluguer|m[áa]quina|trator/i.test(l.desc) ? 'Equipamentos' : 'Serviços', desc: l.desc, quantidade: l.quantidade, unidade: F.unidade(l.unidade) || l.unidade || 'un', subs: [], ...base }); return; }
       const P = m && ST.data.prod.get(m.id);
       const fr = D.mov === 'Saída' && !P ? frutas().find((f) => F.norm(l.desc).includes(F.norm(f))) : '';
@@ -332,9 +411,14 @@
     // sem linhas legíveis: uma linha por taxa de IVA do código QR, para escolher o produto
     if (!novas.length && !servs.length && q && q.taxas.length) q.taxas.forEach((t) => novas.push({ ...linhaVazia(), produto: '', quantidade: 1, preco: t.base, iva: t.taxa, valor: t.base, valor_iva: r2(t.base + t.iva), _lida: true }));
     const vazia = (l) => !l.produto && !N(l.valor) && !N(l.quantidade);
+    // embalagens escritas na fatura ou na guia, sem valor: «Palotes 40»
+    const Ex = EIX(), semV = novas.filter((l) => D.tipo_mov !== 'Revenda' && C.embLinha(l, Ex)); semV.forEach((l) => novas.splice(novas.indexOf(l), 1));
+    const embs = C.embsDoc({ embs: semV.map((l) => ({ tipo: l.produto, n: l.quantidade })).concat(ehVendaFruta(D) || soEmb(D) || (!novas.length && !servs.length) ? r.embs || [] : []).filter((e, i, xs) => xs.findIndex((x) => C.embK(x.tipo) === C.embK(e.tipo)) === i) }, Ex);
+    if (embs.length) D.embs = embCheias(D).filter((e) => !embs.some((x) => C.embK(x.tipo) === C.embK(e.tipo))).concat(embs);
+    if (embs.length && !novas.length && !servs.length && !(q && N(q.total)) && !D.linhas.some((l) => !vazia(l))) { D.tipo_mov = C.EMB_NOME_MOV[D.mov]; D.linhas = []; D.pago = ''; if (/^Fatura/.test(D.tipo_doc || '')) D.tipo_doc = 'Guia de transporte'; }
     if (novas.length) D.linhas = [...D.linhas.filter((l) => !vazia(l)), ...novas];
     if (servs.length) D.servicos = [...D.servicos.filter((s) => s.desc || N(s.valor)), ...servs];
-    if (!D.linhas.length) D.linhas.push(linhaVazia());
+    if (!D.linhas.length && !soEmb(D)) D.linhas.push(linhaVazia());
     LIDA = { ficheiro: nome, fonte: [q ? 'código QR' : '', r.fonte].filter(Boolean).join(' + '), total: q ? q.total : c.total, campos };
     ABA = novas.length || servs.length ? 'prod' : 'doc';
     if (!novas.length && servs.length) ABA = 'serv';
@@ -358,16 +442,19 @@
   }
   async function guardarDoc() {
     lerDOM();
-    const ent = D.mov === 'Entrada';
+    if (D.tipo_mov !== 'Revenda') D = C.embArruma(D, EIX());
+    D.embs = C.embsDoc({ embs: D.embs }, EIX());
+    if (D.embs.length && !D.linhas.some(cheia) && !D.servicos.some(cheia)) { D.tipo_mov = C.EMB_NOME_MOV[D.mov]; D.pago = ''; }
+    const ent = D.mov === 'Entrada', se = soEmb(D);
     const id = D.id || uid();
     // entidade (fornecedor ou cliente): procura pelo NIF e pelo nome; cria se não existir
     let E = entPorNif(D.nif) || entPorNome(D.entidade);
-    if (!E && (D.entidade || '').trim()) { const eid = await gravar('ent', { nome: D.entidade.trim(), nif: String(D.nif || '').replace(/\s/g, ''), tipo: ent ? 'Fornecedor' : 'Cliente', notas: 'Criado ao registar o documento ' + (D.codigo || '') }); E = ST.data.ent.get(eid); }
+    if (!E && (D.entidade || '').trim()) { const eid = await gravar('ent', { nome: D.entidade.trim(), nif: String(D.nif || '').replace(/\s/g, ''), tipo: ent && !se ? 'Fornecedor' : 'Cliente', notas: 'Criado ao registar o documento ' + (D.codigo || '') }); E = ST.data.ent.get(eid); }
     else if (E && D.nif && !E.nif) await gravar('ent', { ...E, nif: String(D.nif).replace(/\s/g, '') });
     // linhas de produtos
     const linhas = [];
     for (const l0 of D.linhas) {
-      const l = { ...l0 }; delete l._lida;
+      const l = { ...l0 }; delete l._lida; delete l._iva;
       if (!String(l.produto || '').trim() && !N(l.valor) && !N(l.quantidade)) continue;
       let P = l.p && ST.data.prod.get(l.p);
       if (P && F.norm(P.nome) !== F.norm(l.produto) && l.produto) P = null;
@@ -383,7 +470,7 @@
       } else { l.p = ''; if (fruta) l.fruta = l.produto; }
       linhas.push(l);
     }
-    const servicos = D.servicos.filter((s) => s.desc || N(s.valor)).map((s) => { const o = { ...s }; delete o._lida; return o; });
+    const servicos = D.servicos.filter((s) => s.desc || N(s.valor)).map((s) => { const o = { ...s }; delete o._lida; delete o._iva; return o; });
     const t = (() => { const ls = [...linhas, ...servicos]; const base = r2(ls.reduce((x, l) => x + N(l.valor), 0)), tot = r2(ls.reduce((x, l) => x + (l.valor_iva !== '' && l.valor_iva != null ? N(l.valor_iva) : N(l.valor) * (1 + N(l.iva) / 100)), 0)); return { base, total: tot }; })();
     const doc = { ...D, id, entidade: (E && E.nome) || D.entidade || '', ent: E ? E.id : '', nif: String(D.nif || '').replace(/\s/g, ''), linhas, servicos, valor: t.base, valor_iva: t.total, iva_total: r2(t.total - t.base), ger: 1 };
     if (LIDA) doc.lido = { ficheiro: LIDA.ficheiro, fonte: LIDA.fonte, total_fatura: LIDA.total, em: new Date().toISOString() };
@@ -398,14 +485,17 @@
     lerDOM();
     const sw = f && f.querySelector('#sw-exp'); if (sw) D.exportavel = sw.checked ? 'Sim' : 'Não';
     if (!D.data) { toast('Indique a data do documento.'); return; }
+    if (soEmb(D) && !embCheias(D).length) { toast('Indique quantas embalagens.'); return; }
+    if (soEmb(D) && !String(D.entidade || '').trim()) { toast('Indique a empresa: a conta das embalagens faz-se por empresa.'); return; }
     const novo = ev && ev.submitter && ev.submitter.dataset.novo;
     if (AG.antesRepetido && !(await AG.antesRepetido('doc', D))) return;
     const doc = await guardarDoc();
     $('#dlg').close();
     const n = doc.linhas.length + doc.servicos.length;
-    toast('Documento ' + (doc.codigo || '') + ' guardado: ' + n + ' linha' + (n === 1 ? '' : 's') + ', ' + eur2(doc.valor_iva) + ' com IVA.');
+    if (soEmb(doc)) toast((doc.codigo ? 'Guia ' + doc.codigo + ' guardada: ' : 'Guardado: ') + C.embTxt(doc.embs) + (doc.mov === 'Entrada' ? ' recebidos de ' : ' entregues a ') + doc.entidade + '.');
+    else toast('Documento ' + (doc.codigo || '') + ' guardado: ' + n + ' linha' + (n === 1 ? '' : 's') + ', ' + eur2(doc.valor_iva) + ' com IVA' + (doc.embs.length ? ' e ' + C.embTxt(doc.embs) : '') + '.');
     render();
-    if (novo) abrirDoc(novoDoc(doc.mov, { entidade: doc.entidade, nif: doc.nif, tipo_doc: doc.tipo_doc, tipo_mov: doc.tipo_mov }));
+    if (novo) abrirDoc(novoDoc(doc.mov, { ...(soEmb(doc) ? { pago: '' } : {}), entidade: doc.entidade, nif: doc.nif, tipo_doc: doc.tipo_doc, tipo_mov: doc.tipo_mov }));
   };
   AG.ACTS['doc-del'] = async () => {
     if (!D || !D.id) return;
@@ -435,9 +525,11 @@
     const pre = w || { c: doc.id + '-c', v: doc.id + '-v' };
     const tm = doc.tipo_mov || (ent ? 'Compra' : 'Venda');
     // a taxa de IVA de cada linha do documento passa para a compra, venda, receita, custo ou investimento que dela nasce
+    const Ex = EIX(), embs = C.embsDoc(doc, Ex); let comEmb = false; // as embalagens ficam na primeira fruta do documento
     let cur = null; const poe = (x) => { if (cur && cur.iva !== undefined && cur.iva !== '' && cur.iva !== null && x[1].iva == null) x[1].iva = N(cur.iva); out.push(x); };
     (doc.linhas || []).forEach((l, i) => {
       cur = l;
+      if (C.embLinha(l, Ex)) return; // embalagem sem valor: não é compra nem venda
       if (ent) {
         if (!/^(Compra|Nota de crédito)$/.test(tm) || !l.p) return; // os outros movimentos contam no stock pelo próprio documento
         poe(['compra', { id: pre.c + i, data: l.data_rec || doc.data, prod: l.p, q: sinal * N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade), valor: r2(sinal * N(l.valor)), fornecedor: doc.entidade || '', doc: doc.codigo || '', lote: l.lote || '', validade: l.validade || '', pago: doc.pago || 'Não', doc_id: doc.id }]);
@@ -445,7 +537,7 @@
         if (!/^(Venda|Venda \(Indústria\)|Revenda|Nota de crédito)$/.test(tm)) return;
         if (l.p) { const P = ST.data.prod.get(l.p); poe(['receita', { id: doc.id + '-r' + i, data: doc.data, desc: 'Venda de ' + ((P && P.nome) || l.produto || 'produto') + (doc.codigo ? ' (' + doc.codigo + ')' : ''), tipo: 'Venda de material', valor: r2(sinal * N(l.valor)), subs: [], pago: doc.pago || 'Não', doc_id: doc.id }]); }
         else if (C.ehGuia && C.ehGuia(doc)) return; // a guia de remessa só leva a fruta para o comprador: a venda nasce da fatura
-        else if (l.fruta || l.produto) poe(['venda', { id: pre.v + i, guia: l.guia || '', guia_l: l.guia ? l.guia_l : '', data: doc.data, doc: doc.codigo || '', cliente: doc.entidade || '', fruta: l.fruta || l.produto, kg: r4(sinal * kgDe(l)), valor: r2(sinal * N(l.valor)), lote: l.lote || '', sub: l.sub || '', pago: doc.pago || 'Não', tipo_venda: tm, doc_id: doc.id }]);
+        else if (l.fruta || l.produto) poe(['venda', { id: pre.v + i, guia: l.guia || '', guia_l: l.guia ? l.guia_l : '', data: doc.data, doc: doc.codigo || '', cliente: doc.entidade || '', fruta: l.fruta || l.produto, kg: r4(sinal * kgDe(l)), valor: r2(sinal * N(l.valor)), lote: l.lote || '', sub: l.sub || '', pago: doc.pago || 'Não', tipo_venda: tm, embs: comEmb ? [] : embs, doc_id: doc.id }]), comEmb = true;
       }
     });
     (doc.servicos || []).forEach((s, i) => {
@@ -478,6 +570,15 @@
   AGDR.intercetar.doc = { novo: () => abrirDoc(novoDoc('Entrada')), editar: (o) => abrirDoc(o) };
   AGDR.intercetar.compra = { novo: () => abrirDoc(novoDoc('Entrada')), editar: (o) => { const d = docDe(o); if (!d) return false; abrirDoc(d, { aba: 'prod' }); } };
   AGDR.intercetar.venda = { novo: () => abrirDoc(novoDoc('Saída', { tipo_mov: 'Venda' })), editar: (o) => { const d = docDe(o); if (!d) return false; abrirDoc(d, { aba: 'prod' }); } };
+  // apagar uma compra ou uma venda que veio de um documento: apaga o documento inteiro (senão ficava a fatura sem a venda)
+  const apagarLig = async (o) => {
+    const d = docDe(o); if (!d) return false;
+    const outros = ligadosExistentes(d.id).filter(([, x]) => x.id !== o.id && !(x.fruta && C.embVenda(x, EIX()))).length, embs = C.embsDoc(d, EIX());
+    const txt = 'Vai apagar o documento ' + (d.codigo ? '«' + d.codigo + '» ' : '') + 'de ' + dt(d.data) + (d.entidade ? ', ' + d.entidade : '') + ', com tudo o que tem' + (outros ? ' (mais ' + outros + (outros === 1 ? ' registo' : ' registos') + ')' : '') + (embs.length ? ' e a entrega de ' + C.embTxt(embs) : '') + '. Para tirar só uma linha, abra o documento. Pode desfazer.';
+    if (AGDR.confirmar && !(await AGDR.confirmar('Apagar o documento', txt, 'Apagar'))) return true;
+    await apagarDoc(d.id); return true;
+  };
+  AGDR.intercetar.compra.apagar = apagarLig; AGDR.intercetar.venda.apagar = apagarLig;
   AG.ACTS['doc-novo'] = (b) => abrirDoc(novoDoc(b.dataset.mov || 'Entrada'));
   AG.ACTS['doc-abrir'] = (b) => { const d = ST.data.doc.get(b.dataset.id); if (d) abrirDoc(d); };
   // «Ler fatura» fora do formulário: abre um documento novo já com a leitura
@@ -492,17 +593,18 @@
     const todos = L('doc').filter((d) => C.inCamp(d.data, y, c));
     const q = F.norm(FL.q);
     const DD = ['entidade', 'pago', 'prod'];
-    const ds0 = todos.filter((d) => (!FL.mov || d.mov === FL.mov) && (!FL.pago || (FL.pago === 'nao' ? d.pago !== 'Sim' : d.pago === 'Sim')) && (!q || F.norm([d.codigo, d.entidade, d.nif, ...(d.linhas || []).map((l) => l.produto)].join(' ')).includes(q))).sort((a, b) => String(b.data).localeCompare(String(a.data)) || String(b.codigo).localeCompare(String(a.codigo)));
+    const E = EIX(), guiaE = new Set(todos.filter((d) => C.ehDocEmb(d, E)).map((d) => d.id)); // só embalagens: não é compra nem venda, não tem valor nem pagamento
+    const ds0 = todos.filter((d) => (!FL.mov || (FL.mov === 'emb' ? C.embsDoc(d, E).length > 0 : d.mov === FL.mov && !guiaE.has(d.id))) && (!FL.pago || !guiaE.has(d.id)) && (!FL.pago || (FL.pago === 'nao' ? d.pago !== 'Sim' : d.pago === 'Sim')) && (!q || F.norm([d.codigo, d.entidade, d.nif, ...(d.linhas || []).map((l) => l.produto), C.embTxt(C.embsDoc(d, E))].join(' ')).includes(q))).sort((a, b) => String(b.data).localeCompare(String(a.data)) || String(b.codigo).localeCompare(String(a.codigo)));
     const ds = window.AGF ? AGF.aplicar('doc', ds0, DD) : ds0;
     const soma = (xs, k) => xs.reduce((t, d) => t + (ehNC(d) ? -1 : 1) * Math.abs(N(d[k] != null && d[k] !== '' ? d[k] : d.valor)), 0);
-    const ent = todos.filter((d) => d.mov === 'Entrada'), sai = todos.filter((d) => d.mov === 'Saída');
+    const val = todos.filter((d) => !guiaE.has(d.id)), ent = val.filter((d) => d.mov === 'Entrada'), sai = val.filter((d) => d.mov === 'Saída');
     const porPagar = ent.filter((d) => d.pago !== 'Sim'), porReceber = sai.filter((d) => d.pago !== 'Sim');
     const nAnx = (d) => AGDR.ANX.de('doc', d.id).length;
-    const linha = (d) => { const ls = d.linhas || []; const itens = ls.map((l) => l.produto).filter(Boolean); const tot = N(d.valor_iva) || N(d.valor); return '<tr><td class="d">' + dt(d.data) + '</td><td><b>' + esc(d.codigo || '—') + '</b><br><span class="mut" style="font-size:12px">' + esc(d.tipo_doc || (d.mov === 'Entrada' ? 'Documento de entrada' : 'Documento de saída')) + '</span></td><td>' + esc(d.entidade || '') + (d.nif ? '<br><span class="mut" style="font-size:12px">NIF ' + esc(d.nif) + '</span>' : '') + '</td><td><span class="pill ' + (d.mov === 'Entrada' ? 'av' : 'ok') + '">' + esc(d.tipo_mov || d.mov || '') + '</span></td><td>' + esc(itens.slice(0, 3).join(', ')) + (itens.length > 3 ? ' <span class="mut">+' + (itens.length - 3) + '</span>' : '') + ((d.servicos || []).length ? '<br><span class="mut" style="font-size:12px">' + d.servicos.length + ' serviço(s)</span>' : '') + '</td><td class="n">' + eur2(N(d.valor)) + '</td><td class="n">' + eur2(tot) + '</td><td>' + (d.pago === 'Sim' ? '<span class="pill ok">' + (d.mov === 'Entrada' ? 'Pago' : 'Recebido') + '</span>' : '<span class="pill no">' + (d.mov === 'Entrada' ? 'Por pagar' : 'Por receber') + '</span>' + (d.data_venc ? '<br><span class="' + (d.data_venc < hoje() ? 'neg' : 'mut') + '" style="font-size:12px">até ' + dt(d.data_venc) + '</span>' : '')) + '</td><td class="n">' + (nAnx(d) ? I('ficheiros', 16) + nAnx(d) : '') + ' <button class="b s" data-act="doc-abrir" data-id="' + esc(d.id) + '">Abrir</button></td></tr>'; };
-    return { t: 'Faturas e documentos', s: ent.length + ' de compra e ' + sai.length + ' de venda ' + C.label(y) + ' · cada documento guarda vários produtos e serviços e a fatura anexada',
+    const linha = (d) => { const g = guiaE.has(d.id), es = C.embsDoc(d, E), ls = (d.linhas || []).filter((l) => !C.embLinha(l, E)); const itens = ls.map((l) => l.produto).filter(Boolean); const tot = N(d.valor_iva) || N(d.valor); return '<tr><td class="d">' + dt(d.data) + '</td><td><b>' + esc(d.codigo || '—') + '</b><br><span class="mut" style="font-size:12px">' + esc(d.tipo_doc || (d.mov === 'Entrada' ? 'Documento de entrada' : 'Documento de saída')) + '</span></td><td>' + esc(d.entidade || '') + (d.nif ? '<br><span class="mut" style="font-size:12px">NIF ' + esc(d.nif) + '</span>' : '') + '</td><td><span class="pill ' + (d.mov === 'Entrada' ? 'av' : 'ok') + '">' + esc(g ? C.EMB_NOME_MOV[d.mov] : d.tipo_mov || d.mov || '') + '</span></td><td>' + esc(itens.slice(0, 3).join(', ')) + (itens.length > 3 ? ' <span class="mut">+' + (itens.length - 3) + '</span>' : '') + ((d.servicos || []).length ? '<br><span class="mut" style="font-size:12px">' + d.servicos.length + ' serviço(s)</span>' : '') + (es.length ? (itens.length || (d.servicos || []).length ? '<br><span class="mut" style="font-size:12px">' + esc(C.embTxt(es)) + '</span>' : '<b>' + esc(C.embTxt(es)) + '</b>') : '') + '</td><td class="n">' + (g ? '—' : eur2(N(d.valor))) + '</td><td class="n">' + (g ? '—' : eur2(tot)) + '</td><td>' + (g ? '<span class="mut">não se aplica</span>' : d.pago === 'Sim' ? '<span class="pill ok">' + (d.mov === 'Entrada' ? 'Pago' : 'Recebido') + '</span>' : '<span class="pill no">' + (d.mov === 'Entrada' ? 'Por pagar' : 'Por receber') + '</span>' + (d.data_venc ? '<br><span class="' + (d.data_venc < hoje() ? 'neg' : 'mut') + '" style="font-size:12px">até ' + dt(d.data_venc) + '</span>' : '')) + '</td><td class="n">' + (nAnx(d) ? I('ficheiros', 16) + nAnx(d) : '') + ' <button class="b s" data-act="doc-abrir" data-id="' + esc(d.id) + '">Abrir</button></td></tr>'; };
+    return { t: 'Faturas e documentos', s: ent.length + ' de compra e ' + sai.length + ' de venda ' + C.label(y) + (guiaE.size ? ', mais ' + guiaE.size + (guiaE.size === 1 ? ' guia' : ' guias') + ' só de embalagens' : '') + ' · cada documento guarda vários produtos e serviços e a fatura anexada',
       ctl: AG.campSelect() + ' <label class="b" style="cursor:pointer">' + I('ler', 18) + 'Ler fatura<input type="file" id="doc-ler-f" accept="application/pdf,image/*" hidden></label> <button class="b" data-act="doc-qr">Ler código QR</button> <button class="b" data-act="doc-novo" data-mov="Saída">+ Venda</button> <button class="b p" data-act="doc-novo" data-mov="Entrada">+ Compra</button>',
       h: '<div class="kpis">' + AG.kpi('Compras', eur2(soma(ent, 'valor')), 'sem IVA · ' + ent.length + ' documentos') + AG.kpi('Vendas', eur2(soma(sai, 'valor')), 'sem IVA · ' + sai.length + ' documentos') + AG.kpi('Por pagar', eur2(soma(porPagar, 'valor_iva')), porPagar.length + ' faturas de fornecedores') + AG.kpi('Por receber', eur2(soma(porReceber, 'valor_iva')), porReceber.length + ' faturas a clientes') + '</div>'
-        + '<div class="card"><div class="row" style="margin-bottom:12px"><div class="chips">' + [['', 'Todos'], ['Entrada', 'Compras'], ['Saída', 'Vendas']].map(([v, t]) => '<button class="chip ' + (FL.mov === v ? 'on' : '') + '" data-act="doc-f" data-k="mov" data-v="' + v + '">' + t + '</button>').join('') + '</div><div class="chips">' + [['', 'Todos'], ['nao', 'Por pagar/receber'], ['sim', 'Pagos']].map(([v, t]) => '<button class="chip ' + (FL.pago === v ? 'on' : '') + '" data-act="doc-f" data-k="pago" data-v="' + v + '">' + t + '</button>').join('') + '</div><input id="doc-q" type="search" placeholder="Procurar por n.º, entidade, NIF ou produto" value="' + esc(FL.q) + '" style="flex:1;min-width:200px"></div>'
+        + '<div class="card"><div class="row" style="margin-bottom:12px"><div class="chips">' + [['', 'Todos'], ['Entrada', 'Compras'], ['Saída', 'Vendas'], ['emb', 'Embalagens']].map(([v, t]) => '<button class="chip ' + (FL.mov === v ? 'on' : '') + '" data-act="doc-f" data-k="mov" data-v="' + v + '">' + t + '</button>').join('') + '</div><div class="chips">' + [['', 'Todos'], ['nao', 'Por pagar/receber'], ['sim', 'Pagos']].map(([v, t]) => '<button class="chip ' + (FL.pago === v ? 'on' : '') + '" data-act="doc-f" data-k="pago" data-v="' + v + '">' + t + '</button>').join('') + '</div><input id="doc-q" type="search" placeholder="Procurar por n.º, entidade, NIF ou produto" value="' + esc(FL.q) + '" style="flex:1;min-width:200px"></div>'
         + (window.AGF ? AGF.barra('doc', ds0, DD, { semTexto: 1, total: ds.length + ' de ' + todos.length + ' documentos' }) : '')
         + (ds.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Documento</th><th>Entidade</th><th>Movimento</th><th>Produtos e serviços</th><th class="n">Base</th><th class="n">Total</th><th>Pagamento</th><th></th></tr></thead><tbody>' + ds.map(linha).join('') + '</tbody></table></div>'
           : AG.vazio('Sem documentos' + (FL.mov || FL.pago || FL.q ? ' com este filtro' : ' neste período'), 'Registe uma fatura de compra com vários produtos de uma vez, ou use «Ler fatura» para a preencher a partir do PDF ou de uma fotografia.')) + '</div>' };

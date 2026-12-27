@@ -22,7 +22,7 @@
     ['rega', 'Regas', [['Data', D], ['Subparcela'], ['Horas'], ['Notas']]],
     ['operacao', 'Operações culturais', [['Data', D], ['Subparcela'], ['Operação'], ['Área (ha)'], ['Trabalhador'], ['Horas'], ['Máquina'], ['Notas']]],
     ['compra', 'Compras', [['Data', D], ['Fornecedor'], ['Documento'], ['Produto'], ['Quantidade'], ['Unidade'], ['Valor sem IVA (€)'], ['Lote'], ['Notas']]],
-    ['venda', 'Vendas', [['Data', D], ['Cliente'], ['Documento'], ['Fruta'], ['Quilos'], ['Valor sem IVA (€)'], ['Lote'], ['Notas']]],
+    ['venda', 'Vendas', [['Data', D], ['Cliente'], ['Documento'], ['Fruta'], ['Quilos'], ['Tipo de embalagem'], ['N.º de embalagens'], ['Valor sem IVA (€)'], ['Lote'], ['Notas']]],
     ['custo', 'Custos', [['Data', D], ['Descrição'], ['Fornecedor'], ['Documento'], ['Valor sem IVA (€)'], ['Subparcela'], ['Notas']]],
   ];
   // nome da folha → tipo de registo (para o modelo ser reconhecido sozinho)

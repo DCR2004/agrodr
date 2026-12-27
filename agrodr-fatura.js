@@ -159,6 +159,18 @@
     }
     return melhor;
   };
+  // Embalagens que vão com a fruta: «Palotes 64», «64 palotes», «PAL  Palotes  UN  64,000  0,00». Não têm valor, por isso não são linhas de produto.
+  const RX_EMB = /(?:^|[^A-Za-zÀ-ú])(palotes?|palox(?:es|e)?|paletes?|bins?|caixas|grades|tabuleiros?|contentores)(?![A-Za-zÀ-ú])/i;
+  F.linhaEmb = (r) => {
+    const t = r.txt, m = t.length <= 140 ? RX_EMB.exec(t) : null; if (!m) return null;
+    const tk = t.split(/\s+/).filter((s) => s !== '€'), v = tk.filter((s) => !/%$/.test(s)).map(F.num).filter((x) => x != null), p = tk.filter((s) => /%$/.test(s)).map(F.num).filter((x) => x != null);
+    if (resolver(v, p)) return null; // tem preço: é a compra ou a venda de embalagens
+    const fim = m.index + m[0].length, ini = fim - m[1].length, inteiro = (s) => { const x = F.num(s); return x > 0 && x <= 5000 && Number.isInteger(x) ? x : 0; };
+    const antes = /(?:^|\s)(\d{1,4}(?:[.,]0+)?)\s*(?:x|un\.?)?\s*$/i.exec(t.slice(0, ini)), depois = /^[^\d\n]{0,30}?\s*(\d{1,4}(?:[.,]0+)?)(?![\d.,/-]|\s*(?:kg|%))/i.exec(t.slice(fim));
+    const a = antes ? inteiro(antes[1]) : 0, d = depois ? inteiro(depois[1]) : 0, n = r.cells.length >= 3 ? d || a : a || d;
+    return n ? { tipo: m[1], n } : null;
+  };
+  F.embalagens = (rows) => { const vistos = new Set(); return rows.map(F.linhaEmb).filter((e) => { if (!e) return false; const k = F.norm(e.tipo).replace(/e?s$/, ''); if (vistos.has(k)) return false; vistos.add(k); return true; }); };
   F.linhasProdutos = (rows) => {
     // cabeçalho da tabela (Descrição, Qtd., Un., Preço, Desc., IVA, Total): posições das colunas
     let hi = -1, cols = null;
@@ -176,6 +188,7 @@
     for (let i = hi >= 0 ? hi + 1 : 0; i < rows.length; i++) {
       const r = rows[i]; const t0 = (r.cells[0] || { t: '' }).t.trim();
       if (FIM.test(t0) || FIM.test(r.txt.trim())) { if (hi >= 0 && out.length) break; continue; }
+      if (F.linhaEmb(r)) continue;
       // símbolos da linha: números, percentagens, unidades e texto
       const tk = [];
       // coluna do código do artigo: a primeira célula, uma só palavra em maiúsculas/algarismos, antes da descrição
@@ -271,7 +284,7 @@
     const cab = F.cabecalho(rows);
     const linhas = F.linhasProdutos(rows);
     const soma = r2(linhas.reduce((t, l) => t + l.valor, 0));
-    return { qr: q, cab, linhas, soma };
+    return { qr: q, cab, linhas, embs: F.embalagens(rows), soma };
   };
 
   // ---------- navegador: PDF, imagem, QR e OCR ----------

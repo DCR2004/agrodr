@@ -111,3 +111,17 @@ test('dois trabalhos com o mesmo número de recomendação ficam em duas fichas'
   const r = W.passarRecs(X3, { atv: [at(1, ['a']), at(2, ['b', 'c']), at(3, ['d'])], rec: [{ id: 'r1', num: 'GR7', subs: ['c', 'b'] }, { id: 'r2', num: 'GR7', subs: ['a'] }], prod: [] });
   assert.deepEqual(r.rec.map((x) => [x.id, x.wc_atv.slice(-1)]), [['r2', '1'], ['r1', '2'], ['wc-rec-de-operation-3', '3']]);
 });
+
+test('os palotes de uma venda não passam a venda: ficam na venda da fruta, e a guia de palotes não é uma compra', () => {
+  const X4 = JSON.parse(JSON.stringify(X));
+  const ln = (i, nome, q, v, tipo) => ({ ['form-' + i + '-id']: '8' + i, ['form-' + i + '-product_name']: nome, ['form-' + i + '-quantity']: String(q), ['form-' + i + '-value']: String(v), ['form-' + i + '-type']: tipo });
+  X4.docs.push({ id: '301', tipo: 'document_input', f: { ref: 'GT 1/1', date: '2026-06-20 10:00:00', product_log_type: 'transfer', value: '0', ...ln(0, 'Palotes', 60, 0, 'transfer') }, t: { entity: 'Frutas Um', product_log_type: 'Transferência', 'form-0-unit': 'palote' } });
+  X4.docs.push({ id: '302', tipo: 'document_output', f: { ref: 'F 1', date: '2026-07-01 10:00:00', product_log_type: 'sale', value: '400', ...ln(0, 'Palotes', 40, 0, 'sale'), ...ln(1, 'Ameixa', 1000, 400, 'sale') }, t: { entity: 'Frutas Um', product_log_type: 'Venda', 'form-0-unit': 'palote', 'form-1-unit': 'kg' } });
+  const r = W.converter(X4, { venda: [{ id: 'wc-venda-302-0', fruta: 'Palotes', kg: 40, valor: 0 }], doc: [{ id: 'wc-doc-302', linhas: [{ produto: 'Palotes', quantidade: 40, valor: 0 }, { produto: 'Ameixa', quantidade: 1000, valor: 400 }] }] }), L = r.lotes;
+  assert.deepEqual(L.venda.map((v) => [v.fruta, v.kg, v.valor, C.embTxt(v.embs)]), [['Ameixa', 1000, 400, '40 palotes']]); assert.deepEqual(r.apagar.venda, ['wc-venda-302-0']);
+  const d = L.doc.find((x) => x.id === 'wc-doc-302'); assert.deepEqual(d.linhas.map((l) => l.produto), ['Ameixa']); assert.equal(d.embs[0].n, 40);
+  const g = L.doc.find((x) => x.id === 'wc-doc-301'); assert.deepEqual([g.tipo_mov, g.pago, g.linhas.length], ['Embalagens recebidas', '', 0]);
+  assert.ok(!L.compra.some((c) => /301/.test(c.id)));
+  const [c] = C.embContas(L, null, {}); assert.deepEqual([c.empresa, c.rec, c.fruta, c.saldo], ['Frutas Um', 60, 40, 20]);
+  assert.deepEqual(W.verificar(X4, L, {}).dif, []);
+});
