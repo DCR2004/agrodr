@@ -8,7 +8,7 @@
   'use strict';
   if (typeof C === 'undefined' || !C.alertas) return;
   const antes = C.alertas;
-  const dt = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+  const dt = (d) => INTL.data(String(d || '').slice(0, 10));
   const vazio = (x) => x === undefined || x === null || x === '';
   C.prazos = (S, cfg, hoje) => {
     const out = [], dias = C.N(cfg && cfg.prazo_aviso_dias) || 30, lim = C.addDays(hoje, dias);

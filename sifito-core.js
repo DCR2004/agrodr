@@ -1,6 +1,7 @@
 // AgroGestor — conversão do catálogo público do SIFITO (DGAV) num formato compacto.
 // Corre no Node (scripts/sifito.mjs, GitHub Actions) e no navegador (testes).
 (function (raiz) {
+  if (typeof INTL === 'undefined' && typeof require !== 'undefined') require('./intl.js'); // país, moeda e formatos
   const SF = {};
   SF.FONTE = 'https://sifito.dgav.pt';
   SF.PRODUTOS = '/tools/divulgacaoprodutos_read';
@@ -148,7 +149,7 @@
     return { em: em || '', c, f: resumo(rel.length ? rel : usos || []) };
   };
   const N = (v) => { const n = Number(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
-  const fmt = (v) => String(Math.round(v * 1000) / 1000).replace('.', ',');
+  const fmt = (v) => INTL.dec(Math.round(v * 1000) / 1000);
   // Situação de um produto numa data: pode vender-se e aplicar-se; só aplicar (período de escoamento); ou já não pode ser aplicado nem vendido.
   // Venda até à data-limite de comercialização (ou ao fim da autorização); aplicação até à data-limite de utilização.
   SF.addMeses = (iso, m) => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString().slice(0, 10); };

@@ -11,8 +11,8 @@
   if (!AG || !AGDR || !C || !M) return;
   const { L, esc, N, ls, toast, ST } = AG;
   const render = () => AG.render(), box = AGDR.box, I = (k, s) => (AGDR.ICON ? AGDR.ICON(k, s || 20) : '');
-  const nf = (v, d) => (v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toLocaleString('pt-PT', { maximumFractionDigits: d == null ? 1 : d }));
-  const eur = (v) => AG.eur(v), dt = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+  const nf = (v, d) => (v == null || !Number.isFinite(Number(v)) ? '—' : INTL.loc(Number(v), 0, d == null ? 1 : d));
+  const eur = (v) => AG.eur(v), dt = (d) => INTL.data(String(d || '').slice(0, 10));
   const hoje = () => AG.hoje(), addD = (d, n) => C.addDays(d, n);
   const VIEWS = AG.VIEWS;
   const NOVAS = [['bioclima', 'Bioclimáticos e riscos'], ['balanco', 'Balanço hídrico'], ['ndvi', 'Índice de vegetação (NDVI)'], ['armadilhas', 'Armadilhas'], ['atvpainel', 'Painel, mapa e Gantt'], ['distcustos', 'Distribuição de custos'], ['performance', 'Performance e receção de fruta']];
@@ -54,7 +54,7 @@
     if (MT.a) return g; MT.a = true;
     try {
       const vars = 'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,vapour_pressure_deficit,et0_fao_evapotranspiration,leaf_wetness_probability';
-      const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&hourly=' + vars + '&daily=temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,et0_fao_evapotranspiration,wind_speed_10m_max&past_days=92&forecast_days=7&timezone=Europe%2FLisbon');
+      const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&hourly=' + vars + '&daily=temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,et0_fao_evapotranspiration,wind_speed_10m_max&past_days=92&forecast_days=7&timezone=' + encodeURIComponent(INTL.atual().fuso));
       if (!r.ok) throw new Error('Open-Meteo respondeu ' + r.status);
       const j = await r.json(), H = j.hourly || {}, D = j.daily || {};
       const o = { at: new Date().toISOString(), lat, lon,
@@ -64,7 +64,7 @@
       const ini0 = (o.dias[0] || {}).data || hoje(), y = Number(hoje().slice(0, 4)), desde = (Number(hoje().slice(5, 7)) >= 10 ? y : y - 1) + '-10-01';
       if (desde < ini0) {
         try {
-          const a = await (await fetch('https://archive-api.open-meteo.com/v1/archive?latitude=' + lat + '&longitude=' + lon + '&start_date=' + desde + '&end_date=' + addD(ini0, -1) + '&hourly=temperature_2m,relative_humidity_2m,precipitation&daily=temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,et0_fao_evapotranspiration&timezone=Europe%2FLisbon')).json();
+          const a = await (await fetch('https://archive-api.open-meteo.com/v1/archive?latitude=' + lat + '&longitude=' + lon + '&start_date=' + desde + '&end_date=' + addD(ini0, -1) + '&hourly=temperature_2m,relative_humidity_2m,precipitation&daily=temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,et0_fao_evapotranspiration&timezone=' + encodeURIComponent(INTL.atual().fuso))).json();
           const AH = a.hourly || {}, AD = a.daily || {};
           o.horas = (AH.time || []).map((t, i) => ({ t, temp: AH.temperature_2m[i], hum: AH.relative_humidity_2m[i], chuva: AH.precipitation[i] })).concat(o.horas);
           o.dias = (AD.time || []).map((t, i) => ({ data: t, tmax: AD.temperature_2m_max[i], tmin: AD.temperature_2m_min[i], tmed: AD.temperature_2m_mean[i], chuva: AD.precipitation_sum[i], et0: AD.et0_fao_evapotranspiration[i] })).concat(o.dias);

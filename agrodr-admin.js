@@ -13,7 +13,7 @@
   const { esc, $, toast, RENDER, VIEWS, fmt0 } = AG;
   const render = () => AG.render(), I = (k, s) => (AGDR.ICON ? AGDR.ICON(k, s || 20) : ''), box = AGDR.box;
   const dt = (d) => (d ? AG.dataHora(d) : '—');
-  const mb = (b) => (Number(b) / 1048576).toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + ' MB';
+  const mb = (b) => INTL.loc(Number(b) / 1048576, 0, 1) + ' MB';
   if (!VIEWS.some((v) => v[0] === 'admin')) VIEWS.push(['admin', 'Administração']);
   const A = { estado: '', admin: null, ha: null, users: null, exps: null, sis: null, aud: null, tab: 'users', q: '', ver: '', regs: null, col: '', edit: '', erro: '', ficha: '', fichaAba: 'perfil', senhaNova: '' };
   const k = () => (AG.bdCli ? AG.bdCli() : null);

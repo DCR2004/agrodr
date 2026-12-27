@@ -5,7 +5,7 @@
   const { esc, $, L, S, cfg, hoje, gravar, apagar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, kpi, vazio, ls, N, uid } = AG;
   const render = () => AG.render();
   const I = AGDR.ICON;
-  const dt = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
+  const dt = (d) => (d ? INTL.data(String(d).slice(0, 10)) : '');
   const ST = AG.ST;
   ['recomendacoes', 'Recomendações', 'fertilizacao', 'Fertilização', 'maodeobra', 'Mão de obra', 'ficheiros', 'Anexos', 'alertascfg', 'Alertas', 'documentos', 'Documentos', 'importados', 'Importar dados'].forEach((x, i, a) => { if (i % 2 === 0 && !VIEWS.some((v) => v[0] === x)) VIEWS.push([x, a[i + 1]]); });
   const box = (titulo, sub, corpo, o) => '<section class="box"' + (o && o.id ? ' id="' + o.id + '"' : '') + '><div class="bh"><div><h2>' + titulo + (o && o.link ? ' <a href="' + o.link + '" aria-label="Abrir">' + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M9 6l6 6-6 6"/></svg></a>' : '') + '</h2>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (o && o.r ? '<div class="r">' + o.r + '</div>' : '') + '</div><div class="bb"' + (o && o.pad === 0 ? ' style="padding:0"' : '') + '>' + corpo + '</div></section>';
@@ -283,7 +283,7 @@
     if (g && g.lat === lat && g.lon === lon && Date.now() - Date.parse(g.at) < 15 * 60e3) return g;
     if (MET.a) return g; MET.a = true;
     try {
-      const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&hourly=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_gusts_10m,dew_point_2m,leaf_wetness_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,relative_humidity_2m_mean,weather_code&forecast_days=7&timezone=Europe%2FLisbon');
+      const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&hourly=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_gusts_10m,dew_point_2m,leaf_wetness_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,relative_humidity_2m_mean,weather_code&forecast_days=7&timezone=' + encodeURIComponent(INTL.atual().fuso));
       const j = await r.json(); const H = j.hourly || {}, D = j.daily || {};
       const o = { at: new Date().toISOString(), lat, lon, horas: (H.time || []).map((t, i) => ({ t, temp: H.temperature_2m[i], hum: H.relative_humidity_2m[i], chuva: H.precipitation[i], vento: H.wind_speed_10m[i], rajada: H.wind_gusts_10m[i], orvalho: H.dew_point_2m ? H.dew_point_2m[i] : null, folha: H.leaf_wetness_probability ? H.leaf_wetness_probability[i] : null })),
         dias: (D.time || []).map((t, i) => ({ data: t, tmax: D.temperature_2m_max[i], tmin: D.temperature_2m_min[i], chuva: D.precipitation_sum[i], vento: D.wind_speed_10m_max[i], rajada: D.wind_gusts_10m_max[i], hum: D.relative_humidity_2m_mean ? D.relative_humidity_2m_mean[i] : null, cod: D.weather_code ? D.weather_code[i] : null })) };
@@ -332,7 +332,7 @@
     const trat = '<div class="itabs" style="margin:-12px -18px 12px">' + tt.map(([k, t, n]) => '<button class="' + (UI.trat === k ? 'on' : '') + '" data-act="dash-trat" data-v="' + k + '">' + I(k === 'apl' ? 'pulverizacao' : k === 'is' ? 'fitossanidade' : 'recomendacao', 26) + '<span>' + t + '</span><span class="n">' + n + '</span></button>').join('') + '</div>' + tratC;
     // Custos aplicados
     const subsC = r.rows.filter((x) => x.despesa > 0).sort((a, b) => b.despesa - a.despesa).slice(0, 8);
-    const custos = subsC.length ? AG.barrasDiv(subsC, (x) => x.despesa, (v) => fmt0.format(v) + ' €', (x) => x.nome) + '<p class="mut" style="margin:10px 0 0;font-size:12px">Total aplicado: <b>' + eur(r.despesaTotal) + '</b></p>' : '<p class="mut">Sem custos neste período.</p>';
+    const custos = subsC.length ? AG.barrasDiv(subsC, (x) => x.despesa, (v) => INTL.dinheiro(v, 0), (x) => x.nome) + '<p class="mut" style="margin:10px 0 0;font-size:12px">Total aplicado: <b>' + eur(r.despesaTotal) + '</b></p>' : '<p class="mut">Sem custos neste período.</p>';
     // Inventário
     const tiposP = {}; Object.values(st).forEach((x) => { if (x.stock > 0.0001) { const t = x.p.tipo || 'Outro'; (tiposP[t] = tiposP[t] || []).push(x); } });
     const tInv = UI.inv && tiposP[UI.inv] ? UI.inv : Object.keys(tiposP)[0];
@@ -411,7 +411,7 @@
     if (EX.tab === 'up' && AG.UP_EDITAR && AG.cardExploracao) { corpo = AG.cardExploracao(c); t = 'Unidade de produção'; s = c.nome_exploracao || ''; }
     else if (EX.tab === 'up') {
       const w = L('wcx').find((x) => x.model === 'farm');
-      corpo = box(esc(c.nome_exploracao || 'A minha exploração'), [c.titular, c.nif ? 'NIF ' + c.nif : '', c.morada].filter(Boolean).map(esc).join(' · '), (c.logo ? '<p><img src="' + esc(c.logo) + '" alt="Logótipo da unidade" style="max-height:64px;max-width:200px"></p>' : '') + '<div class="det">' + [['Nome', c.nome_exploracao], ['Administrador / titular', c.titular], ['Assistente técnico', c.responsavel], ['Código interno', c.codigo_interno], ['Empresa', c.empresa], ['NIF', c.nif], ['NIFAP', c.nifap], ['Telefone', c.telefone], ['E-mail', c.email], ['Morada', [c.morada, [c.cp, c.localidade].filter(Boolean).join(' '), c.freguesia, c.distrito, c.pais].filter(Boolean).join(', ')], ['Certificações', (c.certificacoes || []).map((x) => x.cert + (x.codigo ? ' (' + x.codigo + ')' : '') + (x.fim ? ' até ' + x.fim.split('-').reverse().join('/') : '')).join('; ')], ['Latitude', c.lat], ['Longitude', c.lon], ['Parcelas', L('parc').length], ['Subparcelas', L('sub').length], ['Zonas homogéneas', L('zona').length], ['Área das subparcelas', fmt2.format(area(L('sub'))) + ' ha']].map(([k, v]) => '<div><b>' + k + '</b>' + esc(v == null || v === '' ? '—' : v) + '</div>').join('') + '</div><p><button class="b" data-act="up-editar">Editar os dados da unidade</button></p>' + (w ? wcDetalhes({ wc: w.campos }) : ''));
+      corpo = box(esc(c.nome_exploracao || 'A minha exploração'), [c.titular, c.nif ? 'NIF ' + c.nif : '', c.morada].filter(Boolean).map(esc).join(' · '), (c.logo ? '<p><img src="' + esc(c.logo) + '" alt="Logótipo da unidade" style="max-height:64px;max-width:200px"></p>' : '') + '<div class="det">' + [['Nome', c.nome_exploracao], ['Administrador / titular', c.titular], ['Assistente técnico', c.responsavel], ['Código interno', c.codigo_interno], ['Empresa', c.empresa], ['NIF', c.nif], ['NIFAP', c.nifap], ['Telefone', c.telefone], ['E-mail', c.email], ['Morada', [c.morada, [c.cp, c.localidade].filter(Boolean).join(' '), c.freguesia, c.distrito, c.pais].filter(Boolean).join(', ')], ['Certificações', (c.certificacoes || []).map((x) => x.cert + (x.codigo ? ' (' + x.codigo + ')' : '') + (x.fim ? ' até ' + INTL.data(x.fim) : '')).join('; ')], ['Latitude', c.lat], ['Longitude', c.lon], ['Parcelas', L('parc').length], ['Subparcelas', L('sub').length], ['Zonas homogéneas', L('zona').length], ['Área das subparcelas', fmt2.format(area(L('sub'))) + ' ha']].map(([k, v]) => '<div><b>' + k + '</b>' + esc(v == null || v === '' ? '—' : v) + '</div>').join('') + '</div><p><button class="b" data-act="up-editar">Editar os dados da unidade</button></p>' + (w ? wcDetalhes({ wc: w.campos }) : ''));
       t = 'Unidade de produção'; s = c.nome_exploracao || '';
     } else if (EX.tab === 'parc') {
       const ps = L('parc').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
@@ -444,7 +444,7 @@
   };
   // ---------- análises: lista com o design dos registos e os valores em etiquetas ----------
   const ANF = { tipo: '' };
-  const nfA = (v) => { const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) && String(v).trim() !== '' ? n.toLocaleString('pt-PT', { maximumFractionDigits: 3 }) : String(v); };
+  const nfA = (v) => { const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) && String(v).trim() !== '' ? INTL.loc(n, 0, 3) : String(v); };
   const valoresAnalise = (a) => {
     const tipo = a.tipo_analise || 'Solo', lista = (AGDR.AN && AGDR.AN[tipo]) || [], wc = (a.wc && typeof a.wc === 'object') ? a.wc : {};
     const out = [];

@@ -14,10 +14,10 @@
   if (!AG || !AGDR || !C || !F) return;
   const { L, esc, $, N, toast, ST, gravar, render, uid, hoje } = AG;
   const I = (k, s) => (AGDR.ICON ? AGDR.ICON(k, s || 20) : '');
-  const nf = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v)) ? '' : Number(v).toLocaleString('pt-PT', { maximumFractionDigits: d == null ? 3 : d }));
+  const nf = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v)) ? '' : INTL.loc(Number(v), 0, d == null ? 3 : d));
   const eur2 = AG.eur2;
   const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 10000) / 10000;
-  const dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('/');
+  const dt = (s) => INTL.data(String(s || '').slice(0, 10));
 
   const MOV = { Entrada: ['Compra', 'Nota de crédito', 'Transferência', 'Embalagens recebidas', 'Acerto de stock', 'Colheita', 'Outro'], 'Saída': ['Venda', 'Venda (Indústria)', 'Revenda', 'Remessa ao comprador', 'Nota de crédito', 'Embalagens entregues', 'Desperdício', 'Transferência', 'Acerto de stock', 'Roubo', 'Abastecimento de combustível', 'Outro'] };
   const TIPO_DOC = ['Fatura', 'Fatura-recibo', 'Fatura simplificada', 'Nota de crédito', 'Nota de débito', 'Guia de transporte', 'Guia de remessa', 'Recibo', 'Outro'];
@@ -102,7 +102,7 @@
     const ja = new Set(D.linhas.filter((l) => l.guia).map((l) => l.guia));
     if (!gs.length && !ja.size) return '';
     return '<div class="full guias-f"><b>Guias de remessa por faturar' + (D.entidade ? ' de ' + esc(D.entidade) : '') + '</b> <span class="mut" style="font-size:13px">Junte uma ou várias guias: as linhas passam para a fatura com os quilos que faltam faturar; indique o preço.</span>'
-      + (gs.length ? '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + gs.map((g) => '<button type="button" class="b s' + (ja.has(g.id) ? ' on' : '') + '" data-act="doc-guia" data-id="' + esc(g.id) + '">' + I('mais', 14) + esc((g.codigo || 'Guia') + ' · ' + dt(g.data) + ' · ' + Math.round(g.falta).toLocaleString('pt-PT') + ' kg' + (D.entidade ? '' : ' · ' + g.cliente)) + '</button>').join('') + '</div>' : '<div class="mut" style="font-size:13px;margin-top:4px">Todas as guias juntas já estão faturadas.</div>') + '</div>';
+      + (gs.length ? '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + gs.map((g) => '<button type="button" class="b s' + (ja.has(g.id) ? ' on' : '') + '" data-act="doc-guia" data-id="' + esc(g.id) + '">' + I('mais', 14) + esc((g.codigo || 'Guia') + ' · ' + dt(g.data) + ' · ' + INTL.loc(Math.round(g.falta)) + ' kg' + (D.entidade ? '' : ' · ' + g.cliente)) + '</button>').join('') + '</div>' : '<div class="mut" style="font-size:13px;margin-top:4px">Todas as guias juntas já estão faturadas.</div>') + '</div>';
   }
   AG.ACTS['doc-guia'] = (b) => {
     lerDOM(); const g = ST.data.doc.get(b.dataset.id); if (!g || !D) return;
@@ -133,7 +133,7 @@
       fld('codigo', 'N.º do documento', inp('codigo', 'text', ' placeholder="FT 2026/123"')),
       fld('data', 'Data', inp('data', 'date', ' required')),
       fld('entidade', ent ? 'Fornecedor' : 'Cliente', AGDR.entSelect('entidade', D.entidade, ent ? 'Fornecedor' : 'Cliente')),
-      fld('nif', 'NIF', inp('nif', 'text', ' inputmode="numeric" maxlength="12"')),
+      fld('nif', 'NIF', inp('nif', 'text', (INTL.eDe('PT') ? ' inputmode="numeric"' : '') + ' maxlength="20"')),
       fld('tipo_mov', 'Tipo de movimento', '<select name="tipo_mov">' + opt(MOV[D.mov], D.tipo_mov) + '</select>'),
       fld('atcud', 'ATCUD', inp('atcud')),
       ...(C.ehMovStock(D) ? [] : [fld('data_venc', 'Vencimento', inp('data_venc', 'date')),
@@ -166,7 +166,7 @@
     fld('codigo', 'N.º da guia', inp('codigo', 'text', ' placeholder="GT 2026/123"')),
     fld('data', 'Data', inp('data', 'date', ' required')),
     fld('entidade', ent ? 'Empresa que entregou as embalagens' : 'Empresa que recebe as embalagens', AGDR.entSelect('entidade', D.entidade, 'Cliente')),
-    fld('nif', 'NIF', inp('nif', 'text', ' inputmode="numeric" maxlength="12"')),
+    fld('nif', 'NIF', inp('nif', 'text', (INTL.eDe('PT') ? ' inputmode="numeric"' : '') + ' maxlength="20"')),
     fld('matricula', 'Matrícula da viatura', inp('matricula', 'text', ' maxlength="12"')),
     embHTML(ent),
     '<label class="full">Notas<textarea name="notas" rows="2">' + esc(D.notas || '') + '</textarea></label>',
@@ -266,7 +266,7 @@
     const pede = falta ? '<span class="doc-iva"><b class="neg">Falta o IVA em ' + falta + (falta === 1 ? ' linha' : ' linhas') + '</b>' + AGDR.TAXAS_IVA.map((x) => '<button type="button" class="chip" data-act="doc-iva" data-v="' + x + '">' + x + ' %</button>').join('') + '</span>' : '';
     return '<span>Base s/ IVA <b>' + eur2(t.base) + '</b></span><span>IVA <b>' + (falta ? 'por indicar' : eur2(t.iva)) + '</b></span><span>Total <b>' + (falta ? '—' : eur2(t.total)) + '</b></span>' + pede + chk;
   }
-  AGDR.TAXAS_IVA = [0, 6, 13, 23];
+  AGDR.TAXAS_IVA = INTL.taxas(AG.ST.data.cfg.get('geral'));
   document.body.insertAdjacentHTML('beforeend', '<datalist id="dl-taxas">' + AGDR.TAXAS_IVA.map((x) => '<option value="' + x + '">').join('') + '</datalist>');
   // a taxa escolhida por quem regista passa para as linhas ainda em branco (as que já têm taxa não mudam)
   AG.ACTS['doc-iva'] = (b) => { lerDOM(); [...D.linhas, ...D.servicos].forEach((l) => { if (N(l.valor) && C.vazio(l.iva)) { l.iva = Number(b.dataset.v); l.valor_iva = comIvaL(l); } }); const f = $('#dlg'); if (f) f.dataset.sujo = '1'; desenhar(); };

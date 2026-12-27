@@ -6,7 +6,7 @@
   'use strict';
   const AG = window.AG, AGDR = window.AGDR, RU = window.RU; if (!AG || !AGDR || !RU) return;
   const { L, S, esc, hoje, toast, RENDER, VIEWS, SCH, ls } = AG;
-  const dt = (d) => String(d || '').split('-').reverse().join('/');
+  const dt = (d) => INTL.data(String(d || ''));
   RU.coords = AGDR.coords || null;
 
   // ---------- códigos OEPP do catálogo SIFITO, guardados no dispositivo para funcionarem sem rede ----------
@@ -94,7 +94,7 @@
     const pode = !AGDR.podeGravar || !ts.length || AGDR.podeGravar('atv', ts[0]);
     const rows = ver.map((g) => {
       const a = AG.ST.data.atv.get(g.id), cs = culturasDe(a), un = (k) => [...new Set(g.linhas.map((x) => x[k]))].filter(Boolean);
-      return '<tr>' + (AG.acReg ? AG.acReg(g.id) : '<td></td>') + '<td class="d">' + esc(dt(g.data)) + (a.hora_ini ? '<br><small class="mut">' + esc(a.hora_ini) + '</small>' : '') + '</td><td>' + un('sub').map((s) => '<span class="tag">' + esc(s) + '</span>').join('') + '</td><td>' + esc(un('produto').join(', ')) + '</td><td>'
+      return '<tr>' + (AG.acReg ? AG.acReg(g.id) : '<td></td>') + '<td class="d">' + esc(dt(g.data)) + (a.hora_ini ? '<br><small class="mut">' + esc(INTL.hora(a.hora_ini)) + '</small>' : '') + '</td><td>' + un('sub').map((s) => '<span class="tag">' + esc(s) + '</span>').join('') + '</td><td>' + esc(un('produto').join(', ')) + '</td><td>'
         + cs.map((x) => '<label class="ru-b"><small class="mut">' + esc(x.c) + (x.o ? ' · ' + esc(x.o) : '') + '</small><select data-ru="' + esc(g.id) + '" data-c="' + esc(x.c) + '" ' + atrs(x.c) + (pode ? '' : ' disabled') + ' aria-label="Estado BBCH de ' + esc(x.c) + ' a ' + esc(dt(g.data)) + '">' + opcoes(x.c, x.b) + '</select></label>').join('') + '</td><td>'
         + (g.falta.size ? '<span class="pill warn">Falta</span> ' + esc(Object.keys(RU.FALTAS).filter((f) => g.falta.has(f)).map((f) => RU.FALTAS[f]).join(', ')) : '<span class="pill ok">Completo</span>') + '</td></tr>';
     }).join('');

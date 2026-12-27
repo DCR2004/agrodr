@@ -67,7 +67,7 @@
     const cartoes = xs.map((x) => '<div class="un-c' + (x.id === c.exp ? ' on' : '') + '"><div class="un-ic">' + I('exploracao', 34) + '</div><div class="un-t"><b>' + esc(x.nome) + '</b><span class="mut">' + esc(PAPEL[x.papel] || x.papel) + ' · ' + esc(resumoPerm(x)) + '</span></div>'
       + (x.id === c.exp ? '<span class="pill ok">aberta</span><a class="b" href="#painel">Continuar</a>' : '<button class="b p" data-act="un-abrir" data-id="' + esc(x.id) + '">Abrir</button>') + (x.papel === 'dono' ? '<button class="b s d un-del" data-act="un-apagar" data-id="' + esc(x.id) + '" data-nome="' + esc(x.nome) + '" title="Apagar esta unidade de exploração">Apagar</button>' : '') + '</div>').join('');
     const nova = '<form id="fun-nova" class="un-nova"><h3>' + (xs.length ? 'Criar outra unidade de exploração' : 'Criar a sua unidade de exploração') + '</h3><p class="mut" style="margin-top:0">A unidade de exploração junta as parcelas, os registos, a equipa e os custos de uma exploração. Pode partilhá-la depois com outras pessoas.</p>'
-      + '<div class="grid2"><label>Nome da unidade *<input name="nome" required maxlength="120" placeholder="Ex.: Quinta do Vale"></label><label>Titular<input name="titular" maxlength="120"></label><label>NIF<input name="nif" maxlength="20" inputmode="numeric"></label><label>Morada<input name="morada" maxlength="200"></label></div>'
+      + '<div class="grid2"><label>Nome da unidade *<input name="nome" required maxlength="120" placeholder="Ex.: Quinta do Vale"></label><label>Titular<input name="titular" maxlength="120"></label><label>NIF<input name="nif" maxlength="20"></label><label>Morada<input name="morada" maxlength="200"></label><label>País' + AGDR.selPais('pais_c', INTL.adivinhar()) + '<small class="mut">Define a moeda, o fuso horário, as datas e o imposto. Pode mudar depois em Definições › País, hora e moeda.</small></label></div>'
       + '<div class="row" style="margin-top:10px"><button class="b p" type="submit">Criar unidade de exploração</button></div></form>';
     return { t, ctl: '<button class="b" data-act="conta-sair">Sair</button>', s: xs.length ? xs.length + (xs.length === 1 ? ' unidade' : ' unidades') + ' na sua conta' : 'Ainda não tem nenhuma unidade de exploração',
       h: '<section class="card"><h2>' + (xs.length ? 'Escolha a unidade de exploração' : 'Bem-vindo ao AgroDR') + '</h2>'
@@ -97,10 +97,10 @@
     const v = (n) => f.elements[n].value.trim(), nome = v('nome'); if (!nome) return;
     const bt = f.querySelector('button[type=submit]'); bt.disabled = true;
     try {
-      const x = await AG.bdCli().criarExploracao(nome);
+      const pais_c = v('pais_c') || 'PT', x = await AG.bdCli().criarExploracao(nome);
       await AG.trocarUnidade(x.id, { novo: true });
       const g = (AG.ST.data.cfg.get('geral')) || {};
-      await AG.gravar('cfg', { ...g, id: 'geral', nome_exploracao: nome, titular: v('titular') || g.titular || '', nif: v('nif') || g.nif || '', morada: v('morada') || g.morada || '' });
+      await AG.gravar('cfg', { ...g, id: 'geral', nome_exploracao: nome, pais_c, pais: INTL.nomePais(pais_c, 'pt'), titular: v('titular') || g.titular || '', nif: v('nif') || g.nif || '', morada: v('morada') || g.morada || '' });
       if (AGDR.contaRecarregar) await AGDR.contaRecarregar();
       toast('Unidade de exploração «' + nome + '» criada.');
     } catch (e) { toast('Não foi possível criar: ' + e.message); bt.disabled = false; }

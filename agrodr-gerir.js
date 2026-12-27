@@ -221,7 +221,7 @@
   const selNomes = (k, lbl, v, nomes, gerir, req) => { const xs = uniq(nomes.concat(v ? [v] : [])); return '<label>' + esc(lbl) + '<select name="' + esc(k) + '"' + (gerir ? ' data-gerir="' + gerir + '"' : '') + (req ? ' required' : '') + '><option value=""></option>' + xs.map((x) => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + (gerir ? '<option value="__gerir__">' + esc(KIND[gerir].txt) + '</option>' : '') + '</select></label>'; };
   AG.ctlExtra.trabnome = (k, lbl, v) => selNomes(k, lbl, v, L('trab').filter((x) => x.ativo !== 'Não').map((x) => x.nome), 'trabn');
   AG.ctlExtra.tecnome = (k, lbl, v) => '<label>' + esc(lbl) + AGDR.tecSelect(v).replace('<select ', '<select name="' + esc(k) + '" ') + '</label>';
-  const PAISES = ['Portugal', 'Espanha', 'França', 'Itália', 'Alemanha', 'Países Baixos', 'Bélgica', 'Reino Unido', 'Irlanda', 'Suíça', 'Polónia', 'Brasil', 'Angola', 'Moçambique', 'Cabo Verde', 'Marrocos', 'Estados Unidos'];
+  const PAISES = INTL.paises().map((x) => INTL.nomePais(x[0], 'pt'));
   const FORMULACOES = ['Concentrado para emulsão (EC)', 'Suspensão concentrada (SC)', 'Grânulos dispersíveis em água (WG)', 'Pó molhável (WP)', 'Concentrado solúvel (SL)', 'Emulsão de óleo em água (EW)', 'Suspensão de cápsulas (CS)', 'Microemulsão (ME)', 'Dispersão em óleo (OD)', 'Grânulos (GR)', 'Isco (RB)', 'Pó (DP)', 'Líquido', 'Sólido'];
   const FUNCOES_PROD = ['Inseticida', 'Fungicida', 'Herbicida', 'Acaricida', 'Nematodicida', 'Moluscicida', 'Bactericida', 'Regulador de crescimento', 'Feromona', 'Adjuvante', 'Fertilizante', 'Corretivo', 'Bioestimulante'];
   const L_ = (l, o, novo, txt) => ({ l, novo, txt, get o() { return typeof o === 'function' ? o() : o; } });

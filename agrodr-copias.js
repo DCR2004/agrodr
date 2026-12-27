@@ -8,8 +8,8 @@
   const { esc, $, toast, fmt0 } = AG, box = AGDR.box;
   const X = { d: null, erro: '', chave: '', ocupado: '' };
   const k = () => (AG.bdCli ? AG.bdCli() : null);
-  const quando = (d) => (d ? new Date(d).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '—');
-  const tam = (b) => (Number(b) >= 1048576 ? (Number(b) / 1048576).toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(Number(b) / 1024)) + ' KB');
+  const quando = (d) => (d ? INTL.dataHora(d) : '—');
+  const tam = (b) => (Number(b) >= 1048576 ? INTL.loc(Number(b) / 1048576, 0, 1) + ' MB' : Math.max(1, Math.round(Number(b) / 1024)) + ' KB');
   const pill = (s) => '<span class="pill ' + s.n + '">' + esc(s.t) + '</span>';
   const ORIG = { diaria: 'Automática', pedido: 'Pedida aqui', drive: 'Pedida pelo Google Drive' };
   const GAS = 'https://script.google.com/create';

@@ -35,12 +35,15 @@
     ['iva_custo', 'Outros custos sem taxa indicada', 'taxa normal'], ['iva_inv', 'Investimentos e amortizações', 'taxa normal'], ['iva_venda', 'Vendas de fruta', 'Lista I, verba 1.6.4'], ['iva_receita', 'Outras receitas (subsídios…)', 'subsídios não têm IVA'],
   ];
   RENDER.cfgiva = () => {
-    const g = geral(), m = AGDR.ivaModo();
+    const g = geral(), m = AGDR.ivaModo(), pt = INTL.eDe('PT'), cp = INTL.atual().pais;
+    const fonte = pt ? 'As taxas vêm do Código do IVA (continente: 6 % reduzida, 13 % intermédia, 23 % normal; Açores e Madeira têm taxas próprias). Fonte: <a href="https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/pages/c-iva-listas.aspx" target="_blank" rel="noopener">Portal das Finanças, Código do IVA, Lista I</a>.'
+      : INTL.IVA_UE[cp] ? 'Enquanto não indicar outra, usa-se a taxa normal do país da unidade: ' + INTL.dec(INTL.IVA_UE[cp][0]) + ' %. Taxas reduzidas do mesmo país: ' + INTL.IVA_UE[cp].slice(1).map((x) => INTL.dec(x) + ' %').join(', ') + '. Confirme qual se aplica a cada caso. Fonte: <a href="' + INTL.IVA_FONTE + '" target="_blank" rel="noopener">Comissão Europeia, taxas de IVA (13/07/2026)</a>.'
+      : 'O AgroDR não traz as taxas do país da unidade: indique aqui as que se aplicam.';
     const op = (v, t) => '<option value="' + v + '"' + (m === v ? ' selected' : '') + '>' + t + '</option>';
     return { t: 'Custos e IVA', s: 'Como os valores aparecem em todo o site e as taxas de IVA do caderno de campo',
       h: '<form id="fiva" class="card"><h2>Como mostrar os valores</h2><div class="grid2"><label>Valores<select name="iva_modo">' + op('com', 'Com IVA em destaque e sem IVA ao lado') + op('so_com', 'Só com IVA') + op('sem', 'Só sem IVA') + '</select></label></div>'
-        + '<h2 style="margin-top:18px">Taxas de IVA por omissão (%)</h2><p class="mut" style="margin-top:0">Em cada compra, venda, custo, receita ou serviço, o IVA abre em branco e é quem regista que o indica. Estas taxas servem para o que não tem campo de IVA (horas de trabalho e de máquinas, produtos aplicados sem compra registada) e, só como estimativa, para os registos antigos com «IVA por indicar». As taxas vêm do Código do IVA (continente: 6 % reduzida, 13 % intermédia, 23 % normal; Açores e Madeira têm taxas próprias). Fonte: <a href="https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/pages/c-iva-listas.aspx" target="_blank" rel="noopener">Portal das Finanças, Código do IVA, Lista I</a>.</p>'
-        + '<div class="grid3 iva-t">' + TAXAS.map(([k, t, s]) => '<label>' + esc(t) + '<span class="cc-u"><input type="number" name="' + k + '" min="0" max="100" step="any" value="' + esc(C.taxaIva(k, g)) + '"><i>%</i></span><small class="mut">' + esc(s) + '</small></label>').join('') + '</div>'
+        + '<h2 style="margin-top:18px">Taxas de IVA por omissão (%)</h2><p class="mut" style="margin-top:0">Em cada compra, venda, custo, receita ou serviço, o IVA abre em branco e é quem regista que o indica. Estas taxas servem para o que não tem campo de IVA (horas de trabalho e de máquinas, produtos aplicados sem compra registada) e, só como estimativa, para os registos antigos com «IVA por indicar». ' + fonte + '</p>'
+        + '<div class="grid3 iva-t">' + TAXAS.map(([k, t, s]) => '<label>' + esc(t) + '<span class="cc-u"><input type="number" name="' + k + '" min="0" max="100" step="any" value="' + esc(C.taxaIva(k, g)) + '"><i>%</i></span>' + (pt ? '<small class="mut">' + esc(s) + '</small>' : '') + '</label>').join('') + '</div>'
         + '<div class="row" style="margin-top:14px"><button type="submit" class="b p">Guardar</button></div></form>' };
   };
   AG.ON.submit.fiva = async (f) => {

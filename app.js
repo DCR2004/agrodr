@@ -7,22 +7,21 @@
   const ST = { db: null, mode: 'loading', data: {}, ok: new Set(), erro: '', undo: null, tomb: {}, meta: null };
   COLS.forEach((c) => { ST.data[c] = new Map(); });
   const N = C.N;
-  const fmt0 = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 0, useGrouping: 'always' });
-  const fmt1 = new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: 'always' });
-  const fmt2 = new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
-  const fmt3 = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 3, useGrouping: 'always' });
-  const eur = (v) => fmt0.format(v) + ' €';
-  const eur2 = (v) => fmt2.format(v) + ' €';
-  const eurS = (v) => (v > 0.5 ? '+' : v < -0.5 ? '−' : '') + fmt0.format(Math.abs(v)) + ' €';
+  // números, moeda e datas seguem o país da unidade (intl.js)
+  const fmt0 = { format: (v) => INTL.num(v, 0, 0) }, fmt1 = { format: (v) => INTL.num(v, 1, 1) }, fmt2 = { format: (v) => INTL.num(v, 2, 2) }, fmt3 = { format: (v) => INTL.num(v, 0, 3) };
+  const eur = (v) => INTL.dinheiro(v, 0);
+  const eur2 = (v) => INTL.dinheiro(v, 2);
+  const eurS = (v) => (v > 0.5 ? '+' : v < -0.5 ? '−' : '') + INTL.dinheiro(Math.abs(v), 0);
   const cls = (v) => (v > 0.5 ? 'pos' : v < -0.5 ? 'neg' : '');
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const hoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const hoje = () => INTL.hoje();
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const $ = (s, r = document) => r.querySelector(s);
   const L = (c) => [...ST.data[c].values()];
   const S = () => { const o = {}; COLS.forEach((c) => { o[c] = L(c); }); return o; };
   const DEF = { camp_inicio: '10-01', custo_hora: 7.5, janela_dias: 10, reparticao: 'nao', invest_modo: 'amortizar', localidade: 'Lisboa, Portugal', vento_max: 15, temp_max: 28, geada: 1, emb_dias: 60, validade_dias: 30, manut_aviso_h: 10, frio_inicio: '11-01', gd_inicio: '03-01', lat: '', lon: '', auto: {} };
-  const cfg = () => ({ ...DEF, ...(ST.data.cfg.get('geral') || {}), auto: { ...((ST.data.cfg.get('geral') || {}).auto || {}) } });
+  let geralVisto = null; // o país, a moeda e os formatos acompanham as definições da unidade aberta
+  const cfg = () => { const g = ST.data.cfg.get('geral') || null; if (g !== geralVisto) { geralVisto = g; INTL.definir(g); } return { ...DEF, ...INTL.partida(INTL.atual().pais), ...(g || {}), auto: { ...((g || {}).auto || {}) } }; };
   const meteo = () => ST.data.cfg.get('meteo') || null;
   // Modo de apoio (administrador): ?apoio=<id da exploração>. Os dados dessa exploração ficam numa cópia à parte,
   // sem tocar nos registos deste dispositivo, e cada alteração vai direta para a conta do utilizador.
@@ -246,9 +245,9 @@
   }
 
   const COR = ['#2f6b48', '#d9b416', '#7a2e63', '#3b82a6', '#a15c00', '#8a9a8e', '#5b4636', '#c06c84'];
-  // datas e horas como se escrevem em Portugal, na hora do computador de quem está a ver (os registos guardam a hora UTC)
-  const dataPt = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v).split('-').reverse().join('/') : v);
-  const dataHora = (v) => { const t = String(v == null ? '' : v); if (!t) return ''; if (/T.*(Z|[+-]\d{2}:?\d{2})$/.test(t)) { const x = new Date(t), p = (n) => String(n).padStart(2, '0'); if (!isNaN(x)) return p(x.getDate()) + '/' + p(x.getMonth() + 1) + '/' + x.getFullYear() + ' ' + p(x.getHours()) + ':' + p(x.getMinutes()); } return dataPt(t.slice(0, 10)) + t.slice(10, 16).replace('T', ' '); };
+  // datas e horas como se escrevem no país da unidade e no seu fuso horário (os registos guardam a hora UTC)
+  const dataPt = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? INTL.data(String(v)) : v);
+  const dataHora = (v) => { const t = String(v == null ? '' : v); if (!t) return ''; if (/T.*(Z|[+-]\d{2}:?\d{2})$/.test(t) && !isNaN(new Date(t))) return INTL.dataHora(t); const h = t.slice(11, 16); return dataPt(t.slice(0, 10)) + (h ? ' ' + INTL.hora(h) : ''); };
   // valor com IVA em destaque e sem IVA ao lado (Definições › Custos e IVA)
   const vI = (s, c, f) => (window.AGDR && AGDR.vIva ? AGDR.vIva(s, c, f) : (f || eur2)(s));
   const vN = (s, c) => (window.AGDR && AGDR.vNum ? AGDR.vNum(s, c) : s);
@@ -272,7 +271,7 @@
   AL_ACTS['al-resolver'] = (b) => { const a = AL_ATUAL[Number(b.dataset.i)]; if (a) alGravar(alKey(a), { e: 'resolvido' }); };
   AL_ACTS['al-suspender'] = (b) => { const a = AL_ATUAL[Number(b.dataset.i)]; if (!a) return; const d = new Date(Date.now() + Number(b.dataset.d || 7) * 864e5).toISOString().slice(0, 10); alGravar(alKey(a), { e: 'suspenso', ate: d }); };
   AL_ACTS['al-reabrir'] = (b) => { const a = AL_ATUAL[Number(b.dataset.i)]; if (a) alGravar(alKey(a), null); };
-  const dmy = (d) => String(d || '').split('-').reverse().join('/');
+  const dmy = (d) => INTL.data(String(d || ''));
   const alBotoes = (a) => {
     const i = AL_ATUAL.push(a) - 1, e = alEstado(a);
     if (e) return '<span class="tag">' + (e.e === 'lido' ? 'Lido' : e.e === 'resolvido' ? 'Resolvido a ' + dmy(e.em) : 'Suspenso até ' + dmy(e.ate)) + '</span><button class="b s" data-act="al-reabrir" data-i="' + i + '">' + (e.e === 'lido' ? 'Marcar como não lido' : 'Reabrir') + '</button>';
@@ -343,10 +342,10 @@
         + '<section class="card"><h2>Últimos registos</h2>' + atvTabela(atv) + '</section>',
     };
   };
-  // texto dos alertas como se escreve em Portugal: 07/07/2025 e 8,00 kg (a chave de cada alerta continua a ser o texto original)
-  const txtPt = (t) => String(t == null ? '' : t).replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1').replace(/(^|[\s(])(-?\d+)\.(\d{1,3})(?=\s?(?:kg|g|t|L|mL|un|€|h|ha|m³|mm|%|°C)(?![\wÀ-ú]))/g, '$1$2,$3');
+  // texto dos alertas como se escreve no país da unidade: 07/07/2025 e 8,00 kg (a chave de cada alerta continua a ser o texto original)
+  const txtPt = (t) => INTL.txt(t);
   const alHtml = (a, i) => '<div class="al' + (alEstado(a) ? ' al-feito' : '') + '"><span class="dot ' + a.n + '"></span><div style="flex:1"><div>' + esc(txtPt(a.t)) + '</div><div class="mut" style="font-size:13px">' + esc(a.a) + '</div></div>' + (a.tarefa ? '<button class="b s" data-act="al-tarefa" data-t="' + esc(a.tarefa) + '">Criar tarefa</button>' : '') + (a.guia ? '<button class="b s p" data-act="guia-faturar" data-id="' + esc(a.guia) + '">' + esc(a.botao || 'Faturar') + '</button>' : a.edit && a.edit.id ? '<button class="b s p" data-act="edit" data-col="' + esc(a.edit.col) + '" data-id="' + esc(a.edit.id) + '">' + esc(a.botao || 'Inserir valor') + '</button>' : a.ir ? '<a class="b s p" href="' + esc(a.ir) + '">' + esc(a.botao || 'Ver') + '</a>' : '') + '<span class="al-bt">' + alBotoes(a) + '</span></div>';
-  const wxHtml = (jan) => '<div class="wx">' + jan.map((d) => '<div class="' + (d.ok ? 'ok' : 'no') + '"><b>' + esc(new Date(C.day(d.data)).toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })) + '</b><br>' + esc(d.tmin) + '–' + esc(d.tmax) + ' °C<br>' + esc(d.chuva_mm) + ' mm · ' + esc(d.vento_kmh) + ' km/h<br><span class="' + (d.ok ? 'pos' : 'neg') + '">' + (d.ok ? 'Bom para pulverização' : 'Evitar: ' + esc(d.motivos.join(', '))) + '</span></div>').join('') + '</div>';
+  const wxHtml = (jan) => '<div class="wx">' + jan.map((d) => '<div class="' + (d.ok ? 'ok' : 'no') + '"><b>' + esc(new Date(C.day(d.data)).toLocaleDateString(INTL.LOC(), { weekday: 'short', day: 'numeric', timeZone: 'UTC' })) + '</b><br>' + esc(d.tmin) + '–' + esc(d.tmax) + ' °C<br>' + esc(d.chuva_mm) + ' mm · ' + esc(d.vento_kmh) + ' km/h<br><span class="' + (d.ok ? 'pos' : 'neg') + '">' + (d.ok ? 'Bom para pulverização' : 'Evitar: ' + esc(d.motivos.join(', '))) + '</span></div>').join('') + '</div>';
 
   // ---------- caderno de campo ----------
   let fTipo = '', fSub = '', fTxt = '';
@@ -376,7 +375,7 @@
       const k = C.custoAtv(a, ix, st, c), exp = !(a.exportavel === 'Não' || a.exportavel === false);
       return '<tr class="reg-l" data-id="' + esc(a.id) + '"><td class="ac"><div class="kebab"><button class="b s ic" data-act="atv-menu" data-id="' + esc(a.id) + '" aria-label="Opções do registo" aria-haspopup="menu">⋮</button><div class="dropmenu" hidden role="menu"><button data-act="edit-atv" data-id="' + esc(a.id) + '">Editar</button><button data-act="dup-atv" data-id="' + esc(a.id) + '">Duplicar</button><button data-act="atv-exp" data-id="' + esc(a.id) + '">' + (exp ? 'Não incluir no relatório' : 'Incluir no relatório') + '</button><button data-act="atv-rel" data-id="' + esc(a.id) + '">Relatório deste registo (PDF)</button><button class="neg" data-act="atv-apagar" data-id="' + esc(a.id) + '">Apagar</button></div></div><button class="b s bdet" data-act="edit-atv" data-id="' + esc(a.id) + '" title="Ver os detalhes do registo">Detalhes ›</button></td>'
         + '<td class="n" title="' + (exp ? 'Entra nos relatórios' : 'Não entra nos relatórios') + '">' + (exp ? '<span class="pos">✔</span>' : '<span class="mut">—</span>') + '</td>'
-        + '<td class="d"><b>' + esc(dataPt(a.data)) + '</b><div class="mut" style="font-size:12px">' + esc(a.hora || '') + '</div></td><td>' + (window.AGDR ? AGDR.ICON(AGDR.TIPO_ICON[a.tipo] || 'atividades', 18) + ' ' : '') + esc(C.TIPOS[a.tipo] || a.tipo) + '</td><td>' + subsTags(a.subs) + '</td><td>' + atvDetalhe(a, ix) + '</td><td>' + (a.notas ? '<span class="mut" style="font-size:13px">' + esc(String(a.notas).slice(0, 140)) + '</span>' : '') + '</td><td class="n">' + (k.total ? vI(k.total, k.total_iva) : '—') + '</td>'
+        + '<td class="d"><b>' + esc(dataPt(a.data)) + '</b><div class="mut" style="font-size:12px">' + esc(INTL.hora(a.hora || '')) + '</div></td><td>' + (window.AGDR ? AGDR.ICON(AGDR.TIPO_ICON[a.tipo] || 'atividades', 18) + ' ' : '') + esc(C.TIPOS[a.tipo] || a.tipo) + '</td><td>' + subsTags(a.subs) + '</td><td>' + atvDetalhe(a, ix) + '</td><td>' + (a.notas ? '<span class="mut" style="font-size:13px">' + esc(String(a.notas).slice(0, 140)) + '</span>' : '') + '</td><td class="n">' + (k.total ? vI(k.total, k.total_iva) : '—') + '</td>'
         + '<td>' + (a.por ? '<b>' + esc(a.por) + '</b><br>' : '') + '<span class="mut" style="font-size:12px">' + esc(dataHora(a.atualizado)) + '</span></td><td>' + (a.criado_por ? '<b>' + esc(a.criado_por) + '</b><br><span class="mut" style="font-size:12px">' + esc(dataHora(a.criado)) + '</span><br>' : '') + '<span class="tag">' + fonte(a) + '</span></td></tr>';
     }).join('') + '</tbody></table></div>'
       + '<div class="pag-nav"><label class="mut">Mostrar <select id="atv-por" aria-label="Registos por página">' + [10, 25, 50, 100].map((n) => '<option' + (n === POR_ATV ? ' selected' : '') + '>' + n + '</option>').join('') + '</select> registos</label><span class="mut">' + (rows.length ? (PAG_ATV * POR_ATV + 1) + '–' + Math.min(rows.length, (PAG_ATV + 1) * POR_ATV) : 0) + ' de ' + rows.length + '</span><span class="pag-bt"><button class="b s" data-act="atv-pag" data-d="-1"' + (PAG_ATV ? '' : ' disabled') + ' aria-label="Página anterior">‹</button><span class="mut">' + (PAG_ATV + 1) + ' / ' + np + '</span><button class="b s" data-act="atv-pag" data-d="1"' + (PAG_ATV + 1 < np ? '' : ' disabled') + ' aria-label="Página seguinte">›</button></span></div>';
@@ -625,7 +624,7 @@
     const valor = (o) => (N(o.valor) > 0 ? vI(N(o.valor), C.comIva(o.valor, C.ivaVenda(o, c))) + ivaPill(o) : '<span class="pill bad">Sem valor</span>');
     const emb = (g) => { if (!g.todas.length) return '<span class="mut">—</span>'; const um = g.todas.length === 1 ? g.todas[0] : null; return '<b>' + esc(C.embTxt(g.todas)) + '</b>' + (um && g.kg > 0 ? '<br><span class="mut" style="font-size:12px">' + fmt0.format(g.kg / um.n) + ' kg em cada</span>' : '') + (g.guias.length ? '<br><span class="mut" style="font-size:12px">com a guia ' + esc(g.guias.map((x) => x.codigo).filter(Boolean).join(', ')) + '</span>' : ''); };
     return { t: 'Vendas', s: nv(gs.length) + ' ' + C.label(y), ctl: campSelect() + ' <button class="b p" data-act="new" data-col="venda">+ Venda</button>',
-      h: '<div class="kpis">' + Object.entries(F).map(([f, x]) => kpi(esc(f), vI(x.v, x.vi || 0, eur), fmt0.format(x.kg) + ' kg' + (x.kgv && x.v ? ' · ' + fmt3.format(vN(x.v, x.vi || 0) / x.kgv) + ' €/kg' : '') + (x.pend ? ' · por receber ' + eur(x.pend) : '') + (x.sv ? ' · ' + nv(x.sv) + ' sem valor' : ''))).join('')
+      h: '<div class="kpis">' + Object.entries(F).map(([f, x]) => kpi(esc(f), vI(x.v, x.vi || 0, eur), fmt0.format(x.kg) + ' kg' + (x.kgv && x.v ? ' · ' + INTL.moeda(fmt3.format(vN(x.v, x.vi || 0) / x.kgv)) + '/kg' : '') + (x.pend ? ' · por receber ' + eur(x.pend) : '') + (x.sv ? ' · ' + nv(x.sv) + ' sem valor' : ''))).join('')
         + Object.entries(E).map(([t, n]) => kpi(esc(C.embPl(t, 2).replace(/^./, (z) => z.toUpperCase())), fmt0.format(n), 'entregues com a fruta · <a href="#embalagens">ver a conta por empresa</a>')).join('') + '</div><div class="card">' + (window.AGF ? AGF.barra('venda', base, DV, { ph: 'Procurar cliente, documento, fruta, lote…', total: gs.length + ' de ' + nv(nB) }) : '')
         + tabelaGen('venda', gs, [['data', 'Data'], ['doc', 'Documento'], ['cliente', 'Cliente'], [(g) => linhas(g, (v) => esc(v.fruta || '')), 'Fruta'], [(g) => linhas(g, (v) => fmt0.format(N(v.kg))), 'kg', 1], [emb, 'Embalagens entregues'], [(g) => linhas(g, valor), 'Valor', 1], [(g) => linhas(g, (o) => (N(o.kg) && N(o.valor) > 0 ? vI(N(o.valor) / N(o.kg), C.comIva(o.valor, C.ivaVenda(o, c)) / N(o.kg), (x) => fmt3.format(x)) : '—')), '€/kg', 1], [(g) => esc([...new Set(g.vs.map((v) => v.lote).filter(Boolean))].join(', ')), 'Lote']]) + '</div>'
         + '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2>Outras receitas</h2><button class="b" data-act="new" data-col="receita">+ Outra receita</button></div><p class="mut" style="margin-top:0">Subsídios, serviços prestados a terceiros, indemnizações de seguros. Contam no resultado da exploração e, se indicar subparcelas, no resultado delas.</p>' + tabelaGen('receita', L('receita').filter((v) => C.inCamp(v.data, y, c)).sort((a, b) => String(b.data).localeCompare(a.data)), [['data', 'Data'], ['desc', 'Descrição'], ['tipo', 'Tipo'], [(o) => subsTags(o.subs), 'Subparcelas'], [(o) => vI(N(o.valor), C.comIva(o.valor, C.ivaReceita(o, c))) + ivaPill(o), 'Valor', 1]]) + '</div>' };
@@ -836,13 +835,13 @@
     const j = async (u) => { const r = await fetch(u); if (!r.ok) throw { code: 'http_' + r.status }; return r.json(); };
     let lat = N(c.lat), lon = N(c.lon), local = c.localidade;
     if (!lat || !lon) {
-      const nome = String(c.localidade || '').split(',')[0].trim();
-      const g = await j('https://geocoding-api.open-meteo.com/v1/search?count=5&language=pt&format=json&name=' + encodeURIComponent(nome));
-      const r0 = (g.results || []).find((x) => x.country_code === 'PT') || (g.results || [])[0];
-      if (!r0) throw { code: 'localidade_nao_encontrada' };
+      const nome = String(c.localidade || '').split(',')[0].trim(); if (!nome) throw { code: 'indique a localidade da unidade em Definições' };
+      const g = await j('https://geocoding-api.open-meteo.com/v1/search?count=5&language=' + INTL.lingua + '&format=json&name=' + encodeURIComponent(nome));
+      const r0 = (g.results || []).find((x) => x.country_code === INTL.atual().pais) || (g.results || [])[0];
+      if (!r0) throw { code: 'não encontrei a localidade «' + nome + '»' };
       lat = r0.latitude; lon = r0.longitude; local = r0.name + (r0.admin1 ? ', ' + r0.admin1 : '');
     }
-    const f = await j('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,relative_humidity_2m_mean,et0_fao_evapotranspiration&hourly=temperature_2m&past_days=92&forecast_days=7&timezone=Europe%2FLisbon');
+    const f = await j('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,relative_humidity_2m_mean,et0_fao_evapotranspiration&hourly=temperature_2m&past_days=92&forecast_days=7&timezone=' + encodeURIComponent(INTL.atual().fuso));
     const D = f.daily || {};
     const todos = (D.time || []).map((t, i) => ({ data: t, tmin: D.temperature_2m_min[i], tmax: D.temperature_2m_max[i], chuva_mm: D.precipitation_sum[i], vento_kmh: D.wind_speed_10m_max[i], humidade: D.relative_humidity_2m_mean ? D.relative_humidity_2m_mean[i] : null, et0: D.et0_fao_evapotranspiration ? D.et0_fao_evapotranspiration[i] : null }));
     const yc = C.camp(h, c);
@@ -858,7 +857,7 @@
       try {
         const arcIni = fd < gdd ? fd : gdd, arcFim = C.addDays(ini, -1);
         if (arcIni <= arcFim) {
-          const a = await j('https://archive-api.open-meteo.com/v1/archive?latitude=' + lat + '&longitude=' + lon + '&start_date=' + arcIni + '&end_date=' + arcFim + '&daily=temperature_2m_max,temperature_2m_min&hourly=temperature_2m&timezone=Europe%2FLisbon');
+          const a = await j('https://archive-api.open-meteo.com/v1/archive?latitude=' + lat + '&longitude=' + lon + '&start_date=' + arcIni + '&end_date=' + arcFim + '&daily=temperature_2m_max,temperature_2m_min&hourly=temperature_2m&timezone=' + encodeURIComponent(INTL.atual().fuso));
           (a.hourly && a.hourly.time || []).forEach((t, i) => { const d = t.slice(0, 10); if (d >= fd && a.hourly.temperature_2m[i] != null && a.hourly.temperature_2m[i] <= 7.2) horasFrio++; });
           (a.daily && a.daily.time || []).forEach((t, i) => { if (t >= gdd && a.daily.temperature_2m_max[i] != null) gdv += Math.max(0, (a.daily.temperature_2m_max[i] + a.daily.temperature_2m_min[i]) / 2 - 10); });
         }
@@ -903,11 +902,11 @@
   }
 
   // ---------- exportar e importar ----------
-  const csv = (rows) => rows.map((r) => r.map((v) => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n');
+  const csv = (rows) => rows.map((r) => r.map((v) => { const s = String(v == null ? '' : v); return /[";,\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(INTL.sepCsv())).join('\n');
   async function exportar(x) {
     const c = cfg(), y = campanhaAtual(), Sx = S(), ix = C.index(Sx), st = C.stock(Sx);
     let nome = '', txt = '';
-    const n2 = (v) => String(Math.round(N(v) * 100) / 100).replace('.', ',');
+    const n2 = (v) => INTL.dec(Math.round(N(v) * 100) / 100);
     const eI = C.ivaOn(c) ? 'com IVA (€)' : 'sem IVA (€)';
     if (x === 'caderno') { nome = 'caderno-de-campo-' + C.ficheiro(y) + '.csv'; const rows = [['Data', 'Tipo', 'Subparcelas', 'Área (ha)', 'Produto', 'Substância ativa', 'Quantidade', 'Unidade', 'Dose/ha', 'Calda (L)', 'IS (dias)', 'Alvo', 'Operadores', 'Máquinas', 'Temp. (°C)', 'Vento (km/h)']]; Sx.atv.filter((a) => (a.prods || []).length && C.inCamp(a.data, y, c)).sort((a, b) => a.data.localeCompare(b.data)).forEach((a) => { const ar = C.areaSubs(a.subs, ix); (a.prods || []).forEach((l) => { const p = ix.prod[l.p] || {}; rows.push([a.data, C.TIPOS[a.tipo], (a.subs || []).map((s) => (ix.sub[s] || {}).nome).join(' + '), n2(ar), p.nome, p.substancia || '', n2(l.q), p.unidade || '', ar ? n2(l.q / ar) : '', a.calda || '', C.isSubs(p, a.subs, ix) || '', a.alvo || '', (a.trab || []).map((t) => (ix.trab[t.t] || {}).nome).join(' + '), (a.maq || []).map((m) => (ix.maq[m.m] || {}).nome).join(' + '), a.temp || '', a.vento || '']); }); }); txt = csv(rows); }
     if (x === 'atividades') { nome = 'atividades-' + C.ficheiro(y) + '.csv'; const rows = [['Data', 'Tipo', 'Operação', 'Subparcelas', 'Produtos', 'Horas mão de obra', 'Horas máquinas', 'Custo ' + eI, 'kg colhidos', 'Lote', 'Notas']]; Sx.atv.filter((a) => C.inCamp(a.data, y, c)).sort((a, b) => a.data.localeCompare(b.data)).forEach((a) => rows.push([a.data, C.TIPOS[a.tipo], a.operacao || '', (a.subs || []).map((s) => (ix.sub[s] || {}).nome).join(' + '), (a.prods || []).map((l) => (ix.prod[l.p] || {}).nome + ' ' + l.q).join(' + '), n2((a.trab || []).reduce((t, l) => t + N(l.h), 0)), n2((a.maq || []).reduce((t, l) => t + N(l.h), 0)), n2(vN(C.custoAtv(a, ix, st, c).total, C.custoAtv(a, ix, st, c).total_iva)), a.kg || '', a.lote || '', a.notas || ''])); txt = csv(rows); }

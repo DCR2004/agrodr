@@ -1,4 +1,5 @@
 // AgroGestor — cálculos (sem dependências). Usado pela página e pelos testes.
+if (typeof INTL === 'undefined' && typeof require !== 'undefined') require('./intl.js'); // país, moeda e formatos
 const C = {};
 C.N = (v) => { const x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(x) ? x : 0; };
 C.day = (s) => Date.parse(String(s || '').slice(0, 10) + 'T00:00:00Z');
@@ -14,7 +15,7 @@ C.camp = (date, cfg) => { const s = (cfg && cfg.camp_inicio) || '10-01'; const y
 C.ePer = (y) => !!y && typeof y === 'object';
 C.range = (y0, cfg) => { if (C.ePer(y0)) return [y0.de || '0000-01-01', y0.ate ? C.addDays(y0.ate, 1) : '9999-12-31']; const s = (cfg && cfg.camp_inicio) || '10-01'; return [y0 + '-' + s, (y0 + 1) + '-' + s]; };
 C.inCamp = (date, y0, cfg) => { if (!date) return false; if (C.ePer(y0)) { const d = String(date).slice(0, 10); return (!y0.de || d >= y0.de) && (!y0.ate || d <= y0.ate); } const [a, b] = C.range(y0, cfg); return date >= a && date < b; };
-C.dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+C.dmy = (d) => INTL.data(String(d || '').slice(0, 10));
 C.label = (y0) => { if (!C.ePer(y0)) return y0 + '/' + (y0 + 1); if (!y0.de && !y0.ate) return 'em todo o período'; if (y0.de && y0.ate) return y0.de === y0.ate ? 'em ' + C.dmy(y0.de) : 'de ' + C.dmy(y0.de) + ' a ' + C.dmy(y0.ate); return y0.de ? 'desde ' + C.dmy(y0.de) : 'até ' + C.dmy(y0.ate); };
 C.ficheiro = (y0) => (!C.ePer(y0) ? y0 + '-' + (y0 + 1) : !y0.de && !y0.ate ? 'todos' : (y0.de || 'inicio') + '_a_' + (y0.ate || y0.hoje || 'hoje'));
 C.titulo = (y0) => { const t = C.label(y0); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -92,7 +93,7 @@ C.pesos = (ids, ix) => {
 // fitofarmacêuticos (3.4), sementes e plantas (3.5), fruta (1.6.4) e serviços agrícolas (4.2); taxa normal 23 % no resto.
 // Os valores dos registos guardam-se sem IVA; o IVA calcula-se com a taxa da linha, do registo ou das Definições › Custos e IVA.
 C.IVA_PADRAO = { iva_fito: 6, iva_fert: 6, iva_sem: 6, iva_prod: 23, iva_maq: 23, iva_serv: 23, iva_mo: 0, iva_custo: 23, iva_inv: 23, iva_venda: 6, iva_receita: 0 };
-C.taxaIva = (k, cfg) => { const v = cfg && cfg[k]; return v === undefined || v === '' || v === null ? C.IVA_PADRAO[k] || 0 : C.N(v); };
+C.taxaIva = (k, cfg) => { const v = cfg && cfg[k]; return v === undefined || v === '' || v === null ? INTL.taxa(k, cfg, C.IVA_PADRAO[k] || 0) : C.N(v); };
 C.taxaProd = (p, cfg) => { if (p && p.iva !== undefined && p.iva !== '' && p.iva !== null) return C.N(p.iva); const t = (p && p.tipo) || ''; return C.taxaIva(/fitoss/i.test(t) ? 'iva_fito' : /fertiliz|adubo|corretiv/i.test(t) ? 'iva_fert' : /semente|planta/i.test(t) ? 'iva_sem' : 'iva_prod', cfg); };
 C.comIva = (v, taxa) => C.N(v) * (1 + C.N(taxa) / 100);
 // Custo por hora de uma máquina ou alfaia (sem IVA). Manda o «Custo médio por hora» da ficha; se ficar vazio,
@@ -491,8 +492,8 @@ C.alertas = (S, cfg, hoje, meteo) => {
   }
   if (on('dose')) {
     const acima = {};
-    apl.filter((a) => a.data >= ha1).forEach((a) => { const ar = C.areaAtv(a, ix); if (!(ar > 0)) return; (a.prods || []).forEach((l) => { const p = ix.prod[l.p], mx = p ? C.limSubs(p, a.subs, ix, 'ha') : 0, d = C.N(l.q) / ar; if (mx && d > mx * 1.01) junta(acima, p.id, { p, d, r: d / mx, x: d.toFixed(2).replace('.', ',') + ' ' + (p.unidade || '') + '/ha em ' + a.data, sb: nome(a.subs), mx }); }); });
-    Object.values(acima).forEach((g) => { const m = g.sort((x, y) => y.r - x.r)[0]; out.push({ n: 'erro', a: 'Fitossanidade', t: g.length === 1 ? m.p.nome + ' a ' + m.x + ' (' + m.sb + '), acima da dose máxima de ' + String(m.mx).replace('.', ',') + '.' : m.p.nome + ': ' + g.length + ' aplicações acima da dose máxima nos últimos 12 meses (a maior, ' + m.x + ', para um máximo de ' + String(m.mx).replace('.', ',') + ').' + VER }); });
+    apl.filter((a) => a.data >= ha1).forEach((a) => { const ar = C.areaAtv(a, ix); if (!(ar > 0)) return; (a.prods || []).forEach((l) => { const p = ix.prod[l.p], mx = p ? C.limSubs(p, a.subs, ix, 'ha') : 0, d = C.N(l.q) / ar; if (mx && d > mx * 1.01) junta(acima, p.id, { p, d, r: d / mx, x: INTL.dec(d, 2) + ' ' + (p.unidade || '') + '/ha em ' + a.data, sb: nome(a.subs), mx }); }); });
+    Object.values(acima).forEach((g) => { const m = g.sort((x, y) => y.r - x.r)[0]; out.push({ n: 'erro', a: 'Fitossanidade', t: g.length === 1 ? m.p.nome + ' a ' + m.x + ' (' + m.sb + '), acima da dose máxima de ' + INTL.dec(m.mx) + '.' : m.p.nome + ': ' + g.length + ' aplicações acima da dose máxima nos últimos 12 meses (a maior, ' + m.x + ', para um máximo de ' + INTL.dec(m.mx) + ').' + VER }); });
   }
   if (on('siflim')) {
     const fora = {};
@@ -524,7 +525,7 @@ C.alertas = (S, cfg, hoje, meteo) => {
   });
   if (on('qualidade')) {
     const vend = (S.venda || []).filter((v) => C.inCamp(v.data, y0, cfg) || C.inCamp(v.data, y0 - 1, cfg));
-    vend.forEach((v) => { const kg = C.N(v.kg), val = C.N(v.valor); if (kg > 100 && val > 0 && val / kg < 0.05) out.push({ n: 'aviso', a: 'Vendas', t: 'Venda ' + (v.doc || '') + ' de ' + v.data + ': ' + Math.round(kg) + ' kg de ' + (v.fruta || '') + ' por ' + (C.ivaOn(cfg) ? C.comIva(val, C.ivaVenda(v, cfg)) : val).toFixed(2).replace('.', ',') + ' €' + (C.ivaOn(cfg) ? ' com IVA' : '') + '. Falta o valor?' }); });
+    vend.forEach((v) => { const kg = C.N(v.kg), val = C.N(v.valor); if (kg > 100 && val > 0 && val / kg < 0.05) out.push({ n: 'aviso', a: 'Vendas', t: 'Venda ' + (v.doc || '') + ' de ' + v.data + ': ' + Math.round(kg) + ' kg de ' + (v.fruta || '') + ' por ' + INTL.moeda(INTL.dec(C.ivaOn(cfg) ? C.comIva(val, C.ivaVenda(v, cfg)) : val, 2)) + (C.ivaOn(cfg) ? ' com IVA' : '') + '. Falta o valor?' }); });
   }
   // vendas de fruta sem valor: a fruta é vendida e só é paga (e o preço conhecido) mais tarde; o aviso fica até se inserir o valor
   const Emb = C.embIx(S);
@@ -672,7 +673,7 @@ C.ehMovStock = (d) => !!d && !C.EMB_MOV.test(d.tipo_mov || '') && !(d.servicos |
 // embalagens de uma venda: as do documento, ou as do próprio registo quando a venda não tem documento
 C.embsVenda = (v, E) => embSoma((v.embs || []).length ? v.embs : C.N(v.emb_n) ? [{ tipo: v.emb_tipo || 'Palote', n: v.emb_n }] : [], E);
 C.embVenda = (v, E) => !!v && !C.N(v.valor) && !!v.fruta && C.ehEmb(v.fruta, E);
-C.embTxt = (xs) => (xs || []).map((e) => { const t = C.N(e.n) === 1 ? e.tipo : embPlural(e.tipo); return C.N(e.n).toLocaleString('pt-PT') + ' ' + t.charAt(0).toLowerCase() + t.slice(1); }).join(' + ');
+C.embTxt = (xs) => (xs || []).map((e) => { const t = C.N(e.n) === 1 ? e.tipo : embPlural(e.tipo); return INTL.loc(C.N(e.n)) + ' ' + t.charAt(0).toLowerCase() + t.slice(1); }).join(' + ');
 C.embPl = (t, n) => { const x = n === 1 ? t : embPlural(t); return x.charAt(0).toLowerCase() + x.slice(1); };
 // documento de que nasceu a venda ou a compra (ligado, ou no próprio id nos registos importados)
 C.docDaVenda = (o) => (o && (o.doc_id || ((/^wc-(?:compra|venda)-(.+)-\d+$/.exec(o.id || '') || [])[1] ? 'wc-doc-' + /^wc-(?:compra|venda)-(.+)-\d+$/.exec(o.id)[1] : ''))) || '';
@@ -721,7 +722,7 @@ C.embSugere = (S) => {
 C.embAlertas = (S, cfg, hoje) => {
   const E = C.embIx(S), out = [], dias = C.N(cfg && cfg.emb_dias) || 60, ir = { ir: '#embalagens', botao: 'Ver a conta', a: 'Embalagens' };
   C.embContas(S, null, cfg, E).forEach((g) => {
-    if (!g.empresa || !g.nrec) return; const pl = (n) => C.embPl(g.tipo, n), q = (n) => C.N(n).toLocaleString('pt-PT') + ' ' + pl(n);
+    if (!g.empresa || !g.nrec) return; const pl = (n) => C.embPl(g.tipo, n), q = (n) => INTL.loc(C.N(n)) + ' ' + pl(n);
     if (g.saldo < 0) {
       // a mesma fatura registada duas vezes é a causa mais comum
       const c = {}; (S.doc || []).forEach((d) => { if (d.mov === 'Saída' && d.codigo && embNorm(d.entidade) === embNorm(g.empresa) && C.embsDoc(d, E).some((e) => C.embK(e.tipo) === C.embK(g.tipo))) { const k = embNorm(d.codigo); (c[k] = c[k] || []).push(d.codigo); } });

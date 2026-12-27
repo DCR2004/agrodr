@@ -6,9 +6,9 @@
   const { esc, L, N, toast, ST } = AG;
   const render = () => AG.render(), I = (k, s) => (AGDR.ICON ? AGDR.ICON(k, s || 20) : '');
   const hoje = () => AG.hoje();
-  const nf = (v, d) => Number(v || 0).toLocaleString('pt-PT', { maximumFractionDigits: d == null ? 1 : d, minimumFractionDigits: d == null ? 0 : d });
+  const nf = (v, d) => INTL.loc(Number(v || 0), d == null ? 0 : d, d == null ? 1 : d);
   const hm = (h) => { const m = Math.round(N(h) * 60); return Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0'); };
-  const hora = (iso) => (iso ? new Date(iso).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) : '');
+  const hora = (iso) => (iso ? INTL.hora(INTL.local(iso).hora) : '');
   const OT = { novo: false, filtro: 'ativas', t: null };
   if (!AG.VIEWS.some((v) => v[0] === 'ordens')) AG.VIEWS.push(['ordens', 'Ordens de trabalho (quiosque)']);
   const g = AGDR.MENU.find((x) => x[0] === 'maodeobra'); if (g && !g[2].includes('ordens')) g[2].push('ordens');
@@ -40,13 +40,13 @@
     const bt = (act, txt, cl) => '<button class="b ot-bt ' + (cl || '') + '" data-act="' + act + '" data-id="' + esc(o.id) + '">' + txt + '</button>';
     const acoes = o.estado === 'terminada' ? (o.atv_id ? '<button class="b s" data-act="edit-atv" data-id="' + esc(o.atv_id) + '">Ver a atividade ›</button>' : '')
       : o.estado === 'em_curso' ? bt('ot-pausa', '⏸ Pausa', 'warn') + bt('ot-fim', '■ Terminar', 'p') : o.estado === 'pausa' ? bt('ot-retoma', '▶ Retomar', 'p') + bt('ot-fim', '■ Terminar', '') : bt('ot-inicio', '▶ Iniciar', 'p');
-    return '<article class="ot-c ' + (o.estado || 'planeada') + '"><div class="ot-cab"><div><b>' + esc(o.operacao || 'Ordem') + '</b><div class="mut" style="font-size:12.5px">' + esc(((typeof C !== 'undefined' && C.TIPOS[o.tipo]) || '') + ' · ' + (o.data || '').split('-').reverse().join('/')) + '</div></div><span class="pill ' + ec + '">' + et + '</span></div>'
+    return '<article class="ot-c ' + (o.estado || 'planeada') + '"><div class="ot-cab"><div><b>' + esc(o.operacao || 'Ordem') + '</b><div class="mut" style="font-size:12.5px">' + esc(((typeof C !== 'undefined' && C.TIPOS[o.tipo]) || '') + ' · ' + INTL.data((o.data || ''))) + '</div></div><span class="pill ' + ec + '">' + et + '</span></div>'
       + '<div class="ot-tags">' + (subs.length ? subs.map((x) => '<span class="tag">' + esc(x) + '</span>').join('') : '<span class="mut" style="font-size:12.5px">Sem subparcelas</span>') + '</div>'
       + (eq.length || mq.length ? '<div class="ot-eq">' + (eq.length ? I('maodeobra', 16) + ' ' + esc(eq.join(', ')) : '') + (mq.length ? '<br>' + I('operacao', 16) + ' ' + esc(mq.join(', ')) : '') + '</div>' : '')
       + (o.notas ? '<div class="ot-notas">' + esc(o.notas) + '</div>' : '')
       + '<div class="ot-tempo"><div><span>Trabalho</span><b data-ot-trab="' + esc(o.id) + '">' + hm(t.trab) + '</b></div><div><span>Pausas</span><b>' + hm(t.pausa) + '</b></div><div><span>Último registo</span><b>' + (ult ? esc({ inicio: 'Início', pausa: 'Pausa', retoma: 'Retoma', fim: 'Fim' }[ult.t]) + ' ' + hora(ult.em) : '—') + '</b>' + (ult && ult.lat ? '<a class="mut" style="font-size:11.5px" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=' + ult.lat + '&mlon=' + ult.lon + '#map=18/' + ult.lat + '/' + ult.lon + '">📍 ' + ult.lat.toFixed(5) + ', ' + ult.lon.toFixed(5) + '</a>' : '') + '</div></div>'
       + '<div class="ot-acoes">' + acoes + (o.estado !== 'terminada' ? '<button class="b s ic" data-act="ot-apagar" data-id="' + esc(o.id) + '" aria-label="Apagar ordem" title="Apagar ordem">✕</button>' : '') + '</div>'
-      + ((o.eventos || []).length ? '<details class="ot-hist"><summary>Registos (' + o.eventos.length + ')</summary><table><tbody>' + o.eventos.map((e) => '<tr><td>' + esc({ inicio: 'Início', pausa: 'Pausa', retoma: 'Retoma', fim: 'Fim' }[e.t]) + '</td><td>' + esc(new Date(e.em).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })) + '</td><td>' + esc(e.por || '') + '</td><td>' + (e.lat ? e.lat.toFixed(5) + ', ' + e.lon.toFixed(5) + (e.prec ? ' (±' + e.prec + ' m)' : '') : 'sem GPS') + '</td></tr>').join('') + '</tbody></table></details>' : '')
+      + ((o.eventos || []).length ? '<details class="ot-hist"><summary>Registos (' + o.eventos.length + ')</summary><table><tbody>' + o.eventos.map((e) => '<tr><td>' + esc({ inicio: 'Início', pausa: 'Pausa', retoma: 'Retoma', fim: 'Fim' }[e.t]) + '</td><td>' + esc(INTL.dataHora(e.em)) + '</td><td>' + esc(e.por || '') + '</td><td>' + (e.lat ? e.lat.toFixed(5) + ', ' + e.lon.toFixed(5) + (e.prec ? ' (±' + e.prec + ' m)' : '') : 'sem GPS') + '</td></tr>').join('') + '</tbody></table></details>' : '')
       + '</article>';
   };
   AG.RENDER.ordens = () => {

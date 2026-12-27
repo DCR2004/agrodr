@@ -55,7 +55,7 @@
     const ix = C.index(S);
     const geral = (S.cfg || []).find((x) => x.id === 'geral') || {};
     const exp = (o.exploracao || geral).nome_exploracao || o.nomeExploracao || '';
-    const base = { id, titulo: (R.LISTA.find((x) => x[0] === id) || [])[1] || id, subtitulo: (exp ? exp + ' · ' : '') + (C.ePer(y) ? C.titulo(y) : 'Campanha ' + lbl + ' (' + C.range(y, cfg).map((d) => d.split('-').reverse().join('/')).join(' a ') + ')'), gerado: o.agora || new Date().toISOString(), kpis: [], secoes: [],
+    const base = { id, titulo: (R.LISTA.find((x) => x[0] === id) || [])[1] || id, subtitulo: (exp ? exp + ' · ' : '') + (C.ePer(y) ? C.titulo(y) : 'Campanha ' + lbl + ' (' + C.range(y, cfg).map((d) => INTL.data(d)).join(' a ') + ')'), gerado: o.agora || new Date().toISOString(), kpis: [], secoes: [],
       // cabeçalho e rodapé das páginas
       cab: R.cab(geral, cfg, exp, o) };
     if (o.locTxt) base.subtitulo += ' · ' + o.locTxt;
@@ -112,9 +112,9 @@
     const comI = C.ivaOn(cfg), soCom = cfg && cfg.iva_modo === 'so_com', r = comI ? C.rentabCom(r0) : r0;
     rp.kpis = comI ? [['Receita com IVA', r.receitaTotal, 'eur'], ['Despesa com IVA', r.despesaTotal, 'eur'], ['Resultado com IVA', r.resultado, 'eur']].concat(soCom ? [] : [['Receita sem IVA', r0.receitaTotal, 'eur'], ['Despesa sem IVA', r0.despesaTotal, 'eur'], ['Resultado sem IVA', r0.resultado, 'eur']]).concat([['Área', r.area, 'ha'], ['Margem', r.margem, 'pct']]) : [['Receita', r.receitaTotal, 'eur'], ['Despesa', r.despesaTotal, 'eur'], ['Resultado', r.resultado, 'eur'], ['Resultado por ha', r.res_ha, 'eur'], ['Área', r.area, 'ha'], ['Margem', r.margem, 'pct']];
     const subs = r.rows.filter((x) => x.receita || x.despesa || x.area).sort((a, b) => b.res_ha - a.res_ha);
-    rp.secoes.push({ tipo: 'grafico', titulo: 'Lucro ou prejuízo por hectare, por subparcela', itens: subs.map((x) => [x.nome, x.res_ha]), un: '€/ha' });
-    rp.secoes.push({ tipo: 'grafico', titulo: 'Lucro ou prejuízo por hectare, por cultura', itens: r.culturas.filter((x) => x.receita || x.despesa).map((x) => [x.cultura, x.res_ha]), un: '€/ha' });
-    rp.secoes.push({ tipo: 'grafico', titulo: 'Resultado por subparcela', itens: subs.slice().sort((a, b) => b.resultado - a.resultado).map((x) => [x.nome, x.resultado]), un: '€' });
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Lucro ou prejuízo por hectare, por subparcela', itens: subs.map((x) => [x.nome, x.res_ha]), un: INTL.simb() + '/ha' });
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Lucro ou prejuízo por hectare, por cultura', itens: r.culturas.filter((x) => x.receita || x.despesa).map((x) => [x.cultura, x.res_ha]), un: INTL.simb() + '/ha' });
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Resultado por subparcela', itens: subs.slice().sort((a, b) => b.resultado - a.resultado).map((x) => [x.nome, x.resultado]), un: INTL.simb() });
     const cs = [T('Cultura'), T('Subparcelas', 'n0'), T('Área (ha)', 'n3'), T('Colhido (kg)', 'n0'), T('Receita', 'eur'), T('Despesa', 'eur'), T('Resultado', 'eur'), T('Resultado/ha', 'eur', { semTotal: 1 }), T('Custo €/kg', 'n3', { semTotal: 1 })];
     const rc = r.culturas.map((g) => [g.cultura, g.n, r3(g.area), Math.round(g.kg), r2(g.receita + g.outras), r2(g.despesa), r2(g.resultado), r2(g.res_ha), g.kg ? r3(g.custo_kg) : '']);
     const tc = tot(cs, rc); tc[7] = r.area ? r2(rc.reduce((t, x) => t + x[6], 0) / rc.reduce((t, x) => t + x[2], 0)) : '';
@@ -127,7 +127,7 @@
     const rd = subs.filter((x) => x.despesa).map((x) => [x.nome, r2(x.pr), r2(x.mo), r2(x.eq), r2(x.sv), r2(x.inf), r2(x.out), r2(x.am), r2(x.rep), r2(x.despesa)]);
     if (r.modo === 'nao' && r.geralTot) rd.push(['Custos gerais (sem subparcela)', r2(r.geral.pr), r2(r.geral.mo), r2(r.geral.eq), r2(r.geral.sv), r2(r.geral.inf), r2(r.geral.out), r2(r.geral.am), 0, r2(r.geralTot)]);
     rp.secoes.push({ titulo: 'Composição da despesa', cols: c3, rows: rd, tot: tot(c3, rd), nota: r.modo === 'nao' ? 'Os custos sem subparcela não foram repartidos: entram só no resultado da exploração.' : 'Os custos gerais foram repartidos pelas subparcelas ' + (r.modo === 'plantas' ? 'pelo número de plantas.' : 'pela área.') });
-    if (r.semColheita > 0.5) rp.avisos = ['Há ' + Math.round(r.semColheita) + ' € de vendas sem colheita registada que lhes corresponda: entram na receita da exploração mas não em nenhuma subparcela.'];
+    if (r.semColheita > 0.5) rp.avisos = ['Há ' + INTL.moeda(String(Math.round(r.semColheita))) + ' de vendas sem colheita registada que lhes corresponda: entram na receita da exploração mas não em nenhuma subparcela.'];
     if (C.semVendaTxt(r)) rp.avisos = (rp.avisos || []).concat([C.semVendaTxt(r)]);
   };
 
@@ -137,7 +137,7 @@
     const totCat = K.map(([k, t]) => [t, r2(r.rows.reduce((s, x) => s + x[k], 0) + r.geral[k])]).filter((x) => x[1]);
     const total = totCat.reduce((t, x) => t + x[1], 0);
     rp.kpis = [['Despesa total' + (comI ? ' com IVA' : ''), total, 'eur']].concat(comI && !soCom ? [['Despesa total sem IVA', r0.despesaTotal, 'eur']] : []).concat([ ['Por hectare', r.area ? total / r.area : 0, 'eur'], ['Custos sem subparcela', r.geralTot, 'eur']]);
-    rp.secoes.push({ tipo: 'grafico', titulo: 'Despesa por categoria', itens: totCat, un: '€' });
+    rp.secoes.push({ tipo: 'grafico', titulo: 'Despesa por categoria', itens: totCat, un: INTL.simb() });
     rp.secoes.push({ titulo: 'Por categoria', cols: [T('Categoria'), T('Valor', 'eur'), T('Peso', 'pct')], rows: totCat.map((x) => [x[0], x[1], total ? x[1] / total : 0]), tot: ['Total', r2(total), 1] });
     const ca = [T('Data', 'data'), T('Atividade'), T('Operação'), T('Subparcelas'), T('Produtos', 'eur'), T('Mão de obra', 'eur'), T('Máquinas', 'eur'), T('Serviço', 'eur'), T('Total', 'eur')].concat(comI && !soCom ? [T('Total s/ IVA', 'eur')] : []), z = (k, c) => r2(comI ? k[c + '_iva'] : k[c]);
     const ra = atvs.map((a) => { const k = C.custoAtv(a, ix, st, cfg); return [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', z(k, 'pr'), z(k, 'mo'), z(k, 'eq'), z(k, 'sv'), z(k, 'total')].concat(comI && !soCom ? [r2(k.total)] : []); }).map((r, i) => comId(r, atvs[i])).filter((x) => x[8]);
@@ -153,7 +153,7 @@
 
   R.FAZ.atividades = (rp, { cfg, ix, st, atvs }) => {
     const cols = [T('Data', 'data'), T('Tipo'), T('Operação'), T('Subparcelas'), T('Área (ha)', 'n3'), T('Produtos'), T('Horas MO', 'n1'), T('Horas máq.', 'n1'), T('Custo', 'eur'), T('Notas')];
-    const rows = atvs.map((a) => [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r3(C.areaSubs(a.subs, ix)), (a.prods || []).map((l) => ((ix.prod[l.p] || {}).nome || '?') + ' ' + String(r3(l.q)).replace('.', ',') + ' ' + ((ix.prod[l.p] || {}).unidade || '')).join('; '), r2((a.trab || []).reduce((t, l) => t + N(l.h), 0)), r2((a.maq || []).reduce((t, l) => t + N(l.h), 0)), r2(C.custoAtv(a, ix, st, cfg)[C.ivaOn(cfg) ? 'total_iva' : 'total']), [a.alvo, a.estado, a.praga, a.nivel, a.kg ? a.kg + ' kg' : '', a.lote, a.notas].filter(Boolean).join(' · ')]);
+    const rows = atvs.map((a) => [a.data, C.TIPOS[a.tipo] || a.tipo, a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r3(C.areaSubs(a.subs, ix)), (a.prods || []).map((l) => ((ix.prod[l.p] || {}).nome || '?') + ' ' + INTL.dec(r3(l.q)) + ' ' + ((ix.prod[l.p] || {}).unidade || '')).join('; '), r2((a.trab || []).reduce((t, l) => t + N(l.h), 0)), r2((a.maq || []).reduce((t, l) => t + N(l.h), 0)), r2(C.custoAtv(a, ix, st, cfg)[C.ivaOn(cfg) ? 'total_iva' : 'total']), [a.alvo, a.estado, a.praga, a.nivel, a.kg ? a.kg + ' kg' : '', a.lote, a.notas].filter(Boolean).join(' · ')]);
     rows.forEach((r, i) => comId(r, atvs[i]));
     const t = tot(cols, rows); t[4] = '';
     const porTipo = {}; atvs.forEach((a) => { porTipo[a.tipo] = (porTipo[a.tipo] || 0) + 1; });
@@ -192,7 +192,7 @@
     // embalagens entregues com a fruta: na primeira fruta de cada venda, para não contarem duas vezes
     const Ej = {}; C.vendasJuntas(vs, S).forEach((g) => { if (g.todas.length) Ej[g.id] = g.todas; });
     const te = {}; Object.values(Ej).forEach((xs) => xs.forEach((e) => { te[e.tipo] = (te[e.tipo] || 0) + e.n; }));
-    Object.entries(te).forEach(([t, n]) => rp.kpis.push([C.embPl(t, 2).replace(/^./, (z) => z.toUpperCase()) + ' entregues', C.N(n).toLocaleString('pt-PT')]));
+    Object.entries(te).forEach(([t, n]) => rp.kpis.push([C.embPl(t, 2).replace(/^./, (z) => z.toUpperCase()) + ' entregues', INTL.loc(C.N(n))]));
     const cv = [T('Data', 'data'), T('Documento'), T('Cliente'), T('Fruta'), T('Lote'), T('Embalagens entregues'), T('Quilos', 'n0'), T('Valor', 'eur'), T('€/kg', 'n3', { semTotal: 1 }), T('Recebido')];
     const rv = vs.map((v) => [v.data, v.doc || '', v.cliente || '', v.fruta || '', v.lote || (v.sub ? nomesSubs([v.sub], ix) : ''), C.embTxt(Ej[v.id]), Math.round(N(v.kg)), r2(val(v)), N(v.kg) ? r3(val(v) / N(v.kg)) : '', v.pago || '']);
     rp.secoes.push({ titulo: 'Vendas', cols: cv, rows: rv, tot: tot(cv, rv) });
@@ -455,13 +455,13 @@
   };
 
   // ---------- formatação ----------
-  const nf = (min, max) => new Intl.NumberFormat('pt-PT', { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: 'always' });
+  const nf = (min, max) => ({ format: (v) => INTL.num(v, min, max) });
   const F0 = nf(0, 0), F1 = nf(1, 1), F2 = nf(2, 2), F3 = nf(3, 3);
   R.fmt = (v, f) => {
     if (v == null || v === '') return '';
-    if (f === 'data') return /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? String(v).slice(0, 10).split('-').reverse().join('/') : String(v);
+    if (f === 'data') return /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? INTL.data(String(v).slice(0, 10)) : String(v);
     if (typeof v !== 'number') return String(v);
-    if (f === 'eur') return F2.format(v) + ' €';
+    if (f === 'eur') return INTL.dinheiro(v, 2);
     if (f === 'n0') return F0.format(v);
     if (f === 'n1') return F1.format(v);
     if (f === 'n2') return F2.format(v);
@@ -472,25 +472,27 @@
     if (f === 'm3') return F1.format(v) + ' m³';
     return String(v);
   };
+  // valor de um gráfico com a unidade; o símbolo da moeda fica no sítio em que o país o escreve
+  R.un = (v, un) => { const s = INTL.simb(); return un.startsWith(s) ? INTL.dinheiro(v, 0) + un.slice(s.length) : F0.format(v) + ' ' + un; };
   R.kpiTxt = (k) => (k[2] ? R.fmt(k[1], k[2] === 'kg' || k[2] === 'ha' || k[2] === 'm3' || k[2] === 'eur' || k[2] === 'pct' ? k[2] : k[2]) : String(k[1]));
   const nomeFich = (rp, ext) => (rp.titulo.replace(/\(.*?\)/g, '').trim() + ' ' + (rp.subtitulo.match(/\d{4}\/\d{4}/) || [''])[0].replace('/', '-')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ._-]/g, '').replace(/\s+/g, ' ').trim() + '.' + ext;
   R.nomeFicheiro = nomeFich;
 
-  // CSV (separador ;, vírgula decimal), todas as secções em sequência.
+  // CSV (em Portugal: separador ;, vírgula decimal), todas as secções em sequência.
   R.csv = (rp) => {
-    const q = (s) => { s = String(s == null ? '' : s); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const num = (v, f) => (typeof v === 'number' ? (f === 'pct' ? String(Math.round(v * 1000) / 10) : String(v)).replace('.', ',') : f === 'data' ? R.fmt(v, 'data') : v);
+    const q = (s) => { s = String(s == null ? '' : s); return /[;,"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const num = (v, f) => (typeof v === 'number' ? (f === 'pct' ? String(Math.round(v * 1000) / 10) : String(v)).replace('.', INTL.sepDec()) : f === 'data' ? R.fmt(v, 'data') : v);
     const L = [[rp.titulo], [rp.subtitulo]];
     rp.kpis.forEach((k) => L.push([k[0], R.kpiTxt(k)]));
     rp.secoes.filter((s) => s.cols).forEach((s) => { L.push([]); L.push([s.titulo]); L.push(s.cols.map((c) => c.h)); s.rows.forEach((r) => L.push(r.map((v, i) => num(v, s.cols[i].f)))); if (s.tot) L.push(s.tot.map((v, i) => num(v, s.cols[i].f))); });
-    return '﻿' + L.map((r) => r.map(q).join(';')).join('\r\n');
+    return '﻿' + L.map((r) => r.map(q).join(INTL.sepCsv())).join('\r\n');
   };
 
   // Excel: uma folha de resumo e uma folha por tabela.
   R.xlsx = (rp) => {
     if (rp.folhas) return XL.livro(rp.folhas, { titulo: rp.titulo }); // modelo oficial
     const folhas = [];
-    const resumo = { nome: 'Resumo', titulo: rp.titulo, subtitulo: rp.subtitulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data'), cols: [T('Indicador'), T('Valor', 'n2'), T('Unidade')], rows: rp.kpis.map((k) => [k[0], typeof k[1] === 'number' ? { v: k[2] === 'pct' ? Math.round(k[1] * 10000) / 10000 : Math.round(k[1] * 1000) / 1000, f: k[2] === 'pct' ? 'pct' : k[2] === 'eur' ? 'eur' : k[2] === 'ha' ? 'n3' : k[2] === 'kg' ? 'n0' : 'n2' } : k[1], { eur: '€', ha: 'ha', kg: 'kg', m3: 'm³', pct: '%', n1: 'h' }[k[2]] || '']) };
+    const resumo = { nome: 'Resumo', titulo: rp.titulo, subtitulo: rp.subtitulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data'), cols: [T('Indicador'), T('Valor', 'n2'), T('Unidade')], rows: rp.kpis.map((k) => [k[0], typeof k[1] === 'number' ? { v: k[2] === 'pct' ? Math.round(k[1] * 10000) / 10000 : Math.round(k[1] * 1000) / 1000, f: k[2] === 'pct' ? 'pct' : k[2] === 'eur' ? 'eur' : k[2] === 'ha' ? 'n3' : k[2] === 'kg' ? 'n0' : 'n2' } : k[1], { eur: INTL.simb(), ha: 'ha', kg: 'kg', m3: 'm³', pct: '%', n1: 'h' }[k[2]] || '']) };
     (rp.avisos || []).forEach((a) => resumo.rows.push(['Aviso', a, '']));
     folhas.push(resumo);
     rp.secoes.filter((s) => s.cols).forEach((s) => folhas.push({ nome: s.titulo, titulo: s.titulo, subtitulo: rp.titulo + ' · ' + rp.subtitulo, nota: s.nota, cols: s.cols, rows: s.rows, tot: s.tot }));
@@ -500,7 +502,7 @@
   // PDF com jsPDF + jspdf-autotable (carregados pela página ou pelo Node).
   const limpa = (s) => String(s == null ? '' : s).replace(/[−]/g, '-').replace(/[  ]/g, ' ').replace(/₂/g, '2').replace(/₅/g, '5').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/³/g, '3').replace(/[^\u0000-ÿ€–—‘’“”•…ŒœŠšŸŽžƒˆ˜†‡‰‹›™]/g, '?');
   R.limpa = limpa;
-  R.hora = (iso) => { const d = new Date(iso); return isNaN(d) ? String(iso || '').slice(11, 16) : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  R.hora = (iso) => { const d = new Date(iso); return INTL.hora(isNaN(d) ? String(iso || '').slice(11, 16) : INTL.local(d).hora); };
   // logótipo do AgroDR (o mesmo símbolo do cabeçalho do site), em PNG para o jsPDF
   R.LOGO = 'data:image/png;base64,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';
   R.pdf = (rp, jsPDF, autoTable) => {
@@ -564,7 +566,7 @@
           const yy = y + i * lh, w = Math.abs(x[1]) * esc;
           doc.setFontSize(7.5); doc.setTextColor(50, 50, 50); doc.text(limpa(x[0]).slice(0, 48), x0 - 2, yy + lh * 0.68, { align: 'right' });
           doc.setFillColor(...(x[1] < 0 ? VERM : VERDE)); if (w > 0.05) doc.rect(x[1] < 0 ? zero - w : zero, yy + 0.7, w, lh - 1.4, 'F');
-          const txt = limpa((x[1] > 0.5 && s.un.startsWith('€') ? '+' : '') + R.fmt(x[1], 'n0') + ' ' + s.un);
+          const txt = limpa((x[1] > 0.5 && s.un.startsWith(INTL.simb()) ? '+' : '') + R.un(x[1], s.un));
           const tw = doc.getStringUnitWidth(txt) * 7.5 / doc.internal.scaleFactor;
           doc.setFontSize(7.5);
           if (w > tw + 3) { doc.setTextColor(255, 255, 255); doc.text(txt, x[1] < 0 ? zero - w + 1.5 : zero + w - 1.5, yy + lh * 0.68, { align: x[1] < 0 ? 'left' : 'right' }); }

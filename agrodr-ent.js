@@ -45,7 +45,7 @@
 
   // ---------- controlos da ficha ----------
   AG.ctlExtra = AG.ctlExtra || {};
-  AG.ctlExtra.nifbox = (k, lbl, v) => '<label>' + esc(lbl) + '<span class="nif-b"><input name="' + esc(k) + '" value="' + esc(v || '') + '" inputmode="numeric" maxlength="15" autocomplete="off"><button type="button" class="b s" data-act="ent-nif" title="Preenche o nome e a morada a partir do NIF">Preencher</button></span><small class="mut nif-msg"></small></label>';
+  AG.ctlExtra.nifbox = (k, lbl, v) => (!INTL.eDe('PT') ? '<label>' + esc(lbl) + '<input name="' + esc(k) + '" value="' + esc(v || '') + '" maxlength="20" autocomplete="off"></label>' : '<label>' + esc(lbl) + '<span class="nif-b"><input name="' + esc(k) + '" value="' + esc(v || '') + '" inputmode="numeric" maxlength="15" autocomplete="off"><button type="button" class="b s" data-act="ent-nif" title="Preenche o nome e a morada a partir do NIF">Preencher</button></span><small class="mut nif-msg"></small></label>');
   const linhaCt = (c) => '<div class="ct-l"><select data-ct="area">' + AGDR.AREAS_CONTACTO.map((a) => '<option' + (a === (c.area || 'Geral') ? ' selected' : '') + '>' + a + '</option>').join('') + '</select><input data-ct="nome" placeholder="Nome" value="' + esc(c.nome || '') + '"><input data-ct="telefone" type="tel" placeholder="Telefone" value="' + esc(c.telefone || '') + '"><input data-ct="email" type="email" placeholder="E-mail" value="' + esc(c.email || '') + '"><button type="button" class="b s x" data-act="ct-tirar" aria-label="Tirar contacto">×</button></div>';
   AG.ctlExtra.contactos = (k, lbl, v, o) => {
     let xs = Array.isArray(v) ? v : []; if (!xs.length && o && o.contacto) xs = [{ area: 'Geral', nome: o.contacto, telefone: '', email: '' }];
@@ -77,7 +77,7 @@
     if (col === 'ent') {
       if (typeof o.contactos === 'string') { try { o.contactos = JSON.parse(o.contactos || '[]'); } catch (e) { o.contactos = []; } }
       if (o.nif) o.nif = String(o.nif).replace(/\s/g, '');
-      if (o.nif && /^\d{9}$/.test(o.nif) && !AGDR.nifValido(o.nif)) toast('Atenção: o NIF ' + o.nif + ' não passa a verificação do dígito de controlo.');
+      if (INTL.eDe('PT') && o.nif && /^\d{9}$/.test(o.nif) && !AGDR.nifValido(o.nif)) toast('Atenção: o NIF ' + o.nif + ' não passa a verificação do dígito de controlo.');
       if (Array.isArray(o.contactos) && o.contactos.length) delete o.contacto;
     }
   };

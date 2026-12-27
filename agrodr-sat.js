@@ -189,7 +189,7 @@
 
   // ---------- janela com o resultado ----------
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const f2 = (v, d) => Number(v).toLocaleString('pt-PT', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const f2 = (v, d) => INTL.loc(Number(v), d, d);
   const desenhar = (r) => {
     const cv = document.createElement('canvas'), k = Math.min(1, 640 / Math.max(r.W, r.H)); cv.width = Math.round(r.W * k); cv.height = Math.round(r.H * k);
     const g = cv.getContext('2d'); g.drawImage(r.img, 0, 0, cv.width, cv.height); g.scale(k, k);

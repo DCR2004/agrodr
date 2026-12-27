@@ -7,6 +7,9 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
+
+const INTL = createRequire(import.meta.url)('../intl.js');
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const codigo = readFileSync(join(raiz, 'agrodr-rega.js'), 'utf8');
@@ -24,7 +27,7 @@ function carregarModulo(eventos, sts, atvs) {
     bdConf: () => ({ exp: 'e1', url: 'https://exemplo', chave: 'anon' }),
   };
   const window = { AG, AGDR: {} };
-  const ctx = { window, C: { ePrepTanque: (a) => !!a && (a.tipo === 'tanque' || (a.tipo === 'rega' && a.operacao === 'Preparação do tanque de fertirrega')) }, document: { getElementById: () => null, hidden: true }, location: { hash: '' }, navigator: { userAgent: 'teste' },
+  const ctx = { window, INTL, C: { ePrepTanque: (a) => !!a && (a.tipo === 'tanque' || (a.tipo === 'rega' && a.operacao === 'Preparação do tanque de fertirrega')) }, document: { getElementById: () => null, hidden: true }, location: { hash: '' }, navigator: { userAgent: 'teste' },
     setInterval: () => 0, setTimeout: () => 0, crypto: globalThis.crypto, btoa, atob, TextEncoder, confirm: () => false, console };
   vm.runInNewContext(codigo, ctx);
   return { AG, R: window.AGDR.rega, AGDR: window.AGDR, gravados };

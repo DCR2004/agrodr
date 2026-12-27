@@ -380,7 +380,7 @@
     if (((cfg && cfg.auto) || {}).regue === false) return [];
     const ix = C.index(S), ts = (S.atv || []).filter((a) => a.data >= C.addDays(h, -365) && a.data <= h && RU.ehTrat(a, ix)); if (!ts.length) return [];
     const conta = (gs) => { const n = {}; gs.forEach((g) => g.falta.forEach((f) => { n[f] = (n[f] || 0) + 1; })); return Object.keys(RU.FALTAS).filter((f) => n[f]).map((f) => RU.FALTAS[f] + (gs.length > 1 ? ' (' + n[f] + ')' : '')).join(', '); };
-    const dt = (d) => d.split('-').reverse().join('/'), out = [];
+    const dt = (d) => INTL.data(d), out = [];
     const novos = RU.porTrat(RU.linhas(S, ts.filter((a) => a.data >= RU.DESDE), ix)).filter((g) => g.falta.size).sort((a, b) => a.data.localeCompare(b.data));
     if (novos.length) {
       const lim = C.addDays(novos[0].data, RU.PRAZO);
@@ -394,9 +394,9 @@
   };
 
   // ---------- ficheiro no modelo da DGAV ----------
-  const pt = (v) => String(v).replace('.', ',');
+  const pt = (v) => INTL.dec(v);
   RU.CAB = ['Data (e hora de início, se aplicável)', 'Localização*', 'Tipo de utilização/cultura (código OEPP)', 'Estado fenológico (BBCH)', 'Inimigo', 'Área tratada (ha)', 'N.º de aplicador', 'Nome', 'Número de autorização', 'Estabelecimento de venda', 'N.º de autorização de exercício de atividade', 'Quant. de produto aplicado (kg ou L) e dose (kg ou L/ha)', 'Volume de calda (L)'];
-  RU.linhaDgav = (x) => [x.data.split('-').reverse().join('/') + (x.hora ? ' ' + x.hora : ''), x.loc.v, x.cultura + (x.oepp ? ' (' + x.oepp + ')' : ''), x.bbch, x.inimigo, x.area, x.aplicador, x.produto, x.num_aut, x.estab, x.estab_num, pt(x.q) + ' ' + x.un + (x.dose ? ' (' + pt(x.dose) + ' ' + x.un + '/ha)' : ''), x.calda || ''];
+  RU.linhaDgav = (x) => [INTL.data(x.data) + (x.hora ? ' ' + x.hora : ''), x.loc.v, x.cultura + (x.oepp ? ' (' + x.oepp + ')' : ''), x.bbch, x.inimigo, x.area, x.aplicador, x.produto, x.num_aut, x.estab, x.estab_num, pt(x.q) + ' ' + x.un + (x.dose ? ' (' + pt(x.dose) + ' ' + x.un + '/ha)' : ''), x.calda || ''];
   // colunas da folha «Dados»: um valor por célula, para ser lida por outros programas
   RU.COLS = [['Data', 'data', (x) => x.data], ['Hora de início', 'txt', (x) => x.hora], ['Subparcela', 'txt', (x) => x.sub], ['N.º de parcelário', 'txt', (x) => (x.loc.t === 'parcelario' ? x.loc.v : '')], ['Latitude', 'txt', (x) => (x.loc.lat == null ? '' : x.loc.lat)], ['Longitude', 'txt', (x) => (x.loc.lon == null ? '' : x.loc.lon)],
     ['Cultura', 'txt', (x) => x.cultura], ['Código OEPP', 'txt', (x) => x.oepp], ['BBCH', 'txt', (x) => x.bbch], ['Inimigo', 'txt', (x) => x.inimigo], ['Área tratada (ha)', 'n3', (x) => x.area], ['N.º de aplicador', 'txt', (x) => x.aplicador], ['Produto', 'txt', (x) => x.produto], ['N.º de autorização', 'txt', (x) => x.num_aut],

@@ -20,7 +20,7 @@
   const CT = { perfil: null, estado: '', erro: '', aba: 'perfil', modo: 'entrar', equipa: null, equipaExp: '', aud: null };
   const PROF = ['Produtor', 'Gestor de produção', 'Técnico/a', 'Consultor', 'Contabilidade', 'Gestor de equipa', 'Gestor de colheita', 'Investigador(a)', 'Estudante', 'Administração', 'Diretor(a)', 'Financeiro(a)', 'Operações', 'Coordenador(a)', 'Trabalhador de campo', 'Maquinista', 'Outro'];
   const CATEG = ['Produção agrícola', 'Associação de produtores', 'Consultora técnica', 'Fornecedor de serviços', 'Fornecedor de produtos', 'Viveirista', 'Universidade / investigação', 'Indústria', 'Administração pública', 'Outro'];
-  const PAISES = ['Portugal', 'Espanha', 'França', 'Brasil', 'Angola', 'Moçambique', 'Cabo Verde', 'Outro'];
+  const PAISES = INTL.paises().map((x) => INTL.nomePais(x[0], 'pt')).sort((a, b) => a.localeCompare(b, 'pt'));
   AGDR.CONTAS = { PROF, CATEG, PAISES };
 
   // ---------- palavra-passe ----------

@@ -12,7 +12,7 @@
   if (!AG || !AGDR || !C) return;
   const { L, esc, $, N, toast } = AG;
   const I = (k, s) => (AGDR.ICON ? AGDR.ICON(k, s || 20) : '');
-  const nf = (v, d) => (Number.isFinite(v) ? v.toLocaleString('pt-PT', { maximumFractionDigits: d == null ? 2 : d }) : '');
+  const nf = (v, d) => (Number.isFinite(v) ? INTL.loc(v, 0, d == null ? 2 : d) : '');
 
   const ABAS = {
     observacao: ['registo', 'planta', 'pragas', 'mao', 'equip', 'local', 'anexos'],
@@ -48,7 +48,7 @@
   // o que a linha tem e não está nas colunas (hora, pausa, subparcelas próprias): mostra-se por baixo e volta a guardar-se
   function nota(cols, d) {
     const ex = Object.entries(d).filter(([k, v]) => !cols.some((c) => c.k === k) && v !== '' && v != null); if (!ex.length) return '';
-    const p = [d.ini ? 'das ' + d.ini + (d.fim ? ' às ' + d.fim : '') : '', N(d.pausa) ? 'pausa de ' + String(N(d.pausa)).replace('.', ',') + ' h' : '', (d.subs || []).length ? 'só em ' + d.subs.map((s) => (AG.ST.data.sub.get(s) || {}).nome || '?').join(', ') : ''].filter(Boolean);
+    const p = [d.ini ? 'das ' + INTL.hora(d.ini) + (d.fim ? ' às ' + INTL.hora(d.fim) : '') : '', N(d.pausa) ? 'pausa de ' + INTL.dec(N(d.pausa)) + ' h' : '', (d.subs || []).length ? 'só em ' + d.subs.map((s) => (AG.ST.data.sub.get(s) || {}).nome || '?').join(', ') : ''].filter(Boolean);
     return '<span class="le-ex mut" style="grid-column:1/-1;font-size:13px' + (p.length ? '' : ';display:none') + '" data-ex="' + esc(JSON.stringify(Object.fromEntries(ex))) + '">' + esc(p.length ? 'Esta linha: ' + p.join(' · ') + '.' : '') + '</span>';
   }
   function guardarLE(le) {
@@ -282,7 +282,7 @@
   const leiturasDe = (id, semId) => L('atv').filter((x) => x.tipo === 'contador' && x.contador_id === id && x.id !== semId && x.leitura !== '' && x.leitura != null).sort((x, y) => String(x.data + ' ' + (x.hora_ini || '')).localeCompare(String(y.data + ' ' + (y.hora_ini || ''))));
   const emM3 = (v, un) => (un === 'L' ? N(v) / 1000 : N(v));
   const deM3 = (v, un) => (un === 'L' ? v * 1000 : v);
-  const nf1 = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 });
+  const nf1 = { format: (v) => INTL.loc(v, 0, 2) };
   const info = (t) => ' <span class="info" title="' + esc(t) + '" aria-label="' + esc(t) + '">i</span>';
   function montarContador(fm, reg, a) {
     if (!reg || reg.querySelector('.ct')) return;
@@ -312,7 +312,7 @@
       const d = fm.querySelector('[name="data"]').value, h = (fm.querySelector('[name="hora_ini"]') || {}).value || '';
       const chave = (x) => String(x.data) + ' ' + (x.hora_ini || '');
       const ult = xs[xs.length - 1], ant = xs.filter((x) => chave(x) <= d + ' ' + h).pop();
-      const txt = (x) => (x ? nf1.format(N(x.leitura)) + ' ' + (x.leitura_un || 'm³') + ' · ' + String(x.data).split('-').reverse().join('/') : '-');
+      const txt = (x) => (x ? nf1.format(N(x.leitura)) + ' ' + (x.leitura_un || 'm³') + ' · ' + INTL.data(String(x.data)) : '-');
       fm.querySelector('#ct-ult').textContent = txt(ult); fm.querySelector('#ct-ant').textContent = txt(ant);
       const lv = fm.querySelector('[name="leitura"]').value; let v = '';
       if (ant && lv !== '') v = Math.round(deM3(emM3(lv, u) - emM3(ant.leitura, ant.leitura_un || 'm³'), u) * 1000) / 1000;

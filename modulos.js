@@ -25,6 +25,8 @@
     try {
       const b = sifBase(); const get = async (f) => { const r = await fetch(b + f, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status === 404 ? 'o catálogo ainda não foi descarregado' : 'erro ' + r.status); return r.json(); };
       const [meta, produtos, culturas] = await Promise.all([get('meta.json'), get('produtos.json'), get('culturas.json')]);
+      // o catálogo só tem produtos autorizados em Portugal; noutro país fica só a lista de culturas
+      if (!INTL.eDe('PT')) { produtos.length = 0; culturas.produtos = culturas.nomes.map(() => []); }
       Object.assign(SIF, { meta, produtos, culturas, estado: 'pronto', erro: '', usos: {} }); sifVisto = Date.now();
       SIF.idx = new Map(produtos.map((p) => [p.k, p]));
       SIF.porCult = new Map(culturas.nomes.map((n, i) => [n, new Set(culturas.produtos[i])]));
@@ -33,6 +35,7 @@
     } catch (e) { if (troca) return; SIF.estado = 'erro'; SIF.erro = e.message || 'sem ligação'; }
     render();
   }
+  AG.sifPais = () => { if (SIF.estado === 'pronto') { SIF.estado = 'por carregar'; sifCarregar(); } }; // a unidade mudou de país
   // Data do catálogo publicado. O catálogo é verificado todos os dias às 00:00: se a página ficar aberta de um dia para o outro,
   // passa a usar a lista nova sozinha (no máximo uma leitura a cada 20 minutos).
   async function sifMeta() {
@@ -87,7 +90,7 @@
   const subst = (p) => String(p.sa || '').split(/\s*\+\s*|;\s*/).map((x) => x.trim()).filter(Boolean);
   const teores = (p) => { const s = subst(p), t = String(p.teor || '').split(/\s*\+\s*|;\s*/); return s.map((x, i) => [x, t[i] || '']); };
   const cmp = (op, a, b) => (op === '<' ? a < b : op === '>' ? a > b : op === '<=' ? a <= b : op === '>=' ? a >= b : a === b);
-  const dmy = (d) => (d ? String(d).split('-').reverse().join('/') : '');
+  const dmy = (d) => (d ? INTL.data(String(d)) : '');
   const optL = (id, lst, v, todos) => '<select id="' + id + '"><option value="">' + (todos || 'Todos') + '</option>' + lst.map((x) => { const [k, t] = Array.isArray(x) ? x : [x, x]; return '<option value="' + esc(k) + '"' + (String(v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>';
   RENDER.sifito = () => {
     if (SIF.estado === 'por carregar') sifCarregar();
@@ -165,7 +168,7 @@
       h: det + '<div class="card sif-topo"><div class="sif-barra"><button class="b sif-fbt' + (SFIL.aberto ? ' on' : '') + '" data-act="sif-filtros" aria-expanded="' + SFIL.aberto + '" aria-label="Filtros">' + (AGDR.ICON ? AGDR.ICON('funil', 20) : '') + (nAtivos ? '<span class="sif-n">' + nAtivos + '</span>' : '') + '</button><input id="sif-q" type="search" value="' + esc(SIF.q) + '" placeholder="Pesquisar nome, substância, n.º de autorização ou titular" aria-label="Pesquisar"></div>'
         + filtros
         + (cults.length ? '<div class="chips" style="margin-top:10px"><span class="mut" style="font-size:13.5px">As suas culturas:</span>' + cults.map((c) => '<button class="chip ' + (SIF.cult === c ? 'on' : '') + '" data-act="sif-cult" data-v="' + esc(c) + '">' + esc(c) + '</button>').join('') + (SIF.cult ? '<button class="chip" data-act="sif-cult" data-v="">Todas</button>' : '') + '</div>' : '')
-        + '<p class="mut" style="font-size:13px;margin:10px 0 0">A ' + esc(dE.split('-').reverse().join('/')) + ': <span class="pill ok">' + fmt0.format(cnt.autorizado) + ' autorizados</span> <span class="pill warn">' + fmt0.format(cnt.escoamento) + ' só para aplicar</span> <span class="pill bad">' + fmt0.format(cnt.proibido) + ' proibidos</span>. Venda permitida até à data-limite de comercialização; aplicação até à data-limite de utilização.</p></div>'
+        + '<p class="mut" style="font-size:13px;margin:10px 0 0">A ' + esc(INTL.data(dE)) + ': <span class="pill ok">' + fmt0.format(cnt.autorizado) + ' autorizados</span> <span class="pill warn">' + fmt0.format(cnt.escoamento) + ' só para aplicar</span> <span class="pill bad">' + fmt0.format(cnt.proibido) + ' proibidos</span>. Venda permitida até à data-limite de comercialização; aplicação até à data-limite de utilização.</p></div>'
         + '<div class="card"><h2>' + fmt0.format(lista.length) + ' produtos' + (SIF.cult ? ' autorizados em ' + esc(SIF.cult) + (SF.compat(SIF.cult).length > 1 ? ' (inclui ' + esc(SF.compat(SIF.cult).slice(1).join(', ')) + ')' : '') : '') + '</h2><p class="mut" style="font-size:12.5px;margin-top:-4px">ⓘ A informação de cada produto desta lista não dispensa a consulta do rótulo e da ficha técnica.</p>'
         + (lista.length ? '<div class="scroll"><table class="stack sif-tab" data-sem-pag="1"><thead><tr><th style="width:1%"></th><th>Nome<div class="mut" style="font-weight:400">Fabricante</div></th><th>Autorização de venda<div class="mut" style="font-weight:400">Datas-limite</div></th><th>Subtipo</th><th>Formulação<div class="mut" style="font-weight:400">Substâncias ativas</div></th><th colspan="5">' + (SIF.cult ? 'Alvo · IS · Dose · Concentração · Restrições' : 'Cultura · Alvo · IS · Dose · Restrições') + '</th></tr></thead><tbody>'
           + vis.map(linha).join('') + '</tbody></table></div>' + nav
@@ -181,7 +184,7 @@
     const us = cs ? U.usos.filter((u) => cs.includes(SF.norm(u.cultura))) : U.usos;
     const lin = us.slice(0, 400).map((u) => '<tr><td>' + esc(u.cultura) + '</td><td>' + esc(u.inimigo) + (u.inimigo_cient ? '<div class="mut" style="font-size:12px"><i>' + esc(u.inimigo_cient) + '</i></div>' : '') + '</td><td>' + esc([u.dose, u.concentracao].filter(Boolean).join(' · ')) + '</td><td>' + esc(u.calda) + '</td><td>' + esc(u.max_aplic) + '</td><td>' + esc(u.is_ir) + '</td><td style="min-width:220px">' + esc(u.epoca) + (u.condicoes ? '<div class="mut" style="font-size:12px">' + esc(u.condicoes) + '</div>' : '') + '</td><td>' + esc(u.local) + (u.uso_menor ? ' · uso menor' : '') + '</td></tr>').join('');
     return '<div class="card" id="sif-det"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin-bottom:4px">' + esc(p.n) + '</h2><div class="mut">' + esc([p.t + ' ' + p.num, p.sa + (p.teor ? ' ' + p.teor : ''), p.f, p.tit].filter(Boolean).join(' · ')) + '</div></div><div class="row"><button class="b p" data-act="sif-add" data-k="' + esc(k) + '">Adicionar aos meus produtos</button><button class="b" data-act="sif-fechar">Fechar</button></div></div>'
-      + '<p style="margin:10px 0">' + esc(U.info.desc || '') + '</p><p class="mut" style="font-size:13px">Autorizado a ' + esc((U.info.aut || '').split('-').reverse().join('/')) + ' · válido até ' + esc((p.val || '').split('-').reverse().join('/')) + ' · venda até ' + esc((U.info.lc || '').split('-').reverse().join('/')) + ' · utilização até ' + esc((p.lu || '').split('-').reverse().join('/')) + (U.info.cl ? '<br>Classificação: ' + esc(U.info.cl) : '') + '</p>'
+      + '<p style="margin:10px 0">' + esc(U.info.desc || '') + '</p><p class="mut" style="font-size:13px">Autorizado a ' + esc(INTL.data((U.info.aut || ''))) + ' · válido até ' + esc(INTL.data((p.val || ''))) + ' · venda até ' + esc(INTL.data((U.info.lc || ''))) + ' · utilização até ' + esc(INTL.data((p.lu || ''))) + (U.info.cl ? '<br>Classificação: ' + esc(U.info.cl) : '') + '</p>'
       + '<h3 style="margin:14px 0 6px">' + us.length + ' usos' + (SIF.cult ? ' em ' + esc(SIF.cult) : '') + (us.length > 400 ? ' (mostro 400)' : '') + '</h3>' + (us.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Cultura</th><th>Inimigo</th><th>Dose / concentração</th><th>Calda</th><th>Máx. aplicações / intervalo</th><th>IS / IR</th><th>Época e condições</th><th>Local</th></tr></thead><tbody>' + lin + '</tbody></table></div>' : '<p class="mut">Sem usos nesta cultura.</p>') + '</div>';
   }
   Object.assign(AG.ACTS, {
@@ -220,7 +223,7 @@
     const h = hoje(), c = cfg(), ix = { sub: Object.fromEntries(L('sub').map((s) => [s.id, s])) };
     (o.prods || []).forEach((l) => {
       const p = AG.ST.data.prod.get(l.p) || (AG.prodVirtual && AG.prodVirtual(l.p)); if (!p) return;
-      if (p.validade_aut && p.validade_aut < (o.data || h)) w.push(p.nome + ': a autorização de utilização terminou a ' + p.validade_aut.split('-').reverse().join('/') + '.');
+      if (p.validade_aut && p.validade_aut < (o.data || h)) w.push(p.nome + ': a autorização de utilização terminou a ' + INTL.data(p.validade_aut) + '.');
       if (!p.sifito_k || SIF.estado !== 'pronto') return;
       const U = SIF.usos[p.sifito_k];
       if (!U) { sifUsos(p.sifito_k).then(() => { const f = $('#fatv'); if (f) f.dispatchEvent(new Event('input', { bubbles: true })); }, () => {}); return; }
@@ -244,13 +247,13 @@
     (Sx.prod || []).forEach((p) => {
       const temStock = st[p.id] && st[p.id].stock > 0.0001;
       if (p.validade_aut && temStock) {
-        if (p.validade_aut < h) out.push({ n: 'erro', a: 'Fitossanidade', t: p.nome + ': a autorização de utilização terminou a ' + p.validade_aut.split('-').reverse().join('/') + ' e ainda tem ' + fmt3.format(st[p.id].stock) + ' ' + (p.unidade || '') + ' em stock. Entregue as sobras ao Valorfito.' });
-        else if (p.validade_aut <= C.addDays(h, 120)) out.push({ n: 'aviso', a: 'Fitossanidade', t: p.nome + ': só pode ser utilizado até ' + p.validade_aut.split('-').reverse().join('/') + ' (SIFITO).', d: p.validade_aut });
+        if (p.validade_aut < h) out.push({ n: 'erro', a: 'Fitossanidade', t: p.nome + ': a autorização de utilização terminou a ' + INTL.data(p.validade_aut) + ' e ainda tem ' + fmt3.format(st[p.id].stock) + ' ' + (p.unidade || '') + ' em stock. Entregue as sobras ao Valorfito.' });
+        else if (p.validade_aut <= C.addDays(h, 120)) out.push({ n: 'aviso', a: 'Fitossanidade', t: p.nome + ': só pode ser utilizado até ' + INTL.data(p.validade_aut) + ' (SIFITO).', d: p.validade_aut });
       }
       if (p.sifito_k && SIF.estado === 'pronto') {
         const q = SIF.idx.get(p.sifito_k);
         if (!q) out.push({ n: 'aviso', a: 'Fitossanidade', t: p.nome + ' deixou de constar do catálogo SIFITO (autorização cancelada ou retirada?). Confirme antes de usar.' });
-        else if (q.lu && q.lu !== p.validade_aut) out.push({ n: 'info', a: 'Fitossanidade', t: p.nome + ': o SIFITO indica utilização até ' + q.lu.split('-').reverse().join('/') + '. Atualize a ficha no Catálogo SIFITO.' });
+        else if (q.lu && q.lu !== p.validade_aut) out.push({ n: 'info', a: 'Fitossanidade', t: p.nome + ': o SIFITO indica utilização até ' + INTL.data(q.lu) + '. Atualize a ficha no Catálogo SIFITO.' });
       }
     });
     return out;
@@ -313,7 +316,7 @@
     try {
       const c = cfg(), y = C.periodo('datas', hoje(), a.data, a.data);
       const tipoRel = (a.prods || []).length && /pulverizacao|biologico/.test(a.tipo) ? 'caderno' : a.tipo === 'observacao' ? 'observacoes' : 'atividades';
-      const rp = REL.gerar(tipoRel, S(), c, y, hoje(), { nomeExploracao: c.nome_exploracao || '', atvFiltro: (x) => x.id === a.id, incluirNaoExp: true, regTxt: (C.TIPOS[a.tipo] || a.tipo) + ' de ' + a.data.split('-').reverse().join('/') });
+      const rp = REL.gerar(tipoRel, S(), c, y, hoje(), { nomeExploracao: c.nome_exploracao || '', atvFiltro: (x) => x.id === a.id, incluirNaoExp: true, regTxt: (C.TIPOS[a.tipo] || a.tipo) + ' de ' + INTL.data(a.data) });
       rp.titulo = 'Registo · ' + (C.TIPOS[a.tipo] || a.tipo);
       const [J, at] = await libsPdf(); const doc = REL.pdf(rp, J, at);
       await descarregar(REL.nomeFicheiro(rp, 'pdf'), doc.output('blob'));
@@ -340,7 +343,7 @@
   const relHtml = (rp) => (rp.kpis.length ? '<div class="kpis">' + rp.kpis.map((k) => kpi(esc(k[0]), esc(REL.kpiTxt(k)), '', typeof k[1] === 'number' && k[2] === 'eur' ? (k[1] < -0.5 ? 'neg' : '') : '')).join('') + '</div>' : '')
     + (rp.avisos || []).map((a) => '<div class="warnbox" style="margin-bottom:12px">' + esc(a) + '</div>').join('')
     + rp.secoes.map((s) => {
-      if (s.tipo === 'grafico') return s.itens.length ? '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + AG.barrasDiv(s.itens.filter((x) => Number.isFinite(x[1])), (x) => x[1], (v) => (v > 0.5 && s.un.startsWith('€') ? '+' : '') + fmt0.format(v) + ' ' + s.un, (x) => x[0]) + '</section>' : '';
+      if (s.tipo === 'grafico') return s.itens.length ? '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + AG.barrasDiv(s.itens.filter((x) => Number.isFinite(x[1])), (x) => x[1], (v) => (v > 0.5 && s.un.startsWith(INTL.simb()) ? '+' : '') + R.un(v, s.un), (x) => x[0]) + '</section>' : '';
       return '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + (s.nota ? '<p class="mut" style="margin-top:0">' + esc(s.nota) + '</p>' : '') + (s.rows.length ? '<div class="scroll"><table class="stack' + (s.rows.some((r) => r.id) ? ' rel-reg' : '') + '"><thead><tr>' + (s.rows.some((r) => r.id) ? '<th style="width:1%"></th>' : '') + s.cols.map((c) => '<th' + (c.f !== 'txt' && c.f !== 'data' ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + s.rows.slice(0, 500).map((r) => '<tr' + (r.id ? ' class="reg-l" data-id="' + esc(r.id) + '"' : '') + '>' + (s.rows.some((x) => x.id) ? acReg(r.id) : '') + r.map((v, i) => '<td class="' + (s.cols[i].f === 'data' ? 'd' : s.cols[i].f !== 'txt' ? 'n' : '') + '">' + celReg(v, s.cols[i], r) + '</td>').join('') + '</tr>').join('') + (s.tot ? '<tr class="tot">' + (s.rows.some((r) => r.id) ? '<td></td>' : '') + s.tot.map((v, i) => '<td class="' + (s.cols[i].f !== 'txt' && s.cols[i].f !== 'data' ? 'n' : '') + '"><b>' + fmtCel(v, s.cols[i].f) + '</b></td>').join('') + '</tr>' : '') + '</tbody></table></div>' + (s.rows.length > 500 ? '<p class="mut">Mostro 500 de ' + s.rows.length + ' linhas; o ficheiro tem todas.</p>' : '') : '<p class="mut">Sem registos.</p>') + '</section>';
     }).join('');
   AG.relHtml = (rp) => relHtml(rp);
@@ -514,7 +517,7 @@
     } catch (e) { console.warn('tratamentos', e); }
     if (SIF.estado === 'por carregar') sifCarregar();
     return { t: 'Fitossanidade', s: 'Intervalos de segurança, substâncias ativas e observações · ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="pulverizacao">+ Pulverização</button> <button class="b" data-act="new-atv" data-tipo="observacao">+ Observação</button>',
-      h: '<section class="card"><h2>Pode colher hoje?</h2>' + (subs.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Subparcela</th><th>Cultura no SIFITO</th><th>Situação</th><th>Produto</th></tr></thead><tbody>' + subs.map((s) => { const x = emIS[s.id]; return '<tr><td>' + esc(s.nome) + '</td><td>' + esc(cultSub(s) || '—') + '</td><td class="' + (x ? 'neg' : 'pos') + '">' + (x ? 'Não colher antes de ' + esc(x.fim.split('-').reverse().join('/')) : 'Sem intervalo de segurança em curso') + '</td><td>' + (x ? esc(x.p) + ' (' + esc(x.d.split('-').reverse().join('/')) + ')' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="mut">Sem subparcelas.</p>') + '</section>'
+      h: '<section class="card"><h2>Pode colher hoje?</h2>' + (subs.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Subparcela</th><th>Cultura no SIFITO</th><th>Situação</th><th>Produto</th></tr></thead><tbody>' + subs.map((s) => { const x = emIS[s.id]; return '<tr><td>' + esc(s.nome) + '</td><td>' + esc(cultSub(s) || '—') + '</td><td class="' + (x ? 'neg' : 'pos') + '">' + (x ? 'Não colher antes de ' + esc(INTL.data(x.fim)) : 'Sem intervalo de segurança em curso') + '</td><td>' + (x ? esc(x.p) + ' (' + esc(INTL.data(x.d)) + ')' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="mut">Sem subparcelas.</p>') + '</section>'
         + relHtml(rp) + '<div class="row"><button class="b" data-act="rel-fich" data-id="fitossanidade" data-f="pdf">Fitossanidade em PDF</button><button class="b" data-act="rel-fich" data-id="conformidade" data-f="pdf">Conformidade dos tratamentos em PDF</button><button class="b" data-act="rel-fich" data-id="caderno" data-f="pdf">Caderno de campo em PDF</button><a class="b" href="#sifito" style="display:inline-flex;align-items:center">Catálogo SIFITO</a></div>' };
   };
 
@@ -557,7 +560,6 @@
   const CERTS = ['AB - Produção Biológica', 'PRODI - Produção Integrada', 'GlobalG.A.P.', 'GRASP', 'BRC Norma Global de Segurança Alimentar', 'IFS International Featured Standard', 'DOP Denominação de Origem Protegida', 'IGP Indicação Geográfica Protegida', 'ETG Especialidade Tradicional Garantida', 'Demeter', 'Rainforest Alliance', 'SPRING', 'LEAF Linking Environment And Farming', 'LocalGAP', 'Não OGM', 'FSMA PSR', 'SEDEX Supplier Ethical Data Exchange', 'Tesco NURTURE', 'Sistema de Clube de Produtores Continente', 'Field to Fork', 'ZERYA Resíduo Zero', 'UEA - Uso Eficiente da Água', 'PFO - Promoção de Fertilização Orgânica', 'ENR - Conservação do solo (enrelvamento)', 'SD - Conservação do solo (sementeira direta)', 'PB - Conservação do solo (pastagens biodiversas)', 'MPP - Maneio da pastagem permanente', 'FSC Forest Stewardship Council', 'PEFC', 'Outra'];
   const ORGS = ['AGRICERT', 'CERTIS', 'CODIMACO', 'SATIVA', 'Kiwa Sativa', 'Bureau Veritas', 'SGS', 'Ecocert', 'COTHN', 'COTR', 'DRAP Norte', 'DRAP Centro', 'DRAP Lisboa e Vale do Tejo', 'DRAP Alentejo', 'DRAP Algarve', 'DRADR Madeira', 'DRACA Açores', 'Associação de produtores', 'Outra'];
   const DISTRITOS = ['Aveiro', 'Beja', 'Braga', 'Bragança', 'Castelo Branco', 'Coimbra', 'Évora', 'Faro', 'Guarda', 'Leiria', 'Lisboa', 'Portalegre', 'Porto', 'Santarém', 'Setúbal', 'Viana do Castelo', 'Vila Real', 'Viseu', 'Região Autónoma dos Açores', 'Região Autónoma da Madeira'];
-  const PAISES = ['Portugal', 'Espanha', 'França', 'Itália', 'Alemanha', 'Países Baixos', 'Bélgica', 'Reino Unido', 'Brasil', 'Angola', 'Moçambique', 'Cabo Verde', 'Outro'];
   AG.CERTS = CERTS;
   function cardExploracao(c) {
     const f = (k, l, t, x) => '<label>' + l + '<input name="' + k + '" type="' + (t || 'text') + '" value="' + esc(c[k] == null ? '' : c[k]) + '"' + (x || '') + '></label>';
@@ -566,11 +568,11 @@
     const certs = Array.isArray(c.certificacoes) ? c.certificacoes : [];
     const tit = (t) => '<h3 class="full sec-t">' + t + '</h3>';
     return '<section class="card"><h2>Dados da unidade de produção</h2><p class="mut" style="margin-top:0">O nome, o logótipo e as certificações aparecem no cabeçalho e no rodapé dos relatórios. A localização serve para a previsão do tempo.</p><form id="fexp" class="grid2" style="gap:12px">'
-      + tit('Unidade de produção') + f('nome_exploracao', 'Nome da unidade de produção *', 'text', ' required') + f('titular', 'Administrador / titular') + '<label>Área (ha)<input value="' + esc(area.toLocaleString('pt-PT', { maximumFractionDigits: 3 })) + '" disabled title="Soma das áreas das subparcelas"></label>' + f('responsavel', 'Assistente técnico / aplicador') + f('codigo_interno', 'Código interno')
+      + tit('Unidade de produção') + f('nome_exploracao', 'Nome da unidade de produção *', 'text', ' required') + f('titular', 'Administrador / titular') + '<label>Área (ha)<input value="' + esc(INTL.loc(area, 0, 3)) + '" disabled title="Soma das áreas das subparcelas"></label>' + f('responsavel', 'Assistente técnico / aplicador') + f('codigo_interno', 'Código interno')
       + tit('Logótipo') + '<div class="full up-logo">' + (c.logo ? '<img src="' + esc(c.logo) + '" alt="Logótipo da unidade">' : '<span class="mut">Sem logótipo.</span>') + '<label class="b">Escolher imagem<input type="file" id="up-logo-f" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden></label>' + (c.logo ? '<button type="button" class="b" data-act="up-logo-tirar">Tirar</button>' : '') + '<input type="hidden" name="logo" value="' + esc(c.logo || '') + '"><input type="hidden" name="logo_r" value="' + esc(c.logo_r || '') + '"></div>'
       + tit('Certificações') + '<div class="full up-certs">' + certs.map(linhaCert).join('') + '<button type="button" class="b s" data-act="up-cert-mais">+ Adicionar certificação</button><input type="hidden" name="certificacoes" value="' + esc(JSON.stringify(certs)) + '"></div>'
-      + tit('Empresa') + f('empresa', 'Nome da empresa (se for diferente)') + f('nif', 'NIF') + f('nifap', 'NIFAP') + f('telefone', 'Telefone', 'tel') + f('email', 'E-mail', 'email')
-      + tit('Localização') + sel('pais', 'País', PAISES) + sel('distrito', 'Distrito', DISTRITOS) + f('morada', 'Morada') + f('cp', 'Código postal') + f('localidade', 'Cidade / localidade (para a previsão do tempo)') + f('freguesia', 'Freguesia') + f('lat', 'Latitude (opcional, mais exata)', 'number', ' step="any"') + f('lon', 'Longitude (opcional)', 'number', ' step="any"')
+      + tit('Empresa') + f('empresa', 'Nome da empresa (se for diferente)') + f('nif', 'NIF') + (INTL.eDe('PT') || c.nifap ? f('nifap', 'NIFAP') : '') + f('telefone', 'Telefone', 'tel') + f('email', 'E-mail', 'email')
+      + tit('Localização') + '<label>País' + AGDR.selPais('pais_c', INTL.atual().pais) + '<small class="mut">Muda também a moeda, o fuso horário e os formatos que não escolheu à mão em <a href="#cfgpais">País, hora e moeda</a>.</small></label>' + (INTL.eDe('PT') ? sel('distrito', 'Distrito', DISTRITOS) : f('distrito', 'Região ou estado')) + f('morada', 'Morada') + f('cp', 'Código postal') + f('localidade', 'Cidade / localidade (para a previsão do tempo)') + f('freguesia', 'Freguesia') + f('lat', 'Latitude (opcional, mais exata)', 'number', ' step="any"') + f('lon', 'Longitude (opcional)', 'number', ' step="any"')
       + (AG.eAdmin && AG.eAdmin() ? tit('Catálogos') + f('sifito_url', 'Endereço do catálogo SIFITO (opcional)', 'url') : '')
       + '<div class="row full"><button class="b p" type="submit">Guardar</button><button class="b" type="button" data-act="up-cancelar">Cancelar</button></div></form></section>';
   }
@@ -596,7 +598,7 @@
     return true;
   });
   AG.ACTS['up-logo-tirar'] = (b) => { const fm = b.closest('form'); fm.querySelector('[name=logo]').value = ''; fm.querySelector('[name=logo_r]').value = ''; const im = fm.querySelector('.up-logo img'); if (im) im.outerHTML = '<span class="mut">Sem logótipo.</span>'; b.remove(); };
-  AG.ON.submit.fexp = async (f) => { const g = AG.ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { if (e.name === 'certificacoes') { try { o.certificacoes = JSON.parse(e.value || '[]'); } catch (x) { o.certificacoes = []; } return; } o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value.trim(); }); await gravar('cfg', o); if (o.sifito_url !== g.sifito_url) { SIF.estado = 'por carregar'; } AG.UP_EDITAR = false; toast('Dados da unidade guardados.'); render(); };
+  AG.ON.submit.fexp = async (f) => { const g = AG.ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { if (e.name === 'certificacoes') { try { o.certificacoes = JSON.parse(e.value || '[]'); } catch (x) { o.certificacoes = []; } return; } o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value.trim(); }); if (o.pais_c) o.pais = INTL.nomePais(o.pais_c, 'pt'); await gravar('cfg', o); if (o.sifito_url !== g.sifito_url) { SIF.estado = 'por carregar'; } AG.UP_EDITAR = false; toast('Dados da unidade guardados.'); render(); };
 
   // Base de dados PostgreSQL (Supabase).
   const BD = { conf: null, cli: null, exps: null, membros: null, estado: '', erro: '', sujos: new Set(ls.get('sb_sujos') || []), a: false };

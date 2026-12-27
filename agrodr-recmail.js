@@ -4,8 +4,8 @@
   'use strict';
   const AG = window.AG, AGDR = window.AGDR; if (!AG || !AGDR) return;
   const { esc, L, N, ST, toast } = AG;
-  const dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
-  const nf = (v, c) => (Number(v) || 0).toLocaleString('pt-PT', { maximumFractionDigits: c == null ? 3 : c });
+  const dmy = (d) => INTL.data(String(d || '').slice(0, 10));
+  const nf = (v, c) => INTL.loc(Number(v) || 0, 0, c == null ? 3 : c);
   const nome = (col, id) => ((ST.data[col] && ST.data[col].get(id)) || {}).nome || '';
 
   // bloco «Atribuir a» no formulário da recomendação

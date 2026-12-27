@@ -10,7 +10,7 @@
   const cj = (n, um, varios) => fmt0.format(n) + ' ' + (n === 1 ? um : varios);
   const km = (m) => (m >= 1000 ? AG.fmt2.format(m / 1000) + ' km' : fmt0.format(m) + ' m');
   const num = (v) => { const x = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(x) ? x : null; };
-  const pt = (v) => (v == null || v === '' ? '' : String(Math.round(v * 100) / 100).replace('.', ','));
+  const pt = (v) => (v == null || v === '' ? '' : INTL.dec(Math.round(v * 100) / 100));
   AGDR.areaM2 = LP.areaM2;
 
   const OP = { larg: 4, raio: 3, bord: 1, soFim: false, sentido: 0, manobra: '', entre: false, ini: 0 };
@@ -140,7 +140,7 @@
     const R = DES.R, o = DES.op, fm = $('#fgen'), des = $('.des'); if (!des || !vivo()) return;
     const p = (k, t) => des.querySelectorAll('[data-lp-v="' + k + '"]').forEach((e) => { e.textContent = t; }), inp = (k, v) => { const e = des.querySelector('[data-lp="' + k + '"]'); if (e && e !== document.activeElement) e.value = v; };
     const n = DES.pts.length, ha = n > 2 ? LP.areaM2(DES.c) / 10000 : 0, inf = $('#des-info'), certo = R && !R.erro, man = !!(certo && DES.linhas && R.nMan != null);
-    inp('larg', pt(o.larg)); inp('raio', pt(o.raio)); inp('sentido', String(Math.round(o.sentido * 10) / 10).replace('.', ',')); inp('sentidoR', Math.round(o.sentido));
+    inp('larg', pt(o.larg)); inp('raio', pt(o.raio)); inp('sentido', INTL.dec(Math.round(o.sentido * 10) / 10)); inp('sentidoR', Math.round(o.sentido));
     p('bord', String(o.bord)); p('bordM', o.bord ? '= ' + pt(o.bord * o.larg) + ' m' : 'sem bordadura');
     p('ha', n > 2 ? fmt3.format(ha) + ' ha' : '—'); p('n', certo ? fmt0.format(R.n) + ' · ' + km(R.m) : '—'); p('medio', certo && R.n ? fmt0.format(R.medio) + ' m' : '—');
     p('man', man ? fmt0.format(R.nMan) : ''); p('perc', man ? km(R.percursoM) : '');
@@ -291,7 +291,7 @@
     if (Date.now() - ultPesq < 1100) return; ultPesq = Date.now();
     box.hidden = false; box.innerHTML = '<span class="mut">A procurar…</span>';
     try {
-      const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=pt-PT&countrycodes=pt,es&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=' + INTL.LOC() + '&countrycodes=' + (INTL.eDe('PT') ? 'pt,es' : INTL.atual().pais.toLowerCase()) + '&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
       const xs = r.ok ? await r.json() : [];
       if (!xs.length) { box.innerHTML = '<span class="mut">Não encontrei «' + esc(q) + '». Experimente o nome da localidade e do concelho, ou as coordenadas.</span>'; return; }
       if (xs.length === 1) { irPara(+xs[0].lat, +xs[0].lon, xs[0].boundingbox); box.hidden = true; return; }

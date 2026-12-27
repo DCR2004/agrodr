@@ -14,7 +14,7 @@
   const r4 = (x) => Math.round(x * 10000) / 10000;
   const igual = (a, b) => Math.abs(N(a) - N(b)) < 0.00005;
   const eur = (v) => (AG.eur2 || AG.eur)(v);
-  const pct = (v) => String(r4(N(v))).replace('.', ',') + ' %';
+  const pct = (v) => INTL.dec(r4(N(v))) + ' %';
   const esc = AG.esc;
   const cfgGeral = () => (AG.ST.data.cfg && AG.ST.data.cfg.get('geral')) || {};
   const s = (x) => String(x == null ? '' : x);

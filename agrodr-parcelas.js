@@ -164,6 +164,6 @@
     const c = nomes.find((n) => norm(n) === norm(o.cultura));
     if (c) { o.cultura = c; o.cultura_sifito = c; }
     if (o.data_plant) o.ano = Number(String(o.data_plant).slice(0, 4)) || o.ano;
-    if (N(o.dist_linha) && N(o.entrelinha)) o.compasso = String(N(o.entrelinha)).replace('.', ',') + ' x ' + String(N(o.dist_linha)).replace('.', ',');
+    if (N(o.dist_linha) && N(o.entrelinha)) o.compasso = INTL.dec(N(o.entrelinha)) + ' x ' + INTL.dec(N(o.dist_linha));
   };
 })();

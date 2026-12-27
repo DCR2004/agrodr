@@ -248,8 +248,8 @@
   };
 
   // ---------- comparação lado a lado: [{ l: campo, v: [texto de cada registo], dif: há diferenças }] ----------
-  const dt = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
-  const fq = (v) => (Math.round(N(v) * 1000) / 1000).toLocaleString('pt-PT', { maximumFractionDigits: 3 });
+  const dt = (d) => (d ? INTL.data(String(d).slice(0, 10)) : '');
+  const fq = (v) => INTL.loc(Math.round(N(v) * 1000) / 1000, 0, 3);
   // aux: { valor: (col, o) => texto com IVA, contador: { id → nome } }
   RP.comparar = (col, rs, ix, aux) => {
     const nm = (m, id) => ((ix[m] || {})[id] || {}).nome || '', junta = (xs) => xs.filter(Boolean).join(', '), un = (o) => (o.linhas || []).concat(o.servicos || []);

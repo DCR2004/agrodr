@@ -15,12 +15,11 @@
     s = String(s || '').trim();
     let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
     if (m) return valida(+m[1], +m[2], +m[3]);
-    m = s.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})$/);
-    if (m) return valida(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[2], +m[1]);
-    return null;
+    m = INTL.lerData(s); // dia e mês pela ordem do país da unidade
+    return m ? valida(m[0], m[1], m[2]) : null;
   };
   const valida = (a, m, d) => { const x = new Date(a, m - 1, d); return x.getFullYear() === a && x.getMonth() === m - 1 && x.getDate() === d ? x : null; };
-  const lerHora = (s) => { const m = String(s || '').trim().match(/^(\d{1,2})(?:[:h.](\d{1,2}))?$/); if (!m) return null; const h = +m[1], mi = +(m[2] || 0); return h < 24 && mi < 60 ? p2(h) + ':' + p2(mi) : null; };
+  const lerHora = (s) => { const m = String(s || '').trim().match(/^(\d{1,2})(?:[:h.](\d{1,2}))?\s*(?:([ap])\.?\s?m\.?)?$/i); if (!m || (m[3] && (+m[1] < 1 || +m[1] > 12))) return null; const h = m[3] ? (+m[1] % 12) + (/p/i.test(m[3]) ? 12 : 0) : +m[1], mi = +(m[2] || 0); return h < 24 && mi < 60 ? p2(h) + ':' + p2(mi) : null; };
   const avisa = (i) => { i._ult = i.value; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); };
   // valor completo e válido enquanto se escreve (como o campo de data nativo, que avisa logo a seguir ao último dígito)
   const completo = (i) => (i.dataset.dp === 'date' ? /^\d{4}-\d{2}-\d{2}$/.test(i.value) && !!lerData(i.value) : /^\d{2}:\d{2}$/.test(i.value) && !!lerHora(i.value));
@@ -52,7 +51,7 @@
     i.autocomplete = 'off';
     i.spellcheck = false;
     if (!i.placeholder) i.placeholder = t === 'date' ? 'aaaa-mm-dd' : 'hh:mm';
-    i.maxLength = t === 'date' ? 10 : 5;
+    i.maxLength = t === 'date' ? 10 : 8;
     if (matchMedia('(pointer: coarse)').matches) i.inputMode = 'none';
     i.addEventListener('click', () => abrir(i));
     i.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || (e.key === 'Enter' && !POP)) { e.preventDefault(); abrir(i); } else if (e.key === 'Escape' && POP) { e.stopPropagation(); fechar(); } });
@@ -76,7 +75,7 @@
     if (!s) { i.setCustomValidity(''); return; }
     if (i.dataset.dp === 'date') {
       const d = lerData(s);
-      if (!d) { i.setCustomValidity('Escreva a data no formato aaaa-mm-dd ou dd/mm/aaaa.'); return; }
+      if (!d) { i.setCustomValidity('Escreva a data no formato aaaa-mm-dd ou ' + (INTL.atual().data === 'mda' ? 'mm/dd/aaaa' : 'dd/mm/aaaa') + '.'); return; }
       const n = iso(d);
       i.setCustomValidity(fora(i, n) ? 'Data fora do intervalo permitido.' : '');
       if (n !== i.value) { i.value = n; if (!calado) avisa(i); }
@@ -115,7 +114,7 @@
     (i.closest('dialog[open]') || document.body).appendChild(POP);
     if (i.dataset.dp === 'date') {
       HORA = horaDe(i);
-      const d = lerData(i.value) || new Date();
+      const d = lerData(i.value) || lerData(INTL.hoje());
       VISTA = new Date(d.getFullYear(), d.getMonth(), 1);
       desenhar();
     } else { HORA = null; desenharHora(); }
@@ -126,18 +125,18 @@
     let mins = [];
     for (let x = 0; x < 60; x += 5) mins.push(p2(x));
     if (m && !mins.includes(m)) mins = [...mins, m].sort();
-    return '<select class="dp-hh" aria-label="Hora"><option value="">--</option>' + Array.from({ length: 24 }, (_, x) => '<option' + (h === p2(x) ? ' selected' : '') + '>' + p2(x) + '</option>').join('') + '</select><span>:</span>'
+    return '<select class="dp-hh" aria-label="Hora"><option value="">--</option>' + Array.from({ length: 24 }, (_, x) => '<option value="' + p2(x) + '"' + (h === p2(x) ? ' selected' : '') + '>' + (INTL.atual().hora === 12 ? INTL.hora(x + ':00').replace(':00', '') : p2(x)) + '</option>').join('') + '</select><span>:</span>'
       + '<select class="dp-mm" aria-label="Minutos"><option value="">--</option>' + mins.map((x) => '<option' + (m === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>';
   }
   function desenhar() {
-    const i = ALVO, sel = i.value && lerData(i.value) ? iso(lerData(i.value)) : '', hoje = iso(new Date());
+    const i = ALVO, sel = i.value && lerData(i.value) ? iso(lerData(i.value)) : '', hoje = INTL.hoje(), s0 = INTL.atual().semana;
     const a = VISTA.getFullYear(), m = VISTA.getMonth();
     const a0 = Math.min(a, new Date().getFullYear()) - 15, a1 = Math.max(a, new Date().getFullYear()) + 10;
     let h = '<div class="dp-cab"><button type="button" class="dp-nav" data-dp-n="-1" aria-label="Mês anterior">‹</button>'
       + '<select class="dp-m" aria-label="Mês">' + MESES.map((x, k) => '<option value="' + k + '"' + (k === m ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>'
       + '<select class="dp-a" aria-label="Ano">' + Array.from({ length: a1 - a0 + 1 }, (_, k) => a0 + k).map((x) => '<option' + (x === a ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>'
-      + '<button type="button" class="dp-nav" data-dp-n="1" aria-label="Mês seguinte">›</button></div><div class="dp-g">' + DIAS.map((x, k) => '<b title="' + DIAS_L[k] + '">' + x + '</b>').join('');
-    const ini = new Date(a, m, 1 - new Date(a, m, 1).getDay());
+      + '<button type="button" class="dp-nav" data-dp-n="1" aria-label="Mês seguinte">›</button></div><div class="dp-g">' + DIAS.map((x, k) => (k + s0) % 7).map((k) => '<b title="' + DIAS_L[k] + '">' + DIAS[k] + '</b>').join('');
+    const ini = new Date(a, m, 1 - ((new Date(a, m, 1).getDay() - s0 + 7) % 7));
     for (let k = 0; k < 42; k++) {
       const d = new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + k), s = iso(d);
       h += '<button type="button" class="dp-d' + (d.getMonth() !== m ? ' fora' : '') + (s === hoje ? ' hoje' : '') + (s === sel ? ' sel' : '') + '" data-dp-d="' + s + '"' + (fora(i, s) ? ' disabled' : '') + ' aria-label="' + d.getDate() + ' de ' + MESES[d.getMonth()] + ' de ' + d.getFullYear() + '">' + d.getDate() + '</button>';
@@ -182,8 +181,8 @@
       return;
     }
     const x = b.dataset.dpX, i = ALVO;
-    if (x === 'hoje') { porData(iso(new Date())); if (HORA) { desenhar(); } else { fechar(); i.focus(); } }
-    else if (x === 'agora') { const d = new Date(); POP.querySelector('.dp-hh').value = p2(d.getHours()); const mm = POP.querySelector('.dp-mm'); const m = p2(d.getMinutes()); if (![...mm.options].some((o) => o.value === m)) mm.insertAdjacentHTML('beforeend', '<option>' + m + '</option>'); mm.value = m; porHora(i); fechar(); i.focus(); }
+    if (x === 'hoje') { porData(INTL.hoje()); if (HORA) { desenhar(); } else { fechar(); i.focus(); } }
+    else if (x === 'agora') { const [ah, am] = INTL.agora().split(':'); POP.querySelector('.dp-hh').value = ah; const mm = POP.querySelector('.dp-mm'); const m = am; if (![...mm.options].some((o) => o.value === m)) mm.insertAdjacentHTML('beforeend', '<option>' + m + '</option>'); mm.value = m; porHora(i); fechar(); i.focus(); }
     else if (x === 'limpar') { if (i.dataset.dp === 'time') { i.value = ''; avisa(i); } else { porData(''); if (HORA && HORA.value) { HORA.value = ''; avisa(HORA); } } fechar(); i.focus(); }
     else if (x === 'ok') { if (i.dataset.dp === 'time') porHora(i); else if (HORA) porHora(HORA); fechar(); i.focus(); }
   }, true);

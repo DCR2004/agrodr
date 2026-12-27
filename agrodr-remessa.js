@@ -7,8 +7,8 @@
   if (!AG || !AGDR || !C || !C.remessas) return;
   const { L, esc, ST, toast, render } = AG;
   const I = (k, s) => (AGDR.ICON ? AGDR.ICON(k, s || 20) : '');
-  const kg = (v) => Math.round(Number(v) || 0).toLocaleString('pt-PT') + ' kg';
-  const dt = (s) => String(s || '').slice(0, 10).split('-').reverse().join('/');
+  const kg = (v) => INTL.loc(Math.round(Number(v) || 0)) + ' kg';
+  const dt = (s) => INTL.data(String(s || '').slice(0, 10));
   const S = () => ({ doc: L('doc'), atv: L('atv'), venda: L('venda'), prod: L('prod'), embal: L('embal') });
   const SEL = new Set();
   const PILL = { 'Por faturar': 'bad', 'Faturada em parte': 'av', Faturada: 'ok', 'Sem quilos': '' };

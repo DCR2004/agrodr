@@ -61,11 +61,11 @@
     } catch (e) { return 0; } finally { aCorrer = false; }
   };
   // tabela da ficha do produto
-  const nf = (v) => (vz(v) ? '<span class="mut">sem valor</span>' : String(v).replace('.', ','));
+  const nf = (v) => (vz(v) ? '<span class="mut">sem valor</span>' : INTL.dec(v));
   LIM.tabela = (p) => {
     const cs = Object.entries((p.lim && p.lim.c) || {}); if (!cs.length) return '';
     return '<div class="full"><b>Limites oficiais nas suas culturas</b><div class="scroll"><table class="lp-t stack"><thead><tr><th>Cultura</th><th class="n">Intervalo de segurança (dias)</th><th class="n">Dose máx. (' + AG.esc(p.unidade || 'un') + '/ha)</th><th class="n">Máx. de aplicações</th></tr></thead><tbody>'
-      + cs.map(([k, l]) => '<tr><td>' + AG.esc(l.s || k) + '</td>' + (l.nao ? '<td colspan="3" class="neg" data-l="">Sem uso autorizado nesta cultura no SIFITO de ' + AG.esc(String(p.lim.em || '').split('-').reverse().join('/')) + '</td>' : '<td class="n">' + nf(l.is) + '</td><td class="n">' + nf(l.ha) + '</td><td class="n">' + nf(l.n) + '</td>') + '</tr>').join('')
+      + cs.map(([k, l]) => '<tr><td>' + AG.esc(l.s || k) + '</td>' + (l.nao ? '<td colspan="3" class="neg" data-l="">Sem uso autorizado nesta cultura no SIFITO de ' + AG.esc(INTL.data(String(p.lim.em || ''))) + '</td>' : '<td class="n">' + nf(l.is) + '</td><td class="n">' + nf(l.ha) + '</td><td class="n">' + nf(l.n) + '</td>') + '</tr>').join('')
       + '</tbody></table></div><p class="mut" style="font-size:13px;margin:4px 0 0">Preenchidos pelo catálogo do SIFITO e usados nos alertas de cada subparcela. Se escrever em baixo um valor mais exigente, vale o seu. Confirme sempre o rótulo.</p></div>';
   };
   let t = null; const daqui = (ms) => { clearTimeout(t); t = setTimeout(LIM.correr, ms); };
