@@ -486,7 +486,7 @@
   // lista de pragas e doenças do SIFITO para as linhas de pragas
   const ORDEM = {
     colheita: ['operacao', 'fruta', 'terminar_subs', '|', 'emb_tipo', 'embalagens', 'peso_emb', 'kg', '|', 'desperdicio', 'desperdicio_un', 'lote', 'destino', '|', 'dureza', 'brix', 'temp_fruta'],
-    pulverizacao: ['operacao', 'alvo', '|', 'calda', 'calda_ha', '|', 'temp', 'vento', 'hum', 'nebulosidade', '|', 'exc_destino', 'exc_q'],
+    pulverizacao: ['operacao', 'alvo', '|', 'calda', 'calda_ha', '|', 'temp', 'hum', '|', 'vento', 'vento_txt', 'nebulosidade', '|', 'exc_destino', 'exc_q'],
     operacao: ['operacao', 'motivo'], observacao: ['operacao'], biologico: ['operacao', 'alvos'],
   };
   function ordenarRegisto(P, T) {

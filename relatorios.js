@@ -337,8 +337,9 @@
       const h = N(l.h), c = vI(cfg, C.valTrab(l, a, ix, cfg), C.ivaTrabL(l, cfg)), nm = (ix.trab[l.t] || {}).nome || '?';
       const ad = (m, k) => { const g = (m[k] = m[k] || [k, 0, 0]); g[1] += h; g[2] += c; };
       ad(pt, nm); ad(pm, mes(a.data)); ad(po, a.operacao || C.TIPOS[a.tipo]);
-      C.pesos(a.subs, ix).forEach(([s, w]) => { const k = (ix.sub[s] || {}).nome || '?'; const g = (ps[k] = ps[k] || [k, 0, 0]); g[1] += h * w; g[2] += c * w; });
-      if (!(a.subs || []).length) { const g = (ps.Geral = ps.Geral || ['Geral', 0, 0]); g[1] += h; g[2] += c; }
+      const daLinha = (l.subs || []).length ? l.subs : a.subs || []; // a linha pode ser só de algumas subparcelas do registo
+      C.pesos(daLinha, ix).forEach(([s, w]) => { const k = (ix.sub[s] || {}).nome || '?'; const g = (ps[k] = ps[k] || [k, 0, 0]); g[1] += h * w; g[2] += c * w; });
+      if (!daLinha.length) { const g = (ps.Geral = ps.Geral || ['Geral', 0, 0]); g[1] += h; g[2] += c; }
     }));
     const tab = (m, nome) => { const rows = Object.values(m).map((g) => [g[0], r2(g[1]), r2(g[2])]).sort((a, b) => (nome === 'Mês' ? String(a[0]).localeCompare(String(b[0])) : b[1] - a[1])); const cols = [T(nome), T('Horas', 'n1'), T('Custo', 'eur')]; return { titulo: 'Por ' + nome.toLowerCase(), cols, rows, tot: tot(cols, rows) }; };
     const t1 = tab(pt, 'Trabalhador');
@@ -433,11 +434,11 @@
     const parc = Object.fromEntries((S.parc || []).map((p) => [p.nome, p]));
     const rpa = Object.values(pa).map((g) => [g[0], (parc[g[0]] || {}).parcelario || '', g[1], r3(g[2]), [...g[3]].join(', ')]);
     const cpa = [T('Parcela'), T('N.º parcelário'), T('Subparcelas', 'n0'), T('Área (ha)', 'n3'), T('Culturas')];
-    rp.kpis = [['Parcelas', rpa.length, 'n'], ['Subparcelas', subs.length, 'n'], ['Área total', r3(subs.reduce((t, s) => t + N(s.area_ha), 0)), 'ha'], ['Plantas', subs.reduce((t, s) => t + N(s.plantas), 0), 'n']];
+    rp.kpis = [['Parcelas', rpa.length, 'n'], ['Subparcelas', subs.length, 'n'], ['Área total', r3(subs.reduce((t, s) => t + N(s.area_ha), 0)), 'ha'], ['Plantas', subs.reduce((t, s) => t + C.plantas(s), 0), 'n']];
     rp.secoes.push({ titulo: 'Parcelas', cols: cpa, rows: rpa, tot: tot(cpa, rpa) });
     const setN = Object.fromEntries((S.setor || []).map((x) => [x.id, x.nome]));
     const cs = [T('Parcela'), T('Subparcela'), T('Cultura'), T('Variedade'), T('Grupo'), T('Área (ha)', 'n3'), T('Plantas', 'n0'), T('Compasso (m)'), T('Ano de plantação'), T('Setor de rega'), T('N.º parcelário')];
-    const rs = subs.map((s) => [s.parcela || '', s.nome || '', s.cultura || '', s.variedade || '', s.grupo || '', r3(s.area_ha), N(s.plantas) || '', s.compasso || '', s.ano || '', setN[s.setor] || '', s.parcelario || '']);
+    const rs = subs.map((s) => [s.parcela || '', s.nome || '', s.cultura || '', s.variedade || '', s.grupo || '', r3(s.area_ha), C.plantas(s) || '', s.compasso || '', s.ano || '', setN[s.setor] || '', s.parcelario || '']);
     rp.secoes.push({ titulo: 'Subparcelas', cols: cs, rows: rs, tot: tot(cs, rs) });
     const zs = (S.zona || []).map((z) => { const ss = subs.filter((s) => (z.subs || []).includes(s.id)); return [z.nome || '', ss.map((s) => s.nome).join(', '), r3(ss.reduce((t, s) => t + N(s.area_ha), 0)), z.notas || '']; });
     if (zs.length) { const cz = [T('Zona homogénea'), T('Subparcelas'), T('Área (ha)', 'n3'), T('Notas')]; rp.secoes.push({ titulo: 'Zonas homogéneas', cols: cz, rows: zs, tot: tot(cz, zs) }); }
@@ -446,7 +447,7 @@
   R.FAZ.maquinas = (rp, { S, cfg, ix, atvs }) => {
     const usadasTotal = (m) => N(m.horas_base) + (S.atv || []).reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0);
     const cols = [T('Máquina'), T('Tipo'), T('Horas no período', 'n1'), T('Custo no período', 'eur'), T('Contador total (h)', 'n0', { semTotal: 1 }), T('Próxima manutenção (h)', 'n0', { semTotal: 1 }), T('Faltam (h)', 'n0', { semTotal: 1 })];
-    const rows = (S.maq || []).map((m) => { const h = atvs.reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0); const custo = atvs.reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + vI(cfg, C.valMaq(l, ix), C.ivaMaqL(l, ix, cfg)), 0), 0), tot = usadasTotal(m); const prox = N(m.manut_cada_h) ? N(m.ultima_manut_h) + N(m.manut_cada_h) : ''; return [m.nome, m.tipo || '', r2(h), r2(custo), Math.round(tot), prox, prox !== '' ? Math.round(prox - tot) : '']; }).sort((a, b) => b[2] - a[2]);
+    const rows = (S.maq || []).map((m) => { const h = atvs.reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + N(l.h), 0), 0); const custo = atvs.reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + vI(cfg, C.valMaq(l, ix, a), C.ivaMaqL(l, ix, cfg)), 0), 0), tot = usadasTotal(m); const prox = N(m.manut_cada_h) ? N(m.ultima_manut_h) + N(m.manut_cada_h) : ''; return [m.nome, m.tipo || '', r2(h), r2(custo), Math.round(tot), prox, prox !== '' ? Math.round(prox - tot) : '']; }).sort((a, b) => b[2] - a[2]);
     rp.kpis = [['Horas de máquina', soma(rows, 2), 'n1'], ['Custo', soma(rows, 3), 'eur']];
     rp.secoes.push({ titulo: 'Máquinas e alfaias', cols, rows, tot: tot(cols, rows) });
     const po = {}; atvs.forEach((a) => (a.maq || []).forEach((l) => { const k = ((ix.maq[l.m] || {}).nome || '?') + ' | ' + (a.operacao || C.TIPOS[a.tipo]); po[k] = (po[k] || 0) + N(l.h); }));
@@ -505,6 +506,7 @@
   R.pdf = (rp, jsPDF, autoTable) => {
     const land = rp.orientacao === 'l' || (rp.orientacao !== 'p' && rp.secoes.some((s) => s.cols && s.cols.length > 8));
     const doc = new jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+    if (doc.setProperties) doc.setProperties({ title: String(rp.titulo || ''), creator: 'AgroDR (desenvolvedor: Diogo Rodrigues)' });
     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
     const VERDE = [47, 107, 72], CINZA = [100, 100, 100], VERM = [176, 58, 46];
     const at = (opts) => (autoTable ? autoTable(doc, opts) : doc.autoTable(opts));

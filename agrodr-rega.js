@@ -499,7 +499,14 @@
         + cartao(true) };
   };
   // setor de rega: nome do setor no RegaDR
-  (function () { const f = AG.SCH.setor && AG.SCH.setor.f; if (f && !f.some((x) => x[0] === 'regadr_nome')) f.splice(1, 0, ['regadr_nome', 'Nome do setor no RegaDR (se for diferente)']); })();
+  (function () { const f = AG.SCH.setor && AG.SCH.setor.f; if (f && !f.some((x) => x[0] === 'regadr_nome')) f.splice(1, 0, ['regadr_nome', 'Nome do setor no RegaDR (se for diferente)']);
+    // o resto da ficha do setor: área, plantas, distâncias, emissores e estratégia de rega
+    if (!f || f.some((x) => x[0] === 'dist_emissores')) return;
+    const i = f.findIndex((x) => x[0] === 'notas'), SN = ['Sim', 'Não'], NS = ['Não', 'Sim'];
+    f.splice(i < 0 ? f.length : i, 0, ['', 'Área e plantas', 'tit'], ['area_ha', 'Área regada (ha)', 'number'], ['plantas', 'N.º de plantas', 'number'], ['plantas_un', 'Contagem das plantas', ['Total', 'Plantas/ha']], ['n_linhas', 'N.º de linhas de plantas', 'number'], ['dist_linha', 'Distância entre plantas na linha (m)', 'number'], ['entrelinha', 'Espaçamento da entrelinha (m)', 'number'], ['larg_planta', 'Largura da planta na linha (m)', 'number'], ['area_planta', 'Área da planta (m²)', 'number'],
+      ['', 'Emissores e estratégia', 'tit'], ['dist_emissores', 'Espaçamento entre emissores (m)', 'number'], ['dupla_linha', 'Dupla linha de rega', NS], ['eficiencia', 'Eficiência do sistema (%)', 'number'], ['frequencia', 'Frequência de rega (dias)', 'number'], ['estrategia', 'Estratégia do plano de rega'], ['vpd_ini', 'Défice de pressão de vapor para iniciar a rega (kPa)', 'number'],
+      ['', 'Outros', 'tit'], ['num', 'N.º do setor'], ['codigo', 'Código interno'], ['data_inst', 'Data de instalação', 'date'], ['data_remocao', 'Data de remoção', 'date'], ['cor', 'Cor', 'color'], ['visivel', 'Visível', SN]);
+  })();
   // Depois de o operador indicar os litros de uma fertirrega sem caudal: calcula os produtos do depósito e tira o aviso.
   if (AG.HOOK) AG.HOOK.gravou.push((col, id, apagado) => {
     if (col !== 'atv' || apagado) return; const a = AG.ST.data.atv.get(id);

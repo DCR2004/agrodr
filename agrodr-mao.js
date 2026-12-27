@@ -19,11 +19,11 @@
     });
   };
   junta('trab', [['num', 'N.º de trabalhador'], ['grupo', 'Grupo de trabalhadores', { l: 'grupo_trab', novo: '+ Criar novo grupo…', txt: 'Nome do novo grupo', get o() { return [...new Set(L('trab').map((t) => t.grupo).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt')); } }], ['cor', 'Cor', 'color'], ['rfid', 'RFID ou código de barras']], 'funcao');
-  junta('trab', [['visivel', 'Visível', VIS]]);
+  junta('trab', [['horas_dia', 'Horário de trabalho (horas por dia)', 'number'], ['nif', 'NIF'], ['visivel', 'Visível', VIS]]);
   junta('maq', [['fabricante', 'Fabricante'], ['modelo', 'Modelo'], ['matricula', 'Matrícula'], ['largura', 'Largura de trabalho (m)', 'number'], ['alugado', 'Alugado', ['Não', 'Sim']], ['amortizacao', 'Considerar amortização', ['Não', 'Sim']], ['cor', 'Cor', 'color'], ['visivel', 'Visível', VIS]], 'notas');
-  SCH.oper = { t: 'Operação', f: [['nome', 'Nome', 'text', 1], ['tipo', 'Tipo de operação', ['Operação geral', 'Colheita', 'Falta', 'Fertilização', 'Fertirrega', 'Controlo biológico', 'Pulverização', 'Rega', 'Poda', 'Manutenção', 'Análise', 'Observação', 'Leitura de contador', 'Plano de fertilização']], ['cor', 'Cor', 'color'], ['custo_hora', 'Custo por hora próprio (€) – vazio: o do trabalhador', 'number'], ['visivel', 'Visível', VIS]] };
-  SCH.justif = { t: 'Justificação', f: [['nome', 'Motivo (pausa ou falta)', 'text', 1], ['tipo', 'Tipo', ['Pausa', 'Falta']], ['remunerada', 'Remunerada', ['Sim', 'Não']]] };
-  SCH.embal = { t: 'Tipo de embalagem', f: [['nome', 'Nome', 'text', 1], ['capacidade', 'Capacidade (kg)', 'number'], ['tara', 'Tara (kg)', 'number'], ['ordem', 'Ordenação', 'number'], ['visivel', 'Visível', VIS]] };
+  SCH.oper = { t: 'Operação', f: [['nome', 'Nome', 'text', 1], ['tipo', 'Tipo de operação', ['Operação geral', 'Colheita', 'Falta', 'Fertilização', 'Fertirrega', 'Controlo biológico', 'Pulverização', 'Rega', 'Poda', 'Manutenção', 'Análise', 'Observação', 'Leitura de contador', 'Plano de fertilização']], ['cor', 'Cor', 'color'], ['custo_hora', 'Custo por hora próprio (€) – vazio: o do trabalhador', 'number'], ['custo_mo', 'Contar o custo da mão de obra', VIS], ['custo_maq', 'Contar o custo das máquinas', VIS], ['visivel', 'Visível', VIS]] };
+  SCH.justif = { t: 'Justificação', f: [['nome', 'Motivo (pausa ou falta)', 'text', 1], ['tipo', 'Tipo', ['Pausa', 'Falta']], ['remunerada', 'Remunerada', ['Sim', 'Não']], ['cor', 'Cor', 'color'], ['visivel', 'Visível', VIS]] };
+  SCH.embal = { t: 'Tipo de embalagem', f: [['nome', 'Nome', 'text', 1], ['capacidade', 'Capacidade (kg)', 'number'], ['tara', 'Tara (kg)', 'number'], ['ordem', 'Ordenação', 'number'], ['cor', 'Cor', 'color'], ['visivel', 'Visível', VIS]] };
 
   const visivel = (o) => o.visivel !== 'Não' && o.ativo !== 'Não';
   const chDe = (t) => (t && t.custo_hora !== '' && t.custo_hora != null ? N(t.custo_hora) : N(cfg().custo_hora));
@@ -106,6 +106,15 @@
     resumo(row);
     return row;
   }
+  // uma linha pode ser só de algumas subparcelas, de outro dia ou de outra área: diz-se no fim da linha, para não parecer do registo todo
+  AGDR.notaLinha = (row, l) => {
+    if (!row || !l) return; const dt = (d) => String(d).slice(0, 10).split('-').reverse().join('/'), p = [];
+    if ((l.subs || []).length) p.push('só em ' + l.subs.map((s) => (ST.data.sub.get(s) || {}).nome || '?').join(', '));
+    if (N(l.area)) p.push(C.f3 ? C.f3(l.area) + ' ha' : String(Math.round(N(l.area) * 1000) / 1000).replace('.', ',') + ' ha');
+    if (l.dia) p.push('dia ' + dt(l.dia) + (l.dia_fim ? ' a ' + dt(l.dia_fim) : '')); else if (l.dia_fim) p.push('até ' + dt(l.dia_fim));
+    if (l.m && N(l.pausa)) p.push('pausa de ' + String(N(l.pausa)).replace('.', ',') + ' h');
+    if (p.length && !row.querySelector('.ln-nota')) row.insertAdjacentHTML('beforeend', '<p class="mut ln-nota" style="margin:6px 0 0;font-size:13px">Esta linha: ' + esc(p.join(' · ')) + '.</p>');
+  };
   // Uma linha guardada por trabalhador ({t, h}); as do mesmo grupo de equipa (g) voltam a juntar-se.
   AGDR.addTrab = (box, l) => {
     if (!l) return novaLinha(box);
@@ -119,8 +128,9 @@
     const hd = l.hd != null ? l.hd : varios ? Math.round(porDia * 100) / 100 : tot;
     const nova = novaLinha(box, { g, ts: l.t ? [l.t] : [], dias: l.dias != null ? l.dias : varios ? nd : 1, hd, pausa: l.pausa != null ? l.pausa : 0, ch: l.ch, ferr: l.ferr, grupo: l.grupo });
     // o que o formulário não mostra (horas de início e fim, dia, subparcelas da linha, valor sem horas) não se perde ao gravar
-    const extra = {}; ['ini', 'fim', 'dia', 'dia_fim', 'subs', 'v', 'iva'].forEach((k) => { if (l[k] != null && l[k] !== '') extra[k] = l[k]; });
+    const extra = {}; ['ini', 'fim', 'dia', 'dia_fim', 'subs', 'area', 'v', 'iva'].forEach((k) => { if (l[k] != null && l[k] !== '') extra[k] = l[k]; });
     if (nova && Object.keys(extra).length) nova.dataset.extra = JSON.stringify(extra);
+    AGDR.notaLinha(nova, l);
     return nova;
   };
   function lerTrab(row) {
@@ -278,13 +288,12 @@
     if (window.AGF) atvs = AGF.aplicar('mo', atvs, DIMS);
     const out = [];
     atvs.forEach((a) => {
-      const subs = a.subs || [], areas = subs.map((s) => N((ix.sub[s] || {}).area_ha)), at = areas.reduce((t, x) => t + x, 0);
-      const hMaq = (a.maq || []).reduce((t, l) => t + N(l.h), 0);
+            const hMaq = (a.maq || []).reduce((t, l) => t + N(l.h), 0);
       const maqs = (a.maq || []).map((l) => (ix.maq[l.m] || {}).nome).filter(Boolean);
-      const area = N(a.area_trab) || C.areaSubs(subs, ix);
+      const area = N(a.area_trab) || C.areaSubs(a.subs || [], ix);
       (a.trab || []).forEach((l) => {
         const w = ix.trab[l.t] || {};
-        const porSub = subs.map((s, i) => [s, N(l.h) * (at ? areas[i] / at : 1 / subs.length)]);
+        const porSub = C.pesos((l.subs || []).length ? l.subs : a.subs || [], ix).map(([s, w2]) => [s, N(l.h) * w2]); // a linha pode ser só de algumas subparcelas
         out.push({ a, l, w, h: N(l.h), dias: N(l.dias) || 1, pausa: N(l.pausa) * (N(l.dias) || 1), porSub, hMaq, maqs, area: area / Math.max(1, (a.trab || []).length) });
       });
     });

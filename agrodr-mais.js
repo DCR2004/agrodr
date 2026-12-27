@@ -154,7 +154,7 @@
     return out;
   };
   AG.RENDER.balanco = () => {
-    const h = hoje(), g = dadosTempo(), subs = L('sub').filter((x) => !x.arquivado && N(x.area_ha) > 0).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+    const h = hoje(), g = dadosTempo(), subs = L('sub').filter((x) => !C.arquivado(x) && N(x.area_ha) > 0).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
     const t = 'Balanço hídrico', s = 'Necessidade de água de cada subparcela pelo método FAO-56 (ETc = Kc × ET0) com a chuva e a rega registadas';
     const ctl = '<button class="b" data-act="bio-atualizar">' + (MT.a ? 'A atualizar…' : 'Atualizar') + '</button>';
     if (!g) return { t, s, ctl, h: box(MT.erro ? 'Sem dados do tempo' : 'A obter os dados do tempo…', '', '<p class="' + (MT.erro ? 'neg' : 'mut') + '">' + esc(MT.erro || '') + '</p>') };
@@ -186,7 +186,7 @@
   const copernicus = (lat, lon) => 'https://browser.dataspace.copernicus.eu/?zoom=16&lat=' + lat.toFixed(5) + '&lng=' + lon.toFixed(5) + '&themeId=DEFAULT-THEME&datasetId=S2_L2A_CDAS&layerId=3_NDVI';
   AG.RENDER.ndvi = () => {
     const c = AG.cfg(), todas = L('parc').slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
-    const subsDe = (nome) => L('sub').filter((x) => x.parcela === nome && !x.arquivado);
+    const subsDe = (nome) => L('sub').filter((x) => x.parcela === nome && !C.arquivado(x));
     const cExp = N(c.lat) && N(c.lon) ? [N(c.lat), N(c.lon)] : null;
     const geral = cExp ? '<a class="b p" href="' + esc(copernicus(cExp[0], cExp[1])) + '" target="_blank" rel="noopener">' + 'NDVI da exploração</a>' : '';
     const leit = (p) => (Array.isArray(p.ndvi) ? p.ndvi.filter((x) => x && x.d && Number.isFinite(Number(x.v))).sort((a, b) => String(a.d).localeCompare(String(b.d))) : []);
@@ -301,7 +301,7 @@
       const ref = y.ate && y.ate < hoje() ? y.ate : hoje();
       setTimeout(() => desenharMapa(atvs, ref), 30);
     } else {
-      const subs = S.sub.filter((x) => !x.arquivado).sort((a, b) => String(a.parcela).localeCompare(String(b.parcela), 'pt') || a.nome.localeCompare(b.nome, 'pt'));
+      const subs = S.sub.filter((x) => !C.arquivado(x)).sort((a, b) => String(a.parcela).localeCompare(String(b.parcela), 'pt') || a.nome.localeCompare(b.nome, 'pt'));
       const tarefas = (S.tarefa || []).filter((x) => x.data && C.inCamp(x.data, y, c));
       h = '<div class="scroll"><table class="gantt"><thead><tr><th>Subparcela</th>' + meses.map((m) => '<th>' + m.slice(5) + '/' + m.slice(2, 4) + '</th>').join('') + '</tr></thead><tbody>'
         + subs.map((sb) => '<tr><td><b>' + esc(sb.nome) + '</b><br><span class="mut" style="font-size:11px">' + esc([sb.parcela, sb.cultura].filter(Boolean).join(' · ')) + '</span></td>' + meses.map((m) => { const xs = atvs.filter((a) => (a.subs || []).includes(sb.id) && String(a.data).slice(0, 7) === m); const tf = tarefas.filter((t2) => (t2.subs || []).includes(sb.id) && String(t2.data).slice(0, 7) === m); return '<td>' + xs.slice(0, 12).map((a) => '<i class="pt" style="background:' + (CORT[a.tipo] || '#5b4636') + '" title="' + esc(dt(a.data) + ' · ' + (a.operacao || TIPOS[a.tipo] || a.tipo)) + '"></i>').join('') + (xs.length > 12 ? '<small>+' + (xs.length - 12) + '</small>' : '') + tf.map((t2) => '<i class="pt tf" title="' + esc('Tarefa: ' + (t2.titulo || t2.desc || '') + ' · ' + dt(t2.data)) + '"></i>').join('') + '</td>'; }).join('') + '</tr>').join('')
@@ -346,7 +346,7 @@
     (S.atv || []).filter((a) => C.inCamp(a.data, y, c) && !a.wc_custos).forEach((a) => {
       const op = a.operacao || (C.TIPOS || {})[a.tipo] || a.tipo, ch = N(cfg.custo_hora);
       (a.trab || []).forEach((l) => { const t2 = tr[l.t] || {}; out.push({ cat: 'Mão de obra', valor: com(C.valTrab(l, a, ixc, cfg), C.ivaTrabL(l, cfg)), subs: a.subs || [], quem: t2.nome || '?', operacao: op, horas: N(l.h) }); });
-      (a.maq || []).forEach((l) => { const m = mq[l.m] || {}; out.push({ cat: 'Equipamentos', valor: com(C.valMaq(l, ixc), C.ivaMaqL(l, ixc, cfg)), subs: a.subs || [], quem: m.nome || '?', operacao: op, horas: N(l.h) }); });
+      (a.maq || []).forEach((l) => { const m = mq[l.m] || {}; out.push({ cat: 'Equipamentos', valor: com(C.valMaq(l, ixc, a), C.ivaMaqL(l, ixc, cfg)), subs: a.subs || [], quem: m.nome || '?', operacao: op, horas: N(l.h) }); });
       (a.prods || []).forEach((l) => { const p = pd[l.p] || {}; out.push({ cat: 'Produtos', valor: com(C.valProd(l, a, st, cfg), C.ivaProdL(l, ixc, cfg)), subs: a.subs || [], produto: p.nome || '?', tipoProd: p.tipo || 'Outros produtos', operacao: op }); });
       const sl = Array.isArray(a.serv) ? a.serv.filter((x) => N(x.custo)) : [];
       if (sl.length) sl.forEach((x) => out.push({ cat: 'Serviços', valor: com(N(x.custo), C.ivaServL(x, cfg)), subs: a.subs || [], entidade: (S.ent.find((e) => e.id === x.ent) || {}).nome || a.prestador || x.nome || 'Serviço', operacao: op }));
@@ -407,7 +407,7 @@
           : '<p class="mut">Sem horas de mão de obra nas atividades do período.</p>');
     } else if (PF.aba === 'var') {
       const porV = {};
-      S.sub.filter((s) => !s.arquivado).forEach((s) => { const k = [s.cultura, s.variedade].filter(Boolean).join(' · ') || s.nome; const g = (porV[k] = porV[k] || { area: 0, kg: 0, subs: new Set(), col: 0 }); g.area += N(s.area_ha); g.subs.add(s.id); });
+      S.sub.filter((s) => !C.arquivado(s)).forEach((s) => { const k = [s.cultura, s.variedade].filter(Boolean).join(' · ') || s.nome; const g = (porV[k] = porV[k] || { area: 0, kg: 0, subs: new Set(), col: 0 }); g.area += N(s.area_ha); g.subs.add(s.id); });
       col.forEach((a) => { const pes = C.pesos(a.subs, C.index(S)); pes.forEach(([s, w]) => { const x = sb[s]; if (!x) return; const k = [x.cultura, x.variedade].filter(Boolean).join(' · ') || x.nome; const g = porV[k]; if (g) { g.kg += N(a.kg) * w; g.col++; } }); });
       let custoSub = {}; try { const rpR = AG.relGerar('rentabilidade'); const sc = rpR.secoes.find((x2) => x2.cols && x2.cols.some((c3) => c3.h === 'Subparcela') && x2.cols.some((c3) => c3.h === 'Despesa')); if (sc) { const iS = sc.cols.findIndex((x2) => /^Subparcela/.test(x2.h)), iC = sc.cols.findIndex((x2) => /^(Despesa|Custo)$/.test(x2.h)), iR = sc.cols.findIndex((x2) => /^(Receita|Vendas)/.test(x2.h)); sc.rows.forEach((r) => { custoSub[r[iS]] = { c: iC >= 0 ? N(r[iC]) : 0, r: iR >= 0 ? N(r[iR]) : 0 }; }); } } catch (e) { custoSub = {}; }
       const rows = Object.entries(porV).map(([k, g]) => { let cu = 0, re = 0; g.subs.forEach((s) => { const v = custoSub[(sb[s] || {}).nome]; if (v) { cu += v.c; re += v.r; } }); return { k, ...g, cu, re }; }).filter((r) => r.area > 0).sort((a, b) => b.kg - a.kg);
@@ -418,7 +418,7 @@
       h = '<div class="kpis">' + Object.entries(porF).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => AG.kpi(k, nf(v / 1000, 2) + ' t')).join('') + '</div>'
         + '<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Fruta</th><th>Subparcelas</th><th>Lote</th><th>Embalagens</th><th class="n">kg</th><th class="n">Desperdício</th><th></th></tr></thead><tbody>' + col.map((a) => '<tr><td class="d">' + dt(a.data) + '</td><td>' + esc(a.fruta || '') + '</td><td>' + esc((a.subs || []).map((s) => (sb[s] || {}).nome).filter(Boolean).join(', ')) + '</td><td>' + esc(a.lote || '') + '</td><td>' + esc(a.embalagens || '') + '</td><td class="n">' + nf(N(a.kg), 0) + '</td><td class="n">' + esc(a.desperdicio || '') + '</td><td class="n"><button class="b s" data-act="edit-atv" data-id="' + esc(a.id) + '">Abrir</button></td></tr>').join('') + '</tbody></table></div>';
     } else {
-      const porM = {}; S.atv.filter((a) => C.inCamp(a.data, y, c)).forEach((a) => { const area = N(a.area_trab) || (a.subs || []).reduce((t2, s) => t2 + N((sb[s] || {}).area_ha), 0), op = a.operacao || (C.TIPOS[a.tipo] || a.tipo); (a.maq || []).forEach((l) => { const nm = (mq[l.m] || {}).nome || '?'; const o = (porM[nm] = porM[nm] || { h: 0, n: 0, custo: 0, ha: 0, ops: {} }); const cu0 = C.valMaq(l, { maq: mq }), cu = C.ivaOn(c) ? C.comIva(cu0, C.ivaMaqL(l, { maq: mq }, c)) : cu0; o.h += N(l.h); o.n++; o.custo += cu; o.ha += area; const g = (o.ops[op] = o.ops[op] || { h: 0, c: 0, ha: 0 }); g.h += N(l.h); g.c += cu; g.ha += area; }); });
+      const porM = {}, ixOp = C.index(S).oper; S.atv.filter((a) => C.inCamp(a.data, y, c)).forEach((a) => { const area = N(a.area_trab) || (a.subs || []).reduce((t2, s) => t2 + N((sb[s] || {}).area_ha), 0), op = a.operacao || (C.TIPOS[a.tipo] || a.tipo); (a.maq || []).forEach((l) => { const nm = (mq[l.m] || {}).nome || '?'; const o = (porM[nm] = porM[nm] || { h: 0, n: 0, custo: 0, ha: 0, ops: {} }); const cu0 = C.valMaq(l, { maq: mq, oper: ixOp }, a), cu = C.ivaOn(c) ? C.comIva(cu0, C.ivaMaqL(l, { maq: mq }, c)) : cu0; o.h += N(l.h); o.n++; o.custo += cu; o.ha += area; const g = (o.ops[op] = o.ops[op] || { h: 0, c: 0, ha: 0 }); g.h += N(l.h); g.c += cu; g.ha += area; }); });
       const rows = Object.entries(porM).map(([k, o]) => ({ k, ...o })).sort((a, b) => b.h - a.h);
       h = rows.length ? AG.barrasDiv(rows, (r) => r.h, (v) => nf(v, 0) + ' h', (r) => r.k) + '<table class="stack"><thead><tr><th>Máquina ou alfaia</th><th class="n">Atividades</th><th class="n">Horas</th><th class="n">Área trabalhada (ha)</th><th class="n">ha/h</th><th class="n">Custo</th><th class="n">Custo/ha</th></tr></thead><tbody>' + rows.map((r) => '<tr><td><b>' + esc(r.k) + '</b></td><td class="n">' + r.n + '</td><td class="n">' + nf(r.h, 1) + '</td><td class="n">' + nf(r.ha, 2) + '</td><td class="n">' + (r.h ? nf(r.ha / r.h, 2) : '—') + '</td><td class="n">' + eur(r.custo) + '</td><td class="n">' + (r.ha ? eur(r.custo / r.ha) : '—') + '</td></tr>').join('') + '</tbody></table><h3>Custo por operação</h3><div class="scroll"><table class="stack"><thead><tr><th>Máquina</th><th>Operação</th><th class="n">Horas</th><th class="n">ha</th><th class="n">Custo</th><th class="n">Custo/ha</th></tr></thead><tbody>' + rows.flatMap((r) => Object.entries(r.ops).map(([op, g]) => '<tr><td>' + esc(r.k) + '</td><td>' + esc(op) + '</td><td class="n">' + nf(g.h, 1) + '</td><td class="n">' + nf(g.ha, 2) + '</td><td class="n">' + eur(g.c) + '</td><td class="n">' + (g.ha ? eur(g.c / g.ha) : '—') + '</td></tr>')).join('') + '</tbody></table></div>' : '<p class="mut">Sem horas de máquinas no período.</p>';
     }

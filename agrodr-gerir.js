@@ -34,11 +34,11 @@
     ['amortizacao', 'Considerar amortização', ['Não', 'Sim']], ['valor_residual', 'Valor residual de venda sem IVA (€)', 'number'], ['vida_anos', 'Tempo de vida (anos)', 'number'], ['horas_ano', 'Horas de trabalho por ano (estimativa)', 'number'], ['_mqa', '', 'maqamort'],
     ['fornecedor', 'Fornecedor ou empresa de aluguer', { l: 'ent', func: 'Fornecedor', novo: '+ Criar nova entidade…' }],
     ['_mq2', 'Motor e combustível', 'tit'], ['combustivel', 'Tipo de combustível', { l: 'combustivel', o: ['Gasóleo agrícola', 'Gasóleo', 'Gasolina', 'Biodiesel', 'Gás', 'Elétrico'], novo: '+ Criar novo tipo de combustível…', txt: 'Nome do combustível' }], ['preco_comb', 'Preço do combustível sem IVA (€/L ou €/kWh)', 'number'], ['consumo', 'Consumo médio (L/h)', 'number'], ['potencia_cv', 'Potência do motor (cv)', 'number'], ['tara', 'Tara (kg)', 'number'], ['peso_bruto', 'Peso bruto (kg)', 'number'],
-    ['_mq3', 'Trabalho da alfaia', 'tit'], ['largura', 'Largura de trabalho (m)', 'number'], ['capacidade', 'Capacidade (L ou kg)', 'number'],
+    ['_mq3', 'Trabalho da alfaia', 'tit'], ['largura', 'Largura de trabalho (m)', 'number'], ['capacidade', 'Capacidade', 'number'], ['capacidade_un', 'Unidade da capacidade', ['L', 'kg']],
     ['_mq4', 'Inspeção e manutenção', 'tit'], ['inspecao_meses', 'Frequência de inspeção (meses)', 'number'], ['inspecao_validade', 'Validade da inspeção', 'date'], ['horas_base', 'Horas no contador ao registar', 'number'], ['manut_cada_h', 'Manutenção a cada (h)', 'number'], ['ultima_manut_h', 'Última manutenção às (h)', 'number'],
     ['_mq5', 'Outros dados', 'tit'], ['cor', 'Cor', 'color'], ['visivel', 'Visível', ['Sim', 'Não']], ['notas', 'Notas', 'textarea'],
   ] };
-  const SO_MAQ = ['combustivel', 'preco_comb', 'consumo', 'potencia_cv', 'tara', 'peso_bruto', 'ano'], SO_ALF = ['largura', 'capacidade'];
+  const SO_MAQ = ['combustivel', 'preco_comb', 'consumo', 'potencia_cv', 'tara', 'peso_bruto', 'ano'], SO_ALF = ['largura', 'capacidade', 'capacidade_un'];
   const N = AG.N;
   AGDR.amortHora = (m) => (C.custoHoraMaqPartes ? C.custoHoraMaqPartes(m).amort : 0);
   const eur = (v) => (AG.eur2 || AG.eur)(v);

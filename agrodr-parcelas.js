@@ -80,7 +80,7 @@
     ['plantas', 'N.º de plantas', 'number'], ['plantas_un', 'Contagem das plantas', ['Total', 'Plantas/ha']], ['conducao', 'Sistema de condução', { l: 'conducao', o: CONDUCAO, novo: '+ Criar novo sistema…' }],
     ['n_linhas', 'N.º de linhas', 'number'], ['comp_linha', 'Comprimento médio da linha (m)', 'number'], ['prof_cm', 'Profundidade de plantação / sementeira (cm)', 'number'],
     ['', 'Solo, rega e proteção', 'tit'],
-    ['tipo_solo', 'Tipo de solo', { l: 'tipo_solo', o: SOLOS, novo: '+ Criar novo tipo de solo…' }], ['cobertura', 'Cobertura do solo', { l: 'cobertura', o: COBERTURA, novo: '+ Criar nova cobertura…' }], ['setor', 'Setor de rega', 'ref:setor'],
+    ['tipo_solo', 'Tipo de solo', { l: 'tipo_solo', o: SOLOS, novo: '+ Criar novo tipo de solo…' }], ['cobertura', 'Cobertura do solo', { l: 'cobertura', o: COBERTURA, novo: '+ Criar nova cobertura…' }], ['rega', 'Tem sistema de rega', NS], ['setor', 'Setor de rega', 'ref:setor'],
     ['protecao', 'Tipo de proteção', PROTECAO], ['sistema', 'Tipo de sistema agrícola', SISTEMA], ['cultivo', 'Sistema de cultivo', CULTIVO],
     ['modo_producao', 'Modo de produção', MODO], ['kc', 'Kc em plena atividade (rega; vazio = FAO-56)', 'number'],
     ['', 'Produção', 'tit'],

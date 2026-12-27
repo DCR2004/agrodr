@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AgroDR</title>
 <meta name="claude:search" content="AgroDR: sistema de gestão agrícola para pomares, vinha e viveiros. Caderno de campo, catálogo SIFITO, recomendações, alertas, rega, fertilização, fitossanidade, custos, vendas, stock, mão de obra, anexos e relatórios em PDF e Excel.">
+<meta name="author" content="Diogo Rodrigues">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#37a864">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -213,9 +214,11 @@ html.pre-portao body:not(.portao) .side,html.pre-portao body:not(.portao) .subba
   <div class="top"><div><h1 id="vtitle">A carregar…</h1><p class="mut" id="vsub" style="margin:4px 0 0"></p></div><div class="ctl" id="topctl"></div></div></div>
   <div id="banner"></div>
   <div id="view"><p class="mut">A carregar…</p></div>
+  <p class="pe-site" id="pesite">AgroDR · Desenvolvedor: <b>Diogo Rodrigues</b></p>
 </main>
 </div>
 <style>
+.pe-site{margin:26px 0 6px;text-align:center;font-size:12.5px;color:#6f7671}.pe-site b{font-weight:600}@media print{.pe-site{display:none}}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px}
 .kpi{background:#fff;border-radius:2px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.08);border-top:3px solid var(--g)}
 .kpi .l{font-size:13px;color:var(--mut)}.kpi .v{font:300 28px/1.15 'Open Sans',sans-serif;color:#555;margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap}.kpi .s{font-size:13px;color:var(--mut);margin-top:4px}
@@ -586,6 +589,7 @@ dialog:not(.sat-w){max-height:100vh!important}dialog form{display:block;overflow
 <script src="db-supabase.js"></script>
 <script src="agrodr-wc.js"></script>
 <script src="agrodr-wc2.js"></script>
+<script src="agrodr-wc3.js"></script>
 <script src="agrodr-fatura.js"></script>
 <script src="agrodr-modelos.js"></script>
 <script src="agrodr-rede.js"></script>

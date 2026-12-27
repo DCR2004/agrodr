@@ -4,6 +4,8 @@ Sistema de gestão agrícola para pomares, vinha e viveiros, em português. Func
 
 **Abrir a aplicação:** https://dcr2004.github.io/agrodr/
 
+**Desenvolvedor:** Diogo Rodrigues
+
 ## Novidades da versão 3 (AgroDR)
 
 - **Aspeto novo:** barra de aplicações, menu lateral por secções (Clima, Rega, Fertilização, Fitossanidade, Atividades, Custos, Mão de Obra, Definições) e botões «Nova Recomendação» e «Novo registo».
