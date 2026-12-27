@@ -624,6 +624,7 @@
       if (!silencioso) toast('Base de dados sincronizada: ' + n + ' recebidos, ' + enviar.length + ' enviados.');
     } catch (e) { BD.erro = e.status === 401 ? 'sessão expirada: entre de novo' : e.message || 'sem ligação'; ls.set('sb_stat', { at: new Date().toISOString(), ok: false, msg: BD.erro }); if (!silencioso) toast('Sincronização falhou: ' + BD.erro); }
     BD.a = false; BD.estado = ''; render();
+    if (ok && window.AGDR && AGDR.ANX) AGDR.ANX.enviarPendentes().catch(() => {}); // anexos que só estão neste dispositivo
     return ok;
   }
   AG.bdSync = bdSync;

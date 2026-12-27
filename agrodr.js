@@ -113,9 +113,10 @@
       await AG.IDB.set(key, blob, 'ficheiros');
       const o = { ...a, idb: key, tamanho: blob.size, mime: a.mime || blob.type };
       const k = AG.bdCli && AG.bdCli(), conf = AG.bdConf && AG.bdConf();
-      if (k && k.sessao && conf && conf.exp && !o.sb) { try { o.sb = await k.enviarFicheiro(conf.exp + '/' + key + '-' + String(o.nome || 'ficheiro').replace(/[^\w.-]+/g, '_').slice(0, 80), blob, o.mime); } catch (e) {} }
+      if (k && k.sessao && conf && conf.exp && !o.sb) { try { o.sb = await k.enviarFicheiro(this.caminho(conf.exp, o), blob, o.mime); } catch (e) {} } // sem rede: segue com enviarPendentes
       return gravar('anexo', o);
     },
+    caminho: (exp, a) => exp + '/' + a.idb + '-' + String(a.nome || 'ficheiro').replace(/[^\w.-]+/g, '_').slice(0, 80),
     async adicionar(file, col, rid, sec) { return this.guardar({ nome: file.name, mime: file.type, col: col || '', rid: rid || '', sec: sec || '', data: hoje(), origem: 'Carregado' }, file); },
     async abrir(id, baixar) { const a = ST.data.anexo.get(id); if (!a) return; try { const b = await this.blob(a); if (baixar) { await AG.descarregar(a.nome || 'anexo', b); return; } const u = URL.createObjectURL(b); window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 60000); } catch (e) { toast('Não foi possível abrir o anexo: ' + e.message); } },
     // registo ainda por guardar: os ficheiros escolhidos ficam à espera e juntam-se quando o registo for gravado
@@ -126,17 +127,41 @@
       return '<div class="full"><span class="mut" style="font-size:13px">' + I('ficheiros', 16) + ' Anexos</span>' + (rid ? '<div class="anx" style="margin:6px 0">' + (xs.length ? xs.map((a) => '<a href="#" data-act="anx-abrir" data-id="' + esc(a.id) + '">' + (/^image\//.test(a.mime || '') && a.url_ext ? '<img src="' + esc(a.url_ext) + '" alt="" loading="lazy">' : '<span class="fi">' + I('ficheiros', 30) + '</span>') + esc(a.nome || 'anexo') + '</a>').join('') : '<span class="mut" style="font-size:13px">Sem anexos.</span>') + '</div><input type="file" multiple data-anexo="' + esc(col) + '" data-rid="' + esc(rid) + '" style="border:0">' : (ANX.pend = { col: col || '', files: [] }, ANX.pendHtml(col))) + '</div>';
     },
     async copiarExternos(prog) {
-      const xs = L('anexo').filter((a) => a.url_ext && !a.idb); let n = 0, f = 0;
+      const xs = L('anexo').filter((a) => a.url_ext && !a.idb && !a.sb); let n = 0, f = 0;
       for (const a of xs) { try { const r = await fetch(a.url_ext); if (!r.ok) throw new Error(r.status); await this.guardar(a, await r.blob()); n++; } catch (e) { f++; } if (prog) prog(n, f, xs.length); }
       return { n, f, total: xs.length };
     },
-    async enviarPendentes() { const k = AG.bdCli && AG.bdCli(); if (!k || !k.sessao) return 0; let n = 0; for (const a of L('anexo').filter((x) => x.idb && !x.sb)) { try { const b = await AG.IDB.get(a.idb, 'ficheiros'); if (b) { await this.guardar(a, b); n++; } } catch (e) {} } return n; },
+    // Anexos guardados só neste dispositivo (escolhidos sem rede ou antes de entrar na conta): seguem para a conta
+    // depois de cada sincronização, um de cada vez, para ficarem protegidos e abrirem nos outros dispositivos.
+    porEnviar() { return L('anexo').filter((a) => a.idb && !a.sb); },
+    recusados: new Map(), // id -> motivo, até recarregar a página
+    async enviarPendentes(prog) {
+      const k = AG.bdCli && AG.bdCli(), exp = ((AG.bdConf && AG.bdConf()) || {}).exp, r = { n: 0, f: 0, total: 0 };
+      if (this.aEnviar || AG.DEMO || !k || !k.sessao || !exp || navigator.onLine === false) return r;
+      const xs = this.porEnviar().filter((a) => !this.recusados.has(a.id) && (!AGDR.podeGravar || AGDR.podeGravar('anexo', a))); r.total = xs.length; if (!xs.length) return r;
+      const enviar = async () => {
+        for (const a of xs) {
+          const b = await AG.IDB.get(a.idb, 'ficheiros').catch(() => null);
+          if (!b) { this.recusados.set(a.id, 'o ficheiro está noutro dispositivo'); r.f++; continue; }
+          let sb;
+          try { sb = await k.enviarFicheiro(this.caminho(exp, a), b, a.mime || b.type); }
+          catch (e) { if (!e.status || e.status === 401 || e.status === 429 || e.status >= 500) break; this.recusados.set(a.id, e.message); r.f++; continue; } // sem rede ou sessão: tenta na próxima vez
+          if (AG.bdConf().exp !== exp) break; // mudou de unidade a meio
+          const x = ST.data.anexo.get(a.id); if (x && !x.sb) await gravar('anexo', { ...x, sb });
+          r.n++; if (prog) prog(r.n, r.f, r.total);
+        }
+      };
+      this.aEnviar = true;
+      try { if (navigator.locks) await navigator.locks.request('agrodr-anexos', { ifAvailable: true }, (l) => (l ? enviar() : null)); else await enviar(); } finally { this.aEnviar = false; }
+      return r;
+    },
   });
   AG.ACTS['anx-pend-x'] = (b) => { if (!ANX.pend) return; ANX.pend.files.splice(+b.dataset.i, 1); const bx = b.closest('.full'); if (bx) { const cab = bx.querySelector('.mut'); bx.innerHTML = (cab ? cab.outerHTML : '') + ANX.pendHtml(ANX.pend.col); } };
   AG.HOOK.gravou.push((col, id) => { const p = ANX.pend; if (!p || !p.files.length || col === 'anexo' || (p.col && p.col !== col)) return; ANX.pend = null; (async () => { for (const f of p.files) await ANX.adicionar(f, col, id, ''); toast(p.files.length + (p.files.length === 1 ? ' anexo junto' : ' anexos juntos') + ' ao registo.'); })(); });
   AG.ACTS['anx-abrir'] = (b, ev) => { ev.preventDefault(); ANX.abrir(b.dataset.id); };
   AG.ACTS['anx-baixar'] = (b) => ANX.abrir(b.dataset.id, true);
   AG.ACTS['anx-apagar'] = async (b) => { const a = ST.data.anexo.get(b.dataset.id); if (!a) return; if (a.idb) await AG.IDB.del(a.idb, 'ficheiros'); const k = AG.bdCli && AG.bdCli(); if (a.sb && k && k.sessao) { try { await k.apagarFicheiro(a.sb); } catch (e) {} } await apagar('anexo', a.id); };
+  AG.ACTS['anx-enviar'] = async (b) => { b.disabled = true; ANX.recusados.clear(); const r = await ANX.enviarPendentes((n, f, t) => { b.textContent = 'A enviar… ' + (n + f) + ' de ' + t; }); toast(r.total ? r.n + ' de ' + r.total + ' anexos enviados para a sua conta.' : ANX.aEnviar ? 'O envio já está a decorrer.' : 'Sem ligação: o envio segue quando houver rede.'); render(); };
   AG.ACTS['anx-copiar'] = async (b) => { b.disabled = true; const r = await ANX.copiarExternos((n, f, t) => { b.textContent = 'A copiar… ' + (n + f) + ' de ' + t; }); toast(r.n + ' anexos copiados para o AgroDR' + (r.f ? ', ' + r.f + ' falharam' : '') + '.'); render(); };
   AG.ON.change.push(async (e) => {
     if (!(e.matches && e.matches('input[type=file][data-anexo]'))) return false;
@@ -544,11 +569,12 @@
     const xb = L('anexo').filter((a) => (!gs || gs.includes(secA(a))) && (!FIL.sec || secA(a) === FIL.sec)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const xs = window.AGF ? AGF.aplicar('anexo', xb, ['formato'], (a) => [a.nome, a.sec, a.desc].join(' ')) : xb;
     const secs = [...new Set(L('anexo').map((a) => a.sec || SEC[a.col] || 'Geral'))].sort();
-    const ext = L('anexo').filter((a) => a.url_ext && !a.idb).length, k = AG.bdCli && AG.bdCli();
+    const ext = L('anexo').filter((a) => a.url_ext && !a.idb && !a.sb).length, k = AG.bdCli && AG.bdCli(), pe = k && k.sessao ? ANX.porEnviar().length : 0, rec = ANX.porEnviar().filter((a) => ANX.recusados.has(a.id));
     const gm = FIL.g && AGDR.MENU.find((m) => m[0] === FIL.g);
-    return { t: gm ? 'Anexos · ' + gm[1] : 'Anexos', s: xb.length + ' ficheiros' + (ext ? ' · ' + ext + ' ainda só no servidor de origem' : ''), ctl: '<label class="b p" style="cursor:pointer">' + I('mais', 18) + 'Carregar ficheiro<input type="file" multiple data-anexo="" data-rid="" hidden></label>' + (ext ? ' <button class="b" data-act="anx-copiar">Copiar os ' + ext + ' anexos do servidor de origem</button>' : ''),
-      h: (gm ? '<p style="margin:0 0 10px"><a href="#' + gm[2][0] + '">‹ Voltar a ' + esc(gm[1]) + '</a> · <a href="#ficheiros" data-act="tool-anx" data-g="">Ver os anexos de todos os menus</a></p>' : '') + (window.AGF && xb.length ? '<div class="card">' + AGF.barra('anexo', xb, ['formato'], { ph: 'Procurar nome do ficheiro…', total: xs.length + ' de ' + xb.length + ' ficheiros' }) + '</div>' : '') + (ext ? '<div class="banner">Há ' + ext + ' anexos que ainda estão no servidor de origem. «Copiar» guarda-os neste dispositivo' + (k && k.sessao ? ' e na base de dados' : ' (e na base de dados quando entrar na sua conta)') + '.</div>' : '')
-        + box('Ficheiros', 'Fotografias, faturas, análises e documentos anexados a registos e definições', '<div class="row" style="margin-bottom:12px"><select id="anx-sec" style="max-width:260px"><option value="">Todas as secções</option>' + secs.map((s) => '<option' + (s === FIL.sec ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></div>' + (xs.length ? '<div class="scroll"><table class="stack"><thead><tr><th></th><th>Ficheiro</th><th>Secção</th><th>Ligado a</th><th>Data</th><th>Onde está</th><th></th></tr></thead><tbody>' + xs.map((a) => '<tr><td style="width:56px">' + (/^image\//.test(a.mime || '') || /\.(jpe?g|png|gif|webp)$/i.test(a.nome || '') ? (a.url_ext ? '<img src="' + esc(a.url_ext) + '" alt="" loading="lazy" style="width:48px;height:36px;object-fit:cover;border-radius:3px">' : I('ficheiros', 26)) : I('ficheiros', 26)) + '</td><td><a href="#" data-act="anx-abrir" data-id="' + esc(a.id) + '">' + esc(a.nome || 'anexo') + '</a>' + (a.tamanho ? '<div class="mut" style="font-size:12px">' + fmt0.format(a.tamanho / 1024) + ' KB</div>' : '') + '</td><td>' + esc(a.sec || SEC[a.col] || 'Geral') + '</td><td>' + esc(ligacao(a)) + '</td><td class="d">' + dt(a.data) + '</td><td>' + [a.idb ? 'neste dispositivo' : '', a.sb ? 'base de dados' : '', a.url_ext && !a.idb ? 'servidor de origem' : ''].filter(Boolean).join(' · ') + '</td><td class="n"><button class="b s" data-act="anx-baixar" data-id="' + esc(a.id) + '">Descarregar</button> <button class="b s d" data-act="anx-apagar" data-id="' + esc(a.id) + '">Apagar</button></td></tr>').join('') + '</tbody></table></div>' : vazio('Sem anexos', 'Junte fotografias e documentos a cada registo, ou carregue-os aqui.')), { pad: xs.length ? 0 : undefined }) };
+    return { t: gm ? 'Anexos · ' + gm[1] : 'Anexos', s: xb.length + ' ficheiros' + (ext ? ' · ' + ext + ' ainda só no sistema anterior' : '') + (pe ? ' · ' + pe + ' por enviar para a sua conta' : ''), ctl: '<label class="b p" style="cursor:pointer">' + I('mais', 18) + 'Carregar ficheiro<input type="file" multiple data-anexo="" data-rid="" hidden></label>' + (ext ? ' <button class="b" data-act="anx-copiar">Copiar ' + (ext === 1 ? 'o anexo' : 'os ' + ext + ' anexos') + ' do sistema anterior</button>' : '') + (pe ? ' <button class="b" data-act="anx-enviar">Enviar agora</button>' : ''),
+      h: (gm ? '<p style="margin:0 0 10px"><a href="#' + gm[2][0] + '">‹ Voltar a ' + esc(gm[1]) + '</a> · <a href="#ficheiros" data-act="tool-anx" data-g="">Ver os anexos de todos os menus</a></p>' : '') + (window.AGF && xb.length ? '<div class="card">' + AGF.barra('anexo', xb, ['formato'], { ph: 'Procurar nome do ficheiro…', total: xs.length + ' de ' + xb.length + ' ficheiros' }) + '</div>' : '') + (ext ? '<div class="banner">Há ' + ext + ' anexo' + (ext === 1 ? ' que ainda está' : 's que ainda estão') + ' só no sistema anterior. «Copiar» guarda-os neste dispositivo' + (k && k.sessao ? ' e na sua conta' : ' (e na sua conta quando entrar)') + '.</div>' : '')
+        + (pe ? '<div class="banner">Há ' + pe + ' anexo' + (pe === 1 ? '' : 's') + ' por enviar para a sua conta. ' + (rec.length ? (rec.length === 1 ? 'Um não seguiu' : rec.length + ' não seguiram') + ': ' + esc([...new Set(rec.map((a) => ANX.recusados.get(a.id)))].join('; ')) + '.' : 'O AgroDR envia-os sozinho quando há rede; mantenha-o aberto até acabar.') + '</div>' : '')
+        + box('Ficheiros', 'Fotografias, faturas, análises e documentos anexados a registos e definições', '<div class="row" style="margin-bottom:12px"><select id="anx-sec" style="max-width:260px"><option value="">Todas as secções</option>' + secs.map((s) => '<option' + (s === FIL.sec ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></div>' + (xs.length ? '<div class="scroll"><table class="stack"><thead><tr><th></th><th>Ficheiro</th><th>Secção</th><th>Ligado a</th><th>Data</th><th>Onde está</th><th></th></tr></thead><tbody>' + xs.map((a) => '<tr><td style="width:56px">' + (/^image\//.test(a.mime || '') || /\.(jpe?g|png|gif|webp)$/i.test(a.nome || '') ? (a.url_ext ? '<img src="' + esc(a.url_ext) + '" alt="" loading="lazy" style="width:48px;height:36px;object-fit:cover;border-radius:3px">' : I('ficheiros', 26)) : I('ficheiros', 26)) + '</td><td><a href="#" data-act="anx-abrir" data-id="' + esc(a.id) + '">' + esc(a.nome || 'anexo') + '</a>' + (a.tamanho ? '<div class="mut" style="font-size:12px">' + fmt0.format(a.tamanho / 1024) + ' KB</div>' : '') + '</td><td>' + esc(a.sec || SEC[a.col] || 'Geral') + '</td><td>' + esc(ligacao(a)) + '</td><td class="d">' + dt(a.data) + '</td><td>' + [a.idb && !/noutro dispositivo/.test(ANX.recusados.get(a.id) || '') ? 'neste dispositivo' : '', a.sb ? 'na sua conta' : '', a.url_ext && !a.idb && !a.sb ? 'sistema anterior' : ''].filter(Boolean).join(' · ') + '</td><td class="n"><button class="b s" data-act="anx-baixar" data-id="' + esc(a.id) + '">Descarregar</button> <button class="b s d" data-act="anx-apagar" data-id="' + esc(a.id) + '">Apagar</button></td></tr>').join('') + '</tbody></table></div>' : vazio('Sem anexos', 'Junte fotografias e documentos a cada registo, ou carregue-os aqui.')), { pad: xs.length ? 0 : undefined }) };
   };
   // ---------- dados do sistema anterior ----------
   const WC = { m: '', id: '' };

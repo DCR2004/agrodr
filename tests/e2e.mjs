@@ -963,6 +963,24 @@ try {
   ok(rq && rq.maq.length === 2 && rq.maq[0].t === 'ex-t1' && rq.maq[1].de === 'ex-m1' && rq.maq[1].h === 2, 'equipamento grava a máquina com o trabalhador e a alfaia ligada à máquina');
   ok(rq && rq.servEnt && /Prestador de serviços/.test(rq.ent || ''), 'a entidade criada no serviço fica com a função de prestador de serviços');
   ok(rq && rq.anx === 1, 'o anexo escolhido antes de guardar junta-se ao registo gravado');
+  // Anexos que ficaram só neste dispositivo: seguem para a conta depois de sincronizar; sem rede ficam à espera; recusados dizem porquê
+  const av = await page.evaluate(async () => {
+    const A = AGDR.ANX, cli = AG.bdCli, conf = AG.bdConf, demo = AG.DEMO, enviados = []; let modo = 'rede'; AG.DEMO = false;
+    for (const x of AG.L('anexo').filter((a) => a.idb && !a.sb)) await AG.apagar('anexo', x.id, true);
+    for (let i = 0; i < 3; i++) { await AG.IDB.set('f-tst' + i, new Blob(['fatura ' + i], { type: 'application/pdf' }), 'ficheiros'); await AG.gravar('anexo', { id: 'tst-av' + i, nome: 'Fatura n.º ' + i + '.pdf', mime: 'application/pdf', idb: 'f-tst' + i, col: 'doc', rid: 'x', data: '2026-01-0' + (i + 1) }); }
+    await AG.gravar('anexo', { id: 'tst-av9', nome: 'De outro dispositivo.pdf', idb: 'f-nao-existe', data: '2026-01-09' });
+    AG.bdConf = () => ({ exp: 'exp-1' });
+    AG.bdCli = () => ({ sessao: {}, rpc: async () => null, enviarFicheiro: async (c, b, t) => { if (modo === 'rede') throw new TypeError('Failed to fetch'); if (/f-tst2/.test(c)) throw Object.assign(new Error('ficheiro demasiado grande'), { status: 413 }); enviados.push([c, b.size, t]); return c; } });
+    const semRede = await A.enviarPendentes(), porEnviar = A.porEnviar().length; modo = 'ok';
+    const [r, dupla] = await Promise.all([A.enviarPendentes(), A.enviarPendentes()]), repetir = await A.enviarPendentes();
+    location.hash = 'ficheiros'; await new Promise((f) => setTimeout(f, 500));
+    const o = { semRede, porEnviar, r, dupla, repetir, enviados, sb: [0, 1, 2].map((i) => AG.ST.data.anexo.get('tst-av' + i).sb || ''), pagina: document.getElementById('view').innerText };
+    AG.bdCli = cli; AG.bdConf = conf; AG.DEMO = demo; A.recusados.clear(); for (const i of [0, 1, 2, 9]) await AG.apagar('anexo', 'tst-av' + i, true);
+    return o;
+  });
+  ok(av.semRede.n === 0 && av.semRede.f === 0 && av.porEnviar === 4, 'sem rede, os anexos ficam à espera e não se perdem');
+  ok(av.r.n === 2 && av.r.f === 2 && av.dupla.total === 0 && av.repetir.total === 0 && av.enviados.length === 2 && av.sb[0] === 'exp-1/f-tst0-Fatura_n._0.pdf' && av.sb[1] && !av.sb[2], 'com rede, os anexos deste dispositivo seguem para a conta uma só vez cada');
+  ok(/2 anexos por enviar para a sua conta/.test(av.pagina) && /2 não seguiram: /.test(av.pagina) && /ficheiro demasiado grande/.test(av.pagina) && /o ficheiro está noutro dispositivo/.test(av.pagina) && !/base de dados|servidor de origem/.test(av.pagina), 'a página Anexos diz quantos faltam enviar e porquê, sem termos técnicos');
   // Nova recomendação com o menu e o formulário do «Novo registo»; aplicar abre o registo preenchido
   await page.evaluate(() => AG.gravar('trab', { nome: 'Técnico de teste', funcao: 'Técnico', ativo: 'Sim' }));
   await page.locator('#acts [data-act="nova-rec"]').click(); await page.waitForTimeout(200);
