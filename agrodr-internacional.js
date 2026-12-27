@@ -82,12 +82,17 @@
   };
   window.addEventListener('hashchange', () => { if (location.hash !== '#cfgpais') R = null; });
 
+  // ---------- língua do ecrã ----------
+  AGDR.linguaCartao = () => (INTL.selLingua ? '<section class="card pm-lg"><h2>Língua</h2><div class="grid2"><label>Língua do AgroDR' + INTL.selLingua() + '<small class="mut">É só para si: cada pessoa da unidade escolhe a sua. Os registos ficam iguais para todos.</small></label></div></section>' : '');
+
   // ---------- o que muda com o país no resto do sistema ----------
+  // o catálogo de fitofármacos do SIFITO só tem produtos autorizados em Portugal
+  const podeVer = AGDR.podeVer; if (podeVer) AGDR.podeVer = (k, ...a) => !(k === 'sifito' && !INTL.eDe('PT')) && podeVer(k, ...a);
   // taxas propostas nos campos de imposto: as do país, ou as que a unidade indicou em «Custos e IVA»
   Object.defineProperty(AGDR, 'TAXAS_IVA', { configurable: true, get: () => INTL.taxas(geral()) });
   const taxas = () => { const d = document.getElementById('dl-taxas'); if (d) d.innerHTML = AGDR.TAXAS_IVA.map((x) => '<option value="' + x + '">').join(''); };
   let ultimo = INTL.atual().pais;
   INTL.aoMudar.push(() => { taxas(); const c = INTL.atual().pais; if (c !== ultimo) { ultimo = c; if (AG.sifPais) AG.sifPais(); } });
   taxas();
-  document.head.insertAdjacentHTML('beforeend', '<style>.pm-t{margin-top:20px!important}.pm-ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.pm-ex>div{border:1px solid var(--line,#e3e6e3);border-radius:10px;padding:8px 12px;min-width:0}.pm-ex small{display:block;font-size:12px}.pm-ex b{overflow-wrap:anywhere}.pm-n{margin:12px 0 0;padding-left:18px;font-size:13.5px}.pm-n li{margin:4px 0}.pm-n .chk{color:var(--ink,#444)}.pm-nova{display:flex;gap:6px;margin-top:6px}.pm-nova input{flex:1;min-width:0}#fpais label small{font-size:12px}</style>');
+  document.head.insertAdjacentHTML('beforeend', '<style>.pm-lg{margin-bottom:14px}.pm-t{margin-top:20px!important}.pm-ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.pm-ex>div{border:1px solid var(--line,#e3e6e3);border-radius:10px;padding:8px 12px;min-width:0}.pm-ex small{display:block;font-size:12px}.pm-ex b{overflow-wrap:anywhere}.pm-n{margin:12px 0 0;padding-left:18px;font-size:13.5px}.pm-n li{margin:4px 0}.pm-n .chk{color:var(--ink,#444)}.pm-nova{display:flex;gap:6px;margin-top:6px}.pm-nova input{flex:1;min-width:0}#fpais label small{font-size:12px}</style>');
 })();

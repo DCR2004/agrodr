@@ -54,7 +54,7 @@
     ['preco_aquisicao', 'amortizacao'].forEach((n) => mostra(n, !al));
     ['valor_residual', 'vida_anos'].forEach((n) => mostra(n, am));
     mostra('horas_ano', al || am);
-    f.querySelectorAll('h3.sec-t').forEach((h) => { const t = h.textContent; if (t === 'Motor e combustível') h.hidden = cl === 'Alfaia'; if (t === 'Trabalho da alfaia') h.hidden = cl !== 'Alfaia'; });
+    f.querySelectorAll('h3.sec-t').forEach((h) => { const t = INTL.orig(h); if (t === 'Motor e combustível') h.hidden = cl === 'Alfaia'; if (t === 'Trabalho da alfaia') h.hidden = cl !== 'Alfaia'; });
     const box = f.querySelector('.mq-am'); if (!box) return;
     const m = { alugado: g('alugado'), prestacao: g('prestacao'), amortizacao: g('amortizacao'), preco_aquisicao: g('preco_aquisicao'), valor_residual: g('valor_residual'), vida_anos: g('vida_anos'), horas_ano: g('horas_ano'), consumo: cl === 'Alfaia' ? 0 : g('consumo'), preco_comb: cl === 'Alfaia' ? 0 : g('preco_comb') };
     const p = C.custoHoraMaqPartes(m), partes = [];

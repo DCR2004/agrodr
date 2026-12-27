@@ -50,7 +50,7 @@
     const pv = s('Previsão'); if (pv && pv.rows.length) { linhas.push('', 'Previsão:'); pv.rows.forEach((x) => linhas.push('- ' + x[0] + ': ' + x[1] + '–' + x[2] + ' °C, chuva ' + x[3] + ' mm, vento ' + x[4] + ' km/h · ' + x[5])); }
     if (r.notas) linhas.push('', 'Notas: ' + r.notas);
     linhas.push('', 'O relatório completo vai em anexo (PDF).', r.tecnico ? r.tecnico : '');
-    return linhas.filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').trim();
+    return linhas.map((x) => INTL.t(x)).filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').trim();
   };
   AGDR.recTextoMail = textoMail;
   // gerar o PDF e abrir o e-mail: no telemóvel partilha o PDF (anexado) com a aplicação de correio; no computador
@@ -59,14 +59,14 @@
     const r = ST.data.rec.get(id); if (!r) return;
     const para = emailsDe(r);
     try {
-      const rp = AGDR.recRelatorio(r); const [J, at] = await AG.libsPdf(); const blob = REL.pdf(rp, J, at).output('blob');
+      const rp = AGDR.recRelatorio(r); const [J, at] = await AG.libsPdf(rp); const blob = REL.pdf(rp, J, at).output('blob');
       const nomeF = 'recomendacao-' + String(r.num || r.id).replace(/[^\w-]+/g, '') + '.pdf';
-      const assunto = 'Recomendação ' + (r.num || '') + ' · ' + (r.tipo || '') + (r.validade ? ' · aplicar até ' + dmy(r.validade) : '');
+      const assunto = INTL.t('Recomendação ' + (r.num || '') + ' · ' + (r.tipo || '') + (r.validade ? ' · aplicar até ' + dmy(r.validade) : ''));
       const corpo = textoMail(r);
-      if (navigator.canShare) { const f = new File([blob], nomeF, { type: 'application/pdf' }); if (navigator.canShare({ files: [f] }) && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) { try { await navigator.share({ files: [f], title: assunto, text: (para.length ? 'Para: ' + para.join(', ') + '\n\n' : '') + corpo }); await AG.gravar('rec', { ...r, enviada_em: new Date().toISOString(), enviada_para: para }); return; } catch (e) { if (e && e.name === 'AbortError') return; } } }
+      if (navigator.canShare) { const f = new File([blob], nomeF, { type: 'application/pdf' }); if (navigator.canShare({ files: [f] }) && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) { try { await navigator.share({ files: [f], title: assunto, text: (para.length ? INTL.t('Para:') + ' ' + para.join(', ') + '\n\n' : '') + corpo }); await AG.gravar('rec', { ...r, enviada_em: new Date().toISOString(), enviada_para: para }); return; } catch (e) { if (e && e.name === 'AbortError') return; } } }
       await AG.descarregar(nomeF, blob);
       if (!para.length) toast('O PDF foi descarregado. Indique o e-mail das pessoas (ficha do trabalhador ou «Outros e-mails») para abrir a mensagem.');
-      else { location.href = 'mailto:' + para.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent(corpo + '\n\n(Anexe o ficheiro ' + nomeF + ', que foi descarregado.)'); await AG.gravar('rec', { ...r, enviada_em: new Date().toISOString(), enviada_para: para }); }
+      else { location.href = 'mailto:' + para.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent(corpo + '\n\n' + INTL.t('(Anexe o ficheiro ' + nomeF + ', que foi descarregado.)')); await AG.gravar('rec', { ...r, enviada_em: new Date().toISOString(), enviada_para: para }); }
     } catch (e) { toast('Não foi possível preparar o envio: ' + (e.message || e)); }
   };
   AG.ACTS['rec-mail'] = (b) => AGDR.recEnviar(b.dataset.id);

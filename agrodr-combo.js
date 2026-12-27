@@ -40,7 +40,7 @@
   function desenhar() {
     if (!alvo) return;
     const id = alvo.dataset.dl, q = norm(alvo.value), todos = AGDR.comboValores(id);
-    const xs = (q ? todos.filter((x) => norm(x.v).includes(q) || norm(x.l).includes(q)).sort((a, b) => (norm(a.v).startsWith(q) ? 0 : 1) - (norm(b.v).startsWith(q) ? 0 : 1)) : todos).slice(0, MAX);
+    const xs = (q ? todos.filter((x) => norm(x.v).includes(q) || norm(x.l).includes(q) || norm(INTL.t(x.v)).includes(q)).sort((a, b) => (norm(a.v).startsWith(q) ? 0 : 1) - (norm(b.v).startsWith(q) ? 0 : 1)) : todos).slice(0, MAX);
     const exato = todos.some((x) => norm(x.v) === q);
     itens = xs.map((x) => ({ t: 'v', v: x.v }));
     let h = xs.map((x, i) => '<div class="cb-op" role="option" data-i="' + i + '">' + esc(x.v) + (x.l ? '<small>' + esc(x.l) + '</small>' : '') + '</div>').join('');

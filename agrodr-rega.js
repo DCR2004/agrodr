@@ -380,7 +380,7 @@
     try { await cli().rpc('rega_apagar_dispositivo', { p_disp: disp.id }); toast('Sistema de rega desligado do AgroDR.'); ST.carregado = 0; carregar(true); } catch (e) { toast('Não foi possível: ' + ((e && e.message) || e)); }
   };
   AG.ACTS['rega-autorizar'] = async () => { await minhaChave(true); ST.mostrarChave = true; AG.render(); };
-  AG.ACTS['rega-copiar'] = async (b) => { try { await navigator.clipboard.writeText(b.dataset.t); toast('Copiado.'); } catch (e) { toast('Selecione o texto e copie à mão.'); } };
+  AG.ACTS['rega-copiar'] = async (b) => { try { await navigator.clipboard.writeText(b.dataset.t.split('\n').map((x) => INTL.t(x)).join('\n')); toast('Copiado.'); } catch (e) { toast('Selecione o texto e copie à mão.'); } };
   AG.ACTS['rega-fechar-novo'] = () => { ST.novo = null; ST.mostrarChave = false; AG.render(); };
   AG.ACTS['rega-atualizar'] = () => { ST.carregado = 0; carregar(true); };
   AG.ACTS['rega-abrir'] = (b) => { ST.aberto = ST.aberto === b.dataset.d ? '' : b.dataset.d; ls.set('rega_aberto', ST.aberto); AG.render(); };
@@ -457,7 +457,7 @@
     if (!cfgM) h += '<p style="margin:6px 0"><button class="b s" data-act="rega-abrir" data-d="' + esc(d.id) + '">' + (aberto ? 'Esconder detalhes' : 'Programas e últimos comandos') + '</button></p>';
     if (aberto) {
       const progs = (e.programas || []).filter((p) => (p.tipo || 'rega') === 'rega').map((p) => (p.def ? { ...p, ...p.def, dur: N(p.def.duracao_min) >= 60 ? Math.floor(N(p.def.duracao_min) / 60) + ' h ' + (N(p.def.duracao_min) % 60) + ' min' : N(p.def.duracao_min) + ' min' } : p));
-      const DS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+      const DS = INTL.lingua === 'pt' ? ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'] : ((d) => d.slice(1).concat(d[0]))(INTL.dias(1));
       if (!cfgM && soProgramas(d)) h += tabelaProgramas(d);
       else if (progs.length && !cfgM) h += '<div class="scroll"><table class="lp-t stack"><thead><tr><th>Programa</th><th>Hora</th><th>Dias</th><th>Setores</th><th>Duração</th><th></th></tr></thead><tbody>' + progs.map((p) => '<tr><td>' + esc(p.nome) + (p.ativo ? '' : ' <span class="tag">desativado</span>') + (p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now() ? ' <span class="tag">suspenso até ' + esc(INTL.dataHora(p.suspenso_ate)) + '</span>' : '') + (N(p.repeticoes) > 1 ? ' <span class="tag">' + N(p.repeticoes) + ' regas</span>' : '') + '</td><td>' + esc(INTL.hora(p.hora)) + '</td><td>' + (p.dias || []).map((x, i) => (x ? DS[i] : '·')).join(' ') + '</td><td>' + esc((p.setores || []).join(', ')) + '</td><td>' + esc(p.dur || '') + '</td><td>' + (podeCmd && !soProgramas(d) && p.ativo && e.modo === 'automatico' && !(e.pausa && e.pausa.desde) && !(p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now()) ? '<button class="b s p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="programa" data-p="' + esc(p.nome) + '">Iniciar agora</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
       const setR = e.setores || [];

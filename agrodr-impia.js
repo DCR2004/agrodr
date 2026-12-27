@@ -37,11 +37,26 @@
     ['desc', 'Descrição', ['descricao', 'designacao', 'descritivo', 'despesa', 'rubrica']],
     ['notas', 'Notas', ['notas', 'observacoes', 'obs', 'obs.', 'comentarios', 'nota']],
   ];
-  const SIN = {}; I.CAMPOS.forEach(([k, , xs]) => xs.forEach((s) => { SIN[norm(s)] = k; }));
+  // os mesmos cabeçalhos em inglês, espanhol e francês (tabelas de outros países e modelos descarregados noutra língua)
+  const OUTRAS = {
+    data: 'fecha|date de debut|start date|fecha de inicio|date du document|invoice date|harvest date|treatment date', operacao: 'operation|activity|task|work|job|operacion|actividad|tarea|labor|activite|tache|intervention|travaux',
+    sub: 'plot|plots|subplot|subplots|field|block|orchard|location|finca|sector|parcelle|parcelles|sous parcelle|sous parcelles|bloc|verger|lieu', produto: 'product|products|trade name|material|item|producto|productos|nombre comercial|articulo|produit|produits|nom commercial|article',
+    q: 'quantity|qty|total quantity|cantidad|cant|cantidad total|quantite|qte|quantite totale', dose: 'rate|dose rate|dosage|dosis|dosis/ha|dose/ha', unidade: 'unit|units|unidad|unidades|unite|unites', area: 'surface|acreage|superficie|superficie ha|hectare|surface ha',
+    horas: 'hours|time|duration|hours worked|tiempo|duracion|heures|temps|duree', trab: 'worker|workers|operator|employee|applicator|trabajador|trabajadores|empleado|travailleur|travailleurs|ouvrier|ouvriers|operateur|applicateur|salarie', maq: 'machine|tractor|machinery|equipment|implement|sprayer|maquinaria|apero|tracteur|materiel|outil',
+    kg: 'kilos|kilograms|weight|net weight|kilogramos|peso neto|kilogrammes|poids|poids net', fruta: 'fruit|crop|variety|cultivo|variedad|culture|variete', valor: 'value|amount|cost|total cost|price total|net amount|importe|coste|coste total|montant|cout|cout total|valeur|total ht|montant ht',
+    valor_iva: 'gross amount|total ttc|montant ttc|importe con iva|valor con iva', iva: 'vat|vat rate|vat %|tax rate|gst|tipo de iva|tva|taux de tva|tva %', preco: 'price|unit price|precio|precio unitario|prix|prix unitaire', entidade: 'customer|supplier|client|buyer|vendor|company|proveedor|comprador|fournisseur|acheteur|entreprise|societe|tiers',
+    doc: 'document|invoice|invoice no|reference|delivery note|factura|albaran|facture|bon de livraison|n facture', lote: 'batch|lot|batch no|lot no|numero de lote', emb_n: 'packages|crates|bins|pallet bins|number of packages|envases|cajas|palots|numero de envases|emballages|caisses|nombre d emballages|no of packages',
+    emb_tipo: 'package type|packaging type|type of packaging|tipo de envase|type d emballage', alvo: 'target|pest|disease|reason|purpose|objetivo|plaga|enfermedad|cible|ravageur|maladie|motif', calda: 'spray volume|spray volume l|water volume|volumen de caldo|caldo|bouillie|volume de bouillie', desc: 'description|expense|descripcion|gasto|designation|depense', notas: 'notes|comments|remarks|observaciones|comentarios|observations|remarques|commentaires',
+  };
+  const SIN = {}; Object.entries(OUTRAS).forEach(([k, xs]) => xs.split('|').forEach((s) => { SIN[norm(s)] = k; })); I.CAMPOS.forEach(([k, , xs]) => xs.forEach((s) => { SIN[norm(s)] = k; }));
+  // «Amount excl. VAT», «Importe sin IVA», «Montant HT»: as mesmas regras do português
+  const comoPt = (x) => ((n) => /\b(vat|tva|gst|tax)\b/.test(n) || /\biva\b/.test(n) ? n.replace(/\b(vat|tva|gst|(sales )?tax)\b/g, 'iva').replace(/\b(incl|including|inc|with|con|avec|ttc)\b\.?/g, 'com').replace(/\b(excl|excluding|ex|without|sin|hors|sans)\b\.?/g, 'sem').replace(/\b(amount|value|importe|montant|valeur)\b/g, 'valor').replace(/\b(price|precio|prix)\b/g, 'preco').replace(/\brate\b|\btipo\b|\btaux\b/g, 'taxa') : n)(x.replace(/\bttc\b/, 'com iva').replace(/\bht\b/, 'sem iva'));
   I.NOME_CAMPO = Object.fromEntries(I.CAMPOS.map(([k, l]) => [k, l]));
   // Cabeçalho → campo (exato, depois por palavras). Devolve '' quando não reconhece.
   I.campoDe = (h) => {
-    const n = norm(h).replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim(); if (!n) return '';
+    let n = norm(h).replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim(); if (!n) return '';
+    if (SIN[n]) return SIN[n];
+    n = comoPt(n);
     if (/\biva\b/.test(n) && !/\b(sem|com|s\/|c\/|incluido)/.test(n) && /€|eur|valor|montante|total/.test(norm(h))) return ''; // é o valor do imposto, não a taxa
     if (SIN[n]) return SIN[n];
     if (/\biva\b/.test(n)) return /\bcom\b|c\/|incluido/.test(n) ? (/preco|unit/.test(n) ? '' : 'valor_iva') : /\bsem\b|s\//.test(n) ? (/preco|unit|€\/|\/kg/.test(n) ? 'preco' : 'valor') : 'iva';
@@ -67,6 +82,7 @@
     const n = Number(s); return isFinite(n) ? n : null;
   };
   const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const MES_FORA = { feb: 1, apr: 3, may: 4, aug: 7, sep: 8, oct: 9, dec: 11, ene: 0, dic: 11, avr: 3, aou: 7 }, mesDe = (m) => (MESES.indexOf(m) >= 0 ? MESES.indexOf(m) : MES_FORA[m] != null ? MES_FORA[m] : -1);
   const p2 = (n) => String(n).padStart(2, '0');
   const iso = (a, m, d) => { a = Number(a); m = Number(m); d = Number(d); if (a < 100) a += a < 70 ? 2000 : 1900; if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31 && a >= 1950 && a <= 2100)) return ''; const t = new Date(Date.UTC(a, m - 1, d)); return t.getUTCDate() === d ? a + '-' + p2(m) + '-' + p2(d) : ''; };
   I.data = (v) => {
@@ -75,7 +91,7 @@
     const s = String(v).trim(); let m;
     if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) return iso(m[1], m[2], m[3]);
     if ((m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/))) return iso(m[3], m[2], m[1]);
-    if ((m = norm(s).match(/^(\d{1,2})( de)? ([a-z]{3})[a-z]*\.?( de)? (\d{4})/))) { const i = MESES.indexOf(m[3]); if (i >= 0) return iso(m[5], i + 1, m[1]); }
+    if ((m = norm(s).match(/^(\d{1,2})( de)? ([a-z]{3})[a-z]*\.?( de)? (\d{4})/))) { const i = mesDe(m[3]); if (i >= 0) return iso(m[5], i + 1, m[1]); }
     return '';
   };
 

@@ -83,6 +83,7 @@
   I.termos = (s) => (I.eDe('PT') ? s : SO_PT.reduce((t, [r, v]) => t.replace(r, v), s));
   // t: um texto na língua escolhida (agrodr-lingua.js); em português, fica como está
   I.t = (s) => s;
+  I.orig = (e) => (e ? e.textContent : ''); I.daConta = () => {}; I.LINGUAS = [['pt', 'Português']];
   // texto dos avisos: as datas aaaa-mm-dd e os decimais com ponto passam a escrever-se como no país
   I.txt = (t) => String(t == null ? '' : t).replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (x) => I.data(x)).replace(/(^|[\s(])(-?\d+)\.(\d{1,3})(?=\s?(?:kg|g|t|L|mL|un|€|h|ha|m³|mm|%|°C)(?![\wÀ-ú]))/g, (x, a, b, c) => a + b + I.sepDec() + c);
   I.rot = (s) => I.trocas().reduce((t, [r, v]) => t.replace(r, () => v), String(s == null ? '' : s));
@@ -125,6 +126,9 @@
   I.lingua = 'pt';
   const LOC = { pt: 'pt-PT', en: 'en-GB', es: 'es', fr: 'fr' }; I.LOC = () => LOC[I.lingua] || 'pt-PT';
   const DN = {}; const nomes = (tipo, l) => { const k = tipo + l; return DN[k] || (DN[k] = new Intl.DisplayNames(LOC[l] || l, { type: tipo })); };
+  // dias da semana na língua do ecrã, a começar no domingo: com n letras, ou por extenso
+  I.dias = (n) => [0, 1, 2, 3, 4, 5, 6].map((d) => { const x = new Intl.DateTimeFormat(I.LOC(), { weekday: n ? 'short' : 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 1, 1 + d))).replace('.', ''); return n ? x.charAt(0).toUpperCase() + x.slice(1, n) : x; });
+  I.meses = () => Array.from({ length: 12 }, (_, m) => new Intl.DateTimeFormat(I.LOC(), { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, m, 1))));
   I.nomePais = (c, l) => { try { return nomes('region', l || I.lingua).of(c); } catch (e) { return c; } };
   I.nomeMoeda = (m, l) => { try { const s = nomes('currency', l || I.lingua).of(m); return s.charAt(0).toUpperCase() + s.slice(1); } catch (e) { return m; } };
   I.paises = () => { if (!BASE || BASE.l !== I.lingua) BASE = { l: I.lingua, x: Object.keys(P).map((c) => [c, I.nomePais(c)]).sort((a, b) => a[1].localeCompare(b[1], LOC[I.lingua])) }; return BASE.x; };

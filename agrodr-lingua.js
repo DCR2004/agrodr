@@ -1,6 +1,6 @@
 /* AgroDR · língua do ecrã: português, inglês, espanhol e francês.
    O sistema está escrito em português; cada texto do ecrã é procurado no dicionário da língua escolhida (linguas/<língua>.json),
-   em que «{}» marca o que muda (nomes, números, datas). O que não está no dicionário, como os nomes e as notas de cada
+   em que «{}» marca o que muda (nomes, números, datas) e «{#}» o que tem de ser um número ou um valor. O que não está no dicionário, como os nomes e as notas de cada
    utilizador, fica como foi escrito, e os registos guardam-se sempre iguais, qualquer que seja a língua.
    A língua é de cada pessoa; a moeda, o imposto e os formatos são da unidade (intl.js) e entram aqui, em português também. */
 (() => {
@@ -21,14 +21,15 @@
   // ---------- dicionário ----------
   const FRACAS = new Set('com para por que não sem dos das nos nas uma uns umas mais este esta esse essa pelo pela aos entre até como ou seu sua são foi ser ter tem'.split(' '));
   const PAL = /[A-Za-zÀ-ÿ]{2,}/g, limpo = (s) => s.replace(/[\s\u00a0]+/g, ' ').trim(), reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const NUMERO = '([^A-Za-zÀ-ÿ:;]*\\d[^A-Za-zÀ-ÿ:;]*(?:\\s?[A-Za-zÀ-ÿ]{0,3}[$£€¥]?(?:/[A-Za-z³]{1,4})?)?|[A-Za-z]{0,3}[$£€¥][^A-Za-zÀ-ÿ:;]*\\d[^A-Za-zÀ-ÿ:;]*)';
   let EX = new Map(), BALDE = new Map(), MEMO = new Map(), pronto = false;
   function carregar(d) {
     EX = new Map(); BALDE = new Map(); MEMO = new Map();
     for (const k of Object.keys(d)) {
-      const v = d[k]; if (!k.includes('{}')) { EX.set(k, v); continue; }
-      const lit = k.split('{}'), ps = lit.join(' ').match(PAL) || [], forte = ps.filter((p) => p.length >= 4 && !FRACAS.has(p.toLowerCase())).sort((a, b) => b.length - a.length)[0];
+      const v = d[k]; if (!/\{#?\}/.test(k)) { EX.set(k, v); continue; }
+      const num = k.includes('{#}'), lit = k.split(/\{#?\}/), tipos = k.match(/\{#?\}/g), ps = lit.join(' ').match(PAL) || [], forte = ps.filter((p) => num || (p.length >= 4 && !FRACAS.has(p.toLowerCase()))).sort((a, b) => b.length - a.length)[0];
       if (!forte) continue; // um molde só com palavras curtas apanharia nomes escritos pelo utilizador
-      const m = { n: lit.join('').length, re: new RegExp('^' + lit.map((x) => reEsc(x)).join('([\\s\\S]*?)') + '$'), v };
+      const m = { n: lit.join('').length, re: new RegExp('^' + lit.map((x, i) => reEsc(x) + (i < tipos.length ? (tipos[i] === '{#}' ? NUMERO : '([\\s\\S]*?)') : '')).join('') + '$'), v };
       if (!BALDE.has(forte)) BALDE.set(forte, []); BALDE.get(forte).push(m);
     }
     BALDE.forEach((xs) => xs.sort((a, b) => b.n - a.n)); pronto = true;
@@ -36,6 +37,7 @@
   // devolve a tradução ou null quando o texto não é do sistema
   function procurar(s, fundo) {
     const e = EX.get(s); if (e !== undefined) return INTL.rot(e);
+    if (fundo && /^[a-zà-ÿ]/.test(s)) { const m = EX.get(s[0].toUpperCase() + s.slice(1)); if (m) return INTL.rot(/^[A-ZÀ-Ý]{2}/.test(m) ? m : m[0].toLowerCase() + m.slice(1)); } // «Editar» + «setor de rega»
     let melhor = null, r = null; const vistas = new Set();
     for (const p of s.match(PAL) || []) { if (vistas.has(p)) continue; vistas.add(p); for (const m of BALDE.get(p) || []) { if (melhor && m.n <= melhor.n) break; const x = m.re.exec(s); if (x) { melhor = m; r = x; break; } } }
     if (melhor) { let i = 0; const h = (x) => (fundo > 4 || !x ? x || '' : dentro(x, fundo + 1)); return INTL.rot(melhor.v).replace(/\{(\d*)\}/g, (_, n) => { const k = n ? Number(n) : ++i; return h(r[k]); }); }
@@ -45,8 +47,10 @@
   function dentro(x, fundo) {
     const m = /^([\s\u00a0]*)([\s\S]*?)([\s\u00a0]*)$/.exec(x), s = limpo(m[2]); if (!s || !/[A-Za-zÀ-ÿ€]/.test(s)) return x;
     let t = procurar(s, fundo);
+    if (t == null) { const b = /^(\d\d|NA|BBCH \d\d) – ([\s\S]+)$/.exec(s); if (b) { const y = dentro(b[2], fundo + 1); if (y !== b[2]) t = b[1] + ' – ' + y; } } // estado BBCH: «65 – Plena floração»
+    if (t == null) { const r = /^([^:]{2,60}): ([\s\S]+)$/.exec(s), e = r && (EX.get(r[1]) || EX.get(r[1] + ':')); if (e) t = INTL.rot(e).replace(/[\s\u00a0]*:$/, '') + (L === 'fr' ? '\u00a0: ' : ': ') + dentro(r[2], fundo + 1); }
     if (t == null && s.includes(' · ')) { const ps = s.split(' · '), q = ps.map((p) => dentro(p, fundo + 1)); if (q.some((y, i) => y !== ps[i])) t = q.join(' · '); }
-    if (t == null) { const f = /^([(«"+✓✱○–—-]*\s*)([\s\S]*?)(\s*[)»":*.…,;›!?]+)?$/.exec(s); if (f && f[2] && (f[1] || f[3])) { const y = procurar(f[2], fundo); if (y != null) t = f[1] + y + (f[3] || ''); } }
+    if (t == null) { const f = /^([(«"+✓✱○·–—-]*\s*)([\s\S]*?)(\s*[)»":*.…,;›!?·⇅▾▴▲▼]+)?$/.exec(s); if (f && f[2] && (f[1] || f[3])) { const y = procurar(f[2], fundo); if (y != null) t = f[1] + y + (f[3] || ''); } }
     if (t == null && s.includes(', ') && s.length < 200) { const ps = s.split(', '), q = ps.map((p) => (EX.has(p) ? EX.get(p) : p)); if (q.some((y, i) => y !== ps[i])) t = q.join(', '); }
     return t == null ? x : m[1] + t + m[3];
   }
@@ -66,6 +70,28 @@
   }
   INTL.t = t;
 
+  // ---------- caixas de escrever com sugestões ----------
+  // O que se escolhe nas listas do sistema («Pêra», «Poda») aparece na língua do ecrã e grava-se sempre em português, para que os
+  // registos, as contas e os relatórios sejam os mesmos para todas as pessoas da unidade, cada uma na sua língua.
+  const VI = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'), CX = new WeakMap();
+  const nome = (v) => { const e = ativo && L !== 'pt' && typeof v === 'string' ? EX.get(limpo(v)) : undefined; return e === undefined ? v : INTL.rot(e); };
+  const opcoes = (i) => { const id = i.dataset.dl || i.getAttribute('list') || '', f = window.AGDR && AGDR.comboValores; if (f) return f(id).map((x) => x.v); const d = document.getElementById(id); return d ? [...d.options].map((o) => o.value) : []; };
+  const paraPt = (i, cru) => {
+    const g = CX.get(i) || {}; if (cru === '' || cru === g.out) return cru === '' ? '' : g.pt; const s = limpo(cru).toLowerCase();
+    if (g.cru === cru) return g.pt2; const o = opcoes(i).find((v) => { const n = nome(v); return n !== v && n.toLowerCase() === s; }); g.cru = cru; g.pt2 = o === undefined ? cru : o; CX.set(i, g); return g.pt2;
+  };
+  function caixa(i) {
+    if (L === 'pt' || !ativo || CX.has(i) || i.type !== 'text' || i.closest('[translate="no"]')) return;
+    const v = VI.get.call(i); CX.set(i, {});
+    Object.defineProperty(i, 'value', { configurable: true, get() { return paraPt(i, VI.get.call(i)); }, set(x) { const n = nome(x == null ? '' : String(x)); CX.set(i, { pt: String(x == null ? '' : x), out: n }); VI.set.call(i, n); } });
+    if (v) { const n = nome(v); if (n !== v) i.value = v; }
+  }
+  const caixas = (r) => { if (r.nodeType !== 1) return; const q = 'input[list],input[data-dl],input.cb-in'; if (r.matches(q)) caixa(r); r.querySelectorAll(q).forEach(caixa); };
+  document.addEventListener('formdata', (e) => {
+    const f = e.target; if (L === 'pt' || !f || !f.elements) return; const nomes = new Set([...f.elements].filter((i) => CX.has(i) && i.name && VI.get.call(i) !== i.value).map((i) => i.name));
+    nomes.forEach((n) => { const es = [...f.elements].filter((i) => i.name === n && !i.disabled && (!/^(checkbox|radio)$/.test(i.type) || i.checked)); if (es.length !== e.formData.getAll(n).length) return; e.formData.delete(n); es.forEach((i) => e.formData.append(n, i.value)); });
+  }, true);
+
   // ---------- página ----------
   const NOS = new WeakMap(), ATRS = new WeakMap(), ATR = ['placeholder', 'title', 'aria-label', 'data-l', 'alt', 'label'];
   const fora = (n) => { const e = n.nodeType === 1 ? n : n.parentElement; return !e || !!e.closest('script,style,textarea,[translate="no"],[contenteditable="true"]'); };
@@ -84,9 +110,13 @@
     if (r.nodeType === 3) { no(r); return; } if (r.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(r.tagName)) return;
     const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT), xs = []; let n; while ((n = w.nextNode())) xs.push(n); xs.forEach(no);
     if (r.matches(SEL)) atributos(r); r.querySelectorAll(SEL).forEach((e) => atributos(e));
+    caixas(r);
   };
   // texto português de um elemento, qualquer que seja a língua do ecrã (para o código que reconhece botões e colunas pelo nome)
-  INTL.orig = (e) => { if (!e) return ''; if (!ativo) return e.textContent; let s = ''; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const g = NOS.get(n); s += g && g.out === n.data ? g.pt : n.data; } return s; };
+  INTL.orig = (e) => { if (!e) return ''; if (!ativo) return e.textContent; let s = ''; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) s += antes(n); return s; };
+  const antes = (n) => { const g = NOS.get(n); return g && g.out === n.data ? g.pt : n.data; };
+  // título de uma coluna, para o rótulo de cada célula no telemóvel: as linhas do título separadas, sem as setas de ordenar
+  INTL.titulo = (e) => { const o = []; if (!e) return ''; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const v = limpo(ativo ? antes(n) : n.data); if (/[A-Za-zÀ-ÿ%€$£]/.test(v)) o.push(v); } return o.join(' · '); };
   let ativo = false, OBS = null;
   // voltar a traduzir tudo a partir do original (a moeda, o país ou as unidades mudaram)
   function repor() { MEMO.clear(); const w = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT), xs = []; let n; while ((n = w.nextNode())) xs.push(n); xs.forEach((x) => { const g = NOS.get(x); if (g && g.out === x.data) { NOS.delete(x); x.data = g.pt; } }); document.querySelectorAll(SEL).forEach((e) => { const g = ATRS.get(e); if (g) { ATR.forEach((a) => { if (g[a] && g[a].out === e.getAttribute(a)) e.setAttribute(a, g[a].pt); }); ATRS.delete(e); } }); if (ativo) arvore(document.documentElement); }

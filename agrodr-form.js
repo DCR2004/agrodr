@@ -267,7 +267,7 @@
     if (el.querySelector('#ltrab')) return 'mao';
     if (el.querySelector('#lmaq')) return 'equip';
     if (el.querySelector('input[name="servico"]')) return 'serv';
-    if (/^\s*Anexos/.test(el.textContent || '') && el.classList.contains('full')) return 'anexos';
+    if (/^\s*Anexos/.test(INTL.orig(el) || '') && el.classList.contains('full')) return 'anexos';
     if (el.querySelector('[name="estado"]')) return 'planta';
     if (el.querySelector('[name="praga"], [name="nivel"], [name="capturas"]')) return 'pragas';
     return 'registo';
@@ -421,7 +421,7 @@
       if (!a.id && !N(at.value)) { const b = baseA(); if (b) at.value = r4(b); }
       mostrar();
     }
-    const tit = $('#dlgt'); if (tit && !/^Registo/.test(tit.textContent)) tit.textContent = 'Registo - ' + (C.TIPOS[T] || tit.textContent) + (a.id ? ' (editar)' : '');
+    const tit = $('#dlgt'); if (tit && !/^Registo/.test(INTL.orig(tit))) tit.textContent = 'Registo - ' + (C.TIPOS[T] || INTL.orig(tit)) + (a.id ? ' (editar)' : '');
     if (T === 'contador') montarContador(fm, paineis.registo, a);
     fm.querySelectorAll('.le').forEach((le) => guardarLE(le));
     somaServicos(); contarAbas(); calcPlano(); calcCalib();

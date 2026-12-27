@@ -48,8 +48,8 @@
   setInterval(() => { if (!document.hidden && SIF.estado === 'pronto') sifMeta().catch(() => {}); }, 10 * 60000);
   // «atualizado a 21/12/2026 · verificado a 27/12/2026 às 00:05», com aviso se a verificação diária falhar há mais de 2 dias
   const sifDatas = (m) => {
-    const d = (x) => new Date(x).toLocaleDateString('pt-PT', { timeZone: 'Europe/Lisbon', day: '2-digit', month: '2-digit', year: 'numeric' }), v = m.verificado || m.atualizado;
-    return 'última alteração a ' + d(m.atualizado) + ' · verificado a ' + d(v) + ' às ' + new Date(v).toLocaleTimeString('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' }) + (Date.now() - new Date(v) > 2.5 * 864e5 ? ' (a verificação diária está atrasada)' : '');
+    const d = (x) => INTL.data(INTL.local(x).data), v = m.verificado || m.atualizado;
+    return 'última alteração a ' + d(m.atualizado) + ' · verificado a ' + d(v) + ' às ' + INTL.hora(INTL.local(v).hora) + (Date.now() - new Date(v) > 2.5 * 864e5 ? ' (a verificação diária está atrasada)' : '');
   };
   async function sifUsos(k) {
     if (SIF.usos[k]) return SIF.usos[k];
@@ -287,7 +287,10 @@
   const regFiltro = (id) => { const r = REL_ST.opc.reg || {}, dims = (REG_DIMS[id] || []).filter((k) => (r[k] || []).length); if (!dims.length || !window.AGF) return null; const F = window.AGF; const ix = (() => { const S0 = S(), m = (k) => Object.fromEntries((S0[k] || []).map((x) => [x.id, x])); return { sub: m('sub'), zona: m('zona'), zonas: S0.zona || [], trab: m('trab'), maq: m('maq'), prod: m('prod'), ent: m('ent') }; })();
     return { f: (a) => dims.every((k) => { const vs = F.DIM[k].de(a, ix).map(String); return r[k].some((x) => vs.includes(String(x))); }), txt: dims.map((k) => F.DIM[k].t + ': ' + r[k].map((v) => (F.DIM[k].nome ? F.DIM[k].nome(v, ix) : v)).join(', ')).join(' · ') }; };
   const carregarScript = (src) => new Promise((ok, falha) => { if (document.querySelector('script[data-src="' + src + '"]')) return ok(); const s = document.createElement('script'); s.src = src; s.dataset.src = src; s.onload = ok; s.onerror = () => falha(new Error('não carregou ' + src)); document.head.appendChild(s); });
-  async function libsPdf() { if (!window.jspdf) await carregarScript('vendor/jspdf.umd.min.js'); if (!window.autoTable && !(window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable)) await carregarScript('vendor/jspdf.plugin.autotable.min.js'); return [window.jspdf.jsPDF, window.autoTable || null]; }
+  // rp: o relatório a escrever; se tiver letras que a do PDF não tem (grego, cirílico, polaco, símbolos de moeda), carrega uma que as tem
+  const b64 = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error('não carregou ' + u); return r.blob(); }).then((b) => new Promise((ok, mal) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1]); f.onerror = mal; f.readAsDataURL(b); }));
+  async function libsPdf(rp) { REL.FONTE = null; if (rp && REL.outraLetra(rp)) { try { const [n, b] = await Promise.all([b64('vendor/DejaVuSansCondensed.ttf'), b64('vendor/DejaVuSansCondensed-Bold.ttf')]); REL.FONTE = { n, b }; } catch (e) { console.warn('letra do PDF', e); } }
+    if (!window.jspdf) await carregarScript('vendor/jspdf.umd.min.js'); if (!window.autoTable && !(window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable)) await carregarScript('vendor/jspdf.plugin.autotable.min.js'); return [window.jspdf.jsPDF, window.autoTable || null]; }
   const relAtual = (id, puro, y0) => { const c = cfg(), o = REL_ST.opc; const pf = (window.AGDR && AGDR.contaPerfil && AGDR.contaPerfil()) || {}; const base = { nomeExploracao: c.nome_exploracao || '', responsavel: c.responsavel || '', utilizador: [pf.nome, pf.apelido].filter(Boolean).join(' ') || pf.email || '' }; const yy = y0 || AG.campanhaAtual();
     if (puro) return REL.gerar(id, S(), c, yy, hoje(), base);
     const temLoc = Object.values(o.loc || {}).some((x) => x && x.length), rf = regFiltro(id);
@@ -302,10 +305,10 @@
     REL_ST.gerando = id + fmt; render(); let feito = false;
     try {
       const rp = relAtual(id, false, y0); let blob, nome;
-      if (fmt === 'pdf') { const [J, at] = await libsPdf(); const doc = REL.pdf(rp, J, at); blob = doc.output('blob'); nome = REL.nomeFicheiro(rp, 'pdf'); }
+      if (fmt === 'pdf') { const [J, at] = await libsPdf(rp); const doc = REL.pdf(rp, J, at); blob = doc.output('blob'); nome = REL.nomeFicheiro(rp, 'pdf'); }
       else if (fmt === 'xlsx') { blob = new Blob([REL.xlsx(rp)], { type: XL.MIME }); nome = REL.nomeFicheiro(rp, 'xlsx'); }
       else { blob = new Blob([REL.csv(rp)], { type: 'text/csv;charset=utf-8' }); nome = REL.nomeFicheiro(rp, 'csv'); }
-      if (partilhar && navigator.canShare) { const f = new File([blob], nome, { type: blob.type }); if (navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: (txt && txt.title) || rp.titulo, text: (txt && txt.text) || '' }); feito = true; } catch (e) {} REL_ST.gerando = ''; render(); return feito; } }
+      if (partilhar && navigator.canShare) { const f = new File([blob], nome, { type: blob.type }); if (navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: (txt && txt.title) || INTL.t(rp.titulo), text: (txt && txt.text) || '' }); feito = true; } catch (e) {} REL_ST.gerando = ''; render(); return feito; } }
       await descarregar(nome, blob);
     } catch (e) { toast('Não foi possível gerar o ficheiro: ' + (e.message || e)); }
     REL_ST.gerando = ''; render(); return false;
@@ -318,7 +321,7 @@
       const tipoRel = (a.prods || []).length && /pulverizacao|biologico/.test(a.tipo) ? 'caderno' : a.tipo === 'observacao' ? 'observacoes' : 'atividades';
       const rp = REL.gerar(tipoRel, S(), c, y, hoje(), { nomeExploracao: c.nome_exploracao || '', atvFiltro: (x) => x.id === a.id, incluirNaoExp: true, regTxt: (C.TIPOS[a.tipo] || a.tipo) + ' de ' + INTL.data(a.data) });
       rp.titulo = 'Registo · ' + (C.TIPOS[a.tipo] || a.tipo);
-      const [J, at] = await libsPdf(); const doc = REL.pdf(rp, J, at);
+      const [J, at] = await libsPdf(rp); const doc = REL.pdf(rp, J, at);
       await descarregar(REL.nomeFicheiro(rp, 'pdf'), doc.output('blob'));
     } catch (e) { toast('Não foi possível gerar o relatório do registo: ' + (e.message || e)); }
   };
@@ -343,7 +346,7 @@
   const relHtml = (rp) => (rp.kpis.length ? '<div class="kpis">' + rp.kpis.map((k) => kpi(esc(k[0]), esc(REL.kpiTxt(k)), '', typeof k[1] === 'number' && k[2] === 'eur' ? (k[1] < -0.5 ? 'neg' : '') : '')).join('') + '</div>' : '')
     + (rp.avisos || []).map((a) => '<div class="warnbox" style="margin-bottom:12px">' + esc(a) + '</div>').join('')
     + rp.secoes.map((s) => {
-      if (s.tipo === 'grafico') return s.itens.length ? '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + AG.barrasDiv(s.itens.filter((x) => Number.isFinite(x[1])), (x) => x[1], (v) => (v > 0.5 && s.un.startsWith(INTL.simb()) ? '+' : '') + R.un(v, s.un), (x) => x[0]) + '</section>' : '';
+      if (s.tipo === 'grafico') return s.itens.length ? '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + AG.barrasDiv(s.itens.filter((x) => Number.isFinite(x[1])), (x) => x[1], (v) => (v > 0.5 && s.un.startsWith(INTL.simb()) ? '+' : '') + REL.un(v, s.un), (x) => x[0]) + '</section>' : '';
       return '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + (s.nota ? '<p class="mut" style="margin-top:0">' + esc(s.nota) + '</p>' : '') + (s.rows.length ? '<div class="scroll"><table class="stack' + (s.rows.some((r) => r.id) ? ' rel-reg' : '') + '"><thead><tr>' + (s.rows.some((r) => r.id) ? '<th style="width:1%"></th>' : '') + s.cols.map((c) => '<th' + (c.f !== 'txt' && c.f !== 'data' ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + s.rows.slice(0, 500).map((r) => '<tr' + (r.id ? ' class="reg-l" data-id="' + esc(r.id) + '"' : '') + '>' + (s.rows.some((x) => x.id) ? acReg(r.id) : '') + r.map((v, i) => '<td class="' + (s.cols[i].f === 'data' ? 'd' : s.cols[i].f !== 'txt' ? 'n' : '') + '">' + celReg(v, s.cols[i], r) + '</td>').join('') + '</tr>').join('') + (s.tot ? '<tr class="tot">' + (s.rows.some((r) => r.id) ? '<td></td>' : '') + s.tot.map((v, i) => '<td class="' + (s.cols[i].f !== 'txt' && s.cols[i].f !== 'data' ? 'n' : '') + '"><b>' + fmtCel(v, s.cols[i].f) + '</b></td>').join('') + '</tr>' : '') + '</tbody></table></div>' + (s.rows.length > 500 ? '<p class="mut">Mostro 500 de ' + s.rows.length + ' linhas; o ficheiro tem todas.</p>' : '') : '<p class="mut">Sem registos.</p>') + '</section>';
     }).join('');
   AG.relHtml = (rp) => relHtml(rp);
@@ -471,14 +474,14 @@
     'rm-pedir': async () => { await gerarFicheiro(RM.id, RM.fmt, false, perRM()); desenharRM(); },
     'rm-ver': async () => {
       const jan = window.open('', '_blank');
-      try { const rp = relAtual(RM.id, false, perRM()); const [J, at] = await libsPdf(); const url = URL.createObjectURL(REL.pdf(rp, J, at).output('blob')); if (jan) jan.location.href = url; else await descarregar(REL.nomeFicheiro(rp, 'pdf'), await (await fetch(url)).blob()); setTimeout(() => URL.revokeObjectURL(url), 120000); } catch (e) { if (jan) jan.close(); toast('Não foi possível pré-visualizar: ' + (e.message || e)); }
+      try { const rp = relAtual(RM.id, false, perRM()); const [J, at] = await libsPdf(rp); const url = URL.createObjectURL(REL.pdf(rp, J, at).output('blob')); if (jan) jan.location.href = url; else await descarregar(REL.nomeFicheiro(rp, 'pdf'), await (await fetch(url)).blob()); setTimeout(() => URL.revokeObjectURL(url), 120000); } catch (e) { if (jan) jan.close(); toast('Não foi possível pré-visualizar: ' + (e.message || e)); }
     },
     'rm-mail': async () => {
       const rp = relAtual(RM.id, false, perRM()), para = destinatarios();
-      const assunto = rp.titulo + ' · ' + (cfg().nome_exploracao || 'AgroDR'), corpo = (RM.texto ? RM.texto + '\n\n' : '') + rp.titulo + '\n' + rp.subtitulo;
+      const tt = INTL.t, assunto = tt(rp.titulo) + ' · ' + (cfg().nome_exploracao || 'AgroDR'), corpo = (RM.texto ? RM.texto + '\n\n' : '') + tt(rp.titulo) + '\n' + tt(rp.subtitulo);
       const partilhou = await gerarFicheiro(RM.id, RM.fmt, true, perRM(), { title: assunto, text: corpo });
       if (partilhou) return;
-      location.href = 'mailto:' + para.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent(corpo + '\n\n(O ficheiro foi descarregado: anexe-o a esta mensagem.)');
+      location.href = 'mailto:' + para.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent(corpo + '\n\n' + tt('(O ficheiro foi descarregado: anexe-o a esta mensagem.)'));
     },
   });
   AG.ON.change.push((e) => {

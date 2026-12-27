@@ -27,8 +27,8 @@
   ];
   // nome da folha → tipo de registo (para o modelo ser reconhecido sozinho)
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  AGDR.tipoDaFolha = (nome) => { const n = norm(nome); const m = MODELOS.find(([, t]) => norm(t) === n); return m ? m[0] : ''; };
-  AGDR.FOLHAS_AJUDA = ['instrucoes', 'nomes da unidade'];
+  AGDR.tipoDaFolha = (nome) => { const n = norm(nome); const m = MODELOS.find(([, t]) => norm(t) === n || norm(INTL.t(t)) === n); return m ? m[0] : ''; };
+  AGDR.FOLHAS_AJUDA = ['instrucoes', 'nomes da unidade', 'instructions', 'farm names', 'instrucciones', 'nombres de la explotacion', 'noms de l’exploitation'];
   const nomes = (col, f) => L(col).filter((x) => !C.arquivado(x) && x.ativo !== 'Não' && x.visivel !== 'Não' && (!f || f(x))).map((x) => x.nome).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
   function livro(tipos) {
     const ms = MODELOS.filter(([k]) => !tipos || tipos.includes(k));
@@ -44,7 +44,7 @@
     folhas.push({ nome: 'Instruções', titulo: 'Como preencher este modelo', cols: [{ h: 'Passo' }, { h: 'O que fazer' }], rows: ins });
     const ls = [['Subparcelas', nomes('sub')], ['Produtos', nomes('prod')], ['Trabalhadores', nomes('trab')], ['Máquinas e alfaias', nomes('maq')], ['Clientes e fornecedores', nomes('ent')]];
     const n = Math.max(1, ...ls.map(([, xs]) => xs.length));
-    folhas.push({ nome: 'Nomes da unidade', titulo: 'Nomes registados na unidade de exploração', cols: ls.map(([h]) => ({ h: h + ' (para copiar)' })), rows: Array.from({ length: n }, (_, i) => ls.map(([, xs]) => xs[i] || '')) });
+    folhas.push({ nome: 'Nomes da unidade', cru: 1, titulo: 'Nomes registados na unidade de exploração', cols: ls.map(([h]) => ({ h: h + ' (para copiar)' })), rows: Array.from({ length: n }, (_, i) => ls.map(([, xs]) => xs[i] || '')) });
     return window.XL.livro(folhas, { titulo: 'Modelo de registos AgroDR' });
   }
   async function baixar(tipos, nome) {

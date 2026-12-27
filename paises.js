@@ -191,6 +191,7 @@
     RE: ['EUR', 'Indian/Reunion', 1, 24],
     RO: ['RON', 'Europe/Bucharest', 1, 24],
     RS: ['RSD', 'Europe/Belgrade', 1, 24],
+    XK: ['EUR', 'Europe/Belgrade', 1, 24],
     RU: ['RUB', 'Europe/Moscow', 1, 24, ['Europe/Kaliningrad', 'Europe/Kirov', 'Europe/Volgograd', 'Europe/Astrakhan', 'Europe/Saratov', 'Europe/Ulyanovsk', 'Europe/Samara', 'Asia/Yekaterinburg', 'Asia/Omsk', 'Asia/Novosibirsk', 'Asia/Barnaul', 'Asia/Tomsk', 'Asia/Novokuznetsk', 'Asia/Krasnoyarsk', 'Asia/Irkutsk', 'Asia/Chita', 'Asia/Yakutsk', 'Asia/Khandyga', 'Asia/Vladivostok', 'Asia/Ust-Nera', 'Asia/Magadan', 'Asia/Sakhalin', 'Asia/Srednekolymsk', 'Asia/Kamchatka', 'Asia/Anadyr']],
     RW: ['RWF', 'Africa/Kigali', 1, 24],
     SA: ['SAR', 'Asia/Riyadh', 0, 12],

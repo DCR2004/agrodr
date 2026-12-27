@@ -475,12 +475,12 @@
   // valor de um gráfico com a unidade; o símbolo da moeda fica no sítio em que o país o escreve
   R.un = (v, un) => { const s = INTL.simb(); return un.startsWith(s) ? INTL.dinheiro(v, 0) + un.slice(s.length) : F0.format(v) + ' ' + un; };
   R.kpiTxt = (k) => (k[2] ? R.fmt(k[1], k[2] === 'kg' || k[2] === 'ha' || k[2] === 'm3' || k[2] === 'eur' || k[2] === 'pct' ? k[2] : k[2]) : String(k[1]));
-  const nomeFich = (rp, ext) => (rp.titulo.replace(/\(.*?\)/g, '').trim() + ' ' + (rp.subtitulo.match(/\d{4}\/\d{4}/) || [''])[0].replace('/', '-')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ._-]/g, '').replace(/\s+/g, ' ').trim() + '.' + ext;
+  const nomeFich = (rp, ext) => (INTL.t(rp.titulo).replace(/\(.*?\)/g, '').trim() + ' ' + (rp.subtitulo.match(/\d{4}\/\d{4}/) || [''])[0].replace('/', '-')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ._-]/g, '').replace(/\s+/g, ' ').trim() + '.' + ext;
   R.nomeFicheiro = nomeFich;
 
   // CSV (em Portugal: separador ;, vírgula decimal), todas as secções em sequência.
   R.csv = (rp) => {
-    const q = (s) => { s = String(s == null ? '' : s); return /[;,"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const q = (s) => { s = typeof s === 'string' ? INTL.t(s) : String(s == null ? '' : s); return /[;,"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const num = (v, f) => (typeof v === 'number' ? (f === 'pct' ? String(Math.round(v * 1000) / 10) : String(v)).replace('.', INTL.sepDec()) : f === 'data' ? R.fmt(v, 'data') : v);
     const L = [[rp.titulo], [rp.subtitulo]];
     rp.kpis.forEach((k) => L.push([k[0], R.kpiTxt(k)]));
@@ -500,15 +500,22 @@
   };
 
   // PDF com jsPDF + jspdf-autotable (carregados pela página ou pelo Node).
-  const limpa = (s) => String(s == null ? '' : s).replace(/[−]/g, '-').replace(/[  ]/g, ' ').replace(/₂/g, '2').replace(/₅/g, '5').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/³/g, '3').replace(/[^\u0000-ÿ€–—‘’“”•…ŒœŠšŸŽžƒˆ˜†‡‰‹›™]/g, '?');
+  // o PDF usa a letra de origem (alfabeto latino ocidental); com nomes ou moedas de outros alfabetos, a página carrega antes uma letra
+  // que os tem (R.FONTE) e o texto sai como foi escrito
+  const FORA = /[^\u0000-\u00ff€–—‘’“”•…ŒœŠšŸŽžƒˆ˜†‡‰‹›™−\u202f\u2009₂₅≤≥]/;
+  const sinais = (s) => s.replace(/−/g, '-').replace(/[\u00a0\u202f\u2009]/g, ' ');
+  const limpa = (s) => { const t = sinais(INTL.t(String(s == null ? '' : s))); return R.FONTE ? t : t.replace(/₂/g, '2').replace(/₅/g, '5').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/³/g, '3').replace(new RegExp(FORA.source, 'g'), (c) => { const d = c.normalize('NFD')[0]; return FORA.test(d) ? '?' : d; }); };
+  R.outraLetra = (rp) => FORA.test(JSON.stringify([rp.titulo, rp.subtitulo, rp.kpis, rp.avisos, rp.nota, rp.secoes, rp.cab && { ...rp.cab, logo: '' }]) + INTL.simb());
   R.limpa = limpa;
   R.hora = (iso) => { const d = new Date(iso); return INTL.hora(isNaN(d) ? String(iso || '').slice(11, 16) : INTL.local(d).hora); };
   // logótipo do AgroDR (o mesmo símbolo do cabeçalho do site), em PNG para o jsPDF
   R.LOGO = 'data:image/png;base64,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';
   R.pdf = (rp, jsPDF, autoTable) => {
+    const FT = R.FONTE ? 'AgroDR' : 'helvetica';
     const land = rp.orientacao === 'l' || (rp.orientacao !== 'p' && rp.secoes.some((s) => s.cols && s.cols.length > 8));
     const doc = new jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
-    if (doc.setProperties) doc.setProperties({ title: String(rp.titulo || ''), creator: 'AgroDR (desenvolvedor: Diogo Rodrigues)' });
+    if (R.FONTE) [['normal', 'n'], ['bold', 'b']].forEach(([e, k]) => { doc.addFileToVFS('AgroDR-' + k + '.ttf', R.FONTE[k]); doc.addFont('AgroDR-' + k + '.ttf', 'AgroDR', e); });
+    if (doc.setProperties) doc.setProperties({ title: INTL.t(String(rp.titulo || '')), creator: INTL.t('AgroDR (desenvolvedor: Diogo Rodrigues)') });
     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
     const VERDE = [47, 107, 72], CINZA = [100, 100, 100], VERM = [176, 58, 46];
     const at = (opts) => (autoTable ? autoTable(doc, opts) : doc.autoTable(opts));
@@ -516,8 +523,8 @@
     const cab = rp.cab || {};
     const cabecalho = () => {
       try { doc.addImage(R.LOGO, 'PNG', M, M - 5.2, 5.4, 5.4); } catch (e) { doc.setFillColor(...VERDE); doc.circle(M + 2.6, M - 2.4, 2.6, 'F'); }
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...VERDE); doc.text('AgroDR', M + 6.6, M - 1);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...CINZA);
+      doc.setFont(FT, 'bold'); doc.setFontSize(10.5); doc.setTextColor(...VERDE); doc.text('AgroDR', M + 6.6, M - 1);
+      doc.setFont(FT, 'normal'); doc.setFontSize(8); doc.setTextColor(...CINZA);
       const dir = [cab.exploracao, cab.nif ? 'NIF ' + cab.nif : '', cab.titular && cab.titular !== cab.exploracao ? cab.titular : ''].filter(Boolean).join(' · ');
       // logótipo da unidade de exploração à direita, com o nome ao lado
       let xd = W - M;
@@ -526,8 +533,8 @@
       doc.setDrawColor(...VERDE); doc.setLineWidth(0.5); doc.line(M, M + 1.2, W - M, M + 1.2); doc.setLineWidth(0.2);
     };
     let y = M + 6;
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(...VERDE); doc.text(limpa(rp.titulo), M, y + 5);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...CINZA); doc.text(limpa(rp.subtitulo), M, y + 11);
+    doc.setFont(FT, 'bold'); doc.setFontSize(16); doc.setTextColor(...VERDE); doc.text(limpa(rp.titulo), M, y + 5);
+    doc.setFont(FT, 'normal'); doc.setFontSize(9.5); doc.setTextColor(...CINZA); doc.text(limpa(rp.subtitulo), M, y + 11);
     y += 17;
     if (rp.kpis.length) {
       const n = Math.min(rp.kpis.length, land ? 6 : 4), w = (W - 2 * M - (n - 1) * 3) / n;
@@ -535,8 +542,8 @@
         const cx = M + (i % n) * (w + 3), cy = y + Math.floor(i / n) * 17;
         doc.setDrawColor(210, 225, 212); doc.setFillColor(244, 248, 244); doc.roundedRect(cx, cy, w, 14, 1.5, 1.5, 'FD');
         doc.setFontSize(8); doc.setTextColor(...CINZA); doc.text(limpa(k[0]), cx + 3, cy + 5);
-        const v = R.kpiTxt(k); doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
-        doc.setTextColor(...(typeof k[1] === 'number' && k[1] < -0.005 && k[2] === 'eur' ? VERM : [30, 30, 30])); doc.text(limpa(v), cx + 3, cy + 11.5); doc.setFont('helvetica', 'normal');
+        const v = R.kpiTxt(k); doc.setFont(FT, 'bold'); doc.setFontSize(12);
+        doc.setTextColor(...(typeof k[1] === 'number' && k[1] < -0.005 && k[2] === 'eur' ? VERM : [30, 30, 30])); doc.text(limpa(v), cx + 3, cy + 11.5); doc.setFont(FT, 'normal');
       });
       y += Math.ceil(rp.kpis.length / n) * 17 + 2;
     }
@@ -545,7 +552,7 @@
     const tituloSec = (t, nota) => {
       const precisa = 10 + (nota ? 5 : 0);
       if (y + precisa + 15 > H - M) { doc.addPage(); y = M + 6; }
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...VERDE); doc.text(limpa(t), M, y + 5); doc.setFont('helvetica', 'normal'); y += 8;
+      doc.setFont(FT, 'bold'); doc.setFontSize(11.5); doc.setTextColor(...VERDE); doc.text(limpa(t), M, y + 5); doc.setFont(FT, 'normal'); y += 8;
       if (nota) { doc.setFontSize(8); doc.setTextColor(...CINZA); const ln = doc.splitTextToSize(limpa(nota), W - 2 * M); doc.text(ln, M, y + 2); y += ln.length * 3.6 + 1; }
     };
     rp.secoes.forEach((s) => {
@@ -577,7 +584,7 @@
         return;
       }
       tituloSec(s.titulo, s.nota);
-      if (!s.rows.length) { doc.setFontSize(9); doc.setTextColor(...CINZA); doc.text('Sem registos.', M, y + 3); y += 9; return; }
+      if (!s.rows.length) { doc.setFontSize(9); doc.setTextColor(...CINZA); doc.text(limpa('Sem registos.'), M, y + 3); y += 9; return; }
       const colStyles = {}; s.cols.forEach((c, i) => { if (c.f && c.f !== 'txt') colStyles[i] = { halign: c.f === 'data' ? 'left' : 'right', cellWidth: c.f === 'data' ? 18 : 'auto' }; if (c.w) colStyles[i] = { ...(colStyles[i] || {}), cellWidth: c.w }; if (c.centro) colStyles[i] = { ...(colStyles[i] || {}), halign: 'center' }; });
       at({
         startY: y, margin: { left: M, right: M, top: M + 6, bottom: M + 4 }, theme: s.grelha ? 'grid' : 'striped',
@@ -585,7 +592,7 @@
         body: s.rows.map((r) => r.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))),
         foot: s.tot ? [s.tot.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))] : undefined,
         showFoot: 'lastPage',
-        styles: { font: 'helvetica', fontSize: s.cols.length > 12 ? 6.4 : s.cols.length > 9 ? 7 : 8, cellPadding: 1.4, overflow: 'linebreak', textColor: [30, 30, 30], ...(s.alt ? { minCellHeight: s.alt, valign: 'middle', lineColor: [170, 185, 175], lineWidth: 0.15 } : {}) },
+        styles: { font: FT, fontSize: s.cols.length > 12 ? 6.4 : s.cols.length > 9 ? 7 : 8, cellPadding: 1.4, overflow: 'linebreak', textColor: [30, 30, 30], ...(s.alt ? { minCellHeight: s.alt, valign: 'middle', lineColor: [170, 185, 175], lineWidth: 0.15 } : {}) },
         headStyles: { fillColor: VERDE, textColor: 255, fontStyle: 'bold', valign: 'middle', fontSize: s.cols.length > 12 ? 6.4 : s.cols.length > 9 ? 7 : 8 },
         footStyles: { fillColor: [232, 240, 233], textColor: [20, 20, 20], fontStyle: 'bold' },
         alternateRowStyles: { fillColor: [247, 249, 247] },
@@ -594,10 +601,10 @@
       });
       y = doc.lastAutoTable.finalY + 7;
     });
-    if (rp.assinatura !== undefined && (rp.id === 'caderno' || rp.id === 'folha_horas' || rp.id === 'recomendacao')) { if (y + 22 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text('Responsável: ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text('Assinatura: ______________________________', M + (W - 2 * M) / 2, y + 8); }
+    if (rp.assinatura !== undefined && (rp.id === 'caderno' || rp.id === 'folha_horas' || rp.id === 'recomendacao')) { if (y + 22 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text(limpa('Responsável:') + ' ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text(limpa('Assinatura:') + ' ______________________________', M + (W - 2 * M) / 2, y + 8); }
     const n = doc.internal.getNumberOfPages();
     // rodapé (todas as páginas): filete, relatório e data em que foi gerado (e por quem), número da página
-    for (let i = 1; i <= n; i++) { doc.setPage(i); cabecalho(); doc.setDrawColor(200, 215, 204); doc.setLineWidth(0.2); doc.line(M, H - 10, W - M, H - 10); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa(rp.titulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data') + ' às ' + R.hora(rp.gerado) + (cab.utilizador ? ' por ' + cab.utilizador : '') + (cab.exploracao ? ' · ' + cab.exploracao : '') + (cab.certs && cab.certs.length ? ' · ' + cab.certs.join(', ') : '') + ' · AgroDR').slice(0, 190), M, H - 6); doc.text('Página ' + i + ' de ' + n, W - M, H - 6, { align: 'right' }); }
+    for (let i = 1; i <= n; i++) { doc.setPage(i); cabecalho(); doc.setDrawColor(200, 215, 204); doc.setLineWidth(0.2); doc.line(M, H - 10, W - M, H - 10); doc.setFont(FT, 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa(rp.titulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data') + ' às ' + R.hora(rp.gerado) + (cab.utilizador ? ' por ' + cab.utilizador : '') + (cab.exploracao ? ' · ' + cab.exploracao : '') + (cab.certs && cab.certs.length ? ' · ' + cab.certs.join(', ') : '') + ' · AgroDR').slice(0, 190), M, H - 6); doc.text(limpa('Página ' + i + ' de ' + n), W - M, H - 6, { align: 'right' }); }
     return doc;
   };
 

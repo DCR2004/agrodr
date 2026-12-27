@@ -388,7 +388,7 @@
   document.addEventListener('submit', async (e) => {
     if (e.target.id !== 'ffh') return; e.preventDefault(); const f = e.target;
     const ids = [...f.querySelectorAll('[name=t]:checked')].map((i) => i.value);
-    try { const rp = AGDR.folhaHoras(f.mes.value, ids, f.extra.value, f.fds.checked); const [J, at] = await AG.libsPdf(); const doc = REL.pdf(rp, J, at); await AG.descarregar('folha-de-horas-' + f.mes.value + '.pdf', doc.output('blob')); document.getElementById('dlg-fh').close(); }
+    try { const rp = AGDR.folhaHoras(f.mes.value, ids, f.extra.value, f.fds.checked); const [J, at] = await AG.libsPdf(rp); const doc = REL.pdf(rp, J, at); await AG.descarregar('folha-de-horas-' + f.mes.value + '.pdf', doc.output('blob')); document.getElementById('dlg-fh').close(); }
     catch (er) { AG.toast('Não foi possível gerar a folha: ' + (er.message || er)); }
   });
   AG.ACTS['mo-pa'] = (b) => { MO.aba = b.dataset.v; MO.todos = false; AG.render(); };
@@ -409,8 +409,8 @@
     const rows = Object.values(porDia).sort((a, b) => b.d.localeCompare(a.d));
     const T = rows.reduce((t, r) => ({ n: t.n + r.n, h: t.h + r.h, c: t.c + r.c }), { n: 0, h: 0, c: 0 });
     return '<section class="card"><h2>Trabalho temporário</h2><p class="mut" style="margin-top:0;font-size:13px">Trabalhadores das empresas de trabalho temporário, registados no separador «Serviços» de cada registo (n.º de trabalhadores do dia, horas e preço por hora).</p><div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Empresa</th><th>Trabalho</th><th class="n">Trabalhadores</th><th class="n">Horas</th><th class="n">Custo</th></tr></thead><tbody>'
-      + '<tr class="tot"><td>' + rows.length + ' dias</td><td></td><td></td><td class="n">' + T.n + '</td><td class="n">' + hm(T.h) + '</td><td class="n">' + eur2(T.c) + '</td></tr>'
-      + rows.map((r) => '<tr><td class="d">' + esc(INTL.data(String(r.d))) + '</td><td>' + esc(r.ent) + '</td><td>' + esc([...r.ops].filter(Boolean).join(', ')) + '</td><td class="n">' + r.n + '</td><td class="n">' + hm(r.h) + '</td><td class="n">' + eur2(r.c) + '</td></tr>').join('') + '</tbody></table></div></section>';
+      + '<tr class="tot"><td>' + rows.length + ' dias</td><td></td><td></td><td class="n">' + T.n + '</td><td class="n">' + hm(T.h) + '</td><td class="n">' + AG.eur2(T.c) + '</td></tr>'
+      + rows.map((r) => '<tr><td class="d">' + esc(INTL.data(String(r.d))) + '</td><td>' + esc(r.ent) + '</td><td>' + esc([...r.ops].filter(Boolean).join(', ')) + '</td><td class="n">' + r.n + '</td><td class="n">' + hm(r.h) + '</td><td class="n">' + AG.eur2(r.c) + '</td></tr>').join('') + '</tbody></table></div></section>';
   }
 })();
 

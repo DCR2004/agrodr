@@ -29,6 +29,7 @@
     const out = new Uint8Array(tudo.reduce((t, b) => t + b.length, 0)); let p = 0; tudo.forEach((b) => { out.set(b, p); p += b.length; });
     return out;
   };
+  const tx = (s) => esc(INTL.t(String(s == null ? '' : s))); // textos do AgroDR na língua do ecrã
   const esc = (s) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const col = (i) => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
   // Estilos (índices de cellXfs).
@@ -69,25 +70,25 @@
   const serial = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 864e5 : null; };
   const estiloNum = { eur: EST.eur, n0: EST.n0, n1: EST.n1, n2: EST.n2, n3: EST.n3, pct: EST.pct, data: EST.data };
   const estiloTot = { eur: EST.tot_eur, n0: EST.tot_n0, n1: EST.tot_n1, n2: EST.tot_n2, n3: EST.tot_n3 };
-  const celula = (ref, v, f, tot) => {
+  const celula = (ref, v, f, tot, cru) => {
     if (v && typeof v === 'object' && 'v' in v) { f = v.f || f; v = v.v; }
     if (v == null || v === '') return tot ? '<c r="' + ref + '" s="' + EST.neg + '"/>' : '';
     if (f === 'data') { const s = serial(v); if (s != null) return '<c r="' + ref + '" s="' + EST.data + '"><v>' + s + '</v></c>'; }
     if (typeof v === 'number' && Number.isFinite(v) && f && f !== 'txt' && f !== 'data') return '<c r="' + ref + '" s="' + ((tot ? estiloTot[f] : estiloNum[f]) || EST.n2) + '"><v>' + v + '</v></c>';
     if (typeof v === 'number' && Number.isFinite(v)) return '<c r="' + ref + '"' + (tot ? ' s="' + EST.neg + '"' : '') + '><v>' + v + '</v></c>';
-    return '<c r="' + ref + '" t="inlineStr"' + (tot ? ' s="' + EST.neg + '"' : '') + '><is><t xml:space="preserve">' + esc(v) + '</t></is></c>';
+    return '<c r="' + ref + '" t="inlineStr"' + (tot ? ' s="' + EST.neg + '"' : '') + '><is><t xml:space="preserve">' + (cru ? esc(v) : tx(v)) + '</t></is></c>';
   };
-  // folha: { nome, titulo, subtitulo, nota, cols: [{h, f}], rows: [[...]], tot: [...] }
+  // folha: { nome, titulo, subtitulo, nota, cols: [{h, f}], rows: [[...]], tot: [...], cru: 1 quando as linhas são nomes escritos pelo utilizador }
   const folhaXml = (fo) => {
     const linhas = []; let r = 0;
     const lin = (cels, extra) => { r++; linhas.push('<row r="' + r + '"' + (extra || '') + '>' + cels.join('') + '</row>'); };
-    if (fo.titulo) lin(['<c r="A' + (r + 1) + '" t="inlineStr" s="' + EST.titulo + '"><is><t>' + esc(fo.titulo) + '</t></is></c>'], ' ht="20" customHeight="1"');
-    if (fo.subtitulo) lin(['<c r="A' + (r + 1) + '" t="inlineStr" s="' + EST.nota + '"><is><t xml:space="preserve">' + esc(fo.subtitulo) + '</t></is></c>']);
-    if (fo.nota) lin(['<c r="A' + (r + 1) + '" t="inlineStr" s="' + EST.nota + '"><is><t xml:space="preserve">' + esc(fo.nota) + '</t></is></c>']);
+    if (fo.titulo) lin(['<c r="A' + (r + 1) + '" t="inlineStr" s="' + EST.titulo + '"><is><t>' + tx(fo.titulo) + '</t></is></c>'], ' ht="20" customHeight="1"');
+    if (fo.subtitulo) lin(['<c r="A' + (r + 1) + '" t="inlineStr" s="' + EST.nota + '"><is><t xml:space="preserve">' + tx(fo.subtitulo) + '</t></is></c>']);
+    if (fo.nota) lin(['<c r="A' + (r + 1) + '" t="inlineStr" s="' + EST.nota + '"><is><t xml:space="preserve">' + tx(fo.nota) + '</t></is></c>']);
     if (r) r++;
     const cab = r + 1;
-    lin(fo.cols.map((c, i) => '<c r="' + col(i) + cab + '" t="inlineStr" s="' + EST.cab + '"><is><t xml:space="preserve">' + esc(c.h) + '</t></is></c>'));
-    fo.rows.forEach((row) => { const n = r + 1; lin(row.map((v, i) => celula(col(i) + n, v, fo.cols[i] && fo.cols[i].f)).filter(Boolean)); });
+    lin(fo.cols.map((c, i) => '<c r="' + col(i) + cab + '" t="inlineStr" s="' + EST.cab + '"><is><t xml:space="preserve">' + tx(c.h) + '</t></is></c>'));
+    fo.rows.forEach((row) => { const n = r + 1; lin(row.map((v, i) => celula(col(i) + n, v, fo.cols[i] && fo.cols[i].f, false, fo.cru)).filter(Boolean)); });
     const ult = r;
     if (fo.tot) { const n = r + 1; lin(fo.tot.map((v, i) => celula(col(i) + n, v, fo.cols[i] && fo.cols[i].f, true))); }
     const larg = fo.cols.map((c, i) => Math.min(60, Math.max(8, String(c.h).length * (c.f && c.f !== 'txt' ? 1 : 1.1) + 2, ...fo.rows.slice(0, 500).map((row) => { let v = row[i]; if (v && typeof v === 'object' && 'v' in v) v = v.v; return (v == null ? 0 : typeof v === 'number' ? 12 : String(v).length) + 2; }))));
@@ -114,11 +115,11 @@
   const nomeFolha = (s, usados) => { let n = String(s || 'Folha').replace(/[\[\]:*?/\\]/g, ' ').trim().slice(0, 31) || 'Folha'; let k = 2; const b = n; while (usados.has(n.toLowerCase())) n = b.slice(0, 28) + ' ' + k++; usados.add(n.toLowerCase()); return n; };
   // Livro com várias folhas -> Uint8Array.
   X.livro = (folhas, props) => {
-    const usados = new Set(); const nomes = folhas.map((f) => nomeFolha(f.nome, usados));
+    const usados = new Set(); const nomes = folhas.map((f) => nomeFolha(f.grelha ? f.nome : INTL.t(String(f.nome || 'Folha')), usados));
     const fx = [
       ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' + folhas.map((f, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>'],
       ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>'],
-      ['docProps/core.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + esc((props && props.titulo) || '') + '</dc:title><dc:creator>AgroDR</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + new Date().toISOString().slice(0, 19) + 'Z</dcterms:created></cp:coreProperties>'],
+      ['docProps/core.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + tx((props && props.titulo) || '') + '</dc:title><dc:creator>AgroDR</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + new Date().toISOString().slice(0, 19) + 'Z</dcterms:created></cp:coreProperties>'],
       ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + nomes.map((n, i) => '<sheet name="' + esc(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'],
       ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + folhas.map((f, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rId' + (folhas.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
       ['xl/styles.xml', estilos()],

@@ -6,7 +6,7 @@
 (() => {
   'use strict';
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-  const DIAS = ['Do', 'Se', 'Te', 'Qu', 'Qu', 'Se', 'Sá'];
+  const DIAS = INTL.lingua === 'pt' ? ['Do', 'Se', 'Te', 'Qu', 'Qu', 'Se', 'Sá'] : INTL.dias(2);
   const DIAS_L = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
   const HORA_DE = { data: 'hora_ini', data_fim: 'hora_fim', data_ini: 'hora_ini' };
   const p2 = (n) => String(n).padStart(2, '0');
