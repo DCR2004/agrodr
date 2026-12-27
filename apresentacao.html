@@ -14,7 +14,7 @@
 body{margin:0;font:16px/1.6 "Open Sans","Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--ink);background:#fff}
 a{color:var(--g2)}
 .wrap{max-width:1120px;margin:0 auto;padding:0 18px}
-header{position:sticky;top:0;z-index:5;background:var(--g);color:#fff}
+.cab{position:sticky!important;top:0;z-index:5;background:var(--g);color:#fff}
 header .wrap{display:flex;align-items:center;gap:18px;min-height:60px}
 .marca{display:flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-size:20px}.marca b{font-weight:700}
 header nav{display:flex;gap:16px;margin-left:auto;flex-wrap:wrap}header nav a{color:#fff;text-decoration:none;font-size:15px;opacity:.95}
@@ -42,7 +42,7 @@ footer{background:#2f3a33;color:#cfd8d2;padding:28px 0;font-size:14px}footer a{c
 </style>
 </head>
 <body>
-<header><div class="wrap">
+<header class="cab"><div class="wrap">
   <a class="marca" href="apresentacao.html"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#fff"/><path d="M9 22c0-8 5-13 14-13-0 9-5 14-14 13z" fill="#37a864"/><path d="M9 22l8-8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M7 25h18" stroke="#2b7a4b" stroke-width="2" stroke-linecap="round"/></svg><span>Agro<b>DR</b></span></a>
   <nav aria-label="Secções"><a href="#funcionalidades">Funcionalidades</a><a href="#como">Como começar</a><a href="#seguranca">Segurança</a><a href="#perguntas">Perguntas</a></nav>
   <a class="bt o" href="index.html#entrar">Entrar</a>
@@ -110,6 +110,7 @@ footer{background:#2f3a33;color:#cfd8d2;padding:28px 0;font-size:14px}footer a{c
 <footer><div class="wrap">AgroDR · gestão da exploração agrícola · <a href="index.html#entrar">Entrar</a> · <a href="index.html#criar">Criar conta</a></div></footer>
 <script src="config.js"></script>
 <script src="agrodr-ui.js"></script>
+<script src="agrodr-rede.js"></script>
 <script>/* Com a sessão iniciada neste navegador, a apresentação não oferece «Entrar»: oferece abrir o AgroDR ou terminar a sessão. */
 (function () {
   var s = null; try { s = JSON.parse(localStorage.getItem('ag:sb_sess') || 'null'); } catch (e) {}

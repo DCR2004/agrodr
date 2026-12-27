@@ -3,7 +3,9 @@
 (function (raiz) {
   const SB = {};
   SB.criar = (opc) => {
-    const url = String(opc.url || '').replace(/\/+$/, ''), chave = opc.chave, F = opc.fetch || ((...a) => fetch(...a));
+    const url = String(opc.url || '').replace(/\/+$/, ''), chave = opc.chave, F0 = opc.fetch || ((...a) => fetch(...a));
+    // pedido sem resposta nenhuma (não é um erro do servidor): avisa agrodr-rede.js, que confirma se há Internet
+    const F = async (...a) => { try { return await F0(...a); } catch (e) { if (typeof window !== 'undefined' && window.dispatchEvent) window.dispatchEvent(new Event('agrodr-sem-resposta')); throw Object.assign(new Error('sem acesso à Internet'), { semRede: true, causa: e }); } };
     const guarda = opc.guarda || { ler: () => null, gravar: () => {} };
     let sess = guarda.ler();
     const agora = () => Math.floor(Date.now() / 1000);

@@ -654,7 +654,7 @@
   async function trocarUnidade(id, op) {
     op = op || {}; const c = bdConf(); if (AG.APOIO || !id) return;
     if (c.exp === id && !op.novo) { if (AGDR.marcarUnidade) AGDR.marcarUnidade(id); if (!op.semIr) location.hash = 'painel'; return; }
-    if (c.exp && BD.sujos.size) { await bdSync(true); if (BD.sujos.size) { toast('Ainda há ' + BD.sujos.size + ' alterações por enviar desta unidade. Ligue-se à rede e tente de novo.'); render(); return; } }
+    if (c.exp && BD.sujos.size) { await bdSync(true); if (BD.sujos.size) { toast('A unidade aberta ainda está a enviar ' + BD.sujos.size + ' alterações para a sua conta. Tente de novo dentro de momentos.'); render(); return; } }
     const dono = ls.get('local_exp'), temDados = AG.COLS.some((col) => AG.ST.data[col].size);
     if (c.exp || (dono && dono !== id)) { AG.limparLocal(); BD.sujos.clear(); }
     else if (temDados) AG.COLS.forEach((col) => AG.ST.data[col].forEach((o, x) => BD.sujos.add(col + '|' + x)));
@@ -684,7 +684,7 @@
     if (AG.APOIO) return h + '<p style="font-size:14px">Modo de apoio: ligado como <b>' + esc((s.user && s.user.email) || '') + '</b> à exploração do utilizador. As alterações vão diretamente para a conta dele.</p><div class="row"><button class="b p" data-act="bd-sync">Sincronizar agora</button></div></section>';
     h += '<div class="row" style="align-items:flex-end;gap:10px"><label style="flex:1;min-width:220px">Exploração<select id="bd-exp"><option value="">— escolher —</option>' + (BD.exps || []).map((x) => '<option value="' + esc(x.id) + '"' + (x.id === c.exp ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select></label><form id="fbdnova" class="row" style="gap:6px"><input name="nome" placeholder="Nova exploração" style="max-width:220px"><button class="b" type="submit">Criar</button></form></div>';
     if (c.exp) {
-      h += '<div class="row" style="margin-top:12px"><button class="b p" data-act="bd-sync"' + (BD.a ? ' disabled' : '') + '>' + (BD.a ? 'A sincronizar…' : 'Sincronizar agora') + '</button><span class="mut" style="font-size:14px">' + (BD.sujos.size ? BD.sujos.size + ' alterações por enviar · ' : '') + (st ? 'última: ' + esc(String(st.at).slice(0, 16).replace('T', ' ')) + (st.ok ? ' (' + st.rec + ' recebidos, ' + st.env + ' enviados)' : ' · falhou: ' + esc(st.msg)) : '') + '</span></div>';
+      h += '<div class="row" style="margin-top:12px"><button class="b p" data-act="bd-sync"' + (BD.a ? ' disabled' : '') + '>' + (BD.a ? 'A sincronizar…' : 'Sincronizar agora') + '</button><span class="mut" style="font-size:14px">' + (BD.sujos.size ? 'a enviar ' + BD.sujos.size + ' alterações · ' : '') + (st ? 'última: ' + esc(String(st.at).slice(0, 16).replace('T', ' ')) + (st.ok ? ' (' + st.rec + ' recebidos, ' + st.env + ' enviados)' : ' · falhou: ' + esc(st.msg)) : '') + '</span></div>';
       h += '<h3 style="margin:16px 0 6px">Pessoas com acesso</h3>' + ((BD.membros || []).length ? '<ul style="margin:0 0 8px;padding-left:20px">' + BD.membros.map((m) => '<li>' + esc(m.email || m.user_id) + ' · ' + esc(m.papel === 'dono' ? 'proprietário' : m.papel) + '</li>').join('') + '</ul>' : '') + '<form id="fbdconv" class="row" style="gap:6px"><input name="email" type="email" placeholder="e-mail da pessoa" style="max-width:260px"><select name="papel" style="max-width:140px"><option>editor</option><option>leitor</option><option value="dono">proprietário</option></select><button class="b" type="submit">Convidar</button></form>';
     }
     return h + (BD.erro ? '<p class="neg">' + esc(BD.erro) + '</p>' : '') + '</section>';
@@ -713,6 +713,7 @@
   // Sincroniza ao abrir, ao voltar a ter rede e de 2 em 2 minutos com a página visível.
   setTimeout(() => bdSync(true), 1500);
   window.addEventListener('online', () => bdSync(true));
+  window.addEventListener('agrodr-rede', () => bdSync(true)); // a Internet voltou
   setInterval(() => { if (document.visibilityState === 'visible') bdSync(true); }, 120000);
 
   // Automatismo novo na lista das definições.

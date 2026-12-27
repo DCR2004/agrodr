@@ -70,6 +70,7 @@
     const usado = (nome, un, tipo) => { const id = P(nome, {}); if (!id) return null; const p = prods[id]; if (!p.unidade && un) p.unidade = /^l$/i.test(un) ? 'L' : un; if (!p.tipo || !p.num_aut) { const fr = fitoDe(nome); if (fr) { const c2 = cel(fr, 2); const m = /\b([A-Z]{2,4})\s*(\d{2,5})\b/.exec(c2); const nmFull = cel(fr, 1); const subs = cel(fr, 4).split(/\s+(?=[^\s:]+(?:\s[^\s:]+)?:\s*[\d.]+%)/); const lu = (/Uso\s+(\d{2})-(\d{2})-(\d{4})/.exec(c2) || []); Object.assign(p, { tipo: 'Fitossanitário', num_aut: m ? m[1] + ' ' + m[2] : '', sifito_k: m ? m[1] + m[2] : '', func: cel(fr, 3), formulacao: subs[0] || '', substancia: subs.slice(1).map((x) => x.replace(/:\s*[\d.]+%/, '')).join(', '), teor: subs.slice(1).join(', '), titular: nmFull.slice(String(nome).length).trim(), validade_aut: lu[3] ? lu[3] + '-' + lu[2] + '-' + lu[1] : '' }); } else if (tipo && !p.tipo) p.tipo = tipo; } return id; };
     // Registos de campo (todos os tipos, todas as datas)
     const anexoDe = {}; // url -> { col, rid }
+    const ficheiro = (u) => !/#[\w-]*$/.test(u); // as ligações aos separadores do formulário («#…_attachments_pill») não são ficheiros
     Object.entries(X.atividades || {}).forEach(([T, rs]) => (rs || []).forEach((r) => {
       const f = r.f || {}, t = TIPO[T] || T, id = 'wc-atv-' + T + '-' + r.id;
       const a = { id, tipo: t, data: d10(f.start_date || f.sample_date || f.analysis_date), hora_ini: hh(f.start_date), data_fim: d10(f.end_date), operacao: txt(r, 'operation') || C.TIPOS[t] || '', subs: (f.crops || []).map((c) => 'wc-sub-' + c), rec_num: f.recommendation_ref || '', responsavel: txt(r, 'responsible_user'), notas: f.notes || '', exportavel: f.exportable === false ? 'Não' : 'Sim', wc_custos: true, prods: [], trab: [], maq: [], fonte: F };
@@ -104,7 +105,7 @@
       const eqc = linhas(li, 'equipment_usage_log').find((l) => N(l.total_nozzle_number) || N(l.spray_tank_capacity) || N(l.fertilizer_spread_in_30_sec));
       if (eqc) Object.assign(a, Object.fromEntries([['cal_tanque', eqc.spray_tank_capacity], ['cal_pressao', eqc.spray_operation_pressure], ['cal_bicos', eqc.total_nozzle_number], ['cal_debito', eqc.average_spray_output_per_nozzle], ['cal_largura', eqc.effective_spray_width], ['cal_dist', eqc.distance_covered], ['cal_tempo', eqc.time_taken], ['cal_vel', eqc.actual_ground_speed], ['cal_dose_rec', eqc.recommended_rate_fertilizer_spreader], ['cal_30s', eqc.fertilizer_spread_in_30_sec]].filter(([, v]) => N(v)).map(([k, v]) => [k, N(v)])));
       a.wc = W.campos(r, lab['atv_' + T], lab['atv_' + T + '_linhas']);
-      (r.anexos || []).concat(r.anexos_lista || []).forEach((u) => { anexoDe[u] = { col: 'atv', rid: id, sec: 'Atividades de Campo' }; });
+      (r.anexos || []).concat(r.anexos_lista || []).filter(ficheiro).forEach((u) => { anexoDe[u] = { col: 'atv', rid: id, sec: 'Atividades de Campo' }; });
       out.atv.push(a);
     }));
     // Documentos: compras (entradas) e vendas (saídas), linha a linha
@@ -113,7 +114,7 @@
       const ls = linhas(f, 'form').map((l, i) => ({ ...l, _t: linhasT(d.t, 'form', i) }));
       const doc = { id, data: d10(f.date), codigo: f.ref || '', mov: saida ? 'Saída' : 'Entrada', entidade: txt(d, 'entity'), valor: N(f.value), valor_iva: N(f.value_with_vat), pago: f.paid ? 'Sim' : 'Não', tipo_mov: txt(d, 'product_log_type'), linhas: ls.map((l) => ({ produto: l.product_name || l._t.product_name || '', quantidade: Math.abs(N(l.quantity)), unidade: l._t.unit || l.unit || '', valor: N(l.value), iva: N(l.vat_percentage), lote: l.lot || '' })), wc: W.campos(d, lab['doc_' + d.tipo]), fonte: F };
       out.doc.push(doc);
-      (d.anexos || []).forEach((u) => { anexoDe[u] = { col: 'doc', rid: id, sec: 'Custos' }; });
+      (d.anexos || []).filter(ficheiro).forEach((u) => { anexoDe[u] = { col: 'doc', rid: id, sec: 'Custos' }; });
       ls.forEach((l, i) => {
         const nome = l.product_name || l._t.product_name, q = Math.abs(N(l.quantity)), un = l._t.unit || l.unit || '';
         if (saida && /sale|venda/i.test(String(l.type || f.product_log_type || ''))) out.venda.push({ id: 'wc-venda-' + d.id + '-' + i, data: d10(l.date || f.date), doc: f.ref || '', cliente: txt(d, 'entity'), fruta: nome || '', kg: /^kg$/i.test(un) || !un ? q : q, valor: N(l.value), lote: l.lot || '', pago: f.paid ? 'Sim' : 'Não', fonte: F });

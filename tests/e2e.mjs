@@ -301,6 +301,10 @@ try {
     await ir('#atividades'); await page.waitForTimeout(300);
     await page.evaluate(() => window.scrollTo(0, 3000)); await page.waitForTimeout(200);
     ok(await page.evaluate(() => Math.abs(document.querySelector('.topbar').getBoundingClientRect().top) < 1 && document.querySelector('.subbar').getBoundingClientRect().top > 40), 'o cabeçalho fica no ecrã ao fazer scroll');
+    // uma extensão do navegador que solta os <header> do cimo não pode levar a barra de cima
+    const solta = await page.addStyleTag({ content: 'header{position:relative!important}' }); await page.waitForTimeout(100);
+    ok(await page.evaluate(() => { const c = document.querySelector('.topbar').getBoundingClientRect(), s = document.querySelector('.subbar').getBoundingClientRect(); return window.scrollY > 100 && Math.abs(c.top) < 1 && Math.abs(s.top - c.bottom) < 1; }), 'a barra de cima fica no sítio mesmo com uma extensão que solta os cabeçalhos');
+    await solta.evaluate((e) => e.remove());
     await page.evaluate(() => window.scrollTo(0, 0));
     const nReg = await page.evaluate(() => AG.L('atv').length);
     ok((await page.locator('#view table.reg tbody tr').count()) === Math.min(10, nReg) && (await page.locator('#atv-por option').allInnerTexts()).join(',') === '10,25,50,100', 'as listas mostram 10 registos, com escolha de 25, 50 ou 100');
@@ -980,7 +984,26 @@ try {
   });
   ok(av.semRede.n === 0 && av.semRede.f === 0 && av.porEnviar === 4, 'sem rede, os anexos ficam à espera e não se perdem');
   ok(av.r.n === 2 && av.r.f === 2 && av.dupla.total === 0 && av.repetir.total === 0 && av.enviados.length === 2 && av.sb[0] === 'exp-1/f-tst0-Fatura_n._0.pdf' && av.sb[1] && !av.sb[2], 'com rede, os anexos deste dispositivo seguem para a conta uma só vez cada');
-  ok(/2 anexos por enviar para a sua conta/.test(av.pagina) && /2 não seguiram: /.test(av.pagina) && /ficheiro demasiado grande/.test(av.pagina) && /o ficheiro está noutro dispositivo/.test(av.pagina) && !/base de dados|servidor de origem/.test(av.pagina), 'a página Anexos diz quantos faltam enviar e porquê, sem termos técnicos');
+  ok(/2 anexos não seguiram para a sua conta: /.test(av.pagina) && /ficheiro demasiado grande/.test(av.pagina) && /no equipamento onde o ficheiro foi escolhido/.test(av.pagina) && !/base de dados|servidor|neste dispositivo/.test(av.pagina), 'a página Anexos diz quais não seguiram e porquê, sem falar do dispositivo nem de termos técnicos');
+  // Sem acesso à Internet: um ecrã por cima de tudo diz que não é possível aceder ao site; ao voltar, o formulário continua aberto
+  await page.evaluate(() => AG.abrirAtv({ tipo: 'observacao', data: AG.hoje(), subs: ['ex-s1'] })); await page.waitForTimeout(400);
+  await page.evaluate(() => { document.querySelector('#dlg [name="notas"]').value = 'a meio'; });
+  await ctx.setOffline(true); await page.waitForSelector('#semrede[open]', { timeout: 8000 });
+  await page.screenshot({ path: join(out, 'sem-internet.png') });
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => { const d = document.getElementById('semrede'), r = d.getBoundingClientRect(), p = document.elementFromPoint(innerWidth / 2, 20); return d.open && r.width >= innerWidth - 1 && r.height >= innerHeight - 1 && (p === d || d.contains(p)) && /Sem acesso à Internet/.test(d.innerText) && /Não é possível aceder ao site/.test(d.innerText) && !/dispositivo/.test(d.innerText); }), 'sem Internet, um ecrã por cima de tudo diz que não é possível aceder ao site');
+  await ctx.setOffline(false); await page.waitForFunction(() => !document.getElementById('semrede').open, null, { timeout: 12000 });
+  ok(await page.evaluate(() => document.getElementById('dlg').open && document.querySelector('#dlg [name="notas"]').value === 'a meio'), 'quando a Internet volta, o ecrã sai sozinho e o formulário continua como estava');
+  await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(300);
+  { // com ligação à rede mas sem resposta do site (router sem Internet)
+    await page.route('**/config.js?rede=*', (r) => r.abort());
+    const antes = await page.evaluate(async () => { const c = SB.criar({ url: 'https://exemplo.invalid', chave: 'x', fetch: async () => { throw new TypeError('Failed to fetch'); } }); return c.entrar('a@b.pt', 'x').catch((e) => e.message); });
+    await page.waitForSelector('#semrede[open]', { timeout: 8000 });
+    await page.unroute('**/config.js?rede=*'); await page.locator('#semrede button').click(); await page.waitForFunction(() => !document.getElementById('semrede').open, null, { timeout: 12000 });
+    ok(antes === 'sem acesso à Internet', 'um pedido sem resposta também mostra o ecrã, e «Tentar de novo» volta ao site');
+    const pa = await ctx.newPage(); await pa.goto(base + 'apresentacao.html'); await ctx.setOffline(true); await pa.waitForSelector('#semrede[open]', { timeout: 8000 }); await ctx.setOffline(false); await pa.waitForFunction(() => !document.getElementById('semrede').open, null, { timeout: 12000 });
+    ok(true, 'a página de apresentação também avisa quando não há Internet'); await pa.close();
+  }
   // Nova recomendação com o menu e o formulário do «Novo registo»; aplicar abre o registo preenchido
   await page.evaluate(() => AG.gravar('trab', { nome: 'Técnico de teste', funcao: 'Técnico', ativo: 'Sim' }));
   await page.locator('#acts [data-act="nova-rec"]').click(); await page.waitForTimeout(200);

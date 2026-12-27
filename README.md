@@ -1,6 +1,6 @@
 # AgroDR
 
-Sistema de gestão agrícola para pomares, vinha e viveiros, em português. Funciona no navegador e no telemóvel, mesmo sem rede no campo.
+Sistema de gestão agrícola para pomares, vinha e viveiros, em português. Funciona no navegador e no telemóvel, com ligação à Internet.
 
 **Abrir a aplicação:** https://dcr2004.github.io/agrodr/
 
@@ -53,7 +53,7 @@ Sistema de gestão agrícola para pomares, vinha e viveiros, em português. Func
   - segurança por linha;
   - vistas SQL para consultas.
 
-  A aplicação continua a funcionar sem rede e envia as alterações quando volta a ligação.
+  O AgroDR precisa sempre de Internet. Sem ligação, um ecrã diz que não é possível aceder ao site (`agrodr-rede.js`) e sai sozinho quando ela volta. Uma alteração apanhada a meio da falha segue para a conta nessa altura.
 - **Stock de produtos** com preço médio, desconto automático a cada aplicação, stock mínimo e validade dos lotes.
 - **Vendas e outras receitas** (subsídios, serviços prestados). A receita é atribuída a cada subparcela pelo lote, ou pela colheita da mesma fruta nos dias anteriores à venda.
 - **Rentabilidade** por subparcela, cultura, hectare e quilo, com o custo por kg.

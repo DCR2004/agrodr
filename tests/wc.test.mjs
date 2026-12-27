@@ -18,7 +18,7 @@ const X = {
   },
   atividades: {
     pulverization: [{ id: '100', f: { crops: ['20'], start_date: '2026-05-10 09:00:00', end_date: '2026-05-10 11:00:00', total_volume: '800', operation: '9', exportable: true }, t: { operation: 'Pulverização', wind: 'Sem vento' }, linhas: { 'product_log-0-product_name': 'CAPTANA X', 'product_log-0-quantity': '-2.5', 'product_log-0-value': '20', 'labor_log-0-workers': ['40'], 'labor_log-0-duration_minutes': '120', 'labor_log-0-total_cost': '14', 'equipment_usage_log-0-equipment': '50', 'equipment_usage_log-0-implement': '51', 'equipment_usage_log-0-duration_minutes': '120' }, linhas_t: { 'product_log-0-unit': 'kg' } }],
-    harvest: [{ id: '101', f: { crops: ['20'], start_date: '2026-08-20 08:00:00', product_name: 'Pêra', quantity: '30000', lots: 'P-26' }, t: {}, anexos: ['https://exemplo.invalid/attachment/1/guia.jpg'] }],
+    harvest: [{ id: '101', f: { crops: ['20'], start_date: '2026-08-20 08:00:00', product_name: 'Pêra', quantity: '30000', lots: 'P-26' }, t: {}, anexos: ['https://exemplo.invalid/settings/farm/#harvest_attachments_pill', 'https://exemplo.invalid/attachment/1/guia.jpg'] }],
   },
   docs: [
     { id: '200', tipo: 'document_output', f: { ref: 'FT 1', date: '2026-08-25 10:00:00', product_log_type: 'sale', value: '12000', 'form-0-product_name': 'Pêra', 'form-0-quantity': '-30000', 'form-0-value': '12000', 'form-0-type': 'sale', 'form-0-lot': 'P-26' }, t: { entity: 'Central X', 'form-0-unit': 'kg' } },
@@ -64,6 +64,7 @@ test('converte configurações, registos, documentos, custos e anexos', () => {
   assert.equal(L.doc.length, 2);
   const an = L.anexo.find((a) => a.nome === 'guia.jpg'); assert.equal(an.col, 'atv'); assert.ok(an.rid.includes('harvest'));
   assert.ok(L.anexo.some((a) => a.col === 'doc'), 'anexos dos documentos');
+  assert.ok(L.anexo.some((a) => a.col === 'atv') && !L.anexo.some((a) => /#/.test(a.url_ext)), 'as ligações aos separadores do formulário não entram como anexos');
   assert.deepEqual(r.apagar.custo, ['wc-c-2025-1-Produtos'], 'substitui a importação antiga do relatório de custos');
   // stock final igual ao do Wisecrop: 5 comprados − 2,5 aplicados + inicial = 2,5
   const S = { ...L }; const st = C.stock(S); assert.ok(Math.abs(st[prod.id].stock - 2.5) < 1e-9);

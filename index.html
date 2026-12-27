@@ -44,7 +44,7 @@ tr.tot td{border-top:2px solid var(--g);background:var(--g3)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:left}.stack td::before{content:attr(data-l);float:left;margin-inline-start:-8em;width:7.5em;color:var(--mut);font-size:12px}.stack td.n{text-align:left}}
 /* barra superior */
-.topbar{position:sticky;top:0;z-index:20;height:46px;background:var(--g);display:flex;align-items:stretch;color:#fff}
+.topbar{position:sticky!important;top:0;z-index:20;height:46px;background:var(--g);display:flex;align-items:stretch;color:#fff}
 .brand{width:var(--side);display:flex;align-items:center;gap:10px;padding:0 16px;color:#fff;text-decoration:none;font-size:21px;letter-spacing:.3px;background:var(--g2)}
 .brand b{font-weight:700}
 .apps{display:flex;align-items:stretch}
@@ -192,12 +192,13 @@ html.pre-portao body:not(.portao) .side,html.pre-portao body:not(.portao) .subba
 </style>
 </head>
 <body>
-<header class="topbar">
+<!-- div em vez de <header>: há extensões do navegador que soltam os <header> do cimo da página -->
+<div class="topbar" role="banner">
   <button class="hamb" data-ui="menu" aria-label="Abrir o menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <a class="brand" href="#painel" id="brand"><span id="brandlogo"></span><span>Agro<b>DR</b></span></a>
   <nav class="apps" id="apps" aria-label="Aplicações"></nav>
   <div class="tb-r"><a class="bell" href="#alertas" title="Notificações" id="bell"><span id="bellic"></span><span class="cnt" id="bellcnt" hidden></span></a><a class="avatar" href="#conta" id="avatar" title="A minha conta">DR</a><a class="demo-x" href="#" data-act="demo-sair" title="Sair da demonstração e voltar à página inicial">Sair da demonstração</a></div>
-</header>
+</div>
 <div class="subbar">
   <div class="secname" id="secname"></div>
   <div class="farm" id="farm"></div>
@@ -490,6 +491,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--g)}
 <script src="agrodr-wc2.js"></script>
 <script src="agrodr-fatura.js"></script>
 <script src="agrodr-modelos.js"></script>
+<script src="agrodr-rede.js"></script>
 <script src="app.js"></script>
 <script src="modulos.js"></script>
 <script src="agrodr-culturas.js"></script>
