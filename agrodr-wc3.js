@@ -295,7 +295,19 @@
   // Rever o que já está na unidade: trabalha numa cópia e devolve só os registos que mudam.
   W.rever = (X, S) => {
     const K = {}; Object.keys(S).forEach((c) => { K[c] = Array.isArray(S[c]) ? S[c].map((o) => (o && typeof o === 'object' ? JSON.parse(JSON.stringify(o)) : o)) : S[c]; });
-    const R = W.acertar(X, K), lotes = {};
+    const R = W.acertar(X, K), lotes = {}, RP = raiz.RP || (typeof require !== 'undefined' ? require('./repetidos.js') : null);
+    // no sistema anterior a hora da linha ficava para trás quando se mudava a hora do registo: se a hora ou o dia que se acrescentou
+    // fizer aparecer um aviso de horas a mais que não existia, manda a hora do registo
+    const avisos = (Q) => { const m = new Map(); (RP ? RP.horasAMais(Q) : []).forEach((x) => (x.linhas || []).forEach((l) => m.set(x.data + '|' + l.k + '|' + l.id, (x.rs || []).concat(l.rs || []).map((a) => a.id)))); return m; };
+    const antes = avisos(S), velho = new Map((S.atv || []).map((a) => [a.id, a]));
+    for (let v = 0; v < 3; v++) {
+      let mexeu = false;
+      avisos(K).forEach((rs, ch) => {
+        if (antes.has(ch)) return; const [, k, id] = ch.split('|'), c = k === 'maq' ? 'm' : 't';
+        K.atv.filter((a) => rs.includes(a.id)).forEach((a) => { const o = velho.get(a.id); if (!o || (o[k] || []).length !== (a[k] || []).length) return; a[k].forEach((l, i) => { const e = o[k][i]; if (l[c] !== id || e[c] !== id) return; ['ini', 'fim', 'dia'].forEach((q) => { if (igual(l[q], e[q]) && (l[q] === undefined) === (e[q] === undefined)) return; mexeu = true; const j = R.mudou.findIndex((m) => m[1] === a.id && m[2] === 'linha.' + q && igual(m[4], l[q])); if (j >= 0) R.mudou.splice(j, 1); if (e[q] === undefined) delete l[q]; else l[q] = e[q]; }); }); });
+      });
+      if (!mexeu) break;
+    }
     Object.keys(K).forEach((c) => { if (!Array.isArray(K[c])) return; const m = K[c].filter((o, i) => JSON.stringify(o) !== JSON.stringify(S[c][i])); if (m.length) lotes[c] = m; });
     return { ...R, lotes };
   };

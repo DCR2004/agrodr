@@ -187,3 +187,14 @@ test('custo repetido na mesma linha ou vindo de uma linha de outro registo com o
   W.acertar(X4, S);
   assert.equal(S.atv[0].trab[0].ch, 5); assert.equal(S.atv[0].maq[0].ch, 3.42); assert.equal(S.atv[1].maq[0].ch, 2.28);
 });
+
+test('rever: a hora antiga da linha não entra quando faria aparecer um aviso de horas a mais', () => {
+  const h = (i, f, m) => ({ duration_minutes: String(m), break_minutes: '0', start_date: '2026-08-10 ' + i + ':00', end_date: '2026-08-10 ' + f + ':00' });
+  const X5 = { config: {}, docs: [], listas: { custos: [] }, atividades: { harvest: [] }, forms: { tarefas: [
+    { id: 'u1', f: { worker: '40', implements: [], start_date: '2026-08-10 08:00:00', end_date: '2026-08-10 12:30:00', crops: ['20'], 'duration-input-20': '4.5' }, t: {} },
+    { id: 'u2', f: { worker: '40', implements: [], start_date: '2026-08-10 12:00:00', end_date: '2026-08-10 12:30:00', crops: ['20'], 'duration-input-20': '0.5' }, t: {} },
+    { id: 'u3', f: { worker: '41', implements: [], start_date: '2026-08-10 14:00:00', end_date: '2026-08-10 15:00:00', crops: ['20'], 'duration-input-20': '1.0' }, t: {} }] } };
+  const S = { ...SB2(), custo: [], atv: [{ id: 'y1', tipo: 'colheita', data: '2026-08-10', hora_ini: '08:00', hora_fim: '12:30', subs: ['wc-sub-20'], trab: [{ t: 'wc-trab-40', h: 4.5, ch: 5 }], maq: [] }, { id: 'y2', tipo: 'colheita', data: '2026-08-10', hora_ini: '16:00', hora_fim: '18:00', subs: ['wc-sub-21'], trab: [{ t: 'wc-trab-40', h: 0.5, ch: 5 }, { t: 'wc-trab-41', h: 1, ch: 5 }], maq: [] }] };
+  const r = W.rever(X5, S), y2 = (r.lotes.atv || []).find((a) => a.id === 'y2');
+  assert.equal(y2.trab[0].ini, undefined); assert.equal(y2.trab[1].ini, '14:00'); assert.equal(r.mudou.some((m) => m[2] === 'linha.ini' && m[4] === '12:00'), false);
+});
