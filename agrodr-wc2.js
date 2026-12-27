@@ -294,7 +294,7 @@
       apagar.atv = (apagar.atv || []).concat((E.atv || []).filter((a) => fora.has(a.id)).map((a) => a.id));
     }
     // terceira passagem (agrodr-wc3.js): fichas e registos completos, cada campo no seu lugar
-    if (W.acertar) { out.cfgGeral = (E.cfg || []).find((x) => x.id === 'geral'); const r3 = W.acertar(X, out); delete out.cfgGeral; const fora3 = new Set(r3.apagar.ent); out.ent = out.ent.filter((e) => !fora3.has(e.id)); apagar.ent = (apagar.ent || []).concat((E.ent || []).filter((e) => fora3.has(e.id)).map((e) => e.id)); }
+    if (W.acertar) { out.cfgGeral = (E.cfg || []).find((x) => x.id === 'geral'); const r3 = W.acertar(X, out); delete out.cfgGeral; const fora3 = new Set(r3.apagar.ent); out.ent = out.ent.filter((e) => !fora3.has(e.id)); apagar.ent = (apagar.ent || []).concat((E.ent || []).filter((e) => fora3.has(e.id)).map((e) => e.id)); const c3 = new Set(r3.apagar.custo); out.custo = out.custo.filter((c) => !c3.has(c.id)); apagar.custo = (apagar.custo || []).concat((E.custo || []).filter((c) => c3.has(c.id)).map((c) => c.id)); }
     const stockWc = (L.stock || []).map((r) => ({ nome: low(cel(r, 0)), q: N(cel(r, 2)), pm: N(cel(r, 3)) }));
     const novos = new Set(out.custo.map((c) => c.id));
     apagar.custo = (apagar.custo || []).concat((E.custo || []).filter((c) => /^wc-custo-/.test(c.id) && !novos.has(c.id)).map((c) => c.id));

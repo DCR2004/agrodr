@@ -35,6 +35,26 @@
   W.limparRec = (s) => { const t = sem(s); return /^Duplicar\s/.test(t) ? '' : t; };
   W.deQuem = (s) => (/^Duplicar .*?\bDe\s+(.+?)\s+(?:Pulveriza|Opera|Fertiliza|An[áa]lis|Colheita|Observa|Rega|Controlo)/.exec(sem(s)) || [])[1] || '';
 
+  // fichas das tarefas (uma por trabalhador e por dia): quem, quando, onde, com que máquinas, a distância e o motivo da pausa
+  W.tarefas = (X) => (((X.forms || {}).tarefas) || []).map((r) => {
+    const f = r.f || {}, dur = Object.entries(f).filter(([k]) => /^duration-input-/.test(k)).reduce((t, [, v]) => t + N(v), 0), mot = Object.entries(f).find(([k, v]) => /-break_motive$/.test(k) && v);
+    return { id: String(r.id), t: f.worker ? 'wc-trab-' + f.worker : '', ms: (f.equipment ? ['wc-maq-' + f.equipment] : []).concat((f.implements || []).map((x) => 'wc-alf-' + x)), dia: d10(f.start_date), ini: hh(f.start_date), fim: hh(f.end_date), h: dur, subs: (f.crops || []).map((x) => 'wc-sub-' + x), dist: Math.round(N(f.total_distance)) || '', mot: mot ? mot[1] : '' };
+  });
+  // junta cada tarefa à linha de onde vem: [tarefa, registo, linha, 't' ou 'm']. Uma linha de vários dias tem uma tarefa por dia.
+  W.casar = (tarefas, S) => {
+    const pares = [], por = {}, livre = { t: new Set(tarefas), m: new Set(tarefas.filter((t) => t.ms.length)) };
+    tarefas.forEach((t) => [['t', t.t]].concat(t.ms.map((m) => ['m', m])).forEach(([c, id]) => { if (id) (por[id] = por[id] || []).push(t); }));
+    const todas = []; (S.atv || []).forEach((a) => ['trab', 'maq'].forEach((g) => (a[g] || []).forEach((x) => { const c = g === 'trab' ? 't' : 'm', id = x[c], d0 = x.dia || a.data, d1 = x.dia_fim || a.data_fim || d0; if (id && por[id] && !/^wc-alf-/.test(id)) todas.push({ a, x, c, id, d0, d1: d1 < d0 ? d0 : d1 }); })));
+    const tenta = (o, comHora) => {
+      const cs = por[o.id].filter((t) => livre[o.c].has(t) && t.dia >= o.d0 && t.dia <= o.d1 && (!comHora || t.ini === (o.x.ini || o.a.hora_ini || ''))); if (!cs.length) return false;
+      const lugar = (t) => (t.subs.some((q) => (o.x.subs || o.a.subs || []).includes(q)) ? 0 : 1), alvo = N(o.x.h);
+      const s = cs.filter((t) => Math.abs(t.h - alvo) < 0.04).sort((p, q) => lugar(p) - lugar(q))[0]; if (s) { livre[o.c].delete(s); pares.push([s, o.a, o.x, o.c]); return true; }
+      if (o.d0 === o.d1) return false; const dias = {}; cs.sort((p, q) => lugar(p) - lugar(q)).forEach((t) => { if (!dias[t.dia]) dias[t.dia] = t; }); const v = Object.values(dias); if (Math.abs(v.reduce((t, q) => t + q.h, 0) - alvo) > 0.06) return false; v.forEach((t) => livre[o.c].delete(t)); return true;
+    };
+    const faltam = todas.sort((p, q) => (p.d0 === p.d1 ? 0 : 1) - (q.d0 === q.d1 ? 0 : 1)).filter((o) => !tenta(o, true)); faltam.forEach((o) => tenta(o, false));
+    return pares;
+  };
+
   W.acertar = (X, S) => {
     const cfg = X.config || {}, L = X.listas || {}, F = X.forms || {}, mudou = [], fica = [];
     const ix = (c) => new Map((S[c] || []).map((o) => [o.id, o]));
@@ -51,7 +71,7 @@
     // ---------- parcelas, subparcelas e zonas ----------
     (cfg.field || []).forEach((r) => {
       const o = T.parc.get('wc-parc-' + r.id), f = r.f || {}; if (!o) return; const p = (k, v, ...e) => poe('parc', o, k, v, ...e);
-      p('tipo_solo', tx(r, 'soil_type')); p('codigo', sem(f.code)); p('freguesia', sem(f.locality)); p('concelho', sem(f.city)); p('iqfp', num(f.gov_pt_iqfp)); p('seq_ifap', sem(f.gov_pt_sequence_number)); p('zona_ifap', sem(f.gov_pt_homogeneous_area)); p('zv_area', num(f.vulnerable_zone_area)); p('notas', sem(f.about));
+      p('tipo_solo', tx(r, 'soil_type')); p('codigo', sem(f.code)); p('freguesia', sem(f.locality)); p('concelho', sem(f.city)); p('iqfp', num(f.gov_pt_iqfp)); p('seq_ifap', sem(f.gov_pt_sequence_number)); p('zona_ifap', sem(f.gov_pt_homogeneous_area)); p('zv_area', pos(f.vulnerable_zone_area)); p('notas', sem(f.about));
       p('arquivado', f.archived ? 'Sim' : 'Não', !!f.archived);
     });
     const setorDe = {}; (cfg.sector || []).forEach((r) => ((r.f || {}).crops || []).forEach((c) => { setorDe[c] = 'wc-setor-' + r.id; }));
@@ -116,7 +136,7 @@
     const certo = (s) => nomes[s] || W.nomeEnt(s);
     [['doc', 'entidade'], ['compra', 'fornecedor'], ['venda', 'cliente'], ['custo', 'fornecedor'], ['maq', 'fornecedor']].forEach(([c, k]) => (S[c] || []).forEach((o) => { if (!/^wc-/.test(o.id) || vazio(o[k])) return; const n = certo(o[k]); if (n && n !== o[k]) { mudou.push([c, o.id, k, o[k], n]); o[k] = n; } }));
     // fichas de clientes que a importação criou à parte por não reconhecer o nome: a ficha verdadeira já existe
-    const apagar = { ent: [] }, porNome = new Map((S.ent || []).filter((e) => /^wc-ent-\d+$/.test(e.id)).map((e) => [sem(e.nome).toLowerCase(), e]));
+    const apagar = { ent: [], custo: [] }, porNome = new Map((S.ent || []).filter((e) => /^wc-ent-\d+$/.test(e.id)).map((e) => [sem(e.nome).toLowerCase(), e]));
     (S.ent || []).forEach((e) => { if (!/^wc-ent-c-/.test(e.id)) return; const v = porNome.get(sem(W.nomeEnt(e.nome)).toLowerCase()); if (!v) return; apagar.ent.push(e.id); (S.doc || []).forEach((d) => { if (d.ent === e.id) { mudou.push(['doc', d.id, 'ent', d.ent, v.id]); d.ent = v.id; } }); });
 
     // ---------- operações ----------
@@ -167,6 +187,68 @@
         alf.forEach((q) => { const x = acha(a.maq, 'm', q, l); if (!x) { fica.push([col, dono.id, 'linha maq', 'sem par', q]); return; } usadas.add(x); junta(x, { ...ex, eg: m ? m.eg : ex.eg, ...(m ? { de: maq } : {}) }); });
       });
     }));
+
+    // ---------- o que só se vê ao comparar com as tarefas e com os itens de custo ----------
+    const itens = {}; (L.custos || []).forEach((r) => { const o = String((r.a || {}).obj_id || ''); if (!o || o === 'None') return; const tp = sem((r.c || [])[2]); (itens[o] = itens[o] || []).push({ k: /Mão de Obra$/i.test(tp) ? 'trab' : /Equipamentos$/i.test(tp) ? 'maq' : '', v: W.valorCusto ? W.valorCusto(cel(r, 5)).v : N(cel(r, 5)), n: cel(r, 7).toLowerCase() }); });
+    const tarefas = W.tarefas(X), nomeTr = new Map((S.trab || []).map((t) => [t.id, sem(t.nome).toLowerCase()])), nomeMq = new Map((S.maq || []).map((t) => [t.id, sem(t.nome).toLowerCase()]));
+    // custo que a tarefa repete: trabalhador ou máquina | dia | hora de início → valores
+    const dasTarefas = {}; tarefas.forEach((t) => (itens[t.id] || []).forEach((c) => { if (!c.v) return; const quem = c.k === 'trab' ? t.t : c.k === 'maq' ? t.ms.find((m) => nomeMq.get(m) === c.n) || '' : ''; if (quem) (dasTarefas[quem + '|' + t.dia + '|' + t.ini] = dasTarefas[quem + '|' + t.dia + '|' + t.ini] || []).push(c.v); }));
+    const deA = (x) => r2((x.v != null && x.v !== '' ? N(x.v) : N(x.ch) * N(x.h)));
+    const poeCusto = (a, x, v) => { mudou.push(['atv', a.id, 'linha.custo', deA(x), r2(v)]); if (N(x.h) > 0) { x.ch = r4(v / N(x.h)); if (x.v !== undefined) delete x.v; } else x.v = r2(v); };
+    Object.entries(X.atividades || {}).forEach(([K, rs]) => (rs || []).forEach((r) => {
+      const a = T.atv.get('wc-atv-' + K + '-' + r.id); if (!a) return; const lg = r.linhas || {}, vistas = new Set();
+      const uma = (ls, c, id, l, nome, tipo, unico) => {
+        const it = (itens[String(l.id)] || []).filter((x) => x.k === tipo), meu = it.find((x) => x.n === nome) || (unico && it.length && it.every((x) => Math.abs(x.v - it[0].v) < 0.005) ? it[0] : null);
+        const bruto = N(l.duration_minutes) / 60, pausa = N(l.break_minutes) / 60, vao = (Date.parse(String(l.end_date).replace(' ', 'T')) - Date.parse(String(l.start_date).replace(' ', 'T'))) / 36e5;
+        const x = (ls || []).find((q) => q[c] === id && !vistas.has(q) && Math.abs(N(q.h) - bruto) < 0.02); if (!x) return; vistas.add(x);
+        // horas com a pausa lá dentro: tira-se a pausa e mantém-se o custo
+        if (pausa > 0 && Math.abs(vao - bruto) < 0.02 && Math.abs(N(x.h) - bruto) < 0.02) { const v = deA(x), h = r2(bruto - pausa); mudou.push(['atv', a.id, 'linha.h', x.h, h]); x.h = h; if (v) x.ch = r4(v / h); }
+        if (!meu) return; const at = deA(x); if (Math.abs(at - meu.v) < 0.03) return;
+        // o mesmo trabalho tinha dois custos no sistema anterior, um no registo e outro na tarefa: conta uma vez
+        const mais = dasTarefas[id + '|' + d10(l.start_date) + '|' + hh(l.start_date)] || []; if (at > meu.v && mais.some((q) => Math.abs(at - meu.v - q) < 0.03)) poeCusto(a, x, meu.v); else if (!at && meu.v) poeCusto(a, x, meu.v); else fica.push(['atv', a.id, 'linha.custo', at, meu.v]);
+      };
+      // primeiro as linhas que têm custo: há registos com a mesma linha duas vezes e só uma com valor
+      const comCusto = (ls) => ls.slice().sort((p, q) => (itens[String(q.id)] || []).reduce((t, x) => t + x.v, 0) - (itens[String(p.id)] || []).reduce((t, x) => t + x.v, 0));
+      comCusto(linhas(lg, 'labor_log')).forEach((l) => (l.workers || []).forEach((w) => uma(a.trab, 't', 'wc-trab-' + w, l, nomeTr.get('wc-trab-' + w), 'trab', true)));
+      comCusto(linhas(lg, 'equipment_usage_log')).forEach((l) => [l.equipment && 'wc-maq-' + l.equipment].concat(['implement', 'implement_2', 'implement_3'].map((k) => l[k] && 'wc-alf-' + l[k])).filter(Boolean).forEach((m) => uma(a.maq, 'm', m, l, nomeMq.get(m), 'maq', false)));
+      // serviços contratados: as horas já vinham sem a pausa e a importação tirava-a outra vez
+      const sv = linhas(lg, 'service_log').filter((l) => N(l.cost) || N(l.cost_with_vat) || N(l.value) || N(l.total_cost));
+      (a.serv || []).forEach((x, i) => {
+        const l = sv[i]; if (!l || (l.provider && x.ent !== 'wc-ent-' + l.provider)) return; const p = (k, v, ...e) => { if (vazio(v) || igual(x[k], v) || (!vazio(x[k]) && !e.some((q) => igual(x[k], q)))) return; mudou.push(['atv', a.id, 'serv.' + k, x[k], v]); x[k] = v; };
+        p('horas', r2(N(l.duration_minutes) / 60), Math.round((N(l.duration_minutes) - N(l.break_minutes)) / 6) / 10); p('preco_h', pos(l.cost_by_hour_by_worker)); p('ini', hh(l.start_date)); p('fim', hh(l.end_date)); p('pausa', pos(r2(N(l.break_minutes) / 60)));
+        if ((l.crops || []).length && l.crops.slice().sort().join() !== ((r.f || {}).crops || []).slice().sort().join()) p('subs', l.crops.map((q) => 'wc-sub-' + q));
+      });
+    }));
+    // horas de início e fim, distância e motivo da pausa que só a ficha da tarefa tem
+    const motivo = new Map((cfg.break_motive || []).map((m) => [String(m.id), sem((m.f || {}).name)]));
+    W.casar(tarefas, S).forEach(([t, a, x, c]) => {
+      const p = (k, v) => { if (vazio(v) || !vazio(x[k])) return; mudou.push(['atv', a.id, 'linha.' + k, x[k], v]); x[k] = v; };
+      if (vazio(x.ini) && (t.ini !== a.hora_ini || t.fim !== a.hora_fim)) { p('ini', t.ini); p('fim', t.fim); if (t.dia !== a.data) p('dia', t.dia); }
+      if (c === 'm' && /^wc-maq-/.test(x.m)) p('dist', t.dist); if (c === 't' && t.mot) p('pausa_mot', motivo.get(String(t.mot)) || '');
+    });
+
+    // ---------- custos soltos: o geral com as suas subparcelas, os de 0 € e os que já estão nas linhas ----------
+    (F.custos_gerais || []).forEach((r) => {
+      const o = T.custo.get('wc-custo-' + r.id), f = r.f || {}; if (!o) return; const p = (k, v, ...e) => poe('custo', o, k, v, ...e), subs = (f.crops || []).map((q) => 'wc-sub-' + q).filter((q) => T.sub.has(q));
+      p('subs', subs); p('data_fim', d10(f.end_date)); p('pago', sim(f.paid), 'Não'); p('quantidade', pos(f.quantity)); p('unidade', tx(r, 'quantity_unit')); p('tipo', tx(r, 'type')); p('notas', sem(f.notes)); p('doc', (/^-?\s*(.+?)\s*\[[\d-]+\]$/.exec(tx(r, 'document')) || [])[1] || '');
+    });
+    const cusL = new Map((L.custos || []).map((r) => [String(r.id), r])), doLog = new Set(tarefas.map((t) => t.id)); Object.values(X.atividades || {}).forEach((rs) => (rs || []).forEach((r) => Object.entries(r.linhas || {}).forEach(([k, v]) => { if (/_log-\d+-id$/.test(k) && v) doLog.add(String(v)); })));
+    (S.custo || []).forEach((o) => {
+      if (!/^wc-custo-/.test(o.id) || !/^(Mão de obra|Equipamentos)$/.test(o.cat || '')) return; const r = cusL.get(o.id.slice(9)); if (!r) return;
+      if (!N(o.valor)) { apagar.custo.push(o.id); return; } // 0 €: a linha está no registo de campo, com o trabalhador ou a máquina
+      const nome = cel(r, 7).toLowerCase(), tr = (S.trab || []).find((t) => sem(t.nome).toLowerCase() === nome); if (!tr || doLog.has(String((r.a || {}).obj_id))) return;
+      // tarefa que já não existe, com o custo de um trabalho que está no registo desse dia
+      if ((S.atv || []).some((a) => a.data === o.data && (o.subs || []).some((q) => (a.subs || []).includes(q)) && (a.trab || []).some((x) => x.t === tr.id && Math.abs(deA(x) - N(o.valor)) < 0.03))) apagar.custo.push(o.id);
+    });
+
+    // ---------- produtos: a unidade com que sempre foram registados ----------
+    const usos = {}; const usa = (n, u) => { n = sem(n).toLowerCase(); if (n && u) (usos[n] = usos[n] || {})[u] = (usos[n][u] || 0) + 1; };
+    (F.inv_movimentos || []).forEach((m) => usa((m.t || {}).product_name || (m.f || {}).product_name, tx(m, 'unit')));
+    Object.values(X.atividades || {}).forEach((rs) => (rs || []).forEach((r) => linhas(r.linhas, 'product_log').forEach((l) => { const t = linT(r.linhas_t, 'product_log', l.i); usa(t.product_name || l.product_name, sem(t.unit)); })));
+    (S.prod || []).forEach((o) => { if (!/^wc-/.test(o.id)) return; const u = Object.keys(usos[sem(o.nome).toLowerCase()] || {}); if (u.length !== 1 || vazio(o.unidade) || u[0] === o.unidade) return; if (/^(L|kg|g|mL)$/.test(u[0])) poe('prod', o, 'unidade', u[0], o.unidade); else fica.push(['prod', o.id, 'unidade', o.unidade, u[0]]); });
+
+    // ---------- documentos: as notas ----------
+    const docs = new Map((S.doc || []).map((o) => [o.id, o])); (X.docs || []).forEach((d) => { const o = docs.get('wc-doc-' + d.id); if (o) poe('doc', o, 'notas', sem((d.f || {}).notes)); });
 
     // ---------- recomendações: quem enviou, e as notas sem os botões da página ----------
     (L.recomendacoes || []).forEach((r) => {

@@ -221,9 +221,10 @@ C.custoAtv = (a, ix, st, cfg) => {
 // o registo divide-se em partes, cada uma com as suas subparcelas, para o custo e as horas caírem no sítio certo.
 C.partesAtv = (a) => {
   const tem = (k) => (a[k] || []).some((l) => l && (l.subs || []).length);
-  if (!tem('trab') && !tem('maq')) return [{ subs: a.subs || [], a }];
+  if (!tem('trab') && !tem('maq') && !(Array.isArray(a.serv) && tem('serv'))) return [{ subs: a.subs || [], a }];
   const m = new Map(), P = (subs) => { const k = subs.slice().sort().join('|'); if (!m.has(k)) m.set(k, { subs, a: { ...a, subs, trab: [], maq: [], prods: [], serv: [], servico: '' } }); return m.get(k); };
   const base = P(a.subs || []); Object.assign(base.a, { prods: a.prods, serv: a.serv, servico: a.servico });
+  if (Array.isArray(a.serv) && tem('serv')) { base.a.serv = []; base.a.servico = 0; a.serv.forEach((l) => { const p = P((l.subs || []).length ? l.subs : a.subs || []).a; p.serv.push(l); p.servico = C.N(p.servico) + C.N(l.custo); }); }
   ['trab', 'maq'].forEach((k) => (a[k] || []).forEach((l) => { P((l.subs || []).length ? l.subs : a.subs || []).a[k].push(l); }));
   return [...m.values()];
 };

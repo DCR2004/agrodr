@@ -113,6 +113,8 @@
     if (N(l.area)) p.push(C.f3 ? C.f3(l.area) + ' ha' : String(Math.round(N(l.area) * 1000) / 1000).replace('.', ',') + ' ha');
     if (l.dia) p.push('dia ' + dt(l.dia) + (l.dia_fim ? ' a ' + dt(l.dia_fim) : '')); else if (l.dia_fim) p.push('até ' + dt(l.dia_fim));
     if (l.m && N(l.pausa)) p.push('pausa de ' + String(N(l.pausa)).replace('.', ',') + ' h');
+    if (l.pausa_mot) p.push('pausa: ' + l.pausa_mot);
+    if (N(l.dist)) p.push('percorridos ' + (N(l.dist) < 1000 ? Math.round(N(l.dist)) + ' m' : String(Math.round(N(l.dist) / 10) / 100).replace('.', ',') + ' km'));
     if (p.length && !row.querySelector('.ln-nota')) row.insertAdjacentHTML('beforeend', '<p class="mut ln-nota" style="margin:6px 0 0;font-size:13px">Esta linha: ' + esc(p.join(' · ')) + '.</p>');
   };
   // Uma linha guardada por trabalhador ({t, h}); as do mesmo grupo de equipa (g) voltam a juntar-se.
@@ -128,7 +130,7 @@
     const hd = l.hd != null ? l.hd : varios ? Math.round(porDia * 100) / 100 : tot;
     const nova = novaLinha(box, { g, ts: l.t ? [l.t] : [], dias: l.dias != null ? l.dias : varios ? nd : 1, hd, pausa: l.pausa != null ? l.pausa : 0, ch: l.ch, ferr: l.ferr, grupo: l.grupo });
     // o que o formulário não mostra (horas de início e fim, dia, subparcelas da linha, valor sem horas) não se perde ao gravar
-    const extra = {}; ['ini', 'fim', 'dia', 'dia_fim', 'subs', 'area', 'v', 'iva'].forEach((k) => { if (l[k] != null && l[k] !== '') extra[k] = l[k]; });
+    const extra = {}; ['ini', 'fim', 'dia', 'dia_fim', 'subs', 'area', 'pausa_mot', 'v', 'iva'].forEach((k) => { if (l[k] != null && l[k] !== '') extra[k] = l[k]; });
     if (nova && Object.keys(extra).length) nova.dataset.extra = JSON.stringify(extra);
     AGDR.notaLinha(nova, l);
     return nova;

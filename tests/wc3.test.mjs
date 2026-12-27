@@ -88,3 +88,64 @@ test('operação sem custo de mão de obra ou de máquinas', () => {
   const ix = C.index({ sub: [], prod: [], trab: [{ id: 't', custo_hora: 6 }], maq: [{ id: 'm', custo_hora: 9 }], oper: [{ nome: 'Observação', custo_mo: 'Não', custo_maq: 'Não' }] }), a = { operacao: 'Observação' };
   assert.equal(C.valTrab({ t: 't', h: 2 }, a, ix, {}), 0); assert.equal(C.valMaq({ m: 'm', h: 2 }, ix, a), 0); assert.equal(C.valTrab({ t: 't', h: 2, ch: 5 }, a, ix, {}), 10); assert.equal(C.valMaq({ m: 'm', h: 2 }, ix, { operacao: 'Poda' }), 18);
 });
+// ---------- o que só se vê ao comparar com as tarefas e com os itens de custo ----------
+const lin = (p, i, o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [p + '-' + i + '-' + k, v]));
+const X2 = {
+  config: { break_motive: [{ id: '4', f: { name: 'Almoço' }, t: {} }] },
+  atividades: { harvest: [
+    { id: '1', f: { crops: ['20'], start_date: '2026-08-10 08:00' }, t: {}, linhas: { ...lin('labor_log', 0, { id: 'a1', workers: ['40'], duration_minutes: '540', break_minutes: '0', start_date: '2026-08-10 08:00:00', end_date: '2026-08-10 17:00:00' }), ...lin('equipment_usage_log', 0, { id: 'a2', equipment: '50', duration_minutes: '540', break_minutes: '0', start_date: '2026-08-10 08:00:00', end_date: '2026-08-10 17:00:00' }),
+      ...lin('service_log', 0, { id: 'a3', provider: '70', workers_quantity: '6', duration_minutes: '480', break_minutes: '60', cost: '300', cost_by_hour_by_worker: '6.25', start_date: '2026-08-10 08:00:00', end_date: '2026-08-10 17:00:00', crops: ['20'] }) }, linhas_t: {} },
+    { id: '2', f: { crops: ['20'], start_date: '2026-08-11 11:41' }, t: {}, linhas: { ...lin('labor_log', 0, { id: 'b1', workers: ['40'], duration_minutes: '334', break_minutes: '54', start_date: '2026-08-11 11:41:00', end_date: '2026-08-11 17:15:00' }), ...lin('labor_log', 1, { id: 'b2', workers: ['41'], duration_minutes: '60', break_minutes: '0', start_date: '2026-08-11 09:00:00', end_date: '2026-08-11 10:00:00' }), ...lin('labor_log', 2, { id: 'b3', workers: ['41'], duration_minutes: '60', break_minutes: '0', start_date: '2026-08-11 11:00:00', end_date: '2026-08-11 12:00:00' }) }, linhas_t: {} },
+  ] },
+  listas: { custos: [
+    { id: '1', a: { obj_id: 'a1' }, c: ['', '', 'Detalhes Colheita Mão de Obra', '', '', '45.00 €', '', 'Rui'] }, { id: '2', a: { obj_id: 't1' }, c: ['', '', 'Detalhes Colheita Mão de Obra', '', '', '45.00 €', '', 'Rui'] },
+    { id: '3', a: { obj_id: 'a2' }, c: ['', '', 'Detalhes Colheita Equipamentos', '', '', '9.00 €', '', 'Trator Azul'] }, { id: '4', a: { obj_id: 't1' }, c: ['', '', 'Detalhes Colheita Equipamentos', '', '', '9.00 €', '', 'Trator Azul'] },
+    { id: '5', a: { obj_id: 'b3' }, c: ['', '', 'Detalhes Colheita Mão de Obra', '', '', '6.15 €', '', 'Ana'] },
+    { id: '6', a: { obj_id: 'zz' }, c: ['', '', 'Detalhes Colheita Mão de Obra', '', '', '45.00 €', '', 'Rui'] }, { id: '7', a: { obj_id: 'a2' }, c: ['', '', 'Detalhes Colheita Equipamentos', '', '', '0.00 €', '', 'Nome antigo'] },
+    { id: '8', a: { obj_id: 'yy' }, c: ['', '', 'Detalhes Colheita Mão de Obra', '', '', '12.00 €', '', 'Rui'] },
+  ] },
+  forms: {
+    tarefas: [
+      { id: 't1', f: { worker: '40', equipment: '50', implements: [], start_date: '2026-08-10 08:00:00', end_date: '2026-08-10 17:00:00', crops: ['20'], 'duration-input-20': '9.0', total_distance: '2877.0', 'taskexecutionbreakmotive_set-0-break_motive': '4' }, t: {} },
+      { id: 't2', f: { worker: '42', implements: [], start_date: '2026-08-12 14:00:00', end_date: '2026-08-12 16:00:00', crops: ['20'], 'duration-input-20': '2.0' }, t: {} },
+      { id: 't3', f: { worker: '42', implements: [], start_date: '2026-08-13 08:00:00', end_date: '2026-08-13 12:00:00', crops: ['20'], 'duration-input-20': '4.0' }, t: {} }, { id: 't4', f: { worker: '42', implements: [], start_date: '2026-08-14 08:00:00', end_date: '2026-08-14 12:00:00', crops: ['20'], 'duration-input-20': '4.0' }, t: {} },
+    ],
+    custos_gerais: [{ id: '90', f: { crops: ['20'], end_date: '2026-05-01', paid: true, quantity: '1' }, t: { quantity_unit: 'un', type: 'Outros', document: '- Produtos Específicos [2026-01-01]' } }],
+    inv_movimentos: [1, 2].map((i) => ({ id: 'm' + i, f: {}, t: { product_name: 'BORO LÍQUIDO', unit: 'L' } })).concat({ id: 'm3', f: {}, t: { product_name: 'ADUBO SACO', unit: 'emb' } }),
+  },
+  docs: [{ id: '7', f: { notes: 'Pago por terceiros' }, t: {} }],
+};
+const SB2 = () => ({
+  sub: [{ id: 'wc-sub-20', nome: 'A', area_ha: 1 }, { id: 'wc-sub-21', nome: 'B', area_ha: 1 }], trab: [{ id: 'wc-trab-40', nome: 'Rui' }, { id: 'wc-trab-41', nome: 'Ana' }, { id: 'wc-trab-42', nome: 'Zé' }], maq: [{ id: 'wc-maq-50', nome: 'Trator Azul' }],
+  atv: [
+    { id: 'wc-atv-harvest-1', data: '2026-08-10', hora_ini: '08:00', hora_fim: '17:00', subs: ['wc-sub-20'], trab: [{ t: 'wc-trab-40', h: 9, ch: 10, ini: '08:00', fim: '17:00' }], maq: [{ m: 'wc-maq-50', h: 9, ch: 2, ini: '08:00', fim: '17:00' }], serv: [{ nome: 'Colheita', ent: 'wc-ent-70', trab: 6, horas: 7, custo: 300 }] },
+    { id: 'wc-atv-harvest-2', data: '2026-08-11', hora_ini: '11:41', hora_fim: '17:15', subs: ['wc-sub-20'], trab: [{ t: 'wc-trab-40', h: 5.57, ch: 0, ini: '11:41', fim: '17:15' }, { t: 'wc-trab-41', h: 1, ch: 0 }], maq: [] },
+    { id: 'x1', data: '2026-08-12', hora_ini: '08:00', hora_fim: '17:00', subs: ['wc-sub-20'], trab: [{ t: 'wc-trab-42', h: 2, ch: 5 }], maq: [] },
+    { id: 'x2', data: '2026-08-13', data_fim: '2026-08-14', hora_ini: '08:00', hora_fim: '12:00', subs: ['wc-sub-20'], trab: [{ t: 'wc-trab-42', h: 8, ch: 5 }], maq: [] },
+  ],
+  custo: [{ id: 'wc-custo-90', cat: 'Serviços', valor: 400, subs: [], data: '2026-01-01' }, { id: 'wc-custo-6', cat: 'Mão de obra', valor: 45, data: '2026-08-10', subs: ['wc-sub-20'] }, { id: 'wc-custo-7', cat: 'Equipamentos', valor: 0, data: '2026-08-10' }, { id: 'wc-custo-8', cat: 'Mão de obra', valor: 12, data: '2026-08-10', subs: ['wc-sub-20'] }],
+  prod: [{ id: 'wc-prod-1', nome: 'Boro líquido', unidade: 'kg' }, { id: 'wc-prod-2', nome: 'Adubo saco', unidade: 'kg' }, { id: 'p3', nome: 'Boro líquido', unidade: 'kg' }], doc: [{ id: 'wc-doc-7' }],
+});
+test('o mesmo trabalho com dois custos (registo e tarefa) conta uma vez; o custo que faltava volta', () => {
+  const S = SB2(), r = W.acertar(X2, S), [a, b] = S.atv;
+  assert.equal(a.trab[0].ch, 5); assert.equal(a.maq[0].ch, 1); assert.equal(b.trab[1].ch, 6.15);
+  assert.deepEqual(r.apagar.custo.sort(), ['wc-custo-6', 'wc-custo-7']); // o de 12 € não está em nenhum registo: fica
+});
+test('pausas, serviços, distância e horas que só a ficha da tarefa tem', () => {
+  const S = SB2(); W.acertar(X2, S); const [a, b, c, d] = S.atv;
+  assert.equal(b.trab[0].h, 4.67); assert.equal(b.trab[0].pausa, 0.9);
+  assert.deepEqual([a.serv[0].horas, a.serv[0].preco_h, a.serv[0].ini, a.serv[0].fim, a.serv[0].pausa, a.serv[0].subs], [8, 6.25, '08:00', '17:00', 1, undefined]);
+  assert.equal(a.maq[0].dist, 2877); assert.equal(a.trab[0].pausa_mot, 'Almoço');
+  assert.deepEqual([c.trab[0].ini, c.trab[0].fim, c.trab[0].h], ['14:00', '16:00', 2]); assert.equal(d.trab[0].ini, undefined); // dois dias: uma tarefa por dia, nada a mudar
+});
+test('custo geral com as suas subparcelas, unidade do produto e notas do documento', () => {
+  const S = SB2(), r = W.acertar(X2, S), g = S.custo[0];
+  assert.deepEqual([g.subs, g.data_fim, g.pago, g.quantidade, g.unidade, g.tipo, g.doc], [['wc-sub-20'], '2026-05-01', 'Sim', 1, 'un', 'Outros', 'Produtos Específicos']);
+  assert.deepEqual(S.prod.map((p) => p.unidade), ['L', 'kg', 'kg']); assert.ok(r.fica.some((x) => x[1] === 'wc-prod-2')); assert.equal(S.doc[0].notas, 'Pago por terceiros');
+  const S2 = SB2(), v = W.rever(X2, S2); Object.entries(v.lotes).forEach(([c, xs]) => { S2[c] = S2[c].map((o) => xs.find((x) => x.id === o.id) || o); }); S2.custo = S2.custo.filter((c) => !v.apagar.custo.includes(c.id));
+  const v2 = W.rever(X2, S2); assert.deepEqual(v2.lotes, {}); assert.deepEqual(v2.apagar.custo, []);
+});
+test('serviço só de uma subparcela: o custo cai nela', () => {
+  const p = C.partesAtv({ subs: ['a', 'b'], servico: 30, serv: [{ custo: 10, subs: ['a'] }, { custo: 20 }] });
+  assert.deepEqual(p.map((x) => [x.subs, x.a.servico, x.a.serv.length]), [[['a', 'b'], 20, 1], [['a'], 10, 1]]);
+});

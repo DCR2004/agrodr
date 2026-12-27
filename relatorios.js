@@ -234,12 +234,12 @@
   };
   const cols0 = (cols, rows, quais) => tot(cols, rows, 'Total', quais);
 
-  // Unidades fertilizantes: q × % / 100 (L contam como kg).
+  // Unidades fertilizantes: kg × % / 100. Um produto em litros passa a quilos pela densidade da ficha (sem ela, 1 L conta como 1 kg).
   R.nutrientes = (S, cfg, y, ix) => {
     const m = {};
     (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg) && (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => {
       const p = ix.prod[l.p]; if (!p || !(N(p.n) || N(p.p2o5) || N(p.k2o))) return;
-      let q = N(l.q); const u = String(p.unidade || '').toLowerCase(); if (u === 'g' || u === 'ml') q /= 1000;
+      let q = N(l.q); const u = String(p.unidade || '').toLowerCase(); if (u === 'g' || u === 'ml') q /= 1000; if (u === 'l' || u === 'ml') q *= N(p.densidade) || 1;
       C.pesos(a.subs, ix).forEach(([s, w]) => { const g = (m[s] = m[s] || { n: 0, p: 0, k: 0, apl: 0 }); g.n += q * w * N(p.n) / 100; g.p += q * w * N(p.p2o5) / 100; g.k += q * w * N(p.k2o) / 100; g.apl++; });
     }));
     return m;
