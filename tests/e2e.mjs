@@ -1079,6 +1079,8 @@ try {
     await ir('#repetidos'); await page.waitForTimeout(400); const cj = page.locator('.rep-g[data-ids*="tst-j1"]');
     ok((await cj.count()) === 1 && /completam-se/.test(await cj.innerText()) && /FT R\/1/.test(await page.locator('#view').innerText()) && /Compras a mais/i.test(await page.locator('#view').innerText()), 'a página mostra os repetidos do caderno e dos documentos e o que contam a mais');
     await page.screenshot({ path: join(out, 'repetidos.png'), fullPage: true });
+    await cj.locator('[data-act="edit"][data-col="atv"]').first().click(); await page.waitForTimeout(400);
+    ok(await page.evaluate(() => { const d = document.querySelector('#dlg'), sim = d.open && !!d.querySelector('[name="data"]'); delete d.dataset.sujo; if (d.open) d.close(); return sim; }), 'em Registos repetidos, «Abrir» mostra o registo de campo');
     ok(await page.evaluate(() => C.alertas(AG.S(), AG.cfg(), AG.hoje(), null).some((a) => a.ir === '#repetidos')), 'o sino avisa que há repetidos por rever');
     await cj.locator('[data-act="rep-juntar"]').click(); await page.locator('.conf-w [data-r="1"]').click(); await page.waitForTimeout(700);
     const j = await page.evaluate(() => ({ a: AG.ST.data.atv.get('tst-j1'), b: !!AG.ST.data.atv.get('tst-j2'), x: AG.ST.data.anexo.get('tst-ja').rid }));

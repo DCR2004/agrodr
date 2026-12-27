@@ -234,7 +234,7 @@
     let h = '';
     const fert = P.tipo === 'Fertilizante' || N(P.n) || N(P.p2o5) || N(P.k2o);
     if (sp || P.tipo === 'Fitossanitário' || !fert) {
-      h += '<div class="scroll"><table class="lp-t"><thead><tr><th>Em stock</th><th>Titular</th><th>AV/APV</th><th>Data limite para utilização</th><th>Substâncias ativas</th><th>Formulação</th><th>Agric. biológica</th><th>Catálogo</th></tr></thead><tbody><tr>'
+      h += '<div class="scroll"><table class="lp-t stack"><thead><tr><th>Em stock</th><th>Titular</th><th>AV/APV</th><th>Data limite para utilização</th><th>Substâncias ativas</th><th>Formulação</th><th>Agric. biológica</th><th>Catálogo</th></tr></thead><tbody><tr>'
         + '<td class="n' + (stock <= 0 ? ' lp-zero' : '') + '">' + esc(nf(stock) + ' ' + un) + '</td>'
         + '<td>' + esc((sp && sp.tit) || P.titular || '-') + '</td>'
         + '<td>' + esc(sp ? sp.t + ' ' + sp.num : P.num_aut || '-') + '</td>'
@@ -256,7 +256,7 @@
         if (!row.dataset.uso) autoUso(row, R.lista);
         const alvos = [...new Set(R.lista.map((u) => u.inimigo).filter(Boolean))];
         const dl = document.getElementById('lp-al-' + row.dataset.n); if (dl) dl.innerHTML = alvos.map((a) => '<option value="' + esc(a) + '">').join('');
-        h += '<div class="scroll"><table class="lp-t lp-usos"><thead><tr><th></th><th>Cultura</th><th>Motivo</th><th>I.S.</th><th>Dose recom.</th><th>Concent. recom.</th><th>Vol. calda</th><th>Detalhes</th><th>Notas</th></tr></thead><tbody>'
+        h += '<div class="scroll"><table class="lp-t lp-usos stack"><thead><tr><th></th><th>Cultura</th><th>Motivo</th><th>I.S.</th><th>Dose recom.</th><th>Concent. recom.</th><th>Vol. calda</th><th>Detalhes</th><th>Notas</th></tr></thead><tbody>'
           + grupos(R.lista).map((g) => {
             const u = g.u, sel = g.k === row.dataset.uso;
             const intv = String(u.max_aplic || '').split('/')[1];
@@ -292,8 +292,8 @@
     const cols = NUTR.filter(([k]) => N(P[k]) > 0); if (!cols.length && !P.dose_rec && !P.conc_rec) return '';
     const st = C.stock(AG.S())[P.id], un = P.unidade || '';
     const q = N(row.querySelector('.lp-q').value), d = N(row.querySelector('.lp-dose').value), c = N(row.querySelector('.lp-conc').value);
-    const lin = (rot, v, u2) => '<tr><td><b>' + esc(rot) + '</b><br>' + esc(nf(v) + ' ' + u2) + '</td>' + cols.map(([k]) => '<td class="n">' + (v ? esc(nf((v * N(P[k])) / 100, 4)) : '') + '</td>').join('') + '<td></td><td></td></tr>';
-    return '<div class="scroll"><table class="lp-t"><thead><tr><th>Em stock · ' + esc(P.titular || '') + '</th>' + cols.map(([, n]) => '<th>' + n + '</th>').join('') + '<th>Dose recom.</th><th>Concent. recom.</th></tr></thead><tbody>'
+    const lin = (rot, v, u2) => '<tr><td data-l=""><b>' + esc(rot) + '</b><br>' + esc(nf(v) + ' ' + u2) + '</td>' + cols.map(([k]) => '<td class="n">' + (v ? esc(nf((v * N(P[k])) / 100, 4)) : '') + '</td>').join('') + '<td></td><td></td></tr>';
+    return '<div class="scroll"><table class="lp-t stack"><thead><tr><th>Em stock · ' + esc(P.titular || '') + '</th>' + cols.map(([, n]) => '<th>' + n + '</th>').join('') + '<th>Dose recom.</th><th>Concent. recom.</th></tr></thead><tbody>'
       + '<tr><td>' + esc(nf(st ? st.stock : 0) + ' ' + un) + '</td>' + cols.map(([k]) => '<td class="n">' + esc(nf(N(P[k]), 3)) + '</td>').join('') + '<td>' + esc(P.dose_rec || '-') + '</td><td>' + esc(P.conc_rec || '-') + '</td></tr>'
       + (q ? lin('Quantidade', q, un) : '') + (d ? lin('Dosagem', d, un + '/ha') : '') + (c ? lin('Concentração', c, un + '/100 L') : '')
       + '</tbody></table></div><p class="mut" style="margin:4px 0 0">Composição em % e unidades fertilizantes (' + esc(un) + ') que a aplicação fornece.</p>';

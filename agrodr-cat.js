@@ -174,7 +174,7 @@
         tit('Concentração recomendada'), campo(p, ['conc_min', 'Mínima', 'num']), campo(p, ['conc_max', 'Máxima', 'num']), campo(p, ['conc_un', 'Unidade', 'sel', { l: ['L/100L', 'kg/100L', 'g/100L', 'mL/100L', 'g/L', 'mL/L'] }]),
         '<p class="full mut" style="font-size:13px;margin:0">Nos registos, a dose e a concentração ficam a laranja quando saem destes valores (para os fitofármacos ligados ao SIFITO valem os usos autorizados de cada cultura).</p>'].join(''),
       stock: [tit('Stock'), campo(p, ['stock_inicial', 'Stock inicial', 'num']), campo(p, ['stock_min', 'Stock mínimo (alerta)', 'num']), campo(p, ['preco_ref', 'Preço de referência por unidade sem IVA (€)', 'num']), campo(p, ['emb_q', 'Quantidade por embalagem (' + (p.unidade || 'unidade') + ')', 'num', { ph: 'ex.: 5 para bidões de 5 L' }]),
-        st ? '<div class="full"><table class="lp-t"><thead><tr><th>Entradas</th><th>Gasto</th><th>Stock</th><th>Preço médio</th><th>Valor</th></tr></thead><tbody><tr><td>' + nf(st.ent) + '</td><td>' + nf(st.sai) + '</td><td><b>' + nf(st.stock) + ' ' + esc(p.unidade || '') + '</b></td><td>' + AGDR.vIva(st.pm, C.comIva(st.pm, C.taxasStock(AG.S(), AG.cfg())(p))) + '</td><td>' + AGDR.vIva(st.valor, C.comIva(st.valor, C.taxasStock(AG.S(), AG.cfg())(p))) + '</td></tr></tbody></table></div>' : '',
+        st ? '<div class="full"><table class="lp-t stack"><thead><tr><th>Entradas</th><th>Gasto</th><th>Stock</th><th>Preço médio</th><th>Valor</th></tr></thead><tbody><tr><td>' + nf(st.ent) + '</td><td>' + nf(st.sai) + '</td><td><b>' + nf(st.stock) + ' ' + esc(p.unidade || '') + '</b></td><td>' + AGDR.vIva(st.pm, C.comIva(st.pm, C.taxasStock(AG.S(), AG.cfg())(p))) + '</td><td>' + AGDR.vIva(st.valor, C.comIva(st.valor, C.taxasStock(AG.S(), AG.cfg())(p))) + '</td></tr></tbody></table></div>' : '',
         ultimasCompras(p),
         tit('Nomes nas faturas'), '<label class="full">Como o produto aparece nas faturas dos fornecedores (um por linha). A leitura automática das faturas usa e acrescenta estes nomes.<textarea name="nomes_fat" rows="3">' + esc((p.nomes_fat || []).join('\n')) + '</textarea></label>'].join(''),
       anexos: (AG.extraForm ? AG.extraForm('prod', p) : '') || '<p class="mut full">Guarde primeiro a ficha para juntar anexos (ficha técnica, ficha de segurança, rótulo).</p>',
@@ -192,7 +192,7 @@
     const cs = L('compra').filter((c) => c.prod === p.id).sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 6);
     if (!cs.length) return '';
     const tC = C.taxasCompra(AG.S(), AG.cfg());
-    return '<div class="full"><span class="mut" style="font-size:13px">Últimas compras</span><table class="lp-t"><thead><tr><th>Data</th><th>Fornecedor</th><th>Documento</th><th class="n">Qtd.</th><th class="n">Valor</th><th class="n">€/' + esc(p.unidade || 'un') + '</th></tr></thead><tbody>' + cs.map((c) => '<tr><td>' + esc(String(c.data || '').split('-').reverse().join('/')) + '</td><td>' + esc(c.fornecedor || '') + '</td><td>' + esc(c.doc || '') + '</td><td class="n">' + nf(c.q) + '</td><td class="n">' + AGDR.vIva(N(c.valor), C.comIva(c.valor, tC(c))) + '</td><td class="n">' + (N(c.q) ? AGDR.vIva(N(c.valor) / N(c.q), C.comIva(c.valor, tC(c)) / N(c.q)) : '') + '</td></tr>').join('') + '</tbody></table></div>';
+    return '<div class="full"><span class="mut" style="font-size:13px">Últimas compras</span><table class="lp-t stack"><thead><tr><th>Data</th><th>Fornecedor</th><th>Documento</th><th class="n">Qtd.</th><th class="n">Valor</th><th class="n">€/' + esc(p.unidade || 'un') + '</th></tr></thead><tbody>' + cs.map((c) => '<tr><td>' + esc(String(c.data || '').split('-').reverse().join('/')) + '</td><td>' + esc(c.fornecedor || '') + '</td><td>' + esc(c.doc || '') + '</td><td class="n">' + nf(c.q) + '</td><td class="n">' + AGDR.vIva(N(c.valor), C.comIva(c.valor, tC(c))) + '</td><td class="n">' + (N(c.q) ? AGDR.vIva(N(c.valor) / N(c.q), C.comIva(c.valor, tC(c)) / N(c.q)) : '') + '</td></tr>').join('') + '</tbody></table></div>';
   }
   const lerProd = (f) => {
     const o = { ...atual };
@@ -231,7 +231,7 @@
   if (!AGDR.intercetarInstalado) {
     AGDR.intercetarInstalado = true;
     AG.ACTS.new = (b) => { const col = b.dataset.col, x = AGDR.intercetar[col]; if (x && x.novo) return x.novo(b); if (ant.new) return ant.new(b); AG.abrirForm(col, ['compra', 'custo', 'venda', 'inv', 'tarefa', 'receita'].includes(col) ? { data: AG.hoje() } : {}); };
-    AG.ACTS.edit = (b) => { const col = b.dataset.col, o = ST.data[col] && ST.data[col].get(b.dataset.id); if (!o) return; const x = AGDR.intercetar[col]; if (x && x.editar && x.editar(o) !== false) return; if (ant.edit) return ant.edit(b); AG.abrirForm(col, o); };
+    AG.ACTS.edit = (b) => { const col = b.dataset.col, o = ST.data[col] && ST.data[col].get(b.dataset.id); if (!o) return; const x = AGDR.intercetar[col]; if (x && x.editar && x.editar(o) !== false) return; if (col === 'atv') return AG.abrirAtv(o); if (ant.edit) return ant.edit(b); AG.abrirForm(col, o); };
   }
 
   // ---------- importar e exportar ----------

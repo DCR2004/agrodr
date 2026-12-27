@@ -14,6 +14,12 @@ const foraDoEcra = () => {
     if (e.closest('.vh,[hidden],.leaflet-container,#side') || !vis(e)) return;
     const r = e.getBoundingClientRect(); if ((r.right > W + 1 || r.left < -1) && !desliza(e)) fora.add((e.innerText || e.name || e.className || e.tagName).toString().trim().slice(0, 30) + ' (' + Math.round(r.right) + ')');
   });
+  // texto que não cabe no seu próprio botão, etiqueta ou célula
+  [...(raiz === document.body ? document.querySelector('main') || raiz : raiz).querySelectorAll('button,a,td,th,h1,h2,h3,p,label,.chip,.pill,.tag')].forEach((e) => { if (e.offsetParent && e.clientWidth && e.scrollWidth > e.clientWidth + 3 && !e.closest('.leaflet-container,.vh') && !e.matches('.bh h2,.bh h2 a') && !/(auto|scroll|hidden)/.test(getComputedStyle(e).overflowX) && !desliza(e)) fora.add('cortado: ' + e.innerText.trim().slice(0, 30) + ' (' + e.clientWidth + '/' + e.scrollWidth + ')'); });
+  // separadores: todos à vista, sem ser preciso deslizar de lado
+  raiz.querySelectorAll('.itabs button,.itabs a,.abas button').forEach((e) => { if (e.offsetParent && e.getBoundingClientRect().right > W + 1) fora.add('separador fora: ' + e.innerText.trim().slice(0, 20)); });
+  // botões e etiquetas esmagados numa coluna estreita, com o texto letra a letra
+  raiz.querySelectorAll('main button,main .b,main .tag,main .pill,dialog .b').forEach((e) => { const r = e.getBoundingClientRect(); if (e.innerText.trim().length > 3 && r.height > 60 && r.height > r.width * 1.8 && vis(e)) fora.add('esmagado: ' + e.innerText.trim().slice(0, 20)); });
   return [...fora];
 };
 // os botões de baixo da janela e os separadores têm de estar à vista
@@ -79,6 +85,18 @@ export async function telemovel(browser, base, ok, erros) {
     const f4 = [], vs = await p.evaluate(() => Object.keys(AG.RENDER));
     for (const v of vs) { await p.evaluate((x) => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); location.hash = x; }, v); await p.waitForTimeout(140); const x = await p.evaluate(foraDoEcra), l = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (l > 1 || x.length) f4.push(v + ': ' + (l > 1 ? l + ' px a mais ' : '') + x.slice(0, 3).join(', ')); }
     ok(!f4.length, nome + ': as ' + vs.length + ' páginas cabem na largura do ecrã' + (f4.length ? ' — ' + f4.slice(0, 6).join(' | ') : ''));
+    // ---------- nomes compridos, como os das explorações a sério ----------
+    await p.evaluate(async () => {
+      const longo = 'Ameixas (Fonte de Cima / Encosta-Norte-Poente)', forn = 'Comércio de Produtos Agrícolas e Pecuários do Oeste, Unipessoal Lda', S = AG.S();
+      for (const o of S.sub) await AG.gravar('sub', { ...o, nome: longo + ' ' + o.nome }); for (const o of S.zona || []) await AG.gravar('zona', { ...o, nome: 'Zona homogénea ' + longo });
+      await AG.gravar('ent', { nome: forn, email: 'comercial.encomendas.oeste@produtos-agricolas-exemplo.pt', funcoes: 'Fornecedor' });
+      for (const o of S.prod) await AG.gravar('prod', { ...o, substancia: 'ácidos gordos (na forma de sais de potássio) e azadiractina' }); const id = S.prod.find((o) => o.tipo !== 'Fruta').id;
+      for (let i = 0; i < 3; i++) await AG.gravar('compra', { data: '2026-0' + (i + 1) + '-10', prod: id, q: 12.5 + i, valor: 1234.56, iva: 6, fornecedor: forn, doc: 'FT 2026/0000' + i + '-LONGA' }); window.__pr = id;
+    });
+    const f5 = []; for (const v of vs) { await p.evaluate((x) => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); location.hash = x; }, v); await p.waitForTimeout(140); const x = await p.evaluate(foraDoEcra), l = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (l > 1 || x.length) f5.push(v + ': ' + (l > 1 ? l + ' px a mais ' : '') + x.slice(0, 3).join(', ')); }
+    await p.evaluate(() => AG.ACTS.edit({ dataset: { col: 'prod', id: window.__pr } })); await p.waitForTimeout(250);
+    for (const i of await p.evaluate(() => [...document.querySelectorAll('dialog[open] .abas button')].map((b, i) => (b.offsetParent ? i : -1)).filter((i) => i >= 0))) { const x = await p.evaluate((i) => { document.querySelectorAll('dialog[open] .abas button')[i].click(); }, i).then(() => p.waitForTimeout(80)).then(() => p.evaluate(foraDoEcra)); if (x.length) f5.push('ficha do produto, separador ' + (i + 1) + ': ' + x.slice(0, 3).join(', ')); }
+    await fechar(p); ok(!f5.length, nome + ': com nomes compridos nada fica cortado, nas páginas e na ficha do produto' + (f5.length ? ' — ' + f5.slice(0, 8).join(' | ') : ''));
     // ---------- período e relatório ----------
     if (completo) {
       await p.evaluate(() => { location.hash = 'atividades'; scrollTo(0, 0); }); await p.waitForTimeout(300); await p.tap('.b.fil'); await p.waitForTimeout(250);

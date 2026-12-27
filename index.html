@@ -554,8 +554,16 @@ dialog footer .sw-exp{flex:1 1 84px;font-size:12px;line-height:1.15;gap:7px}
 }
 @media(max-width:600px){
 /* listas em cartão: as opções do registo no cimo e os campos vazios escondidos */
-.stack td:empty{display:none}.stack td[data-l=""]{padding-inline-start:0}.stack td[data-l=""]::before{display:none}.stack td.ac{width:auto;padding:0 0 6px}.stack td.ac::before{display:none}
+.stack td:empty{display:none}.stack td[data-l=""]{padding-inline-start:0}.stack td[data-l=""]::before{display:none}.stack td.ac{width:auto;padding:0 0 6px}.stack td.ac::before{display:none}.stack td{overflow-wrap:anywhere}
+.lp-t.stack td{padding:3px 0;padding-inline-start:8em;border:0;white-space:normal}.lp-t.stack td.n,.lp-t.stack td.c{text-align:left;white-space:normal}.lp-t.stack td[data-l=""]{padding-inline-start:0}.lp-t.stack tr{border-bottom:1px solid #f0f3f1;padding-block:7px}
 }
+/* nomes compridos (subparcelas, fornecedores, substâncias ativas): dobram em vez de sair do ecrã */
+@media(max-width:900px){
+.tag,.pill,main .chip{white-space:normal;overflow-wrap:break-word;max-width:100%}main .b{white-space:normal;overflow-wrap:break-word;max-width:100%;padding-block:4px;line-height:1.25}main td.ac .b,main td.d{white-space:nowrap}
+}
+@media(min-width:601px) and (max-width:900px){td .tag{width:max-content;max-width:17em}}
+/* telemóvel deitado e tablet ao alto: os separadores também ficam todos à vista */
+@media(min-width:701px) and (max-width:900px){.itabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));overflow:visible}.itabs button,.itabs a{min-width:0;padding-inline:2px;text-align:center;border-bottom:1px solid #eee}.itabs span{max-width:100%;overflow-wrap:break-word}}
 /* telemóvel deitado: há pouca altura, por isso a janela desliza toda e só os botões ficam fixos */
 @media(max-height:480px){
 dialog:not(.sat-w){max-height:100vh!important}dialog form{display:block;overflow:auto;max-height:100vh}dialog header{position:sticky;top:0;z-index:6;background:var(--bg);min-height:44px;padding-block:4px}dialog .body{overflow:visible}dialog footer{position:sticky;bottom:0;z-index:6;padding-block:5px}
