@@ -214,6 +214,7 @@
     const poeCusto = (a, x, v) => { mudou.push(['atv', a.id, 'linha.custo', deA(x), r2(v)]); if (N(x.h) > 0) { x.ch = r4(v / N(x.h)); if (x.v !== undefined) delete x.v; } else x.v = r2(v); };
     Object.entries(X.atividades || {}).forEach(([K, rs]) => (rs || []).forEach((r) => {
       const a = T.atv.get('wc-atv-' + K + '-' + r.id); if (!a) return; const lg = r.linhas || {}, vistas = new Set();
+      // unico: a linha só tem uma pessoa, por isso o custo é dela mesmo que o nome tenha mudado; com várias, quem não tem custo próprio fica a zero
       const uma = (ls, c, id, l, nome, tipo, unico) => {
         const it = (itens[String(l.id)] || []).filter((x) => x.k === tipo), meu = it.find((x) => x.n === nome) || (unico && it.length && it.every((x) => Math.abs(x.v - it[0].v) < 0.005) ? it[0] : null);
         const bruto = N(l.duration_minutes) / 60, pausa = N(l.break_minutes) / 60, vao = (Date.parse(String(l.end_date).replace(' ', 'T')) - Date.parse(String(l.start_date).replace(' ', 'T'))) / 36e5;
@@ -222,11 +223,11 @@
         if (pausa > 0 && Math.abs(vao - bruto) < 0.02 && Math.abs(N(x.h) - bruto) < 0.02) { const v = deA(x), h = r2(bruto - pausa); mudou.push(['atv', a.id, 'linha.h', x.h, h]); x.h = h; if (v) x.ch = r4(v / h); }
         if (!meu) return; const at = deA(x); if (Math.abs(at - meu.v) < 0.03) return;
         // o mesmo trabalho tinha dois custos no sistema anterior, um no registo e outro na tarefa: conta uma vez
-        const mais = dasTarefas[id + '|' + d10(l.start_date) + '|' + hh(l.start_date)] || []; if (at > meu.v && mais.some((q) => Math.abs(at - meu.v - q) < 0.03)) poeCusto(a, x, meu.v); else if (!at && meu.v) poeCusto(a, x, meu.v); else fica.push(['atv', a.id, 'linha.custo', at, meu.v]);
+        const mais = dasTarefas[id + '|' + d10(l.start_date) + '|' + hh(l.start_date)] || []; if (meu.v > 0 && at > meu.v && mais.some((q) => Math.abs(at - meu.v - q) < 0.03)) poeCusto(a, x, meu.v); else if (!at && meu.v) poeCusto(a, x, meu.v); else fica.push(['atv', a.id, 'linha.custo', at, meu.v]);
       };
       // primeiro as linhas que têm custo: há registos com a mesma linha duas vezes e só uma com valor
       const comCusto = (ls) => ls.slice().sort((p, q) => (itens[String(q.id)] || []).reduce((t, x) => t + x.v, 0) - (itens[String(p.id)] || []).reduce((t, x) => t + x.v, 0));
-      comCusto(linhas(lg, 'labor_log')).forEach((l) => (l.workers || []).forEach((w) => uma(a.trab, 't', 'wc-trab-' + w, l, nomeTr.get('wc-trab-' + w), 'trab', true)));
+      comCusto(linhas(lg, 'labor_log')).forEach((l) => (l.workers || []).forEach((w, i, ws) => uma(a.trab, 't', 'wc-trab-' + w, l, nomeTr.get('wc-trab-' + w), 'trab', ws.length === 1)));
       comCusto(linhas(lg, 'equipment_usage_log')).forEach((l) => [l.equipment && 'wc-maq-' + l.equipment].concat(['implement', 'implement_2', 'implement_3'].map((k) => l[k] && 'wc-alf-' + l[k])).filter(Boolean).forEach((m) => uma(a.maq, 'm', m, l, nomeMq.get(m), 'maq', false)));
       // serviços contratados: as horas já vinham sem a pausa e a importação tirava-a outra vez
       const sv = linhas(lg, 'service_log').filter((l) => N(l.cost) || N(l.cost_with_vat) || N(l.value) || N(l.total_cost));

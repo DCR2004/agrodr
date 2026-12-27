@@ -163,3 +163,16 @@ test('mensagem da recomendação: sem os botões da página, com o texto escrito
   const n = W.mensagem('Enviado para: Recomendação GR1 | Unid. de Prod.: Quinta Teste Vinha; Vinha Recomendação: Pulverização Ver operação recomendada 6 months, 2 weeks atrás Mensagem ainda não lida Atualizado 6 months atrás', []);
   assert.deepEqual([n.notas, n.texto], ['', 'Recomendação GR1 | Unid. de Prod.: Quinta Teste Vinha; Vinha Recomendação: Pulverização']);
 });
+
+test('linha com várias pessoas: quem não tinha custo próprio fica a zero; o custo que só a tarefa tem não se perde', () => {
+  const X3 = {
+    config: {}, atividades: { harvest: [{ id: '5', f: { crops: ['20'], start_date: '2026-08-10 10:00' }, t: {}, linhas: {
+      ...lin('labor_log', 0, { id: 'c1', workers: ['40', '41'], duration_minutes: '90', break_minutes: '0', start_date: '2026-08-10 10:00:00', end_date: '2026-08-10 11:30:00' }),
+      ...lin('equipment_usage_log', 0, { id: 'c2', equipment: '50', duration_minutes: '90', break_minutes: '0', start_date: '2026-08-10 10:00:00', end_date: '2026-08-10 11:30:00' }) }, linhas_t: {} }] },
+    listas: { custos: [{ id: '1', a: { obj_id: 'c1' }, c: ['', '', 'Detalhes Colheita Mão de Obra', '', '', '7.50 €', '', 'Rui'] }, { id: '2', a: { obj_id: 'c2' }, c: ['', '', 'Detalhes Colheita Equipamentos', '', '', '0.00 €', '', 'Trator Azul'] }, { id: '3', a: { obj_id: 't9' }, c: ['', '', 'Detalhes Colheita Equipamentos', '', '', '3.00 €', '', 'Trator Azul'] }] },
+    forms: { tarefas: [{ id: 't9', f: { worker: '40', equipment: '50', implements: [], start_date: '2026-08-10 10:00:00', end_date: '2026-08-10 11:30:00', crops: ['20'], 'duration-input-20': '1.5' }, t: {} }] }, docs: [],
+  };
+  const S = { ...SB2(), custo: [], atv: [{ id: 'wc-atv-harvest-5', data: '2026-08-10', hora_ini: '10:00', hora_fim: '11:30', subs: ['wc-sub-20'], trab: [{ t: 'wc-trab-40', h: 1.5, ch: 5 }, { t: 'wc-trab-41', h: 1.5, ch: 0 }], maq: [{ m: 'wc-maq-50', h: 1.5, ch: 2 }] }] };
+  W.acertar(X3, S);
+  assert.deepEqual(S.atv[0].trab.map((x) => x.ch), [5, 0]); assert.equal(S.atv[0].maq[0].ch, 2);
+});
