@@ -214,6 +214,7 @@
     const poeCusto = (a, x, v) => { mudou.push(['atv', a.id, 'linha.custo', deA(x), r2(v)]); if (N(x.h) > 0) { x.ch = r4(v / N(x.h)); if (x.v !== undefined) delete x.v; } else x.v = r2(v); };
     Object.entries(X.atividades || {}).forEach(([K, rs]) => (rs || []).forEach((r) => {
       const a = T.atv.get('wc-atv-' + K + '-' + r.id); if (!a) return; const lg = r.linhas || {}, vistas = new Set();
+      const doTipo = (p, k) => linhas(lg, p).flatMap((l) => (itens[String(l.id)] || []).filter((q) => q.k && q.k !== k)), trocados = doTipo('labor_log', 'trab').concat(doTipo('equipment_usage_log', 'maq'));
       // unico: a linha só tem uma pessoa, por isso o custo é dela mesmo que o nome tenha mudado; com várias, quem não tem custo próprio fica a zero
       const uma = (ls, c, id, l, nome, tipo, unico) => {
         const it = (itens[String(l.id)] || []).filter((x) => x.k === tipo), meu = it.find((x) => x.n === nome) || (unico && it.length && it.every((x) => Math.abs(x.v - it[0].v) < 0.005) ? it[0] : null);
@@ -223,7 +224,8 @@
         if (pausa > 0 && Math.abs(vao - bruto) < 0.02 && Math.abs(N(x.h) - bruto) < 0.02) { const v = deA(x), h = r2(bruto - pausa); mudou.push(['atv', a.id, 'linha.h', x.h, h]); x.h = h; if (v) x.ch = r4(v / h); }
         if (!meu) return; const at = deA(x); if (Math.abs(at - meu.v) < 0.03) return;
         // o mesmo trabalho tinha dois custos no sistema anterior, um no registo e outro na tarefa: conta uma vez
-        const mais = dasTarefas[id + '|' + d10(l.start_date) + '|' + hh(l.start_date)] || []; if (meu.v > 0 && at > meu.v && mais.some((q) => Math.abs(at - meu.v - q) < 0.03)) poeCusto(a, x, meu.v); else if (!at && meu.v) poeCusto(a, x, meu.v); else fica.push(['atv', a.id, 'linha.custo', at, meu.v]);
+        // ou o mesmo item repetido, ou o item de outro registo cuja linha de máquinas tinha o número desta linha de pessoas
+        const mais = (dasTarefas[id + '|' + d10(l.start_date) + '|' + hh(l.start_date)] || []).concat(it.filter((q) => q !== meu && q.n === nome).map((q) => q.v), trocados.filter((q) => q.k === tipo && q.n === nome).map((q) => q.v)); if (meu.v > 0 && at > meu.v && mais.some((q) => Math.abs(at - meu.v - q) < 0.03)) poeCusto(a, x, meu.v); else if (!at && meu.v) poeCusto(a, x, meu.v); else fica.push(['atv', a.id, 'linha.custo', at, meu.v]);
       };
       // primeiro as linhas que têm custo: há registos com a mesma linha duas vezes e só uma com valor
       const comCusto = (ls) => ls.slice().sort((p, q) => (itens[String(q.id)] || []).reduce((t, x) => t + x.v, 0) - (itens[String(p.id)] || []).reduce((t, x) => t + x.v, 0));

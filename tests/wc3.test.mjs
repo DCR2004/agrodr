@@ -176,3 +176,14 @@ test('linha com várias pessoas: quem não tinha custo próprio fica a zero; o c
   W.acertar(X3, S);
   assert.deepEqual(S.atv[0].trab.map((x) => x.ch), [5, 0]); assert.equal(S.atv[0].maq[0].ch, 2);
 });
+
+test('custo repetido na mesma linha ou vindo de uma linha de outro registo com o mesmo número', () => {
+  const it = (id, obj, tp, v, n) => ({ id, a: { obj_id: obj }, c: ['', '', 'Detalhes Colheita ' + tp, '', '', v + ' €', '', n] }), h = { duration_minutes: '240', break_minutes: '0', start_date: '2026-08-10 08:00:00', end_date: '2026-08-10 12:00:00' };
+  const X4 = { config: {}, docs: [], forms: { tarefas: [] }, atividades: { harvest: [
+    { id: '6', f: { crops: ['20'], start_date: '2026-08-10 08:00' }, t: {}, linhas: { ...lin('labor_log', 0, { id: 'd1', workers: ['40'], ...h }), ...lin('equipment_usage_log', 0, { id: 'd2', equipment: '50', ...h }) }, linhas_t: {} },
+    { id: '7', f: { crops: ['20'], start_date: '2026-08-10 08:00' }, t: {}, linhas: { ...lin('equipment_usage_log', 0, { id: 'd1', equipment: '50', ...h }) }, linhas_t: {} }] },
+  listas: { custos: [it('1', 'd1', 'Mão de Obra', '20.00', 'Rui'), it('2', 'd1', 'Mão de Obra', '20.00', 'Rui'), it('3', 'd1', 'Equipamentos', '9.12', 'Trator Azul'), it('4', 'd2', 'Equipamentos', '13.68', 'Trator Azul')] } };
+  const S = { ...SB2(), custo: [], atv: [{ id: 'wc-atv-harvest-6', data: '2026-08-10', hora_ini: '08:00', hora_fim: '12:00', subs: ['wc-sub-20'], trab: [{ t: 'wc-trab-40', h: 4, ch: 10 }], maq: [{ m: 'wc-maq-50', h: 4, ch: 5.7 }] }, { id: 'wc-atv-harvest-7', data: '2026-08-10', hora_ini: '08:00', hora_fim: '12:00', subs: ['wc-sub-20'], trab: [], maq: [{ m: 'wc-maq-50', h: 4, ch: 0 }] }] };
+  W.acertar(X4, S);
+  assert.equal(S.atv[0].trab[0].ch, 5); assert.equal(S.atv[0].maq[0].ch, 3.42); assert.equal(S.atv[1].maq[0].ch, 2.28);
+});
