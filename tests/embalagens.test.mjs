@@ -87,3 +87,18 @@ test('registos repetidos: a mesma guia de embalagens sem número, e as embalagen
   assert.equal(RP.grupos({ doc: [g('a', 10), g('b', 10)] }).length, 1); assert.equal(RP.grupos({ doc: [g('a', 10), g('b', 12)] }).length, 0); assert.equal(RP.grupos({ doc: [g('a', 10, { codigo: 'G1' }), g('b', 10, { codigo: 'G2' })] }).length, 0);
   const l = RP.comparar('doc', [g('a', 10), { ...g('b', 0), embs: [], linhas: [pal(10)] }], {}, {}).find((x) => x.l === 'Embalagens'); assert.deepEqual([l.v, l.dif], [['10 palotes', '10 palotes'], false]);
 });
+
+test('acertos, abastecimentos e movimentos internos não são compras nem vendas por pagar', () => {
+  const m = (tipo_mov, tipo_doc, o) => C.ehMovStock({ mov: 'Saída', tipo_mov, tipo_doc, linhas: [], ...(o || {}) });
+  ['Acerto de stock', 'Transferência', 'Abastecimento de combustível', 'Desperdício', 'Roubo', 'Colheita'].forEach((t) => assert.ok(m(t), t));
+  assert.ok(m('Outro', 'Movimento interno')); assert.ok(m('', 'Movimento interno'));
+  ['Venda', 'Compra', 'Revenda', 'Nota de crédito', 'Remessa ao comprador', 'Outro', ''].forEach((t) => assert.ok(!m(t, 'Fatura'), t));
+  assert.ok(!m('Venda', 'Movimento interno')); assert.ok(!m('Embalagens entregues', 'Movimento interno')); assert.ok(!C.ehMovStock(null));
+  assert.ok(!m('Transferência', 'Fatura', { servicos: [{ desc: 'Transporte', valor: 50 }] })); // com um serviço há uma despesa a pagar
+});
+test('o vencimento de um acerto de stock não dá aviso de pagamento em falta', () => {
+  globalThis.window = globalThis.window || globalThis; require('../agrodr-prazos.js');
+  const d = (o) => ({ mov: 'Entrada', data: '2026-01-01', data_venc: '2026-02-01', pago: 'Não', codigo: 'X1', ...o });
+  assert.equal(C.prazos({ doc: [d({ tipo_mov: 'Acerto de stock' })] }, {}, '2026-03-01').length, 0);
+  assert.equal(C.prazos({ doc: [d({ tipo_mov: 'Compra' })] }, {}, '2026-03-01').length, 1);
+});

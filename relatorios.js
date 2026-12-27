@@ -222,6 +222,8 @@
     const rm = [];
     (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg)).forEach((c) => rm.push([c.data, (ix.prod[c.prod] || {}).nome || '?', 'Entrada (compra)', c.fornecedor || '', r3(c.q), r2(c.valor), c.lote || '', c.doc || '']));
     (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).forEach((a) => (a.prods || []).forEach((l) => rm.push([a.data, (ix.prod[l.p] || {}).nome || '?', 'Saída (' + (C.TIPOS[a.tipo] || a.tipo).toLowerCase() + ')', nomesSubs(a.subs, ix) || 'Geral', -r3(l.q), st[l.p] || !C.vazio(l.pu) ? -r2(C.valProd(l, a, st, cfg)) : '', '', ''])));
+    // acertos, abastecimentos, transferências e outras saídas registadas em documentos
+    const Es = C.embIx(S); (S.doc || []).filter((d) => d.ger && C.inCamp(d.data, y, cfg)).forEach((d) => { const ent = d.mov === 'Entrada', tm = d.tipo_mov || (ent ? 'Compra' : 'Venda'); if (ent && /^(Compra|Nota de crédito)$/.test(tm)) return; const s = ent || tm === 'Nota de crédito' ? 1 : -1; (d.linhas || []).forEach((l) => { if (!ix.prod[l.p] || C.embLinha(l, Es)) return; rm.push([d.data, ix.prod[l.p].nome, (s > 0 ? 'Entrada (' : 'Saída (') + tm.toLowerCase() + ')', d.entidade || '', r3(s * N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade)), N(l.valor) ? r2(s * N(l.valor)) : '', l.lote || '', d.codigo || '']); }); });
     rm.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     rp.secoes.push({ titulo: 'Movimentos de produtos no período', cols: cm, rows: rm });
     rp.orientacao = 'l';
@@ -397,7 +399,7 @@
   };
   R.FAZ.compras = (rp, { S, cfg, y }) => {
     rp.orientacao = 'l';
-    const Eb = C.embIx(S), docs = (S.doc || []).filter((d) => C.inCamp(d.data, y, cfg) && !C.ehDocEmb(d, Eb)).sort(porData); // as guias só de embalagens têm o seu relatório
+    const Eb = C.embIx(S), docs = (S.doc || []).filter((d) => C.inCamp(d.data, y, cfg) && !C.ehDocEmb(d, Eb) && !C.ehMovStock(d)).sort(porData); // as guias só de embalagens têm o seu relatório; os acertos e abastecimentos estão no do stock
     const cmp = (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg) && !c.doc_id).sort(porData);
     const pn = (id) => ((S.prod || []).find((p) => p.id === id) || {}).nome || '';
     const pu = (id) => ((S.prod || []).find((p) => p.id === id) || {}).unidade || '';

@@ -737,6 +737,22 @@ try {
     await ir('#documentos'); await page.locator('#view [data-act="doc-f"][data-v="emb"]').click(); await page.waitForTimeout(300);
     const dg = await page.locator('#view tr', { hasText: 'GT E/1' }).innerText(), dv = await page.locator('#view tr', { hasText: 'FT E/1' }).innerText();
     ok(/100 palotes/.test(dg) && /não se aplica/.test(dg) && !/€|Por pagar/.test(dg) && /48 palotes/.test(dv) && /€/.test(dv), 'nos documentos, a guia de palotes não tem valor nem fica por pagar');
+    // acerto de stock: mexe no stock, não é compra nem fica por pagar, e o formulário não pergunta pelo pagamento
+    await page.locator('#view [data-act="doc-f"][data-k="mov"][data-v=""]').click(); await page.waitForTimeout(200);
+    const kp = () => page.locator('#view .kpis').innerText(), k0 = await kp();
+    await page.locator('[data-act="doc-novo"][data-mov="Entrada"]:visible').first().click(); await page.waitForTimeout(400);
+    const pg0 = await f.locator('[name="pago"]').count(); await f.locator('[name="tipo_mov"]').selectOption('Acerto de stock'); await page.waitForTimeout(300);
+    const pg1 = await f.locator('[name="pago"],[name="data_venc"],[name="meio_pag"]').count(); await f.locator('[name="tipo_mov"]').selectOption('Compra'); await page.waitForTimeout(300);
+    const pg2 = await f.locator('[name="pago"]').inputValue(); await f.locator('[name="tipo_mov"]').selectOption('Acerto de stock'); await page.waitForTimeout(300);
+    ok(pg0 === 1 && pg1 === 0 && pg2 === 'Não', 'num acerto de stock o formulário não pede pagamento, e volta a pedir numa compra');
+    await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(250); if (await page.locator('.conf-w').count()) await descartar();
+    const stk = await page.evaluate(async () => { const p = AG.L('prod').find((x) => x.tipo !== 'Embalagem'), a = C.stock(AG.S())[p.id].stock; await AG.gravar('doc', { id: 'e2e-ac', ger: true, mov: 'Entrada', data: AG.hoje(), tipo_mov: 'Acerto de stock', codigo: 'AC E/1', valor: 90, valor_iva: 90, pago: 'Não', linhas: [{ p: p.id, produto: p.nome, quantidade: 7, valor: 90 }], servicos: [] }); return [p.nome, C.stock(AG.S())[p.id].stock - a]; });
+    await ir('#painel'); await ir('#documentos'); const k1 = await kp(); await page.locator('#view [data-act="doc-f"][data-v="stock"]').click(); await page.waitForTimeout(300);
+    const dac = await page.locator('#view tr', { hasText: 'AC E/1' }).innerText();
+    ok(stk[1] === 7 && k0 === k1 && /não se aplica/.test(dac) && !/Por pagar/.test(dac), 'o acerto de stock mexe no stock, mas não nas compras nem no que está por pagar');
+    await page.locator('#view [data-act="doc-f"][data-k="mov"][data-v="Entrada"]').click(); await page.waitForTimeout(300); ok(!(await page.locator('#view tr', { hasText: 'AC E/1' }).count()), 'a lista de compras não mostra acertos de stock');
+    const rs = await page.evaluate(() => { const g = (k) => REL.gerar(k, AG.S(), AG.cfg(), AG.campanhaAtual(), AG.hoje(), {}), t = (r) => JSON.stringify(r.secoes); return [t(g('stock')).includes('AC E/1'), t(g('compras')).includes('AC E/1')]; });
+    ok(rs[0] && !rs[1], 'o acerto aparece nos movimentos do relatório de stock e não no das compras'); await page.evaluate(() => AG.apagar('doc', 'e2e-ac', true));
     await page.locator('#view [data-act="doc-f"][data-k="mov"][data-v=""]').click();
     // faturar uma guia que já levou os palotes não os pede outra vez
     await page.evaluate(() => AGDR.faturarGuias(['ex-gr1'])); await page.waitForTimeout(500); await f.locator('.abas [data-aba="prod"]').click().catch(() => {}); await page.waitForTimeout(200);

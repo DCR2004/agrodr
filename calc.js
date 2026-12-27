@@ -601,6 +601,8 @@ C.embArruma = (d, E) => { if (!(d.linhas || []).some((l) => C.embLinha(l, E) && 
 const embCheia = (l) => !!l && (!!String(l.produto || l.fruta || l.desc || '').trim() || !!C.N(l.valor));
 // documento só com embalagens: a guia de quem as entrega, ou a sua devolução
 C.ehDocEmb = (d, E) => !!d && !(d.servicos || []).some(embCheia) && !(d.linhas || []).some((l) => embCheia(l) && !C.embLinha(l, E)) && (C.EMB_MOV.test(d.tipo_mov || '') || C.embsDoc(d, E).length > 0);
+// movimento de stock (acerto, transferência, abastecimento, desperdício…): não é compra nem venda, não se paga nem se recebe
+C.ehMovStock = (d) => !!d && !C.EMB_MOV.test(d.tipo_mov || '') && !(d.servicos || []).some(embCheia) && (/movimento interno/i.test(d.tipo_doc || '') && !/^(compra|venda|revenda|remessa|nota de cr)/i.test(d.tipo_mov || '') || /^(acerto de stock|transfer[êe]ncia|colheita|desperd[íi]cio|roubo|abastecimento)/i.test(String(d.tipo_mov || '').trim()));
 // embalagens de uma venda: as do documento, ou as do próprio registo quando a venda não tem documento
 C.embsVenda = (v, E) => embSoma((v.embs || []).length ? v.embs : C.N(v.emb_n) ? [{ tipo: v.emb_tipo || 'Palote', n: v.emb_n }] : [], E);
 C.embVenda = (v, E) => !!v && !C.N(v.valor) && !!v.fruta && C.ehEmb(v.fruta, E);

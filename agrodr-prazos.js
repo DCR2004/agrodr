@@ -23,7 +23,7 @@
     const g = (S.cfg || []).find((c) => c.id === 'geral') || cfg || {};
     (Array.isArray(g.certificacoes) ? g.certificacoes : []).forEach((c) => ver(c.fim, 'Unidade de produção', c.cert || 'Certificação', 'a certificação' + (c.org ? ' (' + c.org + ')' : '')));
     (S.doc || []).forEach((d) => {
-      if (vazio(d.data_venc) || d.pago === 'Sim' || d.pago === '' || C.ehGuia && C.ehGuia(d)) return;
+      if (vazio(d.data_venc) || d.pago === 'Sim' || d.pago === '' || C.ehGuia && C.ehGuia(d) || C.ehMovStock && C.ehMovStock(d)) return;
       const v = String(d.data_venc).slice(0, 10); if (v >= hoje) return;
       const ent = d.mov === 'Entrada';
       out.push({ n: 'aviso', a: ent ? 'Compras' : 'Vendas', t: (d.tipo_doc || 'Fatura') + (d.codigo ? ' ' + d.codigo : '') + (d.entidade ? ' de ' + d.entidade : '') + ': venceu a ' + dt(v) + ' e ainda não está ' + (ent ? 'paga' : 'recebida') + '.', d: v });
