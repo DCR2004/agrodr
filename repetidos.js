@@ -1,7 +1,8 @@
 // AgroDR · registos repetidos (cálculo, sem interface).
 // Um registo é «repetido» quando já existe outro que descreve o mesmo trabalho, documento, compra, venda ou custo:
 //  · caderno: mesmo tipo, mesmo dia, pelo menos uma subparcela em comum e o mesmo produto; sem produtos, a mesma operação com a mesma
-//    máquina em horas que se cruzam, ou com a mesma pessoa e as mesmas horas;
+//    máquina em horas que se cruzam, ou com a mesma pessoa e as mesmas horas; uma tarefa do trator é repetida quando a mesma pessoa
+//    ou máquina já tem esse trabalho registado nesse dia, a começar ou a acabar à mesma hora;
 //  · documentos: a mesma entidade com o mesmo número; sem número, a mesma data e o mesmo total;
 //  · compras, vendas, custos, receitas e investimentos soltos: mesma data, mesma coisa e mesma quantidade ou valor;
 //  · fichas (entidades, produtos, trabalhadores e máquinas): o mesmo nome, NIF ou número de autorização.
@@ -36,7 +37,13 @@
     if (ta.length && tb.length) return mesmasH(a.trab, b.trab, 't');
     return true;
   };
+  // tarefa registada pelo trator (importada) do mesmo trabalho que já está num registo de campo: muda o tipo e às vezes não traz a subparcela
+  const deTrator = (o) => o.origem === 'trator';
+  RP.deTrator = deTrator;
+  const tarefaDe = (a, b) => comHoras(a, b) && norm(a.operacao) === norm(b.operacao) && (!(a.subs || []).length || !(b.subs || []).length || comum(a.subs, b.subs))
+    && (comum(ids(a.trab, 't'), ids(b.trab, 't')) || comum(ids(a.maq, 'm'), ids(b.maq, 'm'))) && (a.hora_ini === b.hora_ini || a.hora_fim === b.hora_fim) && a.hora_ini < b.hora_fim && b.hora_ini < a.hora_fim;
   const atv = (a, b) => {
+    if (deTrator(a) !== deTrator(b)) return tarefaDe(a, b);
     if (a.tipo !== b.tipo) return false;
     if (a.regadr && b.regadr) return false; // chegam do RegaDR com o seu próprio número: nunca se repetem
     if (!(comum(a.subs, b.subs) || semSubs(a, b))) return false;
@@ -104,10 +111,22 @@
     [...pai.keys()].forEach((id) => { const r = raizDe(id); if (!g.has(r)) g.set(r, []); g.get(r).push(por.get(id)); });
     return [...g.values()].map((xs) => ({ col, rs: xs.sort(porIdade) }));
   };
+  // no caderno, cada tarefa do trator junta-se só ao registo que lhe está mais perto: nunca liga entre si dois trabalhos diferentes
+  const gruposAtv = (rs, ks) => {
+    const par = (x, y) => RP.par('atv', x, y), campo = rs.filter((o) => !deTrator(o)), gs = agrupar('atv', campo, ks, par), livres = [], dia = new Map(), M = (h) => N(String(h).slice(0, 2)) * 60 + N(String(h).slice(3, 5));
+    if (campo.length === rs.length) return gs;
+    campo.forEach((o) => { if (!dia.has(o.data)) dia.set(o.data, []); dia.get(o.data).push(o); });
+    rs.filter(deTrator).forEach((t) => {
+      const longe = (x) => Math.abs(M(x.hora_ini) - M(t.hora_ini)) + Math.abs(M(x.hora_fim) - M(t.hora_fim)) - (comum(x.subs, t.subs) ? 0.5 : 0);
+      const xs = (dia.get(t.data) || []).filter((x) => !aceite(x, t) && par(x, t)); if (!xs.length) { livres.push(t); return; }
+      const x = xs.reduce((m, y) => (longe(y) < longe(m) ? y : m)), g = gs.find((z) => z.rs.includes(x)); if (g) g.rs.push(t); else gs.push({ col: 'atv', rs: [x, t] });
+    });
+    return gs.concat(agrupar('atv', livres, ks, par));
+  };
   // grupos de repetidos que já existem: [{ col, rs: [registos, do mais antigo para o mais recente] }]
   RP.grupos = (S) => {
     const ks = (col) => (o) => (col === 'doc' ? ['d|' + (o.data || '')].concat(cod(o.codigo) ? ['n|' + cod(o.codigo)] : []) : !o.data ? [] : [o.data + (col === 'atv' ? '|' + o.tipo : '')]);
-    return RP.COLS.flatMap((col) => agrupar(col, S[col] || [], ks(col), (x, y) => RP.par(col, x, y))).sort((a, b) => String(b.rs[0].data || '').localeCompare(String(a.rs[0].data || '')));
+    return RP.COLS.flatMap((col) => (col === 'atv' ? gruposAtv(S.atv || [], ks('atv')) : agrupar(col, S[col] || [], ks(col), (x, y) => RP.par(col, x, y)))).sort((a, b) => String(b.rs[0].data || '').localeCompare(String(a.rs[0].data || '')));
   };
 
   // ---------- fichas repetidas ----------
@@ -154,38 +173,62 @@
   RP.podeJuntar = (col, rs) => col !== 'prod' || new Set(rs.map((o) => norm(o.unidade))).size === 1;
 
   // ---------- horas a mais ----------
-  // A mesma pessoa (ou máquina) em trabalhos à mesma hora, com as horas todas em cada um: num dia ficam mais horas do que as do relógio.
-  // Só os registos de um dia com hora de início e de fim. Devolve [{ data, rs, linhas: [{ k: 'trab'|'maq', id, h, real }], h, hm }], do dia mais recente para trás.
+  // A mesma pessoa (ou máquina) com mais horas num dia do que as do relógio. O horário que conta é o da própria linha, se o tiver; senão, o do registo.
+  // Duas causas:
+  //  · 'horario': os trabalhos foram a horas diferentes (um de manhã, outro à tarde), mas uma linha ficou com o dia inteiro;
+  //  · 'igual': há dois trabalhos marcados para a mesma hora, com as horas todas em cada um.
+  // Ficam de fora os trabalhos de vários dias e os registos que já aparecem como repetidos.
+  // Devolve [{ data, rs, linhas: [{ k: 'trab'|'maq', id, h, real, causa, rs, ls: [{ a, h, novo }] }], h, hm, causa }], do dia mais recente para trás.
   const min = (x) => N(String(x).slice(0, 2)) * 60 + N(String(x).slice(3, 5));
-  const LIN = { trab: 't', maq: 'm' };
+  const LIN = { trab: 't', maq: 'm' }, FOLGA = 0.25;
+  const inter = (i, f) => (!vazio(i) && !vazio(f) && min(f) > min(i) ? [min(i), min(f)] : null);
+  const doReg = (a) => inter(a.hora_ini, a.hora_fim);
+  const uniao = (xs) => { let t = 0, f = -1; xs.slice().sort((a, b) => a[0] - b[0]).forEach(([i, j]) => { if (i > f) t += j - i; else if (j > f) t += j - f; f = Math.max(f, j); }); return t / 60; };
   RP.horasAMais = (S) => {
-    const dias = new Map();
-    (S.atv || []).forEach((a) => { if (!a.data || vazio(a.hora_ini) || vazio(a.hora_fim) || (a.data_fim && a.data_fim > a.data) || min(a.hora_fim) <= min(a.hora_ini) || !((a.trab || []).length + (a.maq || []).length)) return; if (!dias.has(a.data)) dias.set(a.data, []); dias.get(a.data).push(a); });
+    const dias = new Map(), fora = new Set(RP.grupos({ atv: S.atv || [] }).flatMap((g) => { const x = g.rs.find((o) => !deTrator(o)) || g.rs[0]; return g.rs.filter((o) => o !== x).map((o) => o.id); }));
+    (S.atv || []).forEach((a) => {
+      if (!a.data || fora.has(a.id) || (a.data_fim && a.data_fim > a.data)) return;
+      ['trab', 'maq'].forEach((k) => (a[k] || []).forEach((l) => {
+        const id = l[LIN[k]], d = l.dia || a.data, t = inter(l.ini, l.fim) || doReg(a); if (!id || !N(l.h) || !t || (l.dia_fim && l.dia_fim > d)) return;
+        if (!dias.has(d)) dias.set(d, new Map()); const m = dias.get(d), q = k + '|' + id; if (!m.has(q)) m.set(q, []); m.get(q).push({ a, h: N(l.h), t });
+      }));
+    });
     const out = [];
-    dias.forEach((as, data) => {
+    dias.forEach((por, data) => {
       const pai = new Map(), raizDe = (i) => { while (pai.get(i) !== i) i = pai.get(i); return i; }, ex = [];
-      ['trab', 'maq'].forEach((k) => {
-        const por = new Map(); as.forEach((a) => (a[k] || []).forEach((l) => { const id = l[LIN[k]]; if (!id || !N(l.h)) return; if (!por.has(id)) por.set(id, []); por.get(id).push([a, N(l.h)]); }));
-        por.forEach((xs, id) => {
-          // blocos de registos que se cruzam no relógio
-          const rs = [...new Set(xs.map((x) => x[0]))].sort((x, y) => min(x.hora_ini) - min(y.hora_ini)); let bl = null; const blocos = [];
-          rs.forEach((a) => { if (bl && min(a.hora_ini) < bl.f) { bl.rs.push(a); bl.f = Math.max(bl.f, min(a.hora_fim)); } else { bl = { i: min(a.hora_ini), f: min(a.hora_fim), rs: [a] }; blocos.push(bl); } });
-          blocos.forEach((b) => { const h = xs.filter((x) => b.rs.includes(x[0])).reduce((t, x) => t + x[1], 0), real = (b.f - b.i) / 60; if (h > real + 0.25) ex.push({ k, id, h, real, rs: b.rs }); });
+      por.forEach((xs, q) => {
+        const [k, id] = q.split(/\|(.*)/s); let bl = null; const blocos = [];
+        xs.sort((x, y) => x.t[0] - y.t[0]).forEach((x) => { if (bl && x.t[0] < bl.f) { bl.ls.push(x); bl.f = Math.max(bl.f, x.t[1]); } else { bl = { i: x.t[0], f: x.t[1], ls: [x] }; blocos.push(bl); } });
+        blocos.forEach((b) => {
+          const h = b.ls.reduce((t, x) => t + x.h, 0), relogio = (b.f - b.i) / 60; if (h <= relogio + FOLGA) return;
+          const rs = [...new Set(b.ls.map((x) => x.a))];
+          // cada registo com as horas que cabem no seu horário: se assim já não se cruzam, era só o horário da linha que estava errado
+          let ls = null, real = relogio, causa = 'igual';
+          if (rs.every(doReg)) {
+            const y = b.ls.map((x) => { const r = doReg(x.a), meu = b.ls.filter((z) => z.a === x.a).reduce((t, z) => t + z.h, 0); return { a: x.a, h: x.h, novo: Math.round(x.h * Math.min(1, (r[1] - r[0]) / 60 / meu) * 100) / 100 }; });
+            const n = y.reduce((t, x) => t + x.novo, 0); if (n <= uniao(rs.map(doReg)) + FOLGA && n < h - 0.005) { ls = y; real = n; causa = 'horario'; }
+          }
+          if (!ls) { let falta = Math.round(relogio * 100); ls = b.ls.map((x, i) => { const v = i === b.ls.length - 1 ? falta : Math.round(x.h * relogio / h * 100); falta -= v; return { a: x.a, h: x.h, novo: v / 100 }; }); }
+          ex.push({ k, id, h, real, causa, rs, ls });
         });
       });
       ex.forEach((e) => { e.rs.forEach((a) => { if (!pai.has(a.id)) pai.set(a.id, a.id); }); e.rs.slice(1).forEach((a) => pai.set(raizDe(a.id), raizDe(e.rs[0].id))); });
       const g = new Map(); ex.forEach((e) => { const r = raizDe(e.rs[0].id); if (!g.has(r)) g.set(r, { data, rs: [], linhas: [], h: 0, hm: 0 }); const x = g.get(r); e.rs.forEach((a) => { if (!x.rs.includes(a)) x.rs.push(a); }); x.linhas.push(e); x[e.k === 'trab' ? 'h' : 'hm'] += e.h - e.real; });
-      g.forEach((x) => { x.rs.sort((a, b) => String(a.hora_ini).localeCompare(String(b.hora_ini))); if (!x.rs.every((a) => (a.horas_ok || []).length && x.rs.every((b) => a.horas_ok.includes(b.id)))) out.push(x); });
+      g.forEach((x) => { x.causa = x.linhas.every((e) => e.causa === 'horario') ? 'horario' : 'igual'; x.rs.sort((a, b) => String(a.hora_ini).localeCompare(String(b.hora_ini))); if (!x.rs.every((a) => (a.horas_ok || []).length && x.rs.every((b) => a.horas_ok.includes(b.id)))) out.push(x); });
     });
     return out.sort((a, b) => String(b.data).localeCompare(String(a.data)));
   };
-  // cópias dos registos com as horas do relógio repartidas pelos trabalhos, na proporção das horas de cada um
+  // cópias dos registos com as horas certas: as do horário de cada registo ou, quando estão à mesma hora, as do relógio repartidas na proporção das horas de cada um
   RP.repartir = (g) => {
     const cop = new Map(g.rs.map((a) => [a.id, JSON.parse(JSON.stringify(a))]));
-    g.linhas.forEach((e) => {
-      const ls = e.rs.flatMap((a) => cop.get(a.id)[e.k].filter((l) => l[LIN[e.k]] === e.id && N(l.h))); let falta = Math.round(e.real * 100);
-      ls.forEach((l, i) => { const v = i === ls.length - 1 ? falta : Math.round(N(l.h) * e.real / e.h * 100); falta -= v; l.h = v / 100; });
-    });
+    g.linhas.forEach((e) => e.rs.forEach((a) => {
+      const meus = cop.get(a.id)[e.k].filter((l) => l[LIN[e.k]] === e.id && N(l.h) && !(l.dia_fim && l.dia_fim > (l.dia || a.data)) && (l.dia || a.data) === g.data);
+      e.ls.filter((x) => x.a === a).forEach((x, i) => {
+        const l = meus[i]; if (!l || x.novo === x.h) return;
+        // as horas por dia do formulário (dias, horas e pausa) acompanham; o horário da linha passa a ser o do registo
+        l.h = x.novo; ['hd', 'pausa', 'dias'].forEach((k) => delete l[k]); if (e.causa === 'horario') { delete l.ini; delete l.fim; }
+      });
+    }));
     return [...cop.values()];
   };
 
@@ -214,15 +257,27 @@
 
   // ---------- juntar num só ----------
   // Fica o registo «fica», completado com o que só os outros têm (produtos de um, horas de outro…). As notas diferentes juntam-se.
-  const PROPRIOS = ['id', 'criado', 'criado_por', 'atualizado', 'por', 'fonte', 'wc', 'wc_custos', 'imp', 'regadr', 'rep_ok', 'notas', 'servico', 'iva_serv'];
+  const PROPRIOS = ['id', 'criado', 'criado_por', 'atualizado', 'por', 'fonte', 'wc', 'wc_custos', 'imp', 'regadr', 'rep_ok', 'horas_ok', 'origem', 'notas', 'servico', 'iva_serv'];
+  // A mesma pessoa ou máquina nos dois conta uma vez. Se só o outro registo lhe dava custo, o custo passa para a linha que fica; quem só está no outro entra também.
+  const juntaLinhas = (o, x, k) => {
+    const c = LIN[k], hx = (o[k] || []).map((l) => l[c]); if (!hx.length) return;
+    (x[k] || []).forEach((l) => {
+      if (!l[c]) return; if (!hx.includes(l[c])) { o[k].push(JSON.parse(JSON.stringify(l))); return; }
+      const meu = o[k].filter((y) => y[c] === l[c]).sort((a, b) => N(b.h) - N(a.h))[0], v = !vazio(l.ch) ? N(l.h) * N(l.ch) : 0;
+      if (!(v > 0) || !(N(meu.h) > 0) || vazio(meu.ch) || (N(meu.ch) !== 0 && !meu._x)) return;
+      meu.ch = Math.round((N(meu.ch) + v / N(meu.h)) * 1e6) / 1e6; meu._x = 1; if (!vazio(l.iva)) meu.iva = l.iva;
+    });
+  };
   const semNada = (v) => vazio(v) || (Array.isArray(v) && !v.length);
   RP.juntar = (fica, outros) => {
     const o = JSON.parse(JSON.stringify(fica));
     (outros || []).forEach((x) => {
+      ['trab', 'maq'].forEach((k) => juntaLinhas(o, x, k));
       if (!N(o.servico) && semNada(o.serv) && (N(x.servico) || !semNada(x.serv))) ['serv', 'servico', 'iva_serv'].forEach((k) => { if (!semNada(x[k])) o[k] = JSON.parse(JSON.stringify(x[k])); });
       Object.keys(x).forEach((k) => { if (!PROPRIOS.includes(k) && k !== 'serv' && semNada(o[k]) && !semNada(x[k])) o[k] = JSON.parse(JSON.stringify(x[k])); });
       const n = String(x.notas || '').trim(); if (n && !norm(o.notas).includes(norm(n))) o.notas = [String(o.notas || '').trim(), n].filter(Boolean).join(' · ');
     });
+    ['trab', 'maq'].forEach((k) => (o[k] || []).forEach((l) => delete l._x));
     const fora = (outros || []).map((x) => x.id); if (o.rep_ok) { o.rep_ok = o.rep_ok.filter((i) => !fora.includes(i)); if (!o.rep_ok.length) delete o.rep_ok; }
     return o;
   };

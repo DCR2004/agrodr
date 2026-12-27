@@ -106,11 +106,44 @@ test('fichas repetidas: mesmo NIF ou nome, junção sem perder contactos e refer
 });
 
 test('horas a mais: a mesma pessoa em dois trabalhos à mesma hora, e a repartição pelas horas do relógio', () => {
-  const a = (id, i, f, h, x) => ({ id, tipo: 'pulverizacao', data: '2026-05-04', hora_ini: i, hora_fim: f, trab: [{ t: 't1', h, ch: 7 }], maq: [{ m: 'm1', h }], ...x });
+  const a = (id, i, f, h, x) => ({ id, tipo: 'pulverizacao', data: '2026-05-04', hora_ini: i, hora_fim: f, subs: [id], trab: [{ t: 't1', h, ch: 7 }], maq: [{ m: 'm1', h }], ...x });
   const S = { atv: [a('a', '08:00', '12:00', 4), a('b', '08:00', '12:00', 4), a('c', '13:00', '15:00', 2), a('d', '08:00', '17:00', 9, { data: '2026-05-05' }), a('e', '08:00', '12:00', 9, { data: '2026-05-06' }), a('f', '08:00', '17:00', 27, { data: '2026-05-07', data_fim: '2026-05-09' })] };
   const g = RP.horasAMais(S);
-  assert.deepEqual(g.map((x) => [x.data, x.rs.map((r) => r.id).join(), x.h, x.hm]), [['2026-05-06', 'e', 5, 5], ['2026-05-04', 'a,b', 4, 4]]);
+  assert.deepEqual(g.map((x) => [x.data, x.rs.map((r) => r.id).join(), x.h, x.hm, x.causa]), [['2026-05-06', 'e', 5, 5, 'horario'], ['2026-05-04', 'a,b', 4, 4, 'igual']]);
   const r = RP.repartir(g[1]); assert.deepEqual(r.map((x) => [x.trab[0].h, x.maq[0].h, x.trab[0].ch]), [[2, 2, 7], [2, 2, 7]]); assert.equal(S.atv[0].trab[0].h, 4);
   assert.equal(RP.horasAMais({ atv: r }).length, 0);
   assert.equal(RP.horasAMais({ atv: S.atv.slice(0, 2).map((x) => ({ ...x, horas_ok: ['a', 'b'] })) }).length, 0, 'os que já foram confirmados não voltam');
+  assert.equal(RP.horasAMais({ atv: S.atv.slice(0, 2).map((x) => ({ ...x, subs: ['s1'] })) }).length, 0, 'os que já aparecem como repetidos não contam outra vez');
+});
+
+test('horas a mais: um trabalho de manhã e outro à tarde só contam quando uma linha ficou com o dia inteiro', () => {
+  const a = (id, i, f, ls, x) => ({ id, tipo: 'operacao', operacao: 'Poda', data: '2024-02-21', hora_ini: i, hora_fim: f, subs: [id], trab: ls.map(([t, h, ini, fim, dia_fim]) => ({ t, h, ...(ini ? { ini, fim } : {}), ...(dia_fim ? { dia_fim } : {}) })), ...x });
+  // manhã e tarde com as horas de cada um: está certo
+  assert.equal(RP.horasAMais({ atv: [a('m', '08:00', '12:00', [['t1', 4]]), a('t', '14:00', '18:00', [['t1', 4]])] }).length, 0);
+  // a linha da manhã ficou com o dia inteiro (08:00 às 17:00): sobram 5 h e o acerto usa o horário do registo
+  const S = { atv: [a('m', '08:00', '12:00', [['t1', 9, '08:00', '17:00'], ['t2', 9, '08:00', '17:00']]), a('t', '14:00', '18:00', [['t1', 4, '14:00', '18:00'], ['t2', 4, '14:00', '18:00']])] };
+  const g = RP.horasAMais(S); assert.deepEqual(g.map((x) => [x.causa, x.h, x.linhas.map((e) => [e.id, e.h, e.real])]), [['horario', 10, [['t1', 13, 8], ['t2', 13, 8]]]]);
+  const r = RP.repartir(g[0]); assert.deepEqual(r.map((x) => x.trab.map((l) => [l.h, l.ini || ''])), [[[4, ''], [4, '']], [[4, '14:00'], [4, '14:00']]]); assert.equal(RP.horasAMais({ atv: r }).length, 0);
+  // os horários dos registos cruzam-se, mas os das pessoas não
+  assert.equal(RP.horasAMais({ atv: [a('x', '08:00', '17:00', [['t1', 5, '14:00', '19:00']]), a('y', '08:00', '10:00', [['t1', 2, '08:00', '10:00']])] }).length, 0);
+  // linhas de três dias num registo de um só
+  assert.equal(RP.horasAMais({ atv: [a('x', '15:00', '18:00', [['t1', 9, '15:00', '18:00', '2024-02-23']])] }).length, 0);
+});
+
+test('tarefas do trator: juntam-se ao registo do mesmo trabalho, com as horas uma vez e sem perder o custo', () => {
+  const c = (id, i, f, x) => ({ id, tipo: 'pulverizacao', operacao: 'Pulverização', data: '2026-03-17', hora_ini: i, hora_fim: f, subs: ['s1'], prods: [{ p: 'p1', q: 1 }], trab: [{ t: 't1', h: 1.72, ch: 0 }], maq: [{ m: 'm1', h: 1.72, ch: 0 }], notas: 'IMI', ...x });
+  const t = (id, i, f, x) => ({ id, tipo: 'operacao', origem: 'trator', operacao: 'Pulverização', data: '2026-03-17', hora_ini: i, hora_fim: f, subs: [], prods: [], trab: [{ t: 't1', h: 1.72, ch: 0 }], maq: [{ m: 'm1', h: 1.72, ch: 2.843, iva: 23 }, { m: 'm2', h: 1.72, ch: 0.4767, iva: 13 }], notas: 'Registado no trator.', ...x });
+  const S = { atv: [c('a', '13:16', '14:59'), c('b', '15:10', '17:00', { subs: ['s2'] }), t('ta', '13:16', '14:59'), t('tb', '15:10', '17:00'), t('tc', '18:00', '20:00')] };
+  assert.deepEqual(RP.grupos(S).map((g) => g.rs.map((o) => o.id).join()).sort(), ['a,ta', 'b,tb'], 'cada tarefa com o seu registo; a que não tem registo fica');
+  assert.equal(RP.horasAMais(S).length, 0, 'já aparecem como repetidos');
+  const j = RP.juntar(S.atv[0], [S.atv[2]]);
+  assert.deepEqual(j.maq.map((l) => [l.m, l.h, l.ch, l.iva]), [['m1', 1.72, 2.843, 23], ['m2', 1.72, 0.4767, 13]]); assert.equal(j.trab.length, 1); assert.equal(j.origem, undefined, 'continua a ser um registo do caderno'); assert.equal(j.notas, 'IMI · Registado no trator.');
+  // duas tarefas do trator no mesmo registo: os custos somam-se
+  const d = RP.juntar(c('a', '08:00', '12:00', { maq: [{ m: 'm1', h: 4, ch: 0 }] }), [t('x', '08:00', '09:00', { maq: [{ m: 'm1', h: 1, ch: 4 }] }), t('y', '11:00', '12:00', { maq: [{ m: 'm1', h: 1, ch: 6 }] })]);
+  assert.deepEqual(d.maq, [{ m: 'm1', h: 4, ch: 2.5 }]);
+  // o custo que o registo já tinha não se duplica
+  assert.equal(RP.juntar(c('a', '08:00', '12:00', { maq: [{ m: 'm1', h: 4, ch: 3 }] }), [t('x', '08:00', '12:00', { maq: [{ m: 'm1', h: 4, ch: 3 }] })]).maq[0].ch, 3);
+  // uma tarefa do trator do dia inteiro não liga duas colheitas diferentes
+  const h = (id, i, f, kg) => ({ id, tipo: 'colheita', operacao: 'Colheita', data: '2024-07-07', hora_ini: i, hora_fim: f, subs: ['s1'], kg, trab: [{ t: 't1', h: 5 }] });
+  assert.deepEqual(RP.grupos({ atv: [h('h1', '08:00', '13:00', 100), h('h2', '08:00', '13:30', 200), t('tt', '08:00', '13:00', { operacao: 'Colheita', data: '2024-07-07' })] }).map((g) => g.rs.map((o) => o.id).join()), ['h1,tt']);
 });

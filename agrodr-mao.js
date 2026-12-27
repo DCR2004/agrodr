@@ -39,6 +39,9 @@
     if (!a || !b || b < a) return 1;
     return Math.round((new Date(b) - new Date(a)) / 864e5) + 1;
   };
+  // Horas por dia de uma linha nova: as do horário do registo (um trabalho só de manhã não leva o dia inteiro), até às horas de um dia de trabalho.
+  const durDe = (i, f) => { const m = (x) => { const r = /^(\d{1,2}):(\d{2})/.exec(x || ''); return r ? +r[1] + +r[2] / 60 : null; }, a = m(i), b = m(f); return a != null && b != null && b > a ? Math.round((b - a) * 100) / 100 : 0; };
+  const horasDoForm = (box) => { const fm = box && box.closest('form'), v = (n) => ((fm && fm.querySelector('[name="' + n + '"]')) || {}).value || '', d = durDe(v('hora_ini'), v('hora_fim')), meio = d > 0 && d < horasDia(); return { dur: d, hd: meio ? d : horasDia(), pausa: meio ? 0 : pausaDia() }; };
   function linhaHtml(g, l) {
     const trs = L('trab').filter((t) => visivel(t) || (l.ts || []).includes(t.id)).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
     const sel = new Set(l.ts || []);
@@ -90,7 +93,7 @@
   function novaLinha(box, l) {
     const g = (l && l.g) || 'g' + Date.now().toString(36) + (seq++);
     const row = document.createElement('div'); row.className = 'ln lt'; row.dataset.k = 'trab'; row.dataset.g = g;
-    row.innerHTML = linhaHtml(g, l || { dias: diasDoForm(box) });
+    row.innerHTML = linhaHtml(g, l || { dias: diasDoForm(box), hd: horasDoForm(box).hd, pausa: horasDoForm(box).pausa });
     box.appendChild(row);
     row.addEventListener('change', (e) => {
       if (e.target.classList.contains('lt-grupo') && e.target.value) {
@@ -110,10 +113,13 @@
     let row = g ? box.querySelector('.lt[data-g="' + CSS.escape(g) + '"]') : null;
     if (row) { const i = [...row.querySelectorAll('.lt-trab input')].find((x) => x.value === l.t); if (i) i.checked = true; resumo(row); return row; }
     // linhas sem horas por dia (ex.: importadas) guardam as horas já sem a pausa: as horas por dia são horas + pausa
-    const hd = l.hd != null ? l.hd : Math.round((N(l.h) + N(l.pausa)) * 100) / 100;
-    const nova = novaLinha(box, { g, ts: l.t ? [l.t] : [], dias: l.dias != null ? l.dias : 1, hd, pausa: l.pausa != null ? l.pausa : 0, ch: l.ch, ferr: l.ferr, grupo: l.grupo });
+    // um trabalho de vários dias mostra os dias e as horas de cada um, em vez de um só dia com as horas todas
+    const tot = Math.round((N(l.h) + N(l.pausa)) * 100) / 100, fm = box.closest('form'), dt = (n) => ((fm && fm.querySelector('[name="' + n + '"]')) || {}).value || '', d0 = l.dia || dt('data'), d1 = l.dia_fim || dt('data_fim') || d0;
+    const nd = l.dias == null && d0 && d1 > d0 ? Math.round((new Date(d1) - new Date(d0)) / 864e5) + 1 : 1, porDia = tot / nd, varios = nd > 1 && porDia >= 0.5 && porDia <= 24 && Math.abs(Math.round(porDia * 100) / 100 * nd - tot) < 0.005 && !N(l.pausa);
+    const hd = l.hd != null ? l.hd : varios ? Math.round(porDia * 100) / 100 : tot;
+    const nova = novaLinha(box, { g, ts: l.t ? [l.t] : [], dias: l.dias != null ? l.dias : varios ? nd : 1, hd, pausa: l.pausa != null ? l.pausa : 0, ch: l.ch, ferr: l.ferr, grupo: l.grupo });
     // o que o formulário não mostra (horas de início e fim, dia, subparcelas da linha, valor sem horas) não se perde ao gravar
-    const extra = {}; ['ini', 'fim', 'dia', 'subs', 'v', 'iva'].forEach((k) => { if (l[k] != null && l[k] !== '') extra[k] = l[k]; });
+    const extra = {}; ['ini', 'fim', 'dia', 'dia_fim', 'subs', 'v', 'iva'].forEach((k) => { if (l[k] != null && l[k] !== '') extra[k] = l[k]; });
     if (nova && Object.keys(extra).length) nova.dataset.extra = JSON.stringify(extra);
     return nova;
   };
@@ -140,11 +146,22 @@
     const d = diasDoForm(box); box.querySelectorAll('.lt').forEach((r) => { const i = r.querySelector('.lt-dias'); if (!i.dataset.mexido) { i.value = d; resumo(r); } });
   });
   document.addEventListener('input', (e) => { if (e.target.classList && e.target.classList.contains('lt-dias')) e.target.dataset.mexido = '1'; });
+  // mudar a hora de início ou de fim atualiza as horas por dia das linhas que tinham as do horário anterior
+  document.addEventListener('focusin', (e) => { const t = e.target; if (t.closest && t.closest('#fatv') && /^hora_(ini|fim)$/.test(t.name || '')) { const b = document.getElementById('ltrab'); if (b && !b._hor) b._hor = horasDoForm(b); } });
+  const aoMudarHora = (e) => {
+    const t = e.target; if (!t.closest || !t.closest('#fatv') || !/^hora_(ini|fim)$/.test(t.name || '')) return; const box = document.getElementById('ltrab'); if (!box) return;
+    const a = box._hor, d = horasDoForm(box); box._hor = d; if (!a || (a.hd === d.hd && a.dur === d.dur)) return;
+    box.querySelectorAll('.lt').forEach((r) => { const i = r.querySelector('.lt-hd'), p = r.querySelector('.lt-pausa'), v = N(i.value); if (v !== a.hd && v !== a.dur) return; i.value = d.hd; if (N(p.value) === a.pausa) p.value = d.pausa; resumo(r); });
+  };
+  document.addEventListener('change', aoMudarHora);
 
   // Antes de gravar: avisar se um trabalhador fica com mais horas num dia do que o horário permite (sobreposição de tarefas).
   const antes = AG.antesGravarAtv;
   AG.antesGravarAtv = async (o) => {
     if (antes) await antes(o);
+    // o horário próprio de uma linha (importado) deixa de valer quando muda o horário do registo ou as horas dessa linha
+    const v = o.id && ST.data.atv.get(o.id);
+    if (v) { const muda = ['data', 'data_fim', 'hora_ini', 'hora_fim'].some((k) => String(v[k] || '') !== String(o[k] || '')); [['trab', 't'], ['maq', 'm']].forEach(([k, c]) => (o[k] || []).forEach((l) => { if (l.ini == null && l.dia_fim == null) return; if (muda || !(v[k] || []).some((x) => x[c] === l[c] && x.ini === l.ini && Math.abs(N(x.h) - N(l.h)) < 0.005)) ['ini', 'fim', 'dia', 'dia_fim'].forEach((z) => delete l[z]); })); }
     if (cfg().mo_sobrepor === 'Não verificar' || !o.data || !(o.trab || []).length) return;
     if (AG.eRepetido && AG.eRepetido('atv', o)) return; // vai ser perguntado se é o mesmo registo: não se pergunta duas vezes
     const lim = horasDia() - pausaDia();

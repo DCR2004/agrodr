@@ -50,6 +50,12 @@
     const c = ls.reduce((t, l) => t + C.valMaq(l, { maq: ix }), 0), ci = ls.reduce((t, l) => t + C.comIva(C.valMaq(l, { maq: ix }), C.ivaMaqL(l, { maq: ix }, AG.cfg())), 0);
     const r = row.querySelector('.le-res'); if (r) r.textContent = ls.length ? (ls.length === 1 ? '1 equipamento' : ls.length + ' equipamentos') + ' · ' + AG.fmt1.format(N(ls[0].h)) + ' h · ' + eur(C.ivaOn(AG.cfg()) ? ci : c) + (C.ivaOn(AG.cfg()) ? ' com IVA' : '') : 'escolha a máquina';
   }
+  // mudar o horário do registo atualiza as horas das linhas que tinham as do horário anterior
+  document.addEventListener('focusin', (e) => { const t = e.target; if (t.closest && t.closest('#fatv') && /^(hora_ini|hora_fim|data|data_fim)$/.test(t.name || '')) document.querySelectorAll('#fatv .lm').forEach((r) => { if (r._hor == null) r._hor = horasDoForm(r); }); });
+  document.addEventListener('change', (e) => {
+    const t = e.target; if (!t.closest || !t.closest('#fatv') || !/^(hora_ini|hora_fim|data|data_fim)$/.test(t.name || '')) return;
+    document.querySelectorAll('#fatv .lm').forEach((r) => { const i = r.querySelector('.le-h'), d = horasDoForm(r), a = r._hor; r._hor = d; if (a == null || a === d || Math.abs(N(i.value) - a) > 0.005) return; i.value = d; resumo(r); });
+  });
   function nova(box, l) {
     const eg = (l && l.eg) || 'e' + Date.now().toString(36) + (seq++);
     const row = document.createElement('div'); row.className = 'ln lt lm'; row.dataset.k = 'maq'; row.dataset.eg = eg;
@@ -60,7 +66,7 @@
     return row;
   }
   // o que o formulário não mostra (custo próprio das alfaias, horas de início e fim, dia, valor sem horas) guarda-se na linha para não se perder ao gravar
-  const guardaExtra = (row, l) => { if (!row || !l || !l.m) return; const ex = {}; ['ini', 'fim', 'dia', 'v', 'iva', ...(l.de ? ['ch'] : [])].forEach((k) => { if (l[k] != null && l[k] !== '') ex[k] = l[k]; }); if (Object.keys(ex).length) { row._ex = row._ex || {}; row._ex[l.m] = ex; } };
+  const guardaExtra = (row, l) => { if (!row || !l || !l.m) return; const ex = {}; ['ini', 'fim', 'dia', 'dia_fim', 'v', 'iva', ...(l.de ? ['ch'] : [])].forEach((k) => { if (l[k] != null && l[k] !== '') ex[k] = l[k]; }); if (Object.keys(ex).length) { row._ex = row._ex || {}; row._ex[l.m] = ex; } };
   AGDR.addMaq = (box, l) => {
     if (!l) return nova(box);
     if (l.de) { const r0 = l.eg ? box.querySelector('.lm[data-eg="' + CSS.escape(l.eg) + '"]') : null; if (r0) guardaExtra(r0, l); }

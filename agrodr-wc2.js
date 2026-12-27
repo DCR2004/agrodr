@@ -70,6 +70,8 @@
     const movR = new Map((L.inv_movimentos || []).map((r) => [String(r.id), r]));
     const regs = [], movF = new Map(((X.forms || {}).inv_movimentos || []).map((m) => [String(m.id), m]));
     Object.entries(X.atividades || {}).forEach(([T, rs]) => (rs || []).forEach((r) => { const a = atvDe['wc-atv-' + T + '-' + r.id]; if (a) regs.push({ T, r, a }); }));
+    // a linha pode acabar noutro dia que não o do registo (um trabalho de três dias num registo de um só)
+    const diaFim = (l, a) => { const f = d10(l.end_date), i = d10(l.start_date) || a.data; return f && f > i && f !== (a.data_fim || a.data) ? { dia_fim: f } : {}; };
     regs.forEach(({ r, a }) => {
       const li = r.linhas || {}, lt = r.linhas_t || {}, f = r.f || {};
       a.hora_fim = hh(f.end_date) || a.hora_fim || '';
@@ -82,7 +84,7 @@
         const t = linT(lt, 'labor_log', l.i), ws = l.workers || [], h = r2(N(l.duration_minutes) / 60), p = r2(N(l.break_minutes) / 60);
         const nomes = Array.isArray(t.workers) ? t.workers : [];
         ws.forEach((w, j) => {
-          const x = { t: 'wc-trab-' + w, h, ...(p ? { pausa: p } : {}), ini: hh(l.start_date), fim: hh(l.end_date), ...(d10(l.start_date) && d10(l.start_date) !== a.data ? { dia: d10(l.start_date) } : {}), _v: null, _n: low(nomes[j] || (out.trab.find((o) => o.id === 'wc-trab-' + w) || {}).nome), _tot: ws.length ? N(l.total_cost) / ws.length : 0 };
+          const x = { t: 'wc-trab-' + w, h, ...(p ? { pausa: p } : {}), ini: hh(l.start_date), fim: hh(l.end_date), ...(d10(l.start_date) && d10(l.start_date) !== a.data ? { dia: d10(l.start_date) } : {}), ...diaFim(l, a), _v: null, _n: low(nomes[j] || (out.trab.find((o) => o.id === 'wc-trab-' + w) || {}).nome), _tot: ws.length ? N(l.total_cost) / ws.length : 0 };
           if (t.worker_groups && t.worker_groups.length) x.grupo = [].concat(t.worker_groups).join(', ');
           if (t.tools && t.tools.length) x.ferr = [].concat(t.tools).join(', ');
           if ((l.crops || []).length && (l.crops || []).length !== (a.subs || []).length) x.subs = l.crops.map((c) => 'wc-sub-' + c);
@@ -97,7 +99,7 @@
         const h = r2(N(l.duration_minutes) / 60), ls = [];
         if (l.equipment) ls.push({ m: 'wc-maq-' + l.equipment, h });
         ['implement', 'implement_2', 'implement_3'].forEach((k) => { if (l[k]) ls.push({ m: 'wc-alf-' + l[k], h }); });
-        ls.forEach((x) => { x._v = null; x._n = low((out.maq.find((o) => o.id === x.m) || {}).nome); x.ini = hh(l.start_date); x.fim = hh(l.end_date); a.maq.push(x); });
+        ls.forEach((x) => { x._v = null; x._n = low((out.maq.find((o) => o.id === x.m) || {}).nome); x.ini = hh(l.start_date); x.fim = hh(l.end_date); Object.assign(x, diaFim(l, a)); a.maq.push(x); });
         if (l.id) linhaDe[l.id] = { a, kind: 'maq', ls };
       });
       // produtos: o valor da linha é o do sistema anterior (preço por unidade guardado na linha)
