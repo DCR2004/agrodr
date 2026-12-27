@@ -89,7 +89,7 @@ nav.side .subm a{padding:7px 16px 7px 54px;color:#777;text-decoration:none;font-
 nav.side .subm a:hover{color:var(--g)}
 nav.side .subm a.on{color:var(--g);font-weight:600}
 nav.side .recolher{margin:12px 16px;border:1px solid #ddd;background:#fff;border-radius:4px;width:30px;height:30px;cursor:pointer;color:#888}
-body.recolhido{--side:64px}body.recolhido nav.side .top-l span,body.recolhido nav.side .chev,body.recolhido nav.side .subm,body.recolhido .secname span,body.recolhido .brand span{display:none}
+@media(min-width:901px){body.recolhido{--side:64px}body.recolhido nav.side .top-l span,body.recolhido nav.side .chev,body.recolhido nav.side .subm,body.recolhido .secname span,body.recolhido .brand span{display:none}}
 main{padding:18px max(2vw,14px) 64px;width:100%;max-width:1400px}
 .tools{display:flex;gap:18px;margin:0 0 10px 4px;flex-wrap:wrap}
 .tools a,.tools button{display:flex;flex-direction:column;align-items:center;gap:2px;color:#777;text-decoration:none;font-size:11.5px;background:none;border:0;cursor:pointer;padding:0}
@@ -110,7 +110,7 @@ main{padding:18px max(2vw,14px) 64px;width:100%;max-width:1400px}
 #vsub{font-size:13px}
 .banner{background:#fff8e1;border-left:4px solid var(--pear);padding:10px 14px;margin-bottom:14px;font-size:14px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .mobnav{display:none}
-@media(max-width:900px){.app{grid-template-columns:1fr}nav.side{position:fixed;left:0;top:98px;z-index:40;width:260px;transform:translateX(-100%);transition:transform .2s;box-shadow:4px 0 20px rgba(0,0,0,.15)}body.menu-aberto nav.side{transform:none}.hamb{display:flex;align-items:center}.brand{width:auto;background:none;padding-left:0}.apps{display:none}.secname{width:auto;padding:0 12px;font-size:16px;border:0}.farm{display:none}.acts .b span{display:none}.acts{gap:6px;padding-right:10px}}
+@media(max-width:900px){.app{grid-template-columns:1fr}nav.side{position:fixed;left:0;top:98px;z-index:40;width:260px;transform:translateX(-100%);transition:transform .2s,visibility .2s;visibility:hidden}body.menu-aberto nav.side{transform:none;visibility:visible;box-shadow:4px 0 20px rgba(0,0,0,.15)}.hamb{display:flex;align-items:center}.brand{width:auto;background:none;padding-left:0}.apps{display:none}.secname{width:auto;padding:0 12px;font-size:16px;border:0}.farm{display:none}.acts .b span{display:none}.acts{gap:6px;padding-right:10px}}
 .cc-body{padding:18px 20px;overflow:auto}
 .cc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.cc-grid.cc-2{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .cc-card{display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px 12px;border:1px solid #cfe3d6;border-radius:6px;background:#fff;color:#2f8f55;cursor:pointer;text-align:center;font:inherit;min-height:120px;justify-content:center}
@@ -162,7 +162,7 @@ select:not([multiple]):not([size]) optgroup option{text-transform:none;letter-sp
 select:not([multiple]):not([size]) optgroup option:checked{font-weight:600}
 }
 </style>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table'),r=t.tHead?t.tHead.rows[0]:t.rows[0];c.dataset.l=r&&r.querySelector('th')?r.cells[i]?.textContent||'':''}}).observe(document,{childList:true,subtree:true})</script>
 <script>/* Sem sessão iniciada, abrir o site mostra primeiro a apresentação (antes de a aplicação arrancar). */(function(){try{var h=location.hash.slice(1),q=location.search;if(/[?&](demo|apoio|entrar)\b/.test(q)||window.claude)return;try{if(sessionStorage.getItem('ag:demo')==='1')return}catch(e){}var ss=null;try{ss=JSON.parse(localStorage.getItem('ag:sb_sess')||'null')}catch(e){}if(ss)return;if(/^(entrar|criar|recuperar|conta)$/.test(h)||/=/.test(h)){document.documentElement.classList.add('pre-portao');return}location.replace('apresentacao.html')}catch(e){}})();</script>
 <style>/* 24-12: caixas de seleção com o design do AgroDR em todo o site (interruptor nas preferências e opções; caixa verde nas listas) */
 .grid2>.full,form.grid2>.full,.card .grid2>.full{grid-column:1/-1}
@@ -194,10 +194,10 @@ html.pre-portao body:not(.portao) .side,html.pre-portao body:not(.portao) .subba
 <body>
 <!-- div em vez de <header>: há extensões do navegador que soltam os <header> do cimo da página -->
 <div class="topbar" role="banner">
-  <button class="hamb" data-ui="menu" aria-label="Abrir o menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <button class="hamb" data-ui="menu" aria-label="Abrir o menu" aria-expanded="false" aria-controls="side"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <a class="brand" href="#painel" id="brand"><span id="brandlogo"></span><span>Agro<b>DR</b></span></a>
   <nav class="apps" id="apps" aria-label="Aplicações"></nav>
-  <div class="tb-r"><a class="bell" href="#alertas" title="Notificações" id="bell"><span id="bellic"></span><span class="cnt" id="bellcnt" hidden></span></a><a class="avatar" href="#conta" id="avatar" title="A minha conta">DR</a><a class="demo-x" href="#" data-act="demo-sair" title="Sair da demonstração e voltar à página inicial">Sair da demonstração</a></div>
+  <div class="tb-r"><a class="bell" href="#alertas" title="Notificações" id="bell"><span id="bellic"></span><span class="cnt" id="bellcnt" hidden></span></a><a class="avatar" href="#conta" id="avatar" title="A minha conta">DR</a><a class="demo-x" href="#" data-act="demo-sair" title="Sair da demonstração e voltar à página inicial">Sair<span> da demonstração</span></a></div>
 </div>
 <div class="subbar">
   <div class="secname" id="secname"></div>
@@ -206,7 +206,8 @@ html.pre-portao body:not(.portao) .side,html.pre-portao body:not(.portao) .subba
 </div>
 <div class="mobnav" id="mobnav"></div>
 <div class="app">
-<nav class="side" id="side" aria-label="Menu principal"><div id="navlinks"></div><button class="recolher" data-ui="recolher" aria-label="Recolher o menu">‹</button></nav>
+<div class="menu-fundo" aria-hidden="true"></div>
+<nav class="side" id="side" aria-label="Menu principal"><div id="navun"></div><div id="navlinks"></div><button class="recolher" data-ui="recolher" aria-label="Recolher o menu">‹</button></nav>
 <main id="main" tabindex="-1">
   <div class="cab-fixo" id="cabfixo"><div class="tools" id="tools"></div>
   <div class="top"><div><h1 id="vtitle">A carregar…</h1><p class="mut" id="vsub" style="margin:4px 0 0"></p></div><div class="ctl" id="topctl"></div></div></div>
@@ -369,7 +370,7 @@ dialog footer{align-items:center}dialog footer .b.d{margin-right:6px}dialog foot
 
 /* catálogos, documentos e leitura de faturas */
 #view .card,#view [id]{scroll-margin-top:120px}
-dialog label.chk{flex-direction:row;align-items:center;gap:8px;color:inherit}.chips label.chip input{margin:0;width:auto;min-height:0}
+dialog label.chk{flex-direction:row;align-items:center;gap:8px;color:inherit}dialog label.b{flex-direction:row;align-items:center;justify-content:center;gap:8px}.chips label.chip input{margin:0;width:auto;min-height:0}
 .aba-tit{font-weight:700;color:#2f6f3f;margin-top:6px;border-bottom:1px solid #e3e9e5;padding-bottom:4px}
 .fat-drop{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 18px 10px;padding:10px 14px;border:2px dashed #b9d3c1;border-radius:12px;background:#f5faf6;color:#2f6f3f}
 .fat-drop .fat-t{display:flex;flex-direction:column;flex:1;min-width:200px;font-size:14px}.fat-drop .fat-t span{font-size:13px}.fat-drop.a-ler{border-color:#4f9fe8;background:#eef6ff}.fat-drop.sobre{border-color:#2f9e44;background:#e6f6ea}
@@ -483,6 +484,84 @@ input[type=checkbox],input[type=radio]{accent-color:var(--g)}
 .ot-cab{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.ot-cab b{font-size:16px}.ot-tags{display:flex;flex-wrap:wrap;gap:2px}.ot-eq{font-size:13px;color:#4d5d54;line-height:1.6}.ot-eq svg{vertical-align:-3px}.ot-notas{font-size:13px;background:#f6faf7;border-radius:6px;padding:6px 9px}
 .ot-tempo{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;background:#f4f7f5;border-radius:8px;padding:8px 10px}.ot-tempo span{display:block;font-size:11px;color:#7a8a80}.ot-tempo b{font-size:17px;font-weight:600}.ot-tempo a{display:block}
 .ot-acoes{display:flex;gap:8px;align-items:center}.ot-bt{flex:1;min-height:48px;font-size:16px;font-weight:600}.ot-bt.warn{background:#fff6df;border-color:#e0a106;color:#8a6200}.ot-hist summary{cursor:pointer;font-size:13px;color:var(--g)}.ot-hist table{width:100%;font-size:12.5px;margin-top:6px}.ot-hist td{padding:3px 4px;border-bottom:1px solid #f0f3f1}
+</style>
+<style>/* ---------- telemóvel e tablet: tudo à vista e ao alcance do dedo (menus, janelas, separadores e listas) ---------- */
+/* a altura conta com a barra do navegador do telemóvel (dvh), para o fim dos menus e das janelas não ficar escondido */
+@supports(height:1dvh){nav.side{height:calc(100dvh - 98px)}.rm{max-height:calc(100dvh - 56px)}.sat-w,.sat-w .rm{max-height:calc(100dvh - 40px)}.relpop{max-height:calc(100dvh - 170px)}#dlgcasos,#dlgcasos .rep-j{max-height:92dvh}}
+/* o texto de uma lista comprida pára antes da seta */
+@supports(overflow-clip-margin:content-box){select:not([multiple]):not([size]){overflow:clip;overflow-clip-margin:content-box}}
+.menu-fundo,#navun{display:none}
+main:focus{outline:none}
+@media(min-width:701px){.itabs wbr{display:none}}
+.cel{display:contents}
+@media(max-width:900px){
+.menu-fundo{position:fixed;inset:98px 0 0;z-index:39;background:rgba(20,30,25,.45)}body.menu-aberto .menu-fundo{display:block}
+html:has(body.menu-aberto),body.menu-aberto{overflow:hidden}
+nav.side{width:min(300px,86vw);overscroll-behavior:contain;padding-top:0}nav.side .recolher{display:none}
+nav.side .sec>a.top-l{min-height:48px;font-size:15.5px}nav.side .subm a{padding:11px 16px 11px 54px;font-size:15px}
+#navun{display:block;border-bottom:1px solid var(--line);background:#f3faf5}
+.nav-un{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:8px 16px 8px 20px;border:0;background:none;font:inherit;font-size:15px;font-weight:600;color:var(--g);text-align:left}.nav-un span{flex:1;min-width:0;overflow-wrap:anywhere}.nav-un .ic,.nav-un svg{flex:none}button.nav-un{cursor:pointer}
+.nav-un-l{padding:0 0 8px}.nav-un-l button,.nav-un-l a{display:block;width:100%;padding:11px 16px 11px 54px;border:0;background:none;font:inherit;font-size:15px;color:#555;text-align:left;text-decoration:none;cursor:pointer;overflow-wrap:anywhere}.nav-un-l a{color:var(--g)}
+.hamb{min-width:48px;justify-content:center}.bell{padding:10px}.bell .cnt{top:3px;right:1px}.avatar{width:36px;height:36px}
+.acts .b{min-width:44px;min-height:40px;justify-content:center}
+.demo-x span{display:none}body.portao .brand,body.modo-admin .brand{padding-left:14px}
+.secname{min-width:0;overflow:hidden}.secname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acts{flex:none}
+.dropmenu button{min-height:42px}.toast{z-index:38} /* os avisos ficam por baixo do menu */
+/* linhas de produtos, serviços e outras listas dos registos: cada linha num cartão, com o nome por cima de cada campo */
+.dl-cab,.le-cab{display:none}.dl-tab{overflow:visible}.dl-l,.dl-tab.serv .dl-l,.le-l{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))!important;min-width:0;padding:10px;border:1px solid #dfe5e1;border-radius:8px;margin-bottom:8px;gap:8px 12px}
+.cel{display:flex;flex-direction:column;gap:2px;min-width:0}.cel::before{content:attr(data-l);font-size:12px;color:#5b6b62}.dl-l>input:first-child,.dl-l>.cel[data-l="Descrição"]{grid-column:span 2}.dl-l>button,.le-l>button{grid-column:1/-1!important;justify-content:center}.dl-l>button::after,.le-l>button::after{content:'Retirar'}
+dialog .body{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}dialog .body>*{min-width:0}dialog .body .b{white-space:normal;max-width:100%;text-align:center;line-height:1.25;padding-block:4px}
+}
+/* com o dedo: letra de 16 px nos campos (senão o iPhone aumenta a página ao tocar) e botões pequenos maiores */
+@media(pointer:coarse){
+input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}
+.msel-x{min-width:28px;min-height:28px;font-size:18px}.msel-chip{padding-block:0}
+.b.s,.b.ic,.chip{min-height:36px}.kebab .b.ic{min-width:40px}.b.x{min-width:44px;min-height:44px;justify-content:center}
+.seg button,.lt-seg button,.an-tabs button{min-height:36px}.pag-nav .b.s{min-width:44px}
+.anx-p .b.s,.msel-mais{min-height:32px}.box>.bh h2 a{position:relative}.box>.bh h2 a::after{content:'';position:absolute;inset:-12px}
+}
+@media(max-width:700px){
+main{padding:12px 10px 72px}.top{padding:12px 14px}.card{padding:14px}.box>.bh{padding:12px 14px 8px;flex-wrap:wrap}.box>.bh .r{flex:none}h1{font-size:23px}
+/* menus «+», «Recomendação» e «Novo registo de trabalho»: em duas colunas, para se verem todas as opções sem deslizar */
+#menunovo,#menurec,#menutrab{position:fixed!important;top:102px!important;left:8px!important;right:8px!important;width:auto;min-width:0;max-height:calc(100vh - 110px)}
+#menunovo:not([hidden]),#menurec:not([hidden]),#menutrab:not([hidden]){display:grid;grid-template-columns:1fr 1fr}#menunovo .t,#menurec .t,#menutrab .t{grid-column:1/-1}#menunovo button,#menurec button,#menutrab button{padding:6px 10px;gap:8px;line-height:1.2;font-size:13.5px}#menunovo .ic,#menurec .ic,#menutrab .ic{flex:none}
+/* período e filtros: a caixa abre dentro da página, sem tapar o resto */
+.top .ctl{width:100%}.per{flex-wrap:wrap}.top .per{width:100%}.per-p{position:static;width:100%;box-shadow:none;padding:10px}.seg:not(.lt-seg) button{border-bottom:1px solid #e6ebe8}.per .per-p input[type=date],.per .per-p input.dp-in{width:100%;padding-left:7px}.per-p .row>*{flex:0 1 auto}.per-p .row>:has(input),.per-p .row>input{flex:1 1 140px;min-width:0}
+/* separadores: todos à vista, em grelha */
+.itabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));overflow:visible}.itabs button,.itabs a{min-width:0;padding:7px 1px 8px;gap:3px;font-size:11px;letter-spacing:-.01em;line-height:1.2;text-align:center;border-bottom:1px solid #eee}.itabs span{max-width:100%;overflow-wrap:break-word}.dt-par{grid-column:1/-1}.itabs button .ic,.itabs a .ic{width:24px;height:24px}
+.mo-tabs button{padding:8px;column-gap:7px;font-size:13px}.mo-tabs button svg{width:24px;height:24px}.mo-tabs button b{font-size:18px}.mo-tabs button>*{min-width:0}
+.tools{gap:10px 14px;margin-left:0}.tools a,.tools button{min-width:58px;text-align:center}
+.ferr,.pag-nav{justify-content:flex-start}
+/* valores: dois por linha */
+.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}.kpi{padding:10px 11px}.kpi .v{font-size:20px;white-space:normal;overflow-wrap:anywhere}.kpi .l,.kpi .s{font-size:12px}.kpis>.kpi:last-child:nth-child(odd){grid-column:1/-1}
+/* quadros do Início: cada linha dobra em vez de sair do ecrã */
+.dobra tr{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;padding:8px 0;border-bottom:1px solid var(--line)}.dobra td{border:0;padding:0;width:auto!important;text-align:left}.dobra thead{display:none}
+/* alertas: o texto a toda a largura e os botões por baixo */
+.al{flex-wrap:wrap}.al>div:not(.al-bt){flex:1 1 calc(100% - 30px)!important;min-width:0}.al>.b,.al>.al-bt{margin-left:20px}
+/* janelas de registo: ecrã inteiro, com o cabeçalho e os botões sempre à vista */
+dialog:not(.sat-w){width:100vw!important;max-width:100vw!important;max-height:100vh!important;border-radius:0!important;margin:auto 0}dialog:not(.sat-w) form{max-height:100vh}
+dialog header{padding:8px 8px 8px 14px;min-height:52px}dialog header h2{font-size:17px}dialog header .chip{padding:4px 9px}
+dialog .body{padding:12px 14px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.abas{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:0;padding:4px 4px 3px}.abas button{min-width:0;padding:4px 2px;font-size:11px;justify-content:flex-start}.abas button svg{width:30px;height:30px;padding:5px}.abas button>span{max-width:100%;overflow-wrap:break-word}.abas .aba-n:not(:empty){top:0;right:calc(50% - 24px)}
+dialog footer,.rm-pe{padding:8px 10px;gap:6px}dialog footer .b,.rm-pe .b{padding:3px 8px;font-size:13.5px;min-height:42px;white-space:normal;line-height:1.15;justify-content:center;text-align:center}dialog footer .b{padding:3px 8px}dialog footer .b:not(.d):not(.p){max-width:84px}dialog footer .b.p{min-width:66px}
+dialog footer .sw-exp{flex:1 1 84px;font-size:12px;line-height:1.15;gap:7px}
+/* faturas e guias: a leitura automática desliza com o documento; cabeçalho, separadores e botões ficam fixos */
+#fdoc{overflow:auto;display:block}dialog header h2{min-width:0;flex:1}dialog header .chips{flex-wrap:nowrap;flex:none}#fdoc header{position:sticky;top:0;z-index:6;background:var(--bg);height:60px}#fdoc header h2{font-size:14.5px;line-height:1.2}#fdoc .abas{position:sticky;top:60px;z-index:5;background:var(--bg)}#fdoc .body{overflow:visible}#fdoc footer{position:sticky;bottom:0;z-index:6}.doc-tot{padding:8px 12px;gap:4px 14px;justify-content:flex-start}.fat-drop{margin:8px 10px;padding:8px 12px;gap:8px}.fat-drop>svg{display:none}
+.lt-cab{gap:8px;flex-wrap:wrap}.lt-cab>b{white-space:nowrap}
+.rm-top{padding:8px 8px 8px 14px}.rm-corpo{padding:6px 14px 14px}.sat-w{width:100vw!important;max-width:100vw;max-height:100vh}.sat-w .rm{max-height:100vh}
+.toast{left:10px;right:10px;bottom:14px;transform:none;justify-content:space-between}
+@supports(height:1dvh){#menunovo,#menurec,#menutrab{max-height:calc(100dvh - 110px)}dialog:not(.sat-w){max-height:100dvh!important}dialog:not(.sat-w) form{max-height:100dvh}.rm,.sat-w,.sat-w .rm{max-height:100dvh}}
+}
+@media(max-width:600px){
+/* listas em cartão: as opções do registo no cimo e os campos vazios escondidos */
+.stack td:empty{display:none}.stack td[data-l=""]{padding-inline-start:0}.stack td[data-l=""]::before{display:none}.stack td.ac{width:auto;padding:0 0 6px}.stack td.ac::before{display:none}
+}
+/* telemóvel deitado: há pouca altura, por isso a janela desliza toda e só os botões ficam fixos */
+@media(max-height:480px){
+dialog:not(.sat-w){max-height:100vh!important}dialog form{display:block;overflow:auto;max-height:100vh}dialog header{position:sticky;top:0;z-index:6;background:var(--bg);min-height:44px;padding-block:4px}dialog .body{overflow:visible}dialog footer{position:sticky;bottom:0;z-index:6;padding-block:5px}
+.abas{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));padding:2px 6px}
+@supports(height:1dvh){dialog:not(.sat-w){max-height:100dvh!important}dialog form{max-height:100dvh}}
+}
 </style>
 <div id="toast" class="toast" hidden></div>
 

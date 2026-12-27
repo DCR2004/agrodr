@@ -146,6 +146,14 @@
       + '<a href="#unidades">' + I('mais', 18) + '<span>Ver todas ou criar uma unidade</span></a></div></div>';
   };
 
+  // no telemóvel o nome da unidade e a troca de unidade ficam no cimo do menu
+  AGDR.farmNav = (nm, troca) => {
+    const p = perfil(), xs = (p && p.exploracoes) || [], e = conf().exp;
+    if (!troca) return '<div class="nav-un">' + I('exploracao', 20) + '<span>' + esc(nm) + '</span></div>';
+    return '<button type="button" class="nav-un" data-ui="navfarm" aria-expanded="false" aria-controls="navfarm">' + I('exploracao', 20) + '<span>' + esc(nm) + '</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>'
+      + '<div class="nav-un-l" id="navfarm" hidden>' + xs.filter((x) => x.id !== e).map((x) => '<button type="button" data-act="un-abrir" data-id="' + esc(x.id) + '">' + esc(x.nome) + '</button>').join('') + '<a href="#unidades">Ver todas ou criar uma unidade</a></div>';
+  };
+
   // ---------- editor de permissões (usado na Equipa) ----------
   // ps: null (tudo o que o papel permite) ou { menu: 'vex' }
   // Submenus de cada menu (páginas do menu lateral): podem ter permissões próprias (chave «p» + página);

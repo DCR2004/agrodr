@@ -7,6 +7,7 @@ import { gzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { extname, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { telemovel } from './telemovel.mjs';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const tipos = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.mjs': 'text/javascript', '.pdf': 'application/pdf', '.gz': 'application/gzip', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.css': 'text/css' };
@@ -386,7 +387,9 @@ try {
   await noMapa(0.3, 0.7); await noMapa(0.3, 0.3); await page.locator('#des-comp').fill('100'); await page.locator('#des-comp').press('Enter'); await page.waitForTimeout(100);
   ok(await page.evaluate(() => document.querySelector('#dlg').open && document.querySelector('#des-comp').value === '100'), 'o comprimento de um troço escreve-se em metros');
   await page.locator('[data-act="des-modo"][data-v="1"]').click(); await noMapa(0.55, 0.2); await page.locator('[data-act="des-modo"][data-v=""]').click(); await noMapa(0.6, 0.7);
-  const f0 = await ficha(); ok(Number(f0.area_ha) > 0 && !f0.n_linhas && /linhas de exemplo/.test(await page.locator('#des-info').innerText()), 'as linhas aparecem durante o desenho e só entram na ficha depois de indicar a entrelinha');
+  // o último toque pode ainda não estar desenhado quando se lê: espera até 3 s e, se falhar, mostra o que estava no ecrã
+  let f0, inf0, bem0 = false; const t00 = Date.now(); do { f0 = await ficha(); inf0 = await page.locator('#des-info').innerText(); bem0 = Number(f0.area_ha) > 0 && !f0.n_linhas && /linhas de exemplo/.test(inf0); if (!bem0) { console.log('    (à espera do desenho, ' + (Date.now() - t00) + ' ms: ' + JSON.stringify(f0) + ' ' + inf0 + ')'); await page.waitForTimeout(250); } } while (!bem0 && Date.now() - t00 < 3000);
+  ok(bem0, 'as linhas aparecem durante o desenho e só entram na ficha depois de indicar a entrelinha');
   await page.locator('.des-pt.fecha').click(); await page.waitForTimeout(150);
   await page.locator('[data-lp="larg"]').fill('4,5'); await page.locator('[data-lp="larg"]').press('Enter'); await page.locator('#fgen [name="dist_linha"]').fill('1.5'); await page.locator('#fgen [name="dist_linha"]').blur(); await page.waitForTimeout(150);
   const f1 = await ficha(); ok(f1.entrelinha === '4.5' && Number(f1.n_linhas) > 3 && Number(f1.comp_linha) > 10 && Math.abs(Number(f1.plantas) - Number(f1.n_linhas) * (Number(f1.comp_linha) / 1.5 + 0.5)) < Number(f1.n_linhas), 'a entrelinha preenche o n.º de linhas, o comprimento médio e as plantas (' + JSON.stringify(f1) + ')');
@@ -684,7 +687,11 @@ try {
     ok((await p2.locator('.cop-passos').count()) === 0 && (await p2.locator('td .pill.ok', { hasText: 'Guardada' }).count()) === 3, 'depois de ligado, mostra que as 3 cópias também estão no Drive');
     await p2.screenshot({ path: join(out, 'copias.png'), fullPage: true });
     await p2.setViewportSize({ width: 390, height: 844 }); await p2.waitForTimeout(300); await p2.screenshot({ path: join(out, 'copias-telemovel.png'), fullPage: true });
-    ok((await p2.evaluate(() => document.documentElement.scrollWidth)) <= 391, 'as cópias de segurança cabem no telemóvel'); await p2.setViewportSize({ width: 1280, height: 900 });
+    ok((await p2.evaluate(() => document.documentElement.scrollWidth)) <= 391, 'as cópias de segurança cabem no telemóvel');
+    // todos os separadores da administração no telemóvel: nada sai do ecrã sem se poder deslizar até lá
+    await p2.setViewportSize({ width: 360, height: 740 }); const admF = [];
+    for (const v of await p2.evaluate(() => [...document.querySelectorAll('[data-act="adm-tab"]')].map((x) => x.dataset.v))) { await p2.locator('[data-act="adm-tab"][data-v="' + v + '"]').click(); await p2.waitForTimeout(350); await p2.screenshot({ path: join(out, 'admin-tel-' + v + '.png'), fullPage: true }); const x = await p2.evaluate(() => { const des = (e) => { for (let y = e.parentElement; y && y !== document.body; y = y.parentElement) if (/(auto|scroll)/.test(getComputedStyle(y).overflowX)) return true; return false; }; return (document.documentElement.scrollWidth > innerWidth + 1 ? ['página larga ' + document.documentElement.scrollWidth] : []).concat([...document.querySelectorAll('main button,main a,main td,main h2,main input,main select,main label')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1 && !des(e)).slice(0, 3).map((e) => (e.innerText || e.name || e.tagName).slice(0, 24))); }); if (x.length) admF.push(v + ': ' + x.join(', ')); }
+    ok(!admF.length, 'todos os separadores da administração cabem no telemóvel' + (admF.length ? ' — ' + admF.join(' | ') : '')); await p2.setViewportSize({ width: 1280, height: 900 }); await p2.locator('[data-act="adm-tab"][data-v="copias"]').click(); await p2.waitForTimeout(300);
     // modo de apoio: dados à parte dos deste dispositivo
     const local0 = await p2.evaluate(() => AG.L('sub').length);
     const p3 = await ctx2.newPage(); p3.on('pageerror', (e) => erros.push('erro na página (apoio): ' + e.message));
@@ -1237,6 +1244,8 @@ try {
   await page.locator('#fgen [name="nome"]').fill('Trator novo de teste'); await page.locator('#fgen footer button[type="submit"]').click(); await page.waitForTimeout(1200);
   ok((await page.locator('#fatv [name="notas"]').inputValue()) === 'NOTA GUARDADA' && (await page.evaluate(() => { const s = [...document.querySelectorAll('#fatv select.le-m')].pop(); return s.options[s.selectedIndex].text; })) === 'Trator novo de teste', 'volta ao registo sem perder dados, com a máquina nova escolhida');
   await page.evaluate(() => { const d = document.querySelector('#dlg'); delete d.dataset.sujo; d.close(); });
+  // ---------- telemóvel, com toque: menus, janelas e páginas, ao alto e deitado ----------
+  await telemovel(browser, base, ok, erros);
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});

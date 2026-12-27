@@ -104,11 +104,26 @@
     const se = document.getElementById('secname'); if (se) se.innerHTML = AGDR.ICON(sec ? sec[0] : 'inicio', 20) + '<span>' + (sec ? sec[1] : 'Início') + '</span>';
     const b = document.getElementById('bellcnt'); if (b) { b.textContent = nAl ? String(nAl) : ''; b.hidden = !nAl; }
     const mob = document.getElementById('mobnav'); if (mob) mob.innerHTML = '';
-    document.body.classList.remove('menu-aberto');
+    menuTel(false);
     if (AGDR.after) { try { AGDR.after(v); } catch (e) { console.error(e); } }
   };
+  // No telemóvel o menu abre por cima da página: tocar num menu mostra os seus submenus e o menu só se fecha
+  // quando se escolhe uma página, se toca fora ou se volta a tocar no botão.
+  const estreito = () => window.matchMedia('(max-width:900px)').matches;
+  const menuTel = (abrir) => { document.body.classList.toggle('menu-aberto', abrir); const h = document.querySelector('.hamb'); if (h) { h.setAttribute('aria-expanded', String(abrir)); h.setAttribute('aria-label', abrir ? 'Fechar o menu' : 'Abrir o menu'); } if (!abrir) { const n = document.getElementById('navfarm'); if (n) n.hidden = true; } };
+  // ao mudar de página não fica nenhum menu aberto por cima dela
+  window.addEventListener('hashchange', () => { document.querySelectorAll('.dropmenu').forEach((m) => { m.hidden = true; }); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && document.body.classList.contains('menu-aberto')) menuTel(false); });
   document.addEventListener('click', (ev) => {
     const a = ev.target.closest('a.top-l[data-expand]');
+    if (a && estreito()) {
+      ev.preventDefault(); const s = a.dataset.sec, sec = a.parentElement, sub = sec.querySelector('.subm'), abrir = sub.hidden;
+      document.querySelectorAll('#navlinks .subm').forEach((x) => { x.hidden = x !== sub || !abrir; }); document.querySelectorAll('#navlinks .chev').forEach((x) => { x.classList.toggle('rot', abrir && sec.contains(x)); });
+      if (sec.classList.contains('on')) FECH = abrir ? '' : s;
+      if (abrir) sec.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (document.body.classList.contains('menu-aberto') && (ev.target.closest('.menu-fundo') || ev.target.closest('nav.side a[href]') || ev.target.closest('.topbar a[href]') || ev.target.closest('#acts'))) menuTel(false);
     if (a) {
       const s = a.dataset.sec, sec = a.parentElement, sub = sec.querySelector('.subm');
       if (sub && sec.classList.contains('on')) { ev.preventDefault(); const abrir = sub.hidden; sub.hidden = !abrir; FECH = abrir ? '' : s; a.querySelector('.chev').classList.toggle('rot', abrir); }
@@ -117,7 +132,8 @@
     if (ev.target.closest('.dropmenu [data-act]')) document.querySelectorAll('.dropmenu').forEach((m) => { m.hidden = true; });
     const t = ev.target.closest('[data-ui]'); if (!t) { if (!ev.target.closest('.novo') && !ev.target.closest('.kebab')) document.querySelectorAll('.dropmenu').forEach((m) => { m.hidden = true; }); return; }
     const k = t.dataset.ui;
-    if (k === 'menu') { document.body.classList.toggle('menu-aberto'); }
+    if (k === 'menu') menuTel(!document.body.classList.contains('menu-aberto'));
+    if (k === 'navfarm') { const m = document.getElementById('navfarm'); if (m) { m.hidden = !m.hidden; t.setAttribute('aria-expanded', String(!m.hidden)); } }
     if (k === 'novo') { const m = document.getElementById('menunovo'); m.hidden = !m.hidden; }
     if (k === 'novotrab') { const m = document.getElementById('menutrab'); if (m) m.hidden = !m.hidden; }
     if (k === 'farm') { const m = document.getElementById('menufarm'); if (m) m.hidden = !m.hidden; }

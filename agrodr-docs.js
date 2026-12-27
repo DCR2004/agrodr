@@ -201,20 +201,22 @@
   AG.ACTS['emb-add'] = () => { lerDOM(); D.embs.push(novaEmb()); desenhar(); const xs = document.querySelectorAll('#fdoc .emb-l [data-e="n"]'); if (xs.length) xs[xs.length - 1].focus(); };
   AG.ACTS['emb-rm'] = (b) => { lerDOM(); D.embs.splice(Number(b.dataset.i), 1); desenhar(); };
   const estadoTxt = () => (LIDA && LIDA.camara ? 'Código QR lido com a câmara. Confirme os campos a amarelo e indique os produtos antes de guardar.' : LIDA ? 'Lido de «' + esc(LIDA.ficheiro) + '» (' + esc(LIDA.fonte) + '). Confirme os campos a amarelo antes de guardar.' : 'Escolha a fatura em PDF ou tire uma fotografia: o AgroDR lê o código QR e as linhas e preenche o documento. A fatura fica anexada.').replace(...(soEmb(D) ? [/Escolha a fatura(.*)A fatura fica anexada/, 'Escolha a guia$1A guia fica anexada'] : ['', '']));
+  // cada campo leva o seu nome: no computador está no cabeçalho da tabela, no telemóvel aparece por cima do campo
+  const cel = (n, h) => '<span class="cel" data-l="' + n + '">' + h + '</span>';
   function linhaP(l, i, ent) {
     const P = l.p && ST.data.prod.get(l.p);
     const sub = L('sub').sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
     return '<div class="dl-l' + (l._lida ? ' lida' : '') + '" data-t="linhas" data-i="' + i + '">'
       + '<input data-k="produto" list="doc-dl-prod" value="' + esc(l.produto || (P && P.nome) || '') + '" placeholder="' + (ent ? 'Produto' : 'Fruta ou produto') + '" autocomplete="off">'
-      + '<input data-k="quantidade" type="number" step="any" value="' + esc(l.quantidade) + '">'
-      + '<select data-k="unidade" data-lista="unidade" data-lista-txt="Nova unidade">' + (AGDR.optsLista ? AGDR.optsLista('unidade', UNS, l.unidade || (P && P.unidade) || (ent ? '' : 'kg'), '+ Criar nova unidade…') : opt(UNS, l.unidade || (P && P.unidade) || (ent ? '' : 'kg'))) + '</select>'
-      + '<input data-k="preco" type="number" step="any" value="' + esc(l.preco) + '">'
-      + '<input data-k="desconto" type="number" step="any" value="' + esc(l.desconto) + '">'
-      + '<input data-k="iva" type="number" step="any" min="0" max="100" list="dl-taxas" placeholder="%" aria-label="IVA (%)" value="' + esc(l.iva) + '">'
-      + '<input data-k="valor" type="number" step="any" value="' + esc(l.valor) + '">'
-      + '<input data-k="valor_iva" type="number" step="any" value="' + esc(l.valor_iva) + '">'
-      + '<input data-k="lote" value="' + esc(l.lote || '') + '">'
-      + (ent ? '<input data-k="validade" type="date" value="' + esc(l.validade || '') + '">' : '<select data-k="sub"><option value=""></option>' + sub.map((s) => '<option value="' + esc(s.id) + '"' + (l.sub === s.id ? ' selected' : '') + '>' + esc(s.nome) + '</option>').join('') + '</select>')
+      + cel('Quantidade', '<input data-k="quantidade" type="number" step="any" value="' + esc(l.quantidade) + '">')
+      + cel('Unidade', '<select data-k="unidade" data-lista="unidade" data-lista-txt="Nova unidade">' + (AGDR.optsLista ? AGDR.optsLista('unidade', UNS, l.unidade || (P && P.unidade) || (ent ? '' : 'kg'), '+ Criar nova unidade…') : opt(UNS, l.unidade || (P && P.unidade) || (ent ? '' : 'kg'))) + '</select>')
+      + cel('Preço sem IVA', '<input data-k="preco" type="number" step="any" value="' + esc(l.preco) + '">')
+      + cel('Desconto (%)', '<input data-k="desconto" type="number" step="any" value="' + esc(l.desconto) + '">')
+      + cel('IVA (%)', '<input data-k="iva" type="number" step="any" min="0" max="100" list="dl-taxas" placeholder="%" aria-label="IVA (%)" value="' + esc(l.iva) + '">')
+      + cel('Total sem IVA', '<input data-k="valor" type="number" step="any" value="' + esc(l.valor) + '">')
+      + cel('Total com IVA', '<input data-k="valor_iva" type="number" step="any" value="' + esc(l.valor_iva) + '">')
+      + cel('Lote', '<input data-k="lote" value="' + esc(l.lote || '') + '">')
+      + cel(ent ? 'Validade' : 'Subparcela', ent ? '<input data-k="validade" type="date" value="' + esc(l.validade || '') + '">' : '<select data-k="sub"><option value=""></option>' + sub.map((s) => '<option value="' + esc(s.id) + '"' + (l.sub === s.id ? ' selected' : '') + '>' + esc(s.nome) + '</option>').join('') + '</select>')
       + '<button type="button" class="b s d" data-act="doc-rm" data-t="linhas" data-i="' + i + '" title="Retirar a linha">×</button>'
       + '<div class="dl-info">' + infoLinha(l, ent) + '</div></div>';
   }
@@ -238,16 +240,16 @@
   function linhaS(s, i) {
     const sel = new Set(s.subs || []);
     return '<div class="dl-l' + (s._lida ? ' lida' : '') + '" data-t="servicos" data-i="' + i + '">'
-      + '<select data-k="cat">' + opt(CAT_S, s.cat || 'Serviços').replace('<option value=""></option>', '') + '</select>'
-      + '<input data-k="desc" value="' + esc(s.desc || '') + '" placeholder="Descrição">'
-      + '<input data-k="quantidade" type="number" step="any" value="' + esc(s.quantidade) + '">'
-      + '<select data-k="unidade" data-lista="unidade_serv" data-lista-txt="Nova unidade">' + (AGDR.optsLista ? AGDR.optsLista('unidade_serv', UNS_S, s.unidade, '+ Criar nova unidade…') : opt(UNS_S, s.unidade)) + '</select>'
-      + '<input data-k="valor" type="number" step="any" value="' + esc(s.valor) + '">'
-      + '<input data-k="iva" type="number" step="any" min="0" max="100" list="dl-taxas" placeholder="%" aria-label="IVA (%)" value="' + esc(s.iva) + '">'
-      + '<input data-k="valor_iva" type="number" step="any" value="' + esc(s.valor_iva) + '">'
-      + '<details class="dl-subs"><summary>' + (sel.size ? sel.size + ' subparcelas' : 'Geral') + '</summary><div>' + L('sub').sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).map((x) => '<label><input type="checkbox" data-sub="' + esc(x.id) + '"' + (sel.has(x.id) ? ' checked' : '') + '>' + esc(x.nome) + '</label>').join('') + '</div></details>'
-      + '<input data-k="data_ini" type="date" value="' + esc(s.data_ini || '') + '">'
-      + '<input data-k="data_fim" type="date" value="' + esc(s.data_fim || '') + '">'
+      + cel('Categoria', '<select data-k="cat">' + opt(CAT_S, s.cat || 'Serviços').replace('<option value=""></option>', '') + '</select>')
+      + cel('Descrição', '<input data-k="desc" value="' + esc(s.desc || '') + '" placeholder="Descrição">')
+      + cel('Quantidade', '<input data-k="quantidade" type="number" step="any" value="' + esc(s.quantidade) + '">')
+      + cel('Unidade', '<select data-k="unidade" data-lista="unidade_serv" data-lista-txt="Nova unidade">' + (AGDR.optsLista ? AGDR.optsLista('unidade_serv', UNS_S, s.unidade, '+ Criar nova unidade…') : opt(UNS_S, s.unidade)) + '</select>')
+      + cel('Valor sem IVA', '<input data-k="valor" type="number" step="any" value="' + esc(s.valor) + '">')
+      + cel('IVA (%)', '<input data-k="iva" type="number" step="any" min="0" max="100" list="dl-taxas" placeholder="%" aria-label="IVA (%)" value="' + esc(s.iva) + '">')
+      + cel('Valor com IVA', '<input data-k="valor_iva" type="number" step="any" value="' + esc(s.valor_iva) + '">')
+      + cel('Subparcelas', '<details class="dl-subs"><summary>' + (sel.size ? sel.size + ' subparcelas' : 'Geral') + '</summary><div>' + L('sub').sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).map((x) => '<label><input type="checkbox" data-sub="' + esc(x.id) + '"' + (sel.has(x.id) ? ' checked' : '') + '>' + esc(x.nome) + '</label>').join('') + '</div></details>')
+      + cel('Início', '<input data-k="data_ini" type="date" value="' + esc(s.data_ini || '') + '">')
+      + cel('Fim', '<input data-k="data_fim" type="date" value="' + esc(s.data_fim || '') + '">')
       + '<button type="button" class="b s d" data-act="doc-rm" data-t="servicos" data-i="' + i + '" title="Retirar">×</button></div>';
   }
   const totais = () => {
