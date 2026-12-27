@@ -163,7 +163,7 @@
   const ligacoes = (id) => [...L('anexo').filter((a) => a.col === 'atv' && a.rid === id).map((o) => ['anexo', o, 'rid']), ...L('ordem').filter((o) => o.atv_id === id).map((o) => ['ordem', o, 'atv_id']), ...L('rec').filter((o) => o.atv === id).map((o) => ['rec', o, 'atv'])];
   const copia = (o) => JSON.parse(JSON.stringify(o));
   // tarefas do trator que repetem um registo do caderno: juntam-se todas de uma vez
-  const gruposTrator = () => grupos().filter((g) => g.rs.some(RP.deTrator) && g.rs.some((o) => !RP.deTrator(o)) && g.rs.filter((o) => !RP.deTrator(o)).length === 1 && g.rs.every((o) => pode('atv', o, 'e')));
+  const gruposTrator = () => grupos().filter((g) => g.rs.some(RP.deTrator) && g.rs.filter((o) => !RP.deTrator(o)).length === 1 && g.rs.every((o) => pode('atv', o, 'e')));
   AG.ACTS['rep-trator'] = async () => {
     const gs = gruposTrator(), K = contexto(); if (!gs.length) return;
     const pl = gs.map((g) => { const f = melhor(g.rs), out = g.rs.filter((o) => o !== f); return { f, out, novo: RP.juntar(f, out) }; }), soma = (xs, fn) => xs.reduce((t, x) => t + fn(x), 0), todos = gs.flatMap((g) => g.rs);

@@ -121,15 +121,15 @@
   };
   // no caderno, cada tarefa do trator junta-se só ao registo que lhe está mais perto: nunca liga entre si dois trabalhos diferentes
   const gruposAtv = (rs, ks) => {
-    const par = (x, y) => RP.par('atv', x, y), campo = rs.filter((o) => !deTrator(o)), gs = agrupar('atv', campo, ks, par), livres = [], dia = new Map(), M = emMin;
+    const par = (x, y) => RP.par('atv', x, y), campo = rs.filter((o) => !deTrator(o)), gs = agrupar('atv', campo, ks, par), pares = new Map(), livres = [], dia = new Map(), M = emMin;
     if (campo.length === rs.length) return gs;
     campo.forEach((o) => { if (!dia.has(o.data)) dia.set(o.data, []); dia.get(o.data).push(o); });
     rs.filter(deTrator).forEach((t) => {
       const longe = (x) => Math.abs(M(x.hora_ini) - M(t.hora_ini)) + Math.abs(M(x.hora_fim) - M(t.hora_fim)) - (comum(x.subs, t.subs) ? 0.5 : 0);
       const xs = (dia.get(t.data) || []).filter((x) => !aceite(x, t) && par(x, t)); if (!xs.length) { livres.push(t); return; }
-      const x = xs.reduce((m, y) => (longe(y) < longe(m) ? y : m)), g = gs.find((z) => z.rs.includes(x)); if (g) g.rs.push(t); else gs.push({ col: 'atv', rs: [x, t] });
+      const x = xs.reduce((m, y) => (longe(y) < longe(m) ? y : m)), g = pares.get(x); if (g) g.rs.push(t); else pares.set(x, { col: 'atv', rs: [x, t] });
     });
-    return gs.concat(agrupar('atv', livres, ks, par));
+    return gs.concat([...pares.values()], agrupar('atv', livres, ks, par));
   };
   // grupos de repetidos que já existem: [{ col, rs: [registos, do mais antigo para o mais recente] }]
   RP.grupos = (S) => {
