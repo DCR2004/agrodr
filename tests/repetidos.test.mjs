@@ -126,6 +126,8 @@ test('horas a mais: um trabalho de manhã e outro à tarde só contam quando uma
   const r = RP.repartir(g[0]); assert.deepEqual(r.map((x) => x.trab.map((l) => [l.h, l.ini || ''])), [[[4, ''], [4, '']], [[4, '14:00'], [4, '14:00']]]); assert.equal(RP.horasAMais({ atv: r }).length, 0);
   // os horários dos registos cruzam-se, mas os das pessoas não
   assert.equal(RP.horasAMais({ atv: [a('x', '08:00', '17:00', [['t1', 5, '14:00', '19:00']]), a('y', '08:00', '10:00', [['t1', 2, '08:00', '10:00']])] }).length, 0);
+  // a mesma pessoa em duas linhas do mesmo registo: fica a que está dentro do horário
+  const dp = RP.horasAMais({ atv: [a('x', '11:59', '14:36', [['t1', 2.62, '09:59', '12:36'], ['t1', 2.62, '11:59', '14:36']])] }); assert.equal(dp[0].causa, 'horario'); assert.deepEqual(RP.repartir(dp[0])[0].trab, [{ t: 't1', h: 2.62, ini: '11:59', fim: '14:36' }]);
   // linhas de três dias num registo de um só
   assert.equal(RP.horasAMais({ atv: [a('x', '15:00', '18:00', [['t1', 9, '15:00', '18:00', '2024-02-23']])] }).length, 0);
 });
@@ -143,6 +145,9 @@ test('tarefas do trator: juntam-se ao registo do mesmo trabalho, com as horas um
   assert.deepEqual(d.maq, [{ m: 'm1', h: 4, ch: 2.5 }]);
   // o custo que o registo já tinha não se duplica
   assert.equal(RP.juntar(c('a', '08:00', '12:00', { maq: [{ m: 'm1', h: 4, ch: 3 }] }), [t('x', '08:00', '12:00', { maq: [{ m: 'm1', h: 4, ch: 3 }] })]).maq[0].ch, 3);
+  // o registo criado pelo trator ficou sem pessoas nem máquinas: recebe as da tarefa; quase à mesma hora só conta com a mesma pessoa
+  const v = c('v', '18:00', '19:24', { trab: [], maq: [] }), tv = t('tv', '18:00', '19:24'); assert.ok(RP.par('atv', v, tv)); assert.equal(RP.juntar(v, [tv]).maq.length, 2);
+  assert.ok(RP.par('atv', c('w', '08:00', '18:00'), t('tw', '08:22', '18:40')) && !RP.par('atv', c('w', '08:00', '18:00', { trab: [], maq: [] }), t('tw', '08:22', '18:40')) && !RP.par('atv', c('w', '08:00', '13:00'), t('tw', '08:44', '19:26')));
   // uma tarefa do trator do dia inteiro não liga duas colheitas diferentes
   const h = (id, i, f, kg) => ({ id, tipo: 'colheita', operacao: 'Colheita', data: '2024-07-07', hora_ini: i, hora_fim: f, subs: ['s1'], kg, trab: [{ t: 't1', h: 5 }] });
   assert.deepEqual(RP.grupos({ atv: [h('h1', '08:00', '13:00', 100), h('h2', '08:00', '13:30', 200), t('tt', '08:00', '13:00', { operacao: 'Colheita', data: '2024-07-07' })] }).map((g) => g.rs.map((o) => o.id).join()), ['h1,tt']);
