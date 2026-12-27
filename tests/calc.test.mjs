@@ -197,3 +197,13 @@ test('tanque de fertirrega como operação da Rega/Fertirrega: produtos saem do 
   assert.equal(C.custoAtv(S2.atv[0], C.index(S2), C.stock(S2), {}).pr, 100);
   assert.equal('tanque' in C.TIPOS_NOVO, false);
 });
+
+test('todo o período: a colheita de um ano sem vendas não recebe o preço de outro ano', () => {
+  const S = { sub: [{ id: 's1', nome: 'A', area_ha: 1, cultura: 'Pereira' }, { id: 's2', nome: 'B', area_ha: 1, cultura: 'Pereira' }],
+    atv: [{ id: 'a1', tipo: 'colheita', data: '2024-08-20', subs: ['s1'], kg: 10000, fruta: 'Pêra' }, { id: 'a2', tipo: 'colheita', data: '2026-08-20', subs: ['s2'], kg: 5000, fruta: 'Pêra' }, { id: 'a3', tipo: 'colheita', data: '2026-09-15', subs: ['s2'], kg: 1000, fruta: 'Pêra' }],
+    venda: [{ id: 'v1', data: '2026-08-21', fruta: 'Pêra', kg: 5000, valor: 2500, iva: 6 }, { id: 'v2', data: '2026-12-10', fruta: 'Pêra', kg: 1000, valor: 700, iva: 6 }], custo: [], inv: [], receita: [], prod: [], trab: [], maq: [], compra: [] };
+  const r = C.rentab(S, { de: '', ate: '' }, cfg), s1 = r.rows.find((x) => x.id === 's1'), s2 = r.rows.find((x) => x.id === 's2');
+  perto(s1.receita, 0); perto(s2.receita, 2500 + 1000 * 3200 / 6000);
+  perto(r.semVenda.kg, 10000); assert.deepEqual(r.semVenda.anos, [2024]);
+  assert.match(C.semVendaTxt(r), /^10 000 kg colhidos em 2024 não têm venda/);
+});

@@ -374,7 +374,38 @@ try {
   await page.locator('[data-act="des-sat"]').click();
   await page.locator('[data-sat="aplicar"]').click();
   ok(await page.evaluate(() => ['entrelinha', 'dist_linha', 'n_linhas', 'comp_linha', 'plantas'].map((k) => document.querySelector('#fgen [name="' + k + '"]').value).join(' ') === '3.5 1.5 12 80 640'), 'a análise da imagem aérea preenche entrelinha, distância, n.º e comprimento das linhas e plantas');
+  // ao guardar a análise, o sentido encontrado passa para as linhas do mapa
+  ok(await page.evaluate(() => document.querySelector('[data-lp="sentido"]').value === '10' && document.querySelector('[data-lp="larg"]').value === '3,5'), 'o sentido e a entrelinha da imagem aérea passam para as linhas do mapa');
   await page.evaluate(() => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); });
+  // ---------- linhas, bordadura e manobras ao desenhar uma subparcela ----------
+  await page.evaluate(() => AG.abrirForm('sub', {})); await page.waitForSelector('#des-mapa.leaflet-container', { timeout: 15000 }); await page.waitForTimeout(300);
+  await page.locator('#des-q').fill('39.2430, -9.1030'); await page.locator('[data-act="des-procurar"]').click(); await page.waitForTimeout(400);
+  await page.locator('#des-mapa').scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
+  const noMapa = async (x, y) => { const b = await page.locator('#des-mapa').boundingBox(); await page.mouse.click(b.x + b.width * x, b.y + b.height * y); };
+  const ficha = () => page.evaluate(() => Object.fromEntries(['area_ha', 'entrelinha', 'n_linhas', 'comp_linha', 'plantas'].map((k) => [k, document.querySelector('#fgen [name="' + k + '"]').value])));
+  await noMapa(0.3, 0.7); await noMapa(0.3, 0.3); await page.locator('#des-comp').fill('100'); await page.locator('#des-comp').press('Enter'); await page.waitForTimeout(100);
+  ok(await page.evaluate(() => document.querySelector('#dlg').open && document.querySelector('#des-comp').value === '100'), 'o comprimento de um troço escreve-se em metros');
+  await page.locator('[data-act="des-modo"][data-v="1"]').click(); await noMapa(0.55, 0.2); await page.locator('[data-act="des-modo"][data-v=""]').click(); await noMapa(0.6, 0.7);
+  const f0 = await ficha(); ok(Number(f0.area_ha) > 0 && !f0.n_linhas && /linhas de exemplo/.test(await page.locator('#des-info').innerText()), 'as linhas aparecem durante o desenho e só entram na ficha depois de indicar a entrelinha');
+  await page.locator('.des-pt.fecha').click(); await page.waitForTimeout(150);
+  await page.locator('[data-lp="larg"]').fill('4,5'); await page.locator('[data-lp="larg"]').press('Enter'); await page.locator('#fgen [name="dist_linha"]').fill('1.5'); await page.locator('#fgen [name="dist_linha"]').blur(); await page.waitForTimeout(150);
+  const f1 = await ficha(); ok(f1.entrelinha === '4.5' && Number(f1.n_linhas) > 3 && Number(f1.comp_linha) > 10 && Math.abs(Number(f1.plantas) - Number(f1.n_linhas) * (Number(f1.comp_linha) / 1.5 + 0.5)) < Number(f1.n_linhas), 'a entrelinha preenche o n.º de linhas, o comprimento médio e as plantas (' + JSON.stringify(f1) + ')');
+  await page.locator('#des-mapa').scrollIntoViewIfNeeded(); const rh = await page.locator('.des-rot .h.a').boundingBox(); await page.mouse.move(rh.x + 13, rh.y + 13); await page.mouse.down(); await page.mouse.move(rh.x + 55, rh.y + 40, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(150);
+  const gr = Number(await page.locator('[data-lp="sentido"]').inputValue()); ok(gr > 15 && gr < 90 && (await page.locator('.des-rot b').innerText()) === gr + '°', 'arrastar o símbolo do centro roda as linhas (' + gr + '°)');
+  await page.locator('[data-act="des-desfazer"]').click(); ok((await page.locator('[data-lp="sentido"]').inputValue()) === '0', '«Desfazer» volta atrás na rotação');
+  await page.locator('[data-act="lp-manobras"]').click(); await page.waitForSelector('.lp-w[open]'); ok((await page.locator('.lp-w .lp-op').count()) === 2 && /Lâmpada[\s\S]*Botinha/.test(await page.locator('.lp-w').innerText()), 'gerar manobras pergunta se é lâmpada ou botinha');
+  await page.locator('[data-lpj="sim"]').click(); await page.waitForTimeout(200);
+  ok(/manobras saem da subparcela/.test(await page.locator('.des-av').innerText()), 'avisa quando a bordadura não chega para o trator dar a volta');
+  await page.locator('[data-act="lp-bordK"]').click(); await page.waitForTimeout(200);
+  ok(!(await page.locator('.des-av').isVisible()) && /ha, \d+ linhas, \d+ bordaduras e \d+ manobras/.test(await page.locator('#des-info').innerText()) && (await page.locator('.des-et.ini').count()) === 1 && (await page.locator('.des-et.fim').count()) === 1, 'com a bordadura certa, o percurso fica dentro da subparcela, com o início e o fim (' + (await page.locator('#des-info').innerText()) + ')');
+  await page.locator('[data-act="des-cheio"]').click(); await page.waitForTimeout(150); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  ok(await page.evaluate(() => document.querySelector('#dlg').open && !document.querySelector('.des').classList.contains('cheio')), 'sair do ecrã inteiro com Esc não fecha a ficha');
+  await page.locator('#fgen [name="nome"]').fill('Linhas de ensaio'); await page.evaluate(() => { const f = document.querySelector('#fgen'); f.querySelector('[name="parcela"]').selectedIndex = 1; f.querySelector('[name="cultura"]').value = 'Pereira'; }); await page.locator('#fgen button[type="submit"]').click(); await page.waitForTimeout(700);
+  const lg = await page.evaluate(() => { const s = AG.L('sub').find((x) => x.nome === 'Linhas de ensaio'); return s && { l: s.linhas, g: JSON.parse(s.geo).coordinates[0].length, x: Object.keys(s).filter((k) => /leaflet|des_/.test(k)).length, n: s.n_linhas, t: AGDR.linhasTxt(s) }; });
+  ok(lg && lg.l.manobra === 'lampada' && lg.l.pts.length === 4 && lg.l.n === lg.n && lg.g > 8 && lg.x === 0 && /4,5 m/.test(lg.t), 'as linhas ficam guardadas na subparcela (' + (lg && lg.t) + ')');
+  await page.evaluate(() => AG.abrirForm('sub', AG.L('sub').find((x) => x.nome === 'Linhas de ensaio'))); await page.waitForSelector('#des-mapa.leaflet-container'); await page.waitForTimeout(400);
+  ok((await page.locator('.des-pt:not(.meio)').count()) === 4 && (await page.locator('.des-et.ini').count()) === 1, 'ao voltar a abrir, o desenho tem os mesmos pontos, linhas e manobras');
+  await page.evaluate(async () => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); await AG.apagar('sub', AG.L('sub').find((x) => x.nome === 'Linhas de ensaio').id, true); });
   // ---------- catálogos ----------
   await ir('#catalogos');
   ok((await page.locator('.itabs button').count()) === 7, 'catálogos com os 7 separadores do Wisecrop');

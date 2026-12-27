@@ -128,6 +128,7 @@
     if (r.modo === 'nao' && r.geralTot) rd.push(['Custos gerais (sem subparcela)', r2(r.geral.pr), r2(r.geral.mo), r2(r.geral.eq), r2(r.geral.sv), r2(r.geral.inf), r2(r.geral.out), r2(r.geral.am), 0, r2(r.geralTot)]);
     rp.secoes.push({ titulo: 'Composição da despesa', cols: c3, rows: rd, tot: tot(c3, rd), nota: r.modo === 'nao' ? 'Os custos sem subparcela não foram repartidos: entram só no resultado da exploração.' : 'Os custos gerais foram repartidos pelas subparcelas ' + (r.modo === 'plantas' ? 'pelo número de plantas.' : 'pela área.') });
     if (r.semColheita > 0.5) rp.avisos = ['Há ' + Math.round(r.semColheita) + ' € de vendas sem colheita registada que lhes corresponda: entram na receita da exploração mas não em nenhuma subparcela.'];
+    if (C.semVendaTxt(r)) rp.avisos = (rp.avisos || []).concat([C.semVendaTxt(r)]);
   };
 
   R.FAZ.custos = (rp, { S, cfg, y, ix, st, atvs }) => {

@@ -383,7 +383,7 @@
     const m = window.L.map(el, { scrollWheelZoom: false });
     window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
     const grupo = window.L.featureGroup().addTo(m);
-    const add = (o, cor, peso, tipo) => { const r = AGDR.coords(o.geo); if (!r) return; const p = window.L.polygon(r, { color: cor, weight: peso, fillOpacity: tipo === 'parc' ? 0.05 : 0.3 }).addTo(grupo); p.bindTooltip(esc(o.nome) + (o.area_ha ? ' · ' + fmt3.format(N(o.area_ha)) + ' ha' : '') + (o.cultura ? ' · ' + esc(o.cultura) : '')); if (foco && foco === o.id) setTimeout(() => m.fitBounds(p.getBounds(), { maxZoom: 18 }), 50); };
+    const add = (o, cor, peso, tipo) => { const r = AGDR.coords(o.geo); if (!r) return; const p = window.L.polygon(r, { color: cor, weight: peso, fillOpacity: tipo === 'parc' ? 0.05 : 0.3 }).addTo(grupo); p.bindTooltip(esc(o.nome) + (o.area_ha ? ' · ' + fmt3.format(N(o.area_ha)) + ' ha' : '') + (o.cultura ? ' · ' + esc(o.cultura) : '')); if (foco && foco === o.id) { setTimeout(() => m.fitBounds(p.getBounds(), { maxZoom: 18 }), 50); if (AGDR.linhasNoMapa) AGDR.linhasNoMapa(o, m); } };
     L('parc').forEach((o) => add(o, '#f5b400', 2, 'parc'));
     L('sub').forEach((o) => add(o, o.cor || '#37a864', 1.5, 'sub'));
     const c = cfg();
@@ -392,85 +392,14 @@
     setTimeout(() => m.invalidateSize(), 100);
   }
   AGDR.mapa = mapa;
+  AGDR.carregarLeaflet = carregarLeaflet;
 
-  // ---------- desenhar parcelas e subparcelas no mapa, com a área calculada logo ----------
-  // Área geodésica de um polígono (lat/lng em graus) em m², pela fórmula do excesso esférico usada nos SIG.
-  AGDR.areaM2 = (pts) => {
-    if (!pts || pts.length < 3) return 0; const R = 6378137, rad = Math.PI / 180; let a = 0;
-    for (let i = 0; i < pts.length; i++) { const p1 = pts[i], p2 = pts[(i + 1) % pts.length]; a += (p2[1] - p1[1]) * rad * (2 + Math.sin(p1[0] * rad) + Math.sin(p2[0] * rad)); }
-    return Math.abs(a * R * R / 2);
-  };
-  const DES = { m: null, pts: [], camada: null, marcas: null };
-  const desenhoHtml = (col, o) => '<div class="full des"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="lbl2"><b>Limites no mapa</b> · toque no mapa para marcar os cantos da ' + (col === 'parc' ? 'parcela' : 'subparcela') + '</span><span class="row" style="gap:6px"><button type="button" class="b s" data-act="des-desfazer">Desfazer ponto</button><button type="button" class="b s" data-act="des-limpar">Apagar desenho</button><button type="button" class="b s" data-act="des-aqui">A minha localização</button>' + (col === 'sub' && window.AGDR && AGDR.satJanela ? '<button type="button" class="b s p" data-act="des-sat" title="Estima a entrelinha, o n.º e o comprimento das linhas e a distância entre plantas a partir do ortofoto da DGT">Analisar imagem aérea</button>' : '') + '</span></div>'
-    + '<div class="des-proc"><input id="des-q" type="search" autocomplete="off" placeholder="Procurar a localização: localidade, morada ou coordenadas (ex.: Cadaval ou 39.243, -9.103)" aria-label="Procurar a localização no mapa"><button type="button" class="b s p" data-act="des-procurar">Procurar</button></div><div id="des-res" class="des-res" hidden></div>'
-    + '<div id="des-mapa" class="des-mapa"></div><p class="mut" style="margin:6px 0 0;font-size:13px" id="des-info">' + (AGDR.coords(o.geo) ? 'Limite desenhado. Pode marcar outra vez para o substituir.' : 'Sem limite desenhado.') + '</p><input type="hidden" id="des-geo"></div>';
-  function desenhoAtualizar() {
-    const W = window.L, m = DES.m; if (!m) return;
-    if (DES.camada) DES.camada.remove(); if (DES.marcas) DES.marcas.remove();
-    DES.marcas = W.layerGroup(DES.pts.map((p) => W.circleMarker(p, { radius: 5, color: '#fff', weight: 2, fillColor: '#2b7a4b', fillOpacity: 1 }))).addTo(m);
-    DES.camada = DES.pts.length > 1 ? (DES.pts.length > 2 ? W.polygon(DES.pts, { color: '#f5b400', weight: 2, fillOpacity: 0.25 }) : W.polyline(DES.pts, { color: '#f5b400', weight: 2 })).addTo(m) : null;
-    const ha = AGDR.areaM2(DES.pts) / 10000, fm = $('#fgen'), inf = $('#des-info'), g = $('#des-geo');
-    if (inf) inf.innerHTML = DES.pts.length > 2 ? 'Área calculada: <b>' + fmt3.format(ha) + ' ha</b> (' + fmt0.format(ha * 10000) + ' m²) · ' + DES.pts.length + ' pontos' : DES.pts.length ? 'Marque pelo menos 3 pontos (' + DES.pts.length + ' marcados).' : 'Sem limite desenhado.';
-    if (g && DES.mudou) { g.name = 'geo'; g.value = DES.pts.length > 2 ? JSON.stringify({ type: 'Polygon', coordinates: [DES.pts.concat([DES.pts[0]]).map(([la, lo]) => [Math.round(lo * 1e7) / 1e7, Math.round(la * 1e7) / 1e7])] }) : ''; }
-    const ar = fm && fm.querySelector('[name="area_ha"]'); if (ar && DES.mudou && DES.pts.length > 2) ar.value = Math.round(ha * 10000) / 10000;
-  }
-  async function desenhoIniciar(col, o) {
-    const el = $('#des-mapa'); if (!el) return;
-    // o desenho fica logo a seguir à área, para a área calculada se ver ao desenhar
-    const ar0 = $('#fgen [name="area_ha"]'), bl = el.closest('.des'); if (ar0 && bl) { const lb = ar0.closest('label'); if (lb && lb.nextSibling !== bl) lb.after(bl); }
-    try { await carregarLeaflet(); } catch (e) { el.innerHTML = '<p class="mut" style="padding:20px">Não foi possível carregar o mapa.</p>'; return; }
-    if (!$('#des-mapa')) return;
-    const W = window.L; if (DES.m) { try { DES.m.remove(); } catch (e) {} }
-    const m = DES.m = W.map(el, { scrollWheelZoom: true, doubleClickZoom: false });
-    const osm = W.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
-    const sat = W.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagens © Esri' });
-    // ortofotos de 25 cm da Direção-Geral do Território (WMS público, CC BY 4.0), mais recentes e nítidos em Portugal continental
-    const orto = W.tileLayer.wms('https://geo.dgterritorio.gov.pt/wms/ortos2025', { layers: 'Ortos2025-RGB', format: 'image/png', transparent: true, maxZoom: 21, attribution: 'Ortofotos 2025 © DGT (CC BY 4.0)' });
-    sat.addTo(m); W.control.layers({ 'Satélite': sat, 'Ortofotos DGT (Portugal)': orto, 'Mapa': osm }, null, { position: 'topright' }).addTo(m);
-    const ref = W.featureGroup().addTo(m);
-    L('parc').concat(L('sub')).forEach((x) => { if (x.id === o.id) return; const r = AGDR.coords(x.geo); if (r) W.polygon(r, { color: '#fff', weight: 1, dashArray: '4 3', fillOpacity: 0.05, interactive: false }).addTo(ref); });
-    const r0 = AGDR.coords(o.geo); DES.pts = r0 ? r0[0].slice() : []; DES.mudou = false;
-    if (DES.pts.length > 3 && DES.pts[0][0] === DES.pts[DES.pts.length - 1][0] && DES.pts[0][1] === DES.pts[DES.pts.length - 1][1]) DES.pts.pop();
-    const c = cfg();
-    if (DES.pts.length) m.fitBounds(W.latLngBounds(DES.pts), { padding: [20, 20] });
-    else if (ref.getLayers().length) m.fitBounds(ref.getBounds(), { padding: [10, 10] });
-    else m.setView([N(c.lat) || 39.5, N(c.lon) || -8.5], N(c.lat) ? 16 : 7);
-    m.on('click', (e) => { DES.pts.push([e.latlng.lat, e.latlng.lng]); DES.mudou = true; desenhoAtualizar(); });
-    desenhoAtualizar(); setTimeout(() => m.invalidateSize(), 120);
-  }
-  // procurar uma localização (localidade, morada ou coordenadas) para o mapa ir lá; pesquisa do OpenStreetMap (Nominatim),
-  // só quando se carrega em Procurar ou Enter (regras de utilização: https://operations.osmfoundation.org/policies/nominatim/)
-  const irPara = (lat, lon, bb) => { if (!DES.m) return; if (bb) DES.m.fitBounds([[+bb[0], +bb[2]], [+bb[1], +bb[3]]], { maxZoom: 18 }); else DES.m.setView([lat, lon], 17); if (DES.alvo) DES.alvo.remove(); DES.alvo = window.L.circleMarker([lat, lon], { radius: 7, color: '#f5b400', weight: 3, fillOpacity: 0 }).addTo(DES.m); };
-  let ultPesq = 0;
-  async function procurarLocal() {
-    const q = ($('#des-q') || {}).value ? $('#des-q').value.trim() : '', box = $('#des-res'); if (!q || !box) return;
-    const c = q.match(/^\s*(-?\d{1,2}(?:[.,]\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*$/);
-    if (c) { const la = +c[1].replace(',', '.'), lo = +c[2].replace(',', '.'); if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) { irPara(la, lo); box.hidden = true; return; } }
-    if (Date.now() - ultPesq < 1100) return; ultPesq = Date.now();
-    box.hidden = false; box.innerHTML = '<span class="mut">A procurar…</span>';
-    try {
-      const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=pt-PT&countrycodes=pt,es&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
-      const xs = r.ok ? await r.json() : [];
-      if (!xs.length) { box.innerHTML = '<span class="mut">Não encontrei «' + esc(q) + '». Experimente o nome da localidade e do concelho, ou as coordenadas.</span>'; return; }
-      if (xs.length === 1) { irPara(+xs[0].lat, +xs[0].lon, xs[0].boundingbox); box.hidden = true; return; }
-      box.innerHTML = xs.map((x, i) => '<button type="button" class="des-r" data-act="des-ir" data-i="' + i + '">' + esc(x.display_name) + '</button>').join('') + '<small class="mut">Pesquisa: © contribuidores do OpenStreetMap</small>';
-      DES.res = xs;
-    } catch (e) { box.innerHTML = '<span class="mut">Sem ligação à pesquisa de localizações. Pode escrever as coordenadas (ex.: 39.243, -9.103) ou usar «A minha localização».</span>'; }
-  }
-  AG.ACTS['des-procurar'] = () => procurarLocal();
-  AG.ACTS['des-ir'] = (b) => { const x = (DES.res || [])[+b.dataset.i]; if (x) irPara(+x.lat, +x.lon, x.boundingbox); const box = $('#des-res'); if (box) box.hidden = true; };
-  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && e.target.id === 'des-q') { e.preventDefault(); procurarLocal(); } });
-  AG.ACTS['up-editar'] = () => { AG.UP_EDITAR = true; EX.tab = 'up'; if (location.hash !== '#exploracao') location.hash = 'exploracao'; else render(); };
-  AG.ACTS['up-cancelar'] = () => { AG.UP_EDITAR = false; render(); };
-  AG.ACTS['des-sat'] = () => { if (DES.pts.length < 3) { toast('Desenhe primeiro os limites da subparcela no mapa (pelo menos 3 pontos).'); return; } AGDR.satJanela([DES.pts.slice()], $('#fgen')); };
-  AG.ACTS['des-desfazer'] = () => { DES.pts.pop(); DES.mudou = true; desenhoAtualizar(); };
-  AG.ACTS['des-limpar'] = () => { DES.pts = []; DES.mudou = true; desenhoAtualizar(); };
-  AG.ACTS['des-aqui'] = () => { if (!navigator.geolocation || !DES.m) { toast('Este dispositivo não dá a localização.'); return; } navigator.geolocation.getCurrentPosition((p) => DES.m.setView([p.coords.latitude, p.coords.longitude], 18), () => toast('Não foi possível obter a localização.'), { enableHighAccuracy: true, timeout: 10000 }); };
-  const extraBase = AG.extraForm;
-  AG.extraForm = (col, o) => { if (col === 'parc' || col === 'sub') { setTimeout(() => desenhoIniciar(col, o), 60); return desenhoHtml(col, o) + extraBase(col, o); } return extraBase(col, o); };
+  // desenhar parcelas e subparcelas no mapa: agrodr-linhas.js
 
   // ---------- unidade de produção ----------
   const EX = { tab: ls.get('expl_tab') || 'sub', det: '' };
+  AG.ACTS['up-editar'] = () => { AG.UP_EDITAR = true; EX.tab = 'up'; if (location.hash !== '#exploracao') location.hash = 'exploracao'; else render(); };
+  AG.ACTS['up-cancelar'] = () => { AG.UP_EDITAR = false; render(); };
   AG.ACTS['expl-tab'] = (b) => { EX.tab = b.dataset.v; EX.det = ''; AG.UP_EDITAR = false; ls.set('expl_tab', EX.tab); render(); };
   AG.ACTS['sub-det'] = (b) => { EX.det = b.dataset.id; render(); setTimeout(() => { const d = $('#subdet'); if (d) d.scrollIntoView({ block: 'start' }); }, 60); };
   const explBase = RENDER.exploracao;
@@ -497,7 +426,7 @@
       const subs = window.AGF ? AGF.aplicar('subs', sb, DS) : sb;
       const det = EX.det && ST.data.sub.get(EX.det);
       corpo = (window.AGF && sb.length > 1 ? '<div class="card">' + AGF.barra('subs', sb, DS, { ph: 'Procurar subparcela, cultura, variedade…', total: subs.length + ' de ' + sb.length + ' subparcelas' }) + '</div>' : '') + box('Subparcelas', subs.length + ' subparcelas · ' + fmt2.format(area(subs)) + ' ha', subs.length ? AG.tabelaGen('sub', subs, [['nome', 'Subparcela'], ['parcela', 'Parcela'], [(o) => esc(o.cultura || '') + (o.variedade ? '<div class="mut" style="font-size:12px">' + esc(o.variedade) + '</div>' : ''), 'Cultura'], [(o) => fmt3.format(N(o.area_ha)), 'Área (ha)', 1], [(o) => fmt0.format(N(o.plantas)), 'Plantas', 1], ['ano', 'Plantação'], [(o) => (o.arquivado ? '<span class="mut">Arquivada</span>' : '<span class="pos">Ativa</span>'), 'Estado']], null, (o) => 'data-act="sub-det" data-id="' + esc(o.id) + '"') : vazio('Sem subparcelas', 'Importe os dados em Importar e cópias ou crie a primeira.'))
-        + (det ? box('Detalhes · ' + esc(det.nome), esc([det.parcela, det.cultura, det.variedade].filter(Boolean).join(' · ')), '<div class="det">' + SCH.sub.f.filter(([k]) => det[k] !== undefined && det[k] !== '').map(([k, l]) => '<div><b>' + esc(l) + '</b>' + esc(k === 'setor' ? ((ST.data.setor.get(det[k]) || {}).nome || det[k]) : det[k]) + '</div>').join('') + '</div>' + (AGDR.coords(det.geo) ? '<div id="mapadet" class="map" style="height:300px;margin-top:12px"></div>' : '') + wcDetalhes(det) + '<div style="margin-top:12px">' + ANX.lista('sub', det.id) + '</div><p><button class="b" data-act="edit" data-col="sub" data-id="' + esc(det.id) + '">Editar</button></p>', { id: 'subdet' }) : '');
+        + (det ? box('Detalhes · ' + esc(det.nome), esc([det.parcela, det.cultura, det.variedade].filter(Boolean).join(' · ')), '<div class="det">' + SCH.sub.f.filter(([k]) => det[k] !== undefined && det[k] !== '').map(([k, l]) => '<div><b>' + esc(l) + '</b>' + esc(k === 'setor' ? ((ST.data.setor.get(det[k]) || {}).nome || det[k]) : det[k]) + '</div>').join('') + (AGDR.linhasTxt && AGDR.linhasTxt(det) ? '<div><b>Linhas no mapa</b>' + esc(AGDR.linhasTxt(det)) + '</div>' : '') + '</div>' + (AGDR.coords(det.geo) ? '<div id="mapadet" class="map" style="height:300px;margin-top:12px"></div>' : '') + wcDetalhes(det) + '<div style="margin-top:12px">' + ANX.lista('sub', det.id) + '</div><p><button class="b" data-act="edit" data-col="sub" data-id="' + esc(det.id) + '">Editar</button></p>', { id: 'subdet' }) : '');
       t = 'Subparcelas'; ctl = '<button class="b p" data-act="new" data-col="sub">' + I('mais', 18) + 'Subparcela</button>';
     }
     const temGeo = L('sub').concat(L('parc')).some((o) => AGDR.coords(o.geo));

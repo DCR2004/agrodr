@@ -15,7 +15,8 @@
   const contexto = () => { const Sx = S(), ix = C.index(Sx); return { Sx, ix, st: C.stock(Sx), c: AG.cfg() }; };
   const valorIva = (col, o, K) => {
     if (col === 'atv') return C.custoAtv(o, K.ix, K.st, K.c).total_iva;
-    if (col === 'doc') return RP.totalDoc(o);
+    // o mesmo total que se vê em Documentos (uma venda sem taxa conta com a das Definições)
+    if (col === 'doc') { K.dt = K.dt || C.docTotais(S(), K.c); return K.dt(o).total; }
     if (N(o.valor_iva) > 0) return N(o.valor_iva);
     const tx = col === 'compra' ? (C.vazio(o.iva) ? C.taxaProd(K.ix.prod[o.prod], K.c) : N(o.iva)) : col === 'venda' ? C.ivaVenda(o, K.c) : col === 'receita' ? C.ivaReceita(o, K.c) : col === 'inv' ? C.ivaInv(o, K.c) : C.ivaCusto(o, K.c);
     return C.comIva(o.valor, tx);

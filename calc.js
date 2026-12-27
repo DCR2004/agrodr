@@ -208,6 +208,8 @@ C.custoAtv = (a, ix, st, cfg) => {
   const iva = ivaPr + ivaEq + ivaSv + ivaMo, total = mo + eq + pr + sv;
   return { mo, eq, pr, sv, total, iva, total_iva: total + iva, pr_iva: pr + ivaPr, eq_iva: eq + ivaEq, sv_iva: sv + ivaSv, mo_iva: mo + ivaMo };
 };
+// aviso da rentabilidade: quilos colhidos que não têm venda com valor
+C.semVendaTxt = (r) => { const v = r && r.semVenda; if (!v || v.kg < 0.5) return ''; const a = v.anos.map(String), l = a.length > 1 ? a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1] : a[0]; return Math.round(v.kg).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' kg colhidos em ' + l + ' não têm venda registada com valor e contam 0 € de receita nas subparcelas.'; };
 C.receitas = (S, y0, cfg, ix) => {
   const rec = {};
   const R = (s) => (rec[s] = rec[s] || { kg: 0, rec: 0, rec_i: 0 });
@@ -216,30 +218,38 @@ C.receitas = (S, y0, cfg, ix) => {
   const vend = (S.venda || []).filter((v) => C.inCamp(v.data, y0, cfg));
   const parts = [];
   colh.forEach((a) => C.pesos(a.subs, ix).forEach(([s, w]) => { const p = { a, sub: s, kg: C.N(a.kg) * w, fruta: a.fruta, lote: a.lote || '', data: a.data, rec: 0 }; parts.push(p); R(s).kg += p.kg; }));
-  const pool = {};
+  const pool = {}, direta = new Set();
   let total = 0, total_i = 0;
   vend.forEach((v) => {
     const val = C.N(v.valor), f = fI(v); total += val; total_i += val * f;
-    if (v.sub && ix.sub[v.sub]) { R(v.sub).rec += val; R(v.sub).rec_i += val * f; return; }
+    if (v.sub && ix.sub[v.sub]) { if (val) direta.add(v.sub); R(v.sub).rec += val; R(v.sub).rec_i += val * f; return; }
     if (v.lote) { const ps = parts.filter((p) => p.lote === v.lote); const K = ps.reduce((t, p) => t + p.kg, 0); if (K > 0) { ps.forEach((p) => { const r = val * p.kg / K; R(p.sub).rec += r; R(p.sub).rec_i += r * f; p.rec += r; p.ligada = true; }); return; } }
     (pool[v.fruta] = pool[v.fruta] || []).push(v);
   });
   const J = C.N(cfg && cfg.janela_dias) || 10;
   let semColheita = 0, semColheita_i = 0;
   Object.entries(pool).forEach(([fruta, vs]) => {
-    const tk = vs.reduce((t, v) => t + C.N(v.kg), 0), tv = vs.reduce((t, v) => t + C.N(v.valor), 0), tvi = vs.reduce((t, v) => t + C.N(v.valor) * fI(v), 0);
+    const tv = vs.reduce((t, v) => t + C.N(v.valor), 0), tvi = vs.reduce((t, v) => t + C.N(v.valor) * fI(v), 0);
     let atrib = 0, atrib_i = 0;
+    // sem vendas logo a seguir à colheita, usa-se o preço médio das vendas da mesma campanha ou do ano seguinte à colheita;
+    // uma colheita de um ano sem vendas registadas não recebe o preço de outros anos
+    const media = (p, d) => { const cp = C.camp(p.data, cfg), m = { kg: 0, val: 0, vali: 0 }; vs.forEach((v) => { const dv = C.day(v.data); if (C.camp(v.data, cfg) === cp || (dv >= d && dv < d + 365 * 864e5)) { m.kg += C.N(v.kg); m.val += C.N(v.valor); m.vali += C.N(v.valor) * fI(v); } }); return m; };
     parts.filter((p) => p.fruta === fruta && !p.ligada).forEach((p) => {
       const d = C.day(p.data); let kg = 0, val = 0;
       let vali = 0;
       vs.forEach((v) => { const dv = C.day(v.data); if (dv >= d && dv <= d + J * 864e5) { kg += C.N(v.kg); val += C.N(v.valor); vali += C.N(v.valor) * fI(v); } });
-      const pr = kg > 0 ? val / kg : (tk > 0 ? tv / tk : 0), fm = kg > 0 ? (val > 0 ? vali / val : 1) : (tv > 0 ? tvi / tv : 1);
+      if (!(kg > 0)) ({ kg, val, vali } = media(p, d));
+      const pr = kg > 0 ? val / kg : 0, fm = val > 0 ? vali / val : 1;
       const r = p.kg * pr; R(p.sub).rec += r; R(p.sub).rec_i += r * fm; p.rec += r; atrib += r; atrib_i += r * fm;
     });
     semColheita += tv - atrib; semColheita_i += tvi - atrib_i;
   });
   if (S._loc) { total = Object.values(rec).reduce((t, r) => t + r.rec, 0); total_i = Object.values(rec).reduce((t, r) => t + r.rec_i, 0); semColheita = semColheita_i = 0; }
-  return { rec, parts, semColheita, semColheita_i, total, total_i };
+  // colheitas que ficam sem receita: sem venda registada, ou com as vendas sem valor
+  const semVenda = { kg: 0, anos: [] };
+  parts.forEach((p) => { if (p.rec || p.ligada || direta.has(p.sub) || !p.kg) return; semVenda.kg += p.kg; const y = +String(p.data).slice(0, 4); if (!semVenda.anos.includes(y)) semVenda.anos.push(y); });
+  semVenda.anos.sort();
+  return { rec, parts, semColheita, semColheita_i, total, total_i, semVenda };
 };
 C.amortizacao = (inv, y0, cfg) => {
   const v = C.N(inv.valor), vida = Math.max(1, C.N(inv.vida) || 1), res = C.N(inv.residual);
@@ -295,7 +305,7 @@ C.rentab = (S, y0, cfg) => {
   const receitaTotal = R.total + outrasTotal;
   const resultado = receitaTotal - despesaTotal;
   const despesaTotal_i = despesaTotal + rows.reduce((t, r) => t + r.iva, 0) + geral.iva, receitaTotal_i = R.total_i + outrasTotal_i;
-  return { despesaTotal_i, receitaTotal_i, resultado_i: receitaTotal_i - despesaTotal_i, geralTot_i: geralTot + geral.iva, rows, culturas, geral, geralTot, modo, receitaVendas: R.total, receitaVendas_i: R.total_i, outrasTotal, outrasTotal_i, outrasGeral, outrasGeral_i, receitaTotal, semColheita: R.semColheita, semColheita_i: R.semColheita_i, despesaTotal, resultado, area, res_ha: area > 0 ? resultado / area : 0, margem: receitaTotal > 0 ? resultado / receitaTotal : 0, parts: R.parts,
+  return { despesaTotal_i, receitaTotal_i, resultado_i: receitaTotal_i - despesaTotal_i, geralTot_i: geralTot + geral.iva, rows, culturas, geral, geralTot, modo, receitaVendas: R.total, receitaVendas_i: R.total_i, outrasTotal, outrasTotal_i, outrasGeral, outrasGeral_i, receitaTotal, semColheita: R.semColheita, semColheita_i: R.semColheita_i, semVenda: R.semVenda, despesaTotal, resultado, area, res_ha: area > 0 ? resultado / area : 0, margem: receitaTotal > 0 ? resultado / receitaTotal : 0, parts: R.parts,
     prev_rec: rows.reduce((t, r) => t + r.prev_rec, 0), prev_rec_i: rows.reduce((t, r) => t + r.prev_rec_i, 0), prev_kg: rows.reduce((t, r) => t + r.prev_kg, 0) };
 };
 // A mesma rentabilidade com todos os valores já com IVA (receitas, cada categoria de despesa, resultados e valores por hectare e por quilo).

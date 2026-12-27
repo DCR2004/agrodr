@@ -234,6 +234,7 @@
       if (b.dataset.sat === 'aplicar' && form) {
         w.querySelectorAll('input[data-sat-k]:checked').forEach((i) => { const f = form.querySelector('[name="' + i.dataset.satK + '"]'); if (f) { f.value = i.value; f.dispatchEvent(new Event('input', { bubbles: true })); f.dispatchEvent(new Event('change', { bubbles: true })); } });
         const pu = form.querySelector('[name="plantas_un"]'); if (pu && w.querySelector('input[data-sat-k="plantas"]:checked')) { pu.value = 'Total'; pu.dispatchEvent(new Event('change', { bubbles: true })); }
+        if (AGDR.linhasSentido && Number.isFinite(r.azimute)) AGDR.linhasSentido(r.azimute);
         if (window.AG && AG.toast) AG.toast('Valores da imagem aérea colocados no formulário. Reveja antes de guardar.');
       }
       fechar();
