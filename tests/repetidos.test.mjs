@@ -133,6 +133,12 @@ test('horas a mais: um trabalho de manhã e outro à tarde só contam quando uma
   // uma linha com as horas certas mas com um horário fora do registo: depois do acerto o dia deixa de avisar
   const fr = RP.horasAMais({ atv: [a('m', '08:00', '12:30', [['t1', 4.5, '08:00', '12:30']]), a('t', '16:00', '16:30', [['t1', 0.5, '09:00', '09:30']]), a('n', '16:30', '18:30', [['t1', 2.5, '16:00', '18:30']])] });
   const fd = RP.repartir(fr[0]); assert.equal(RP.horasAMais({ atv: fd }).length, 0); assert.equal(fd.reduce((x, r) => x + r.trab[0].h, 0) <= 7, true);
+  // a mesma pessoa em duas linhas de dois registos seguidos, uma delas duas horas mais cedo: fica uma linha em cada um, de uma só vez
+  const ds = RP.horasAMais({ atv: [a('x', '11:59', '14:36', [['t1', 2.62, '09:59', '12:36'], ['t1', 2.62, '11:59', '14:36']]), a('y', '14:37', '15:36', [['t1', 0.98, '12:37', '13:36'], ['t1', 0.98, '14:37', '15:36']])] });
+  assert.deepEqual(ds.map((x) => [x.causa, Math.round(x.h * 100) / 100]), [['horario', 3.6]]); const dr = RP.repartir(ds[0]);
+  assert.deepEqual(dr.map((x) => x.trab), [[{ t: 't1', h: 2.62, ini: '11:59', fim: '14:36' }], [{ t: 't1', h: 0.98, ini: '14:37', fim: '15:36' }]]); assert.equal(RP.horasAMais({ atv: dr }).length, 0);
+  // a linha certa da manhã não é tocada quando a que está a mais é a da tarde
+  const tm = RP.horasAMais({ atv: [a('x', '08:00', '18:00', [['t1', 4, '08:00', '12:00'], ['t1', 9, '14:00', '18:00']])] }); const tr = RP.repartir(tm[0])[0].trab; assert.deepEqual(tr.map((l) => [l.h, l.ini]), [[4, '08:00'], [4, '14:00']]);
   // linhas de três dias num registo de um só
   assert.equal(RP.horasAMais({ atv: [a('x', '15:00', '18:00', [['t1', 9, '15:00', '18:00', '2024-02-23']])] }).length, 0);
 });

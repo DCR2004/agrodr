@@ -186,7 +186,7 @@
   //  · 'horario': os trabalhos foram a horas diferentes (um de manhã, outro à tarde), mas uma linha ficou com o dia inteiro;
   //  · 'igual': há dois trabalhos marcados para a mesma hora, com as horas todas em cada um.
   // Ficam de fora os trabalhos de vários dias e os registos que já aparecem como repetidos.
-  // Devolve [{ data, rs, linhas: [{ k: 'trab'|'maq', id, h, real, causa, rs, ls: [{ a, h, novo }] }], h, hm, causa }], do dia mais recente para trás.
+  // Devolve [{ data, rs, linhas: [{ k: 'trab'|'maq', id, h, real, causa, rs, ls: [{ a, l, h, novo }] }], h, hm, causa }], do dia mais recente para trás.
   const min = (x) => N(String(x).slice(0, 2)) * 60 + N(String(x).slice(3, 5));
   const LIN = { trab: 't', maq: 'm' }, FOLGA = 0.25;
   const inter = (i, f) => (!vazio(i) && !vazio(f) && min(f) > min(i) ? [min(i), min(f)] : null);
@@ -199,7 +199,7 @@
       if (!a.data || (a.data_fim && a.data_fim > a.data)) return;
       ['trab', 'maq'].forEach((k) => (a[k] || []).forEach((l) => {
         const id = l[LIN[k]], d = l.dia || a.data, t = inter(l.ini, l.fim) || doReg(a); if (!id || !N(l.h) || !t || (l.dia_fim && l.dia_fim > d) || (fora.has(a.id) && fora.get(a.id).has(k + '|' + id))) return;
-        if (!dias.has(d)) dias.set(d, new Map()); const m = dias.get(d), q = k + '|' + id; if (!m.has(q)) m.set(q, []); m.get(q).push({ a, h: N(l.h), t });
+        if (!dias.has(d)) dias.set(d, new Map()); const m = dias.get(d), q = k + '|' + id; if (!m.has(q)) m.set(q, []); m.get(q).push({ a, l, h: N(l.h), t });
       }));
     });
     const out = [];
@@ -215,12 +215,14 @@
           let ls = null, real = relogio, causa = 'igual';
           if (rs.every(doReg)) {
             // a mesma pessoa em duas linhas do registo: enche-se primeiro a que está dentro do horário dele
-            const resta = new Map(rs.map((a) => [a, (doReg(a)[1] - doReg(a)[0]) / 60])), dentro = (x) => { const r = doReg(x.a); return Math.min(r[1], x.t[1]) - Math.max(r[0], x.t[0]); }, nv = new Map();
+            const dentro = (x) => { const r = doReg(x.a); return Math.min(r[1], x.t[1]) - Math.max(r[0], x.t[0]); }, sai = (x) => dentro(x) < x.t[1] - x.t[0], nv = new Map();
+            // uma linha fora do horário do registo não recebe o tempo que outra linha da mesma pessoa, a uma hora certa, já ocupa
+            const resta = new Map(rs.map((a) => [a, (doReg(a)[1] - doReg(a)[0]) / 60 - xs.filter((x) => x.a === a && !b.ls.includes(x) && dentro(x) > 0 && b.ls.some((y) => y.a === a && sai(y))).reduce((t, x) => t + x.h, 0)]));
             b.ls.slice().sort((x, y) => dentro(y) - dentro(x)).forEach((x) => { const v = Math.round(Math.min(x.h, Math.max(0, resta.get(x.a))) * 100) / 100; nv.set(x, v); resta.set(x.a, resta.get(x.a) - v); });
-            const y = b.ls.map((x) => ({ a: x.a, h: x.h, novo: nv.get(x) }));
+            const y = b.ls.map((x) => ({ a: x.a, l: x.l, h: x.h, novo: nv.get(x) }));
             const n = y.reduce((t, x) => t + x.novo, 0); if (n <= uniao(rs.map(doReg)) + FOLGA && n < h - 0.005) { ls = y; real = n; causa = 'horario'; }
           }
-          if (!ls) { let falta = Math.round(relogio * 100); ls = b.ls.map((x, i) => { const v = i === b.ls.length - 1 ? falta : Math.round(x.h * relogio / h * 100); falta -= v; return { a: x.a, h: x.h, novo: v / 100 }; }); }
+          if (!ls) { let falta = Math.round(relogio * 100); ls = b.ls.map((x, i) => { const v = i === b.ls.length - 1 ? falta : Math.round(x.h * relogio / h * 100); falta -= v; return { a: x.a, l: x.l, h: x.h, novo: v / 100 }; }); }
           ex.push({ k, id, h, real, causa, rs, ls });
         });
       });
@@ -231,19 +233,16 @@
     return out.sort((a, b) => String(b.data).localeCompare(String(a.data)));
   };
   // cópias dos registos com as horas certas: as do horário de cada registo ou, quando estão à mesma hora, as do relógio repartidas na proporção das horas de cada um
-  const quando = (l, a) => inter(l.ini, l.fim) || doReg(a);
   RP.repartir = (g) => {
-    const cop = new Map(g.rs.map((a) => [a.id, JSON.parse(JSON.stringify(a))]));
-    g.linhas.forEach((e) => e.rs.forEach((a) => {
-      const meus = cop.get(a.id)[e.k].filter((l) => l[LIN[e.k]] === e.id && N(l.h) && !(l.dia_fim && l.dia_fim > (l.dia || a.data)) && (l.dia || a.data) === g.data && quando(l, a)).sort((p, q) => quando(p, a)[0] - quando(q, a)[0]); // na mesma ordem de «e.ls»
-      e.ls.filter((x) => x.a === a).forEach((x, i) => {
-        const l = meus[i]; if (!l) return;
-        // horas já certas, mas com um horário na linha fora do registo: fica o do registo, senão o aviso voltava
-        if (x.novo === x.h) { const r = doReg(a), q = quando(l, a); if (e.causa === 'horario' && (q[0] < r[0] || q[1] > r[1])) { delete l.ini; delete l.fim; } return; }
-        if (!(x.novo > 0)) { const xs = cop.get(a.id)[e.k]; xs.splice(xs.indexOf(l), 1); return; }
-        // as horas por dia do formulário (dias, horas e pausa) acompanham; o horário da linha passa a ser o do registo
-        l.h = x.novo; ['hd', 'pausa', 'dias'].forEach((k) => delete l[k]); if (e.causa === 'horario') { delete l.ini; delete l.fim; }
-      });
+    const cop = new Map(g.rs.map((a) => [a.id, JSON.parse(JSON.stringify(a))])), de = new Map(); // linha do registo → a mesma linha na cópia
+    g.rs.forEach((a) => ['trab', 'maq'].forEach((k) => (a[k] || []).forEach((l, i) => de.set(l, cop.get(a.id)[k][i]))));
+    g.linhas.forEach((e) => e.ls.forEach((x) => {
+      const l = de.get(x.l), r = doReg(x.a), q = inter(x.l.ini, x.l.fim);
+      // horas já certas, mas com um horário na linha fora do registo: fica o do registo, senão o aviso voltava
+      if (x.novo === x.h) { if (e.causa === 'horario' && q && (q[0] < r[0] || q[1] > r[1])) { delete l.ini; delete l.fim; } return; }
+      if (!(x.novo > 0)) { const xs = cop.get(x.a.id)[e.k]; xs.splice(xs.indexOf(l), 1); return; }
+      // as horas por dia do formulário (dias, horas e pausa) acompanham; o horário da linha passa a ser o do registo
+      l.h = x.novo; ['hd', 'pausa', 'dias'].forEach((k) => delete l[k]); if (e.causa === 'horario') { delete l.ini; delete l.fim; }
     }));
     return [...cop.values()];
   };
