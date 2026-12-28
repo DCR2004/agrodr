@@ -385,11 +385,11 @@
     const grupo = window.L.featureGroup().addTo(m);
     const add = (o, cor, peso, tipo) => { const r = AGDR.coords(o.geo); if (!r) return; const p = window.L.polygon(r, { color: cor, weight: peso, fillOpacity: tipo === 'parc' ? 0.05 : 0.3 }).addTo(grupo); p.bindTooltip(esc(o.nome) + (o.area_ha ? ' · ' + fmt3.format(N(o.area_ha)) + ' ha' : '') + (o.cultura ? ' · ' + esc(o.cultura) : '')); if (foco && foco === o.id) { setTimeout(() => m.fitBounds(p.getBounds(), { maxZoom: 18 }), 50); if (AGDR.linhasNoMapa) AGDR.linhasNoMapa(o, m); } };
     L('parc').forEach((o) => add(o, '#f5b400', 2, 'parc'));
-    L('sub').forEach((o) => add(o, o.cor || '#37a864', 1.5, 'sub'));
+    L('sub').forEach((o) => add(o, o.cor && o.cor !== '#000000' ? o.cor : '#37a864', 1.5, 'sub'));
     const c = cfg();
     if (grupo.getLayers().length) { if (!foco) m.fitBounds(grupo.getBounds(), { padding: [10, 10] }); }
     else { const lat = N(c.lat) || 39.5, lon = N(c.lon) || -8.5; m.setView([lat, lon], N(c.lat) ? 14 : 7); if (N(c.lat)) window.L.marker([lat, lon]).addTo(m).bindTooltip(esc(c.nome_exploracao || 'Exploração')); }
-    setTimeout(() => m.invalidateSize(), 100);
+    setTimeout(() => { if (m._mapPane) m.invalidateSize(); }, 100);
   }
   AGDR.mapa = mapa;
   AGDR.carregarLeaflet = carregarLeaflet;

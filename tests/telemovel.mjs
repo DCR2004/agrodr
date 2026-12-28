@@ -32,18 +32,19 @@ const janela = () => {
 };
 const fechar = (p) => p.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => { delete d.dataset.sujo; d.close(); }));
 
-export async function telemovel(browser, base, ok, erros) {
+// lg: língua do ecrã (em inglês, espanhol e francês os textos são mais compridos ou mais curtos do que em português)
+export async function telemovel(browser, base, ok, erros, lg = 'pt') {
   const abrir = async (w, h) => {
     const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, userAgent: devices['Pixel 7'].userAgent, locale: 'pt-PT', timezoneId: 'Europe/Lisbon', serviceWorkers: 'block' });
     const p = await c.newPage(); p.setDefaultTimeout(15000); p.on('pageerror', (e) => erros.push('erro na página (telemóvel): ' + e.message));
-    await p.goto(base + 'index.html?demo=1#painel'); await p.waitForFunction(() => window.AG && AG.L && AG.L('sub').length >= 4 && document.querySelector('#navlinks a')); await p.waitForTimeout(500); return { c, p };
+    await p.goto(base + 'index.html?demo=1&lingua=' + lg + '#painel'); await p.waitForFunction(() => window.AG && AG.L && AG.L('sub').length >= 4 && document.querySelector('#navlinks a')); await p.waitForTimeout(500); return { c, p };
   };
   const lados = async (w, h, nome, completo) => {
     const { c, p } = await abrir(w, h);
     // ---------- menu lateral ----------
     await p.tap('.hamb'); await p.waitForTimeout(300);
     const m0 = await p.evaluate(() => { const s = document.getElementById('side').getBoundingClientRect(); return { baixo: s.bottom <= innerHeight + 1, dir: s.right <= innerWidth, un: (document.querySelector('#navun .nav-un') || {}).innerText || '', exp: document.querySelector('.hamb').getAttribute('aria-expanded'), rec: document.querySelector('.recolher').offsetParent === null }; });
-    ok(m0.baixo && m0.dir && m0.rec && m0.exp === 'true' && /Quinta de Demonstração/.test(m0.un), nome + ': o menu abre inteiro, com o nome da unidade no cimo');
+    ok(m0.baixo && m0.dir && m0.rec && m0.exp === 'true' && (lg === 'pt' ? /Quinta de Demonstração/ : /Demo|Démo/i).test(m0.un), nome + ': o menu abre inteiro, com o nome da unidade no cimo');
     const secs = await p.evaluate(() => [...document.querySelectorAll('#navlinks a[data-expand]')].map((a) => a.dataset.sec)), h0 = await p.evaluate(() => location.hash); const mal = [];
     for (const s of secs) {
       await p.tap('#navlinks a[data-sec="' + s + '"]'); await p.waitForTimeout(40);
@@ -106,12 +107,12 @@ export async function telemovel(browser, base, ok, erros) {
     }
     await c.close();
   };
-  await Promise.all([lados(360, 640, 'telemóvel', true), lados(740, 360, 'telemóvel deitado', false)]);
+  await Promise.all([lados(360, 640, 'telemóvel' + (lg === 'pt' ? '' : ' em ' + lg), true), lados(740, 360, 'telemóvel deitado' + (lg === 'pt' ? '' : ' em ' + lg), false)]);
 }
 
 if (process.argv[1] && process.argv[1].endsWith('telemovel.mjs')) {
   const { chromium } = await import('playwright'); const { default: http } = await import('node:http'); const { readFile } = await import('node:fs/promises'); const { join, extname, dirname } = await import('node:path'); const { fileURLToPath } = await import('node:url');
   const raiz = join(dirname(fileURLToPath(import.meta.url)), '..'), tp = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' }; let sv, base = process.argv[2];
   if (!base) { sv = http.createServer(async (q, r) => { const f = decodeURIComponent(new URL(q.url, 'http://x').pathname); try { const b = await readFile(join(raiz, f.endsWith('/') ? f + 'index.html' : f)); r.writeHead(200, { 'content-type': tp[extname(f)] || 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); } }); await new Promise((x) => sv.listen(0, '127.0.0.1', x)); base = 'http://127.0.0.1:' + sv.address().port + '/'; }
-  const b = await chromium.launch(), erros = []; let falhas = 0; await telemovel(b, base, (c, m) => { if (!c) falhas++; console.log((c ? '  ✓ ' : '  ✗ ') + m); }, erros); if (erros.length) { falhas++; console.log('  ✗ ' + [...new Set(erros)].join(' | ')); } await b.close(); if (sv) sv.close(); process.exit(falhas ? 1 : 0);
+  const b = await chromium.launch(), erros = []; let falhas = 0; await telemovel(b, base, (c, m) => { if (!c) falhas++; console.log((c ? '  ✓ ' : '  ✗ ') + m); }, erros, process.env.LINGUA || 'pt'); if (erros.length) { falhas++; console.log('  ✗ ' + [...new Set(erros)].join(' | ')); } await b.close(); if (sv) sv.close(); process.exit(falhas ? 1 : 0);
 }

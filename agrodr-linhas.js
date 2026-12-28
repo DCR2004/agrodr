@@ -202,7 +202,7 @@
     // troço até ao rato, com os metros
     m.on('mousemove', (e) => { const g = DES.cam.r, q = [e.latlng.lat, e.latlng.lng]; g.clearLayers(); DES.sobre = true; DES.rato = q; const u = DES.pts[DES.pts.length - 1]; if (DES.fechado || !u) return; if (DES.pts.length > 1) jaVai(); W.polyline([[u[0], u[1]], q], { color: '#fff', weight: 1.5, dashArray: '4 5', interactive: false }).addTo(g); etiqueta(q, km2(LP.distGeo(u, q)), 'met').addTo(g); });
     m.on('mouseout', () => { DES.cam.r.clearLayers(); DES.sobre = false; if (!DES.fechado && DES.pts.length > 1) jaVai(); });
-    atualizar(); setTimeout(() => m.invalidateSize(), 120);
+    atualizar(); setTimeout(() => { if (m._mapPane) m.invalidateSize(); }, 120); // a janela pode já ter sido fechada
   }
   const km2 = (m) => (m >= 1000 ? km(m) : fmt1.format(m) + ' m');
 
@@ -216,7 +216,7 @@
   A['des-sat'] = () => { if (DES.pts.length < 3) { toast('Desenhe primeiro os limites da subparcela no mapa (pelo menos 3 pontos).'); return; } AGDR.satJanela([DES.c.slice()], $('#fgen')); };
   // o sentido encontrado na imagem aérea passa para as linhas
   AGDR.linhasSentido = (az) => { if (!$('.des')) return; mexe(() => { DES.op.sentido = (((az % 180) + 180) % 180); if (!DES.linhas) { DES.linhas = true; painel(); } }); };
-  const cheio = (on) => { const d = $('.des'); if (!d) return; d.classList.toggle('cheio', on); const b = d.querySelector('[data-act="des-cheio"]'); b.setAttribute('aria-pressed', on); b.querySelector('span').textContent = on ? 'Voltar à ficha' : 'Ecrã inteiro'; if (DES.m) setTimeout(() => { DES.m.invalidateSize(); if (DES.pts.length > 1) DES.m.fitBounds(window.L.latLngBounds(DES.c), { padding: [30, 30] }); }, 60); };
+  const cheio = (on) => { const d = $('.des'); if (!d) return; d.classList.toggle('cheio', on); const b = d.querySelector('[data-act="des-cheio"]'); b.setAttribute('aria-pressed', on); b.querySelector('span').textContent = on ? 'Voltar à ficha' : 'Ecrã inteiro'; if (DES.m) setTimeout(() => { if (!DES.m || !DES.m._mapPane) return; DES.m.invalidateSize(); if (DES.pts.length > 1) DES.m.fitBounds(window.L.latLngBounds(DES.c), { padding: [30, 30] }); }, 60); };
   A['des-cheio'] = () => cheio(!$('.des').classList.contains('cheio'));
   A['lp-bord'] = (b) => mexe(() => { DES.op.bord = Math.max(0, Math.min(12, DES.op.bord + Number(b.dataset.d))); });
   A['lp-bordK'] = (b) => mexe(() => { DES.op.bord = Number(b.dataset.k); });

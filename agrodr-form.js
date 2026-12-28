@@ -171,7 +171,7 @@
     MAPA.on('click', (ev) => { por(ev.latlng.lat, ev.latlng.lng); if (sel) { sel.value = 'ponto'; realcar(); } });
     AGDR.geoPor = (lat, lon, manter) => { por(lat, lon); MAPA.setView([lat, lon], 17); if (sel && !manter) { sel.value = 'ponto'; realcar(); } };
     AGDR.geoRealcar = realcar;
-    setTimeout(() => MAPA && MAPA.invalidateSize(), 50);
+    setTimeout(() => MAPA && MAPA._mapPane && MAPA.invalidateSize(), 50);
   }
   // escolher a subparcela/parcela/zona: o ponto vai para o centro do contorno
   document.addEventListener('change', (e) => {

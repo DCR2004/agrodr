@@ -326,7 +326,7 @@
     });
     const c = AG.cfg();
     if (grupo.getLayers().length) m.fitBounds(grupo.getBounds(), { padding: [10, 10] }); else m.setView([N(c.lat) || 39.5, N(c.lon) || -8.5], N(c.lat) ? 14 : 7);
-    setTimeout(() => m.invalidateSize(), 100);
+    setTimeout(() => { if (m._mapPane) m.invalidateSize(); }, 100);
   }
   AG.ACTS['ap-aba'] = (b) => { AP.aba = b.dataset.v; render(); };
   AG.ON.change.push((e) => { if (e.id === 'ap-tipo') { AP.tipo = e.value; render(); return true; } return false; });

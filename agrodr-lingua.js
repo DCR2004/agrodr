@@ -15,7 +15,7 @@
     const l = nova ? (navigator.languages || [navigator.language || 'pt']).map((x) => String(x).slice(0, 2).toLowerCase()).find((x) => CONTA[x]) || 'en' : 'pt';
     lsPor('ag:lingua', l); lsPor('ag:lingua_auto', '1'); return l;
   };
-  const L = (() => { const q = /[?&]lingua=(pt|en|es|fr)\b/.exec(location.search); if (q) { lsPor('ag:lingua', q[1]); return q[1]; } const l = lsLer('ag:lingua'); return CONTA[l] ? l : primeira(); })();
+  const L = (() => { const q = /[?&]lingua=(pt|en|es|fr)\b/.exec(location.search); if (q) { lsPor('ag:lingua', q[1]); try { const u = new URL(location.href); u.searchParams.delete('lingua'); history.replaceState(history.state, '', u); } catch (e) { /* fica o endereço */ } return q[1]; } const l = lsLer('ag:lingua'); return CONTA[l] ? l : primeira(); })();
   INTL.lingua = L; document.documentElement.lang = L === 'pt' ? 'pt-PT' : L;
 
   // ---------- dicionário ----------
@@ -51,7 +51,9 @@
     if (t == null) { const r = /^([^:]{2,60}): ([\s\S]+)$/.exec(s), e = r && (EX.get(r[1]) || EX.get(r[1] + ':')); if (e) t = INTL.rot(e).replace(/[\s\u00a0]*:$/, '') + (L === 'fr' ? '\u00a0: ' : ': ') + dentro(r[2], fundo + 1); }
     if (t == null && s.includes(' · ')) { const ps = s.split(' · '), q = ps.map((p) => dentro(p, fundo + 1)); if (q.some((y, i) => y !== ps[i])) t = q.join(' · '); }
     if (t == null) { const f = /^([(«"+✓✱○·–—-]*\s*)([\s\S]*?)(\s*[)»":*.…,;›!?·⇅▾▴▲▼]+)?$/.exec(s); if (f && f[2] && (f[1] || f[3])) { const y = procurar(f[2], fundo); if (y != null) t = f[1] + y + (f[3] || ''); } }
-    if (t == null && s.includes(', ') && s.length < 200) { const ps = s.split(', '), q = ps.map((p) => (EX.has(p) ? EX.get(p) : p)); if (q.some((y, i) => y !== ps[i])) t = q.join(', '); }
+    if (t == null) { const c = /^([^()]{2,60}) \(([^()]{2,60})\)$/.exec(s); if (c) { const y = c.slice(1).map((p) => procurar(p, fundo + 1) || p); if (y[0] !== c[1] || y[1] !== c[2]) t = y[0] + ' (' + y[1] + ')'; } } // «Pereira (PYUCO)»
+    if (t == null) { const c = /^([-−+]?\d[\d\s.,]*) ([a-zà-ÿ][^\d]{2,60})$/.exec(s), y = c && procurar(c[2], fundo + 1); if (y) t = c[1] + ' ' + y; } // «152 palotes»
+    for (const j of [', ', ' + ']) if (t == null && s.includes(j) && s.length < 200) { const ps = s.split(j), q = ps.map((p) => (EX.has(p) ? INTL.rot(EX.get(p)) : p)); if (q.some((y, i) => y !== ps[i])) t = q.join(j); }
     return t == null ? x : m[1] + t + m[3];
   }
   // temperaturas e vento nas unidades que a pessoa escolheu em «A minha conta › Preferências» (os registos continuam em °C e km/h)
@@ -102,7 +104,7 @@
   };
   const atributos = (e, so) => {
     if (e.closest('[translate="no"]')) return;
-    for (const a of so || ATR) { const v = e.getAttribute(a); if (!v) continue; const g = ATRS.get(e) || {}; if (g[a] && g[a].out === v) continue; const o = t(v); if (o !== v) { g[a] = { pt: v, out: o }; ATRS.set(e, g); e.setAttribute(a, o); } }
+    for (const a of so || ATR) { const v = e.getAttribute(a); if (!v || (a === 'data-l' && e.dataset.act)) continue; const g = ATRS.get(e) || {}; if (g[a] && g[a].out === v) continue; const o = t(v); if (o !== v) { g[a] = { pt: v, out: o }; ATRS.set(e, g); e.setAttribute(a, o); } }
     if (e.tagName === 'INPUT' && /^(submit|button|reset)$/.test(e.type) && e.value) { const o = t(e.value); if (o !== e.value) e.value = o; }
   };
   const SEL = ATR.map((a) => '[' + a + ']').join(',') + ',input[type=submit],input[type=button]';

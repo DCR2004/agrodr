@@ -480,8 +480,8 @@
     box.appendChild(row);
   }
   function lerForm() {
-    const fm = $('#fatv'); const o = { ...edit };
-    fm.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' || e.dataset.num ? (e.value === '' ? '' : Number(e.value)) : e.value; });
+    const fm = $('#fatv'); const o = { ...edit }; Object.keys(o).forEach((k) => { if (/^ltch-/.test(k)) delete o[k]; }); // os botões «Definições» e «Único» de cada linha não são campos do registo
+    fm.querySelectorAll('[name]:not([name^="ltch-"])').forEach((e) => { o[e.name] = e.type === 'number' || e.dataset.num ? (e.value === '' ? '' : Number(e.value)) : e.value; });
     o.subs = [...fm.querySelectorAll('#subsel input:checked')].map((e) => e.value);
     ['prods', 'trab', 'maq'].forEach((k) => { const key = k === 'prods' ? 'p' : k === 'trab' ? 't' : 'm', qk = k === 'prods' ? 'q' : 'h'; o[k] = [...fm.querySelectorAll('.ln[data-k="' + k + '"]')].flatMap((r) => (r.classList.contains('lm') && window.AGDR && AGDR.lerMaq ? AGDR.lerMaq(r) : r.classList.contains('lt') && window.AGDR && AGDR.lerTrab ? AGDR.lerTrab(r) : r.classList.contains('lp') && window.AGDR && AGDR.lerProd ? AGDR.lerProd(r) : { [key]: r.children[0].value, [qk]: Number(r.children[1].value) || 0 })).filter((x) => x[key]); });
     return o;
@@ -596,7 +596,7 @@
       if (type === 'subs') { const sel = new Set(o[k] || []); return '<div class="full"><span class="mut" style="font-size:14px">' + lbl + '</span><div class="subsel" data-name="' + k + '">' + L('sub').sort((a, b) => a.nome.localeCompare(b.nome)).map((s) => '<label><input type="checkbox" value="' + esc(s.id) + '"' + (sel.has(s.id) ? ' checked' : '') + '>' + esc(s.nome) + '</label>').join('') + '</div></div>'; }
       if (type === 'setores') { const sel = new Set(o[k] || []); return '<div class="full"><span class="mut" style="font-size:14px">' + lbl + '</span><div class="subsel" data-name="' + k + '">' + L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome))).map((s) => '<label><input type="checkbox" value="' + esc(s.id) + '"' + (sel.has(s.id) ? ' checked' : '') + '>' + esc(s.nome) + '</label>').join('') + '</div></div>'; }
       if (type && type.startsWith('list:')) return '<label>' + lbl + '<input name="' + k + '" list="' + type.slice(5) + '" value="' + esc(v) + '"' + r + '></label>';
-      return '<label>' + lbl + '<input name="' + k + '" type="' + (type || 'text') + '"' + (type === 'number' ? ' step="any"' : '') + (k === 'iva' ? ' min="0" max="100" list="dl-taxas" placeholder="ex.: 6"' : '') + ' value="' + esc(v) + '"' + r + '></label>';
+      return '<label>' + lbl + '<input name="' + k + '" type="' + (type || 'text') + '"' + (type === 'number' ? ' step="any"' : '') + (k === 'iva' ? ' min="0" max="100" list="dl-taxas" placeholder="ex.: 6"' : '') + ' value="' + esc(type === 'color' && (!v || v === '#000000') ? '#37a864' : v) + '"' + r + '></label>'; // sem cor escolhida, o campo de cor do navegador daria preto
     };
     $('#dlg').innerHTML = '<form method="dialog" id="fgen"><header><h2 id="dlgt">' + (o.id ? 'Editar ' : 'Novo registo: ') + sc.t.toLowerCase() + '</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body">' + sc.f.map(ctl).join('') + (window.AG && AG.extraForm ? AG.extraForm(col, o) : '') + '</div><footer>' + (o.id ? '<button type="button" class="b d" data-act="del-gen">Apagar</button>' : '') + (REG_REL.includes(col) ? swExp(o) : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Guardar</button></footer></form>';
     $('#dlg').showModal();
