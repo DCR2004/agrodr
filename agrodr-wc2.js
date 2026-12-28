@@ -66,7 +66,6 @@
     const nomeMaq = {}; out.maq.forEach((m) => { nomeMaq[low(m.nome)] = m.id; });
     const linhaDe = {}; // id da linha → { a, kind, l }
     const atvDe = Object.fromEntries(out.atv.map((a) => [a.id, a]));
-    const porHora = {}; // trabalhador|data|hora → { a, l }
     const movR = new Map((L.inv_movimentos || []).map((r) => [String(r.id), r]));
     const regs = [], movF = new Map(((X.forms || {}).inv_movimentos || []).map((m) => [String(m.id), m]));
     Object.entries(X.atividades || {}).forEach(([T, rs]) => (rs || []).forEach((r) => { const a = atvDe['wc-atv-' + T + '-' + r.id]; if (a) regs.push({ T, r, a }); }));
@@ -89,7 +88,6 @@
           if (t.tools && t.tools.length) x.ferr = [].concat(t.tools).join(', ');
           if ((l.crops || []).length && (l.crops || []).length !== (a.subs || []).length) x.subs = l.crops.map((c) => 'wc-sub-' + c);
           a.trab.push(x);
-          porHora[x._n + '|' + d10(l.start_date) + '|' + hh(l.start_date)] = { a, l: x };
         });
         if (l.id) linhaDe[l.id] = { a, kind: 'trab', ls: a.trab.filter((x) => x.ini === hh(l.start_date) && ws.includes(x.t.slice(8))) };
       });
@@ -121,7 +119,6 @@
     });
     // tarefas feitas no trator (não têm registo de campo): passam a registos de operação
     const subPorNome = out.sub.map((s) => [low(s.nome), s.id]).sort((x, y) => y[0].length - x[0].length);
-    const tarefas = new Map((L.tarefas || []).map((r) => [r.id, r]));
     const trator = {};
     (L.tarefas || []).filter((r) => r.a && r.a.source === 'tractors').forEach((r) => {
       const quando = cel(r, 1), d = (/(\d{4}-\d{2}-\d{2})/.exec(quando) || [])[1] || '', hs = quando.slice(10).match(/\d{2}:\d{2}/g) || [];
@@ -143,11 +140,8 @@
       if (ld && ld.kind === 'prod' && cat === 'prod') { ld.ls[0]._vp = (ld.ls[0]._vp || 0) + v; ok = true; }
       else if (ld && ld.kind === 'serv' && cat === 'serv') ok = true;
       else if (ld && (ld.kind === cat || (cat === 'maq' && ld.kind === 'trab'))) ok = poe(ld.kind === cat ? ld.ls : [], nome, v) || (cat === 'maq' && poe(ld.a.maq, nome, v));
-      else if (tarefas.has(o)) {
-        const t = tarefas.get(o);
-        if (trator[o]) ok = poe(cat === 'trab' ? trator[o].trab : trator[o].maq, nome, v);
-        else { const q = cel(t, 1), k = low(cel(t, 3)) + '|' + ((/(\d{4}-\d{2}-\d{2})/.exec(q) || [])[1] || '') + '|' + ((q.slice(10).match(/\d{2}:\d{2}/) || [])[0] || ''); const ph = porHora[k]; if (ph) ok = cat === 'trab' ? poe([ph.l], nome, v) : poe(ph.a.maq, nome, v); }
-      }
+      // tarefa do trator: é um registo à parte; o custo das outras tarefas fica como custo, sem se somar ao do registo de campo
+      else if (trator[o]) ok = poe(cat === 'trab' ? trator[o].trab : trator[o].maq, nome, v);
       if (!ok && cat === 'prod' && !v && movsIds.has(o)) ok = true; // produto sem valor num movimento de stock: o movimento já vem como compra ou documento
       if (ok) absorvidos.add('wc-custo-' + r.id); else soltos.push(r.id);
     });

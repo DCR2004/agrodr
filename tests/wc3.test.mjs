@@ -148,10 +148,10 @@ const SB2 = () => ({
   custo: [{ id: 'wc-custo-90', cat: 'Serviços', valor: 400, subs: [], data: '2026-01-01' }, { id: 'wc-custo-6', cat: 'Mão de obra', valor: 45, data: '2026-08-10', subs: ['wc-sub-20'] }, { id: 'wc-custo-7', cat: 'Equipamentos', valor: 0, data: '2026-08-10' }, { id: 'wc-custo-8', cat: 'Mão de obra', valor: 12, data: '2026-08-10', subs: ['wc-sub-20'] }],
   prod: [{ id: 'wc-prod-1', nome: 'Boro líquido', unidade: 'kg' }, { id: 'wc-prod-2', nome: 'Adubo saco', unidade: 'kg' }, { id: 'p3', nome: 'Boro líquido', unidade: 'kg' }], doc: [{ id: 'wc-doc-7' }],
 });
-test('o mesmo trabalho com dois custos (registo e tarefa) conta uma vez; o custo que faltava volta', () => {
+test('o registo fica com o seu custo, sem o da tarefa somado; o da tarefa continua à parte; o custo que faltava volta', () => {
   const S = SB2(), r = W.acertar(X2, S), [a, b] = S.atv;
   assert.equal(a.trab[0].ch, 5); assert.equal(a.maq[0].ch, 1); assert.equal(b.trab[1].ch, 6.15);
-  assert.deepEqual(r.apagar.custo.sort(), ['wc-custo-6', 'wc-custo-7']); // o de 12 € não está em nenhum registo: fica
+  assert.deepEqual(r.apagar.custo, ['wc-custo-7']); // só o de 0 €: os de 45 € e de 12 € existem no sistema anterior e ficam
 });
 test('pausas, serviços, distância e horas que só a ficha da tarefa tem', () => {
   const S = SB2(); W.acertar(X2, S); const [a, b, c, d] = S.atv;
@@ -186,7 +186,7 @@ test('mensagem da recomendação: sem os botões da página, com o texto escrito
   assert.deepEqual([n.notas, n.texto], ['', 'Recomendação GR1 | Unid. de Prod.: Quinta Teste Vinha; Vinha Recomendação: Pulverização']);
 });
 
-test('linha com várias pessoas: quem não tinha custo próprio fica a zero; o custo que só a tarefa tem não se perde', () => {
+test('linha com várias pessoas: quem não tinha custo próprio fica a zero; o custo que só a tarefa tem não entra no registo', () => {
   const X3 = {
     config: {}, atividades: { harvest: [{ id: '5', f: { crops: ['20'], start_date: '2026-08-10 10:00' }, t: {}, linhas: {
       ...lin('labor_log', 0, { id: 'c1', workers: ['40', '41'], duration_minutes: '90', break_minutes: '0', start_date: '2026-08-10 10:00:00', end_date: '2026-08-10 11:30:00' }),
@@ -196,10 +196,10 @@ test('linha com várias pessoas: quem não tinha custo próprio fica a zero; o c
   };
   const S = { ...SB2(), custo: [], atv: [{ id: 'wc-atv-harvest-5', data: '2026-08-10', hora_ini: '10:00', hora_fim: '11:30', subs: ['wc-sub-20'], trab: [{ t: 'wc-trab-40', h: 1.5, ch: 5 }, { t: 'wc-trab-41', h: 1.5, ch: 0 }], maq: [{ m: 'wc-maq-50', h: 1.5, ch: 2 }] }] };
   W.acertar(X3, S);
-  assert.deepEqual(S.atv[0].trab.map((x) => x.ch), [5, 0]); assert.equal(S.atv[0].maq[0].ch, 2);
+  assert.deepEqual(S.atv[0].trab.map((x) => x.ch), [5, 0]); assert.equal(S.atv[0].maq[0].ch, 0);
 });
 
-test('custo repetido na mesma linha ou vindo de uma linha de outro registo com o mesmo número', () => {
+test('dois custos na mesma linha somam-se, como no sistema anterior; o de uma linha de outro registo com o mesmo número não entra', () => {
   const it = (id, obj, tp, v, n) => ({ id, a: { obj_id: obj }, c: ['', '', 'Detalhes Colheita ' + tp, '', '', v + ' €', '', n] }), h = { duration_minutes: '240', break_minutes: '0', start_date: '2026-08-10 08:00:00', end_date: '2026-08-10 12:00:00' };
   const X4 = { config: {}, docs: [], forms: { tarefas: [] }, atividades: { harvest: [
     { id: '6', f: { crops: ['20'], start_date: '2026-08-10 08:00' }, t: {}, linhas: { ...lin('labor_log', 0, { id: 'd1', workers: ['40'], ...h }), ...lin('equipment_usage_log', 0, { id: 'd2', equipment: '50', ...h }) }, linhas_t: {} },
@@ -207,7 +207,7 @@ test('custo repetido na mesma linha ou vindo de uma linha de outro registo com o
   listas: { custos: [it('1', 'd1', 'Mão de Obra', '20.00', 'Rui'), it('2', 'd1', 'Mão de Obra', '20.00', 'Rui'), it('3', 'd1', 'Equipamentos', '9.12', 'Trator Azul'), it('4', 'd2', 'Equipamentos', '13.68', 'Trator Azul')] } };
   const S = { ...SB2(), custo: [], atv: [{ id: 'wc-atv-harvest-6', data: '2026-08-10', hora_ini: '08:00', hora_fim: '12:00', subs: ['wc-sub-20'], trab: [{ t: 'wc-trab-40', h: 4, ch: 10 }], maq: [{ m: 'wc-maq-50', h: 4, ch: 5.7 }] }, { id: 'wc-atv-harvest-7', data: '2026-08-10', hora_ini: '08:00', hora_fim: '12:00', subs: ['wc-sub-20'], trab: [], maq: [{ m: 'wc-maq-50', h: 4, ch: 0 }] }] };
   W.acertar(X4, S);
-  assert.equal(S.atv[0].trab[0].ch, 5); assert.equal(S.atv[0].maq[0].ch, 3.42); assert.equal(S.atv[1].maq[0].ch, 2.28);
+  assert.equal(S.atv[0].trab[0].ch, 10); assert.equal(S.atv[0].maq[0].ch, 3.42); assert.equal(S.atv[1].maq[0].ch, 2.28);
 });
 
 test('rever: a hora antiga da linha não entra quando faria aparecer um aviso de horas a mais', () => {

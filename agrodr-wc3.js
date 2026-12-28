@@ -208,7 +208,8 @@
     // ---------- o que só se vê ao comparar com as tarefas e com os itens de custo ----------
     const itens = {}; (L.custos || []).forEach((r) => { const o = String((r.a || {}).obj_id || ''); if (!o || o === 'None') return; const tp = sem((r.c || [])[2]); (itens[o] = itens[o] || []).push({ k: /Mão de Obra$/i.test(tp) ? 'trab' : /Equipamentos$/i.test(tp) ? 'maq' : '', v: W.valorCusto ? W.valorCusto(cel(r, 5)).v : N(cel(r, 5)), n: cel(r, 7).toLowerCase() }); });
     const tarefas = W.tarefas(X), nomeTr = new Map((S.trab || []).map((t) => [t.id, sem(t.nome).toLowerCase()])), nomeMq = new Map((S.maq || []).map((t) => [t.id, sem(t.nome).toLowerCase()]));
-    // custo que a tarefa repete: trabalhador ou máquina | dia | hora de início → valores
+    // Cada registo fica com o valor que tem no sistema anterior e cada tarefa com o seu, mesmo que pareçam o mesmo trabalho (Diogo, 28/12).
+    // custo da tarefa que uma importação antiga juntou ao do registo: trabalhador ou máquina | dia | hora de início → valores
     const dasTarefas = {}; tarefas.forEach((t) => (itens[t.id] || []).forEach((c) => { if (!c.v) return; const quem = c.k === 'trab' ? t.t : c.k === 'maq' ? t.ms.find((m) => nomeMq.get(m) === c.n) || '' : ''; if (quem) (dasTarefas[quem + '|' + t.dia + '|' + t.ini] = dasTarefas[quem + '|' + t.dia + '|' + t.ini] || []).push(c.v); }));
     const deA = (x) => r2((x.v != null && x.v !== '' ? N(x.v) : N(x.ch) * N(x.h)));
     const poeCusto = (a, x, v) => { mudou.push(['atv', a.id, 'linha.custo', deA(x), r2(v)]); if (N(x.h) > 0) { x.ch = r4(v / N(x.h)); if (x.v !== undefined) delete x.v; } else x.v = r2(v); };
@@ -217,15 +218,16 @@
       const doTipo = (p, k) => linhas(lg, p).flatMap((l) => (itens[String(l.id)] || []).filter((q) => q.k && q.k !== k)), trocados = doTipo('labor_log', 'trab').concat(doTipo('equipment_usage_log', 'maq'));
       // unico: a linha só tem uma pessoa, por isso o custo é dela mesmo que o nome tenha mudado; com várias, quem não tem custo próprio fica a zero
       const uma = (ls, c, id, l, nome, tipo, unico) => {
-        const it = (itens[String(l.id)] || []).filter((x) => x.k === tipo), meu = it.find((x) => x.n === nome) || (unico && it.length && it.every((x) => Math.abs(x.v - it[0].v) < 0.005) ? it[0] : null);
+        const it = (itens[String(l.id)] || []).filter((x) => x.k === tipo), dela = it.filter((x) => x.n === nome), meus = dela.length ? dela : unico ? it : [], total = r2(meus.reduce((t, x) => t + x.v, 0));
         const bruto = N(l.duration_minutes) / 60, pausa = N(l.break_minutes) / 60, vao = (Date.parse(String(l.end_date).replace(' ', 'T')) - Date.parse(String(l.start_date).replace(' ', 'T'))) / 36e5;
-        const x = (ls || []).find((q) => q[c] === id && !vistas.has(q) && Math.abs(N(q.h) - bruto) < 0.02); if (!x) return; vistas.add(x);
+        const serve = (q) => q[c] === id && !vistas.has(q) && Math.abs(N(q.h) - bruto) < 0.02, x = (ls || []).find((q) => serve(q) && q.ini === hh(l.start_date) && q.fim === hh(l.end_date)) || (ls || []).find(serve); if (!x) return; vistas.add(x);
         // horas com a pausa lá dentro: tira-se a pausa e mantém-se o custo
         if (pausa > 0 && Math.abs(vao - bruto) < 0.02 && Math.abs(N(x.h) - bruto) < 0.02) { const v = deA(x), h = r2(bruto - pausa); mudou.push(['atv', a.id, 'linha.h', x.h, h]); x.h = h; if (v) x.ch = r4(v / h); }
-        if (!meu) return; const at = deA(x); if (Math.abs(at - meu.v) < 0.03) return;
-        // o mesmo trabalho tinha dois custos no sistema anterior, um no registo e outro na tarefa: conta uma vez
-        // ou o mesmo item repetido, ou o item de outro registo cuja linha de máquinas tinha o número desta linha de pessoas
-        const mais = (dasTarefas[id + '|' + d10(l.start_date) + '|' + hh(l.start_date)] || []).concat(it.filter((q) => q !== meu && q.n === nome).map((q) => q.v), trocados.filter((q) => q.k === tipo && q.n === nome).map((q) => q.v)); if (meu.v > 0 && at > meu.v && mais.some((q) => Math.abs(at - meu.v - q) < 0.03)) poeCusto(a, x, meu.v); else if (!at && meu.v) poeCusto(a, x, meu.v); else fica.push(['atv', a.id, 'linha.custo', at, meu.v]);
+        if (!meus.length) return; const at = deA(x); if (Math.abs(at - total) < 0.03) return;
+        // o que a importação punha a mais ou a menos: nada, só um dos itens da linha, o custo da tarefa somado ou o da linha de máquinas de
+        // outro registo com o mesmo número; outro valor foi mudado no AgroDR e fica
+        const mais = (dasTarefas[id + '|' + d10(l.start_date) + '|' + hh(l.start_date)] || []).concat(trocados.filter((q) => q.k === tipo && q.n === nome).map((q) => q.v));
+        if (!at || Math.abs(at - meus[0].v) < 0.03 || mais.some((q) => Math.abs(at - total - q) < 0.03)) poeCusto(a, x, total); else fica.push(['atv', a.id, 'linha.custo', at, total]);
       };
       // primeiro as linhas que têm custo: há registos com a mesma linha duas vezes e só uma com valor
       const comCusto = (ls) => ls.slice().sort((p, q) => (itens[String(q.id)] || []).reduce((t, x) => t + x.v, 0) - (itens[String(p.id)] || []).reduce((t, x) => t + x.v, 0));
@@ -247,19 +249,13 @@
       if (c === 'm' && /^wc-maq-/.test(x.m)) p('dist', t.dist); if (c === 't' && t.mot) p('pausa_mot', motivo.get(String(t.mot)) || '');
     });
 
-    // ---------- custos soltos: o geral com as suas subparcelas, os de 0 € e os que já estão nas linhas ----------
+    // ---------- custos soltos: o geral com as suas subparcelas e os de 0 € ----------
     (F.custos_gerais || []).forEach((r) => {
       const o = T.custo.get('wc-custo-' + r.id), f = r.f || {}; if (!o) return; const p = (k, v, ...e) => poe('custo', o, k, v, ...e), subs = (f.crops || []).map((q) => 'wc-sub-' + q).filter((q) => T.sub.has(q));
       p('subs', subs); p('data_fim', d10(f.end_date)); p('pago', sim(f.paid), 'Não'); p('quantidade', pos(f.quantity)); p('unidade', tx(r, 'quantity_unit')); p('tipo', tx(r, 'type')); p('notas', sem(f.notes)); p('doc', (/^-?\s*(.+?)\s*\[[\d-]+\]$/.exec(tx(r, 'document')) || [])[1] || '');
     });
-    const cusL = new Map((L.custos || []).map((r) => [String(r.id), r])), doLog = new Set(tarefas.map((t) => t.id)); Object.values(X.atividades || {}).forEach((rs) => (rs || []).forEach((r) => Object.entries(r.linhas || {}).forEach(([k, v]) => { if (/_log-\d+-id$/.test(k) && v) doLog.add(String(v)); })));
-    (S.custo || []).forEach((o) => {
-      if (!/^wc-custo-/.test(o.id) || !/^(Mão de obra|Equipamentos)$/.test(o.cat || '')) return; const r = cusL.get(o.id.slice(9)); if (!r) return;
-      if (!N(o.valor)) { apagar.custo.push(o.id); return; } // 0 €: a linha está no registo de campo, com o trabalhador ou a máquina
-      const nome = cel(r, 7).toLowerCase(), tr = (S.trab || []).find((t) => sem(t.nome).toLowerCase() === nome); if (!tr || doLog.has(String((r.a || {}).obj_id))) return;
-      // tarefa que já não existe, com o custo de um trabalho que está no registo desse dia
-      if ((S.atv || []).some((a) => a.data === o.data && (o.subs || []).some((q) => (a.subs || []).includes(q)) && (a.trab || []).some((x) => x.t === tr.id && Math.abs(deA(x) - N(o.valor)) < 0.03))) apagar.custo.push(o.id);
-    });
+    // 0 €: a linha está no registo de campo, com o trabalhador ou a máquina
+    (S.custo || []).forEach((o) => { if (/^wc-custo-/.test(o.id) && /^(Mão de obra|Equipamentos)$/.test(o.cat || '') && !N(o.valor)) apagar.custo.push(o.id); });
 
     // ---------- produtos: a unidade com que sempre foram registados ----------
     const usos = {}; const usa = (n, u) => { n = sem(n).toLowerCase(); if (n && u) (usos[n] = usos[n] || {})[u] = (usos[n][u] || 0) + 1; };
