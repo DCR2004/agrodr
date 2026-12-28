@@ -280,21 +280,28 @@
       if (de && de !== o.tecnico) { const unidade = sem(((cfg.farm || [])[0] || { f: {} }).f.name); if (vazio(o.tecnico) || sem(o.tecnico) === unidade) { mudou.push(['rec', o.id, 'tecnico', o.tecnico, de]); o.tecnico = de; } }
     });
 
-    // ---------- IVA dos custos e das compras: a taxa da ficha de onde vieram ----------
+    // ---------- IVA: a taxa de cada registo é a que está escrita no sistema anterior, tal e qual, mesmo quando é 0 % (Diogo, 28/12) ----------
+    // Compras e vendas: a linha do documento. Custos de produtos e produtos gastos no caderno: o movimento de inventário que lhes deu origem.
     const mov = new Map((F.inv_movimentos || []).map((m) => [String(m.id), m])), cus = new Map((L.custos || []).map((r) => [String(r.id), r])), P = new Map((S.prod || []).map((p) => [sem(p.nome).toLowerCase(), p]));
-    W.taxaMov = (f) => { const v = Math.abs(N(f.value)), vi = Math.abs(N(f.value_with_vat)), t = N(f.vat_percentage); return t ? t : v && vi && vi - v > 0.004 ? r2((vi / v - 1) * 100) : null; };
+    const taxaDe = (f) => (!f || vazio(f.vat_percentage) ? null : N(f.vat_percentage)), doProd = (p) => (p && CC ? CC.taxaProd(p, S.cfgGeral) : null);
     (S.custo || []).forEach((o) => {
       if (!/^wc-custo-/.test(o.id) || o.cat !== 'Produtos') return; const r = cus.get(o.id.replace('wc-custo-', '')), m = r && mov.get(String((r.a || {}).obj_id)); if (!m) return;
-      const nome = sem((m.t || {}).product_name || (m.f || {}).product_name), pr = P.get(nome.toLowerCase()), tx0 = W.taxaMov(m.f || {}), t = tx0 != null ? tx0 : pr && CC ? CC.taxaProd(pr, S.cfgGeral) : null;
-      if (pr) poe('custo', o, 'prod', pr.id); if (t != null) poe('custo', o, 'iva', t, 23);
+      const nome = sem((m.t || {}).product_name || (m.f || {}).product_name), pr = P.get(nome.toLowerCase()), t = taxaDe(m.f);
+      if (pr) poe('custo', o, 'prod', pr.id); if (t != null) poe('custo', o, 'iva', t, 23, doProd(pr));
     });
-    // só as faturas de compra de produtos e a venda de fruta têm IVA no sistema anterior (Diogo, 27/12): a mão de obra, as máquinas, os
-    // serviços e os outros custos ficam a 0 %, salvo a taxa que a ficha de origem trouxer (três alfaias compradas a 13 %)
+    // a mão de obra e as máquinas não têm IVA no sistema anterior: 0 %; os serviços, os outros custos e o que se comprou para a
+    // exploração ficam com a taxa da ficha de origem (três alfaias a 13 %, o resto a 0 %)
     const so = (x, t, ...e) => { if (!x || (!vazio(x.iva) && !e.includes(N(x.iva))) || (!vazio(x.iva) && N(x.iva) === t)) return false; x.iva = t; return true; };
-    const atvF = new Map(); Object.entries(X.atividades || {}).forEach(([k, rs]) => (rs || []).forEach((r) => atvF.set('wc-atv-' + k + '-' + r.id, r)));
+    const prodId = new Map((S.prod || []).map((p) => [p.id, p])), atvF = new Map(); Object.entries(X.atividades || {}).forEach(([k, rs]) => (rs || []).forEach((r) => atvF.set('wc-atv-' + k + '-' + r.id, r)));
     (S.atv || []).forEach((a) => {
       if (!/^wc-/.test(a.id)) return; const r = atvF.get(a.id), lg = r && (a.serv || []).length ? linhas(r.linhas, 'service_log').filter((l) => N(l.cost) || N(l.cost_with_vat) || N(l.value) || N(l.total_cost)) : [];
       let n = 0; (a.trab || []).forEach((l) => { n += so(l, 0); }); (a.maq || []).forEach((l) => { n += so(l, 0, 13, 23); }); (Array.isArray(a.serv) ? a.serv : []).forEach((l, i) => { n += so(l, N((lg[i] || {}).vat_percentage), 23); });
+      // produtos: a linha i do registo é a linha i da ficha; só se acerta quando o número de linhas e a quantidade são os mesmos
+      const lp = r && (a.prods || []).length ? linhas(r.linhas, 'product_log') : [];
+      if (lp.length === (a.prods || []).length) a.prods && a.prods.forEach((l, i) => {
+        const t = taxaDe((mov.get(String(lp[i].productlog_ptr)) || {}).f); if (t == null || Math.abs(Math.abs(N(lp[i].quantity)) - N(l.q)) > 0.001) return;
+        n += so(l, t, doProd(prodId.get(l.p)));
+      });
       if (n) mudou.push(['atv', a.id, 'linhas.iva', '', n]);
     });
     const geralF = new Map((F.custos_gerais || []).map((r) => [String(r.id), r])), compradas = [].concat(cfg.equipment || [], cfg.implement || [], cfg.infrastructure || []);
@@ -302,7 +309,12 @@
     (S.inv || []).forEach((o) => {
       if (!/^wc-inv-/.test(o.id)) return; const f = (compradas.find((r) => N((r.f || {}).cost) && Math.abs(N(r.f.cost) - N(o.valor)) < 0.01) || {}).f || {}, t = N(f.vat_percentage), v = o.iva; if (so(o, t, 23)) mudou.push(['inv', o.id, 'iva', v, t]);
     });
-    (X.docs || []).forEach((d) => linhas(d.f, 'form').forEach((l, i) => { const o = T.compra.get('wc-compra-' + d.id + '-' + i); if (!o) return; if (N(l.vat_percentage)) poe('compra', o, 'iva', N(l.vat_percentage)); poe('compra', o, 'validade', d10(l.expiration_date)); }));
+    const vendas = ix('venda');
+    (X.docs || []).forEach((d) => linhas(d.f, 'form').forEach((l, i) => {
+      const o = T.compra.get('wc-compra-' + d.id + '-' + i), v = vendas.get('wc-venda-' + d.id + '-' + i), t = taxaDe(l);
+      if (v && t != null) poe('venda', v, 'iva', t); if (!o) return;
+      if (t != null) poe('compra', o, 'iva', t); poe('compra', o, 'validade', d10(l.expiration_date));
+    }));
     return { mudou, fica, apagar };
   };
 

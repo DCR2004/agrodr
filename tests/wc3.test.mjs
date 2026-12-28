@@ -68,15 +68,30 @@ test('registos: vazio não é zero, linhas com as suas subparcelas e alfaias lig
   assert.deepEqual([n.local, n.subs, n.an_ref, n.notas], ['Pereiras A', ['wc-sub-20'], '2025-1', '']);
   assert.deepEqual([S.rec[0].tecnico, S.rec[0].notas], ['Ana Silva', '']);
 });
-test('IVA dos custos: a taxa da ficha de origem ou a do produto', () => {
-  const S = S0(); W.acertar(X, S); assert.deepEqual(S.custo.map((c) => [c.iva, c.prod]), [[6, 'p1'], [13, 'p2']]);
+test('IVA dos custos: a taxa escrita na ficha de origem, mesmo quando é 0 %', () => {
+  const S = S0(); W.acertar(X, S); assert.deepEqual(S.custo.map((c) => [c.iva, c.prod]), [[0, 'p1'], [13, 'p2']]);
 });
-test('IVA do que foi importado: só nas compras de produtos e na venda de fruta', () => {
+test('IVA do que foi importado: mão de obra, máquinas e serviços sem IVA, o resto com a taxa da ficha', () => {
   const S = S0(); S.atv[0].maq.forEach((l) => { l.iva = 23; }); S.atv[0].serv = [{ nome: 'Colheita', custo: 300, iva: 23 }]; S.custo.push({ id: 'wc-custo-903', cat: 'Serviços', valor: 400, iva: 23 }, { id: 'meu', cat: 'Serviços', valor: 50, iva: 23 });
   S.inv = [{ id: 'wc-inv-1', desc: 'Triturador', valor: 1000, iva: 23 }, { id: 'wc-inv-2', desc: 'Armazém', valor: 500, iva: 23 }, { id: 'meu', desc: 'Pulverizador', valor: 1000, iva: 23 }];
   const X1 = { ...X, config: { ...X.config, implement: X.config.implement.concat({ id: '59', f: { name: 'Triturador', cost: '1000.0', vat_percentage: '13.0' }, t: {} }) } };
   W.acertar(X1, S);
-  assert.deepEqual(S.atv[0].maq.map((l) => l.iva), [0, 0]); assert.equal(S.atv[0].serv[0].iva, 0); assert.deepEqual(S.custo.map((c) => c.iva), [6, 13, 0, 23]); assert.deepEqual(S.inv.map((c) => c.iva), [13, 0, 23]); assert.equal(S.compra[0].iva, 6);
+  assert.deepEqual(S.atv[0].maq.map((l) => l.iva), [0, 0]); assert.equal(S.atv[0].serv[0].iva, 0); assert.deepEqual(S.custo.map((c) => c.iva), [0, 13, 0, 23]); assert.deepEqual(S.inv.map((c) => c.iva), [13, 0, 23]); assert.equal(S.compra[0].iva, 6);
+});
+test('IVA igual ao do sistema anterior: 0 % também se copia e as taxas fora do comum não se arredondam', () => {
+  const S = S0(), X1 = JSON.parse(JSON.stringify(X)), ficha = X1.atividades.pulverization[0];
+  const linha = (i, q, ptr) => Object.assign(ficha.linhas, { ['product_log-' + i + '-product_name']: 'ADUBO X', ['product_log-' + i + '-quantity']: String(q), ['product_log-' + i + '-productlog_ptr']: String(ptr) });
+  linha(0, 4, 501); linha(1, 2, 502); linha(2, 3, 503); linha(3, 5, 504);
+  X1.forms.inv_movimentos.push({ id: '501', f: { product_name: 'ADUBO X', quantity: '-4', value: '10', value_with_vat: '10.6', vat_percentage: '6.01' }, t: {} }, { id: '502', f: { product_name: 'ADUBO X', quantity: '-2', value: '5', value_with_vat: '5', vat_percentage: '0.0' }, t: {} }, { id: '503', f: { product_name: 'ADUBO X', vat_percentage: '0.0' }, t: {} });
+  // linha 0 e 1: a taxa que a importação pôs (6 %); linha 2: taxa que o utilizador mudou para 13 %; linha 3: sem movimento de origem
+  S.atv[0].prods = [{ p: 'p1', q: 4, iva: 6 }, { p: 'p1', q: 2, iva: 6 }, { p: 'p1', q: 3, iva: 13 }, { p: 'p1', q: 5, iva: 6 }];
+  X1.docs = [{ id: '80', f: { 'form-0-vat_percentage': '0.0' }, t: {} }, { id: '81', f: { 'form-0-vat_percentage': '0.0', 'form-1-vat_percentage': '6.0', 'form-2-vat_percentage': '' }, t: {} }];
+  S.venda = [{ id: 'wc-venda-81-0', valor: 100 }, { id: 'wc-venda-81-1', valor: 100 }, { id: 'wc-venda-81-2', valor: 100 }, { id: 'minha', valor: 100 }];
+  const r = W.rever(X1, S), novo = (c, id) => r.lotes[c].find((o) => o.id === id);
+  assert.deepEqual(novo('atv', 'wc-atv-pulverization-100').prods.map((l) => l.iva), [6.01, 0, 13, 6]);
+  assert.equal(novo('compra', 'wc-compra-80-0').iva, 0); assert.deepEqual(r.lotes.venda.map((v) => [v.id, v.iva]), [['wc-venda-81-0', 0], ['wc-venda-81-1', 6]]);
+  // o número de linhas mudou no AgroDR: já não se sabe qual é qual, não se mexe
+  const S2 = S0(); S2.atv[0].prods = [{ p: 'p1', q: 4, iva: 6 }]; W.acertar(X1, S2); assert.equal(S2.atv[0].prods[0].iva, 6);
 });
 test('rever: não mexe no original, respeita o que foi mudado no AgroDR e à segunda não muda nada', () => {
   const S = S0(); S.sub[0].tipo_solo = 'Franco'; S.maq[0].notas = 'Nota minha'; const antes = JSON.stringify(S), r = W.rever(X, S);
