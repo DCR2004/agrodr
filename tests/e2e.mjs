@@ -924,8 +924,8 @@ try {
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
-  // todas as páginas: datas à portuguesa, sem valores partidos e sem nomes de sistemas de fora
-  const pgs = await page.evaluate(async () => { const maus = [], antes = location.hash; for (const h of Object.keys(AG.RENDER).filter((x) => x !== 'admin')) { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); location.hash = h; await new Promise((r) => setTimeout(r, 120)); const t = document.getElementById('view').innerText, m = t.match(/\b20\d\d-\d\d-\d\d\b|undefined|\bNaN\b|\[object|wisecrop|github|supabase/i); if (m) maus.push(h + ': ' + m[0]); } location.hash = antes; return maus; });
+  // todas as páginas: datas à portuguesa (menos o exemplo do formato ano-mês-dia, em País, hora e moeda), sem valores partidos e sem nomes de sistemas de fora
+  const pgs = await page.evaluate(async () => { const maus = [], antes = location.hash; for (const h of Object.keys(AG.RENDER).filter((x) => x !== 'admin')) { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); location.hash = h; await new Promise((r) => setTimeout(r, 120)); const t = document.getElementById('view').innerText.replace('ano-mês-dia (2026-12-31)', ''), m = t.match(/\b20\d\d-\d\d-\d\d\b|undefined|\bNaN\b|\[object|wisecrop|github|supabase/i); if (m) maus.push(h + ': ' + m[0]); } location.hash = antes; return maus; });
   ok(pgs.length === 0, 'todas as páginas mostram datas à portuguesa e valores completos' + (pgs.length ? ' (' + pgs.join(', ') + ')' : ''));
   for (const h of ['#painel', '#rentabilidade', '#atividades', '#stock', '#sifito', '#relatorios', '#rega', '#fitossanidade', '#catalogos', '#documentos']) {
     await ir(h);
