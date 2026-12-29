@@ -92,6 +92,7 @@ C.pesos = (ids, ix) => {
 // IVA (Código do IVA, art. 18.º e Lista I): taxa reduzida 6 % no continente para adubos e fertilizantes (verba 3.1),
 // fitofarmacêuticos (3.4), sementes e plantas (3.5), fruta (1.6.4) e serviços agrícolas (4.2); taxa normal 23 % no resto.
 // Os valores dos registos guardam-se sem IVA; o IVA calcula-se com a taxa da linha, do registo ou das Definições › Custos e IVA.
+C.nq = (n, um, varios) => n + ' ' + (n === 1 ? um : varios); // «1 registo», «2 registos»
 C.IVA_PADRAO = { iva_fito: 6, iva_fert: 6, iva_sem: 6, iva_prod: 23, iva_maq: 23, iva_serv: 23, iva_mo: 0, iva_custo: 23, iva_inv: 23, iva_venda: 6, iva_receita: 0 };
 C.taxaIva = (k, cfg) => { const v = cfg && cfg[k]; return v === undefined || v === '' || v === null ? INTL.taxa(k, cfg, C.IVA_PADRAO[k] || 0) : C.N(v); };
 C.taxaProd = (p, cfg) => { if (p && p.iva !== undefined && p.iva !== '' && p.iva !== null) return C.N(p.iva); const t = (p && p.tipo) || ''; return C.taxaIva(/fitoss/i.test(t) ? 'iva_fito' : /fertiliz|adubo|corretiv/i.test(t) ? 'iva_fert' : /semente|planta/i.test(t) ? 'iva_sem' : 'iva_prod', cfg); };

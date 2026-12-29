@@ -546,7 +546,7 @@
     const com = (v, t) => (C.ivaOn(AG.cfg()) ? C.comIva(v, t) : N(v)), tC = C.taxasCompra(AG.S(), AG.cfg());
     const vendas = {}; L('venda').forEach((v) => { if (v.cliente) vendas[v.cliente] = (vendas[v.cliente] || 0) + com(v.valor, C.ivaVenda(v, AG.cfg())); });
     const compras = {}; L('compra').forEach((v) => { if (v.fornecedor) compras[v.fornecedor] = (compras[v.fornecedor] || 0) + com(v.valor, tC(v)); }); L('custo').forEach((v) => { if (v.fornecedor) compras[v.fornecedor] = (compras[v.fornecedor] || 0) + (C.ivaOn(AG.cfg()) && N(v.valor_iva) > 0 ? N(v.valor_iva) : com(v.valor, C.ivaCusto(v, AG.cfg()))); });
-    return { t: 'Clientes e fornecedores', s: es.length + ' entidades', ctl: '<button class="b p" data-act="new" data-col="ent">+ Entidade</button>',
+    return { t: 'Clientes e fornecedores', s: C.nq(es.length, 'entidade', 'entidades'), ctl: '<button class="b p" data-act="new" data-col="ent">+ Entidade</button>',
       h: '<div class="card">' + (es.length ? AG.tabelaGen('ent', es, [['nome', 'Nome'], [(o) => (window.AGDR && AGDR.funcoesDe ? AGDR.funcoesDe(o) : [o.tipo]).join(', '), 'Funções'], ['nif', 'NIF'], ['telefone', 'Telefone'], ['email', 'E-mail'], [(o) => { const cs = Array.isArray(o.contactos) ? o.contactos : []; return cs.length ? cs.map((c) => esc((c.area && c.area !== 'Geral' ? c.area + ': ' : '') + (c.nome || c.telefone || c.email))).join('<br>') : esc(o.contacto || ''); }, 'Contactos'], [(o) => (vendas[o.nome] ? eur(vendas[o.nome]) : ''), 'Vendas', 1], [(o) => (compras[o.nome] ? eur(compras[o.nome]) : ''), 'Compras e custos', 1]]) : vazio('Sem entidades', 'Registe clientes, fornecedores, prestadores e técnicos.')) + '</div>'
  };
   };
