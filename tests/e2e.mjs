@@ -840,7 +840,7 @@ try {
     ok(/48 palotes/.test(cf) && (await page.evaluate(() => !AG.L('doc').some((d) => d.codigo === 'FT E/1') && !AG.L('venda').some((v) => v.doc === 'FT E/1'))) && (await conta()) === '320|215|0|105', 'apagar a venda apaga o documento inteiro e devolve os palotes à conta');
     await page.evaluate(async () => { const d = AG.L('doc').find((x) => x.codigo === 'GT E/1'); if (d) await AG.apagar('doc', d.id, true); });
   }
-  // Colheita e vendas: conferir os quilos e fechar a campanha.
+  // Colheita e vendas: conferir os quilos e fechar a colheita.
   {
     const ids = await page.evaluate(async () => { const s = AG.L('sub')[0].id, o = []; for (const [d, f, k] of [['2023-07-12', 'Ameixa', 9500], ['2023-09-02', 'Uva', 4200]]) o.push(await AG.gravar('atv', { tipo: 'colheita', data: d, fruta: f, kg: k, subs: [s] })); return o; });
     const idv = await page.evaluate(async () => { const v = AG.L('venda').find((x) => x.fruta === 'Uva' && x.doc); return AG.gravar('venda', { data: v.data, doc: v.doc, cliente: v.cliente, fruta: 'Uva', kg: 3000, valor: 900, iva: 6 }); });
@@ -849,15 +849,15 @@ try {
     ok(await page.evaluate(() => { const h = [...document.querySelectorAll('#view .card h2')].map((x) => x.innerText); return h.indexOf('Colheita e vendas') >= 0 && h.indexOf('Colheita e vendas') < h.indexOf('Fruta no armazém'); }), 'o quadro «Colheita e vendas» vem antes da fruta no armazém');
     const al = await page.evaluate(() => C.alertas(AG.S(), AG.cfg(), AG.hoje()).filter((x) => /^Colheita de /.test(x.t)).map((x) => x.t).join('|')); ok(/2023 por fechar/.test(al) && /Uva: vendidos mais/.test(al) && (await page.evaluate(() => !C.alertas(AG.S(), { ...AG.cfg(), auto: { fruta: false } }, AG.hoje()).some((x) => /^Colheita de /.test(x.t)))), 'os avisos da colheita aparecem e desligam-se em Automatismos');
     await a23.locator('[data-act="fr-fechar"]').click(); const f = page.locator('#ffruta'), s1 = f.locator('.ff-f').first(); await f.waitFor();
-    ok((await f.locator('.ff-f').count()) === 2 && (await s1.locator('[data-f="kg"]').inputValue()) === '9500' && (await s1.locator('select option').last().getAttribute('value')) === '__novo__', 'fechar a campanha traz cada fruta com os quilos que faltam e a lista de motivos acaba em «criar novo»');
+    ok((await f.locator('.ff-f').count()) === 2 && (await s1.locator('[data-f="kg"]').inputValue()) === '9500' && (await s1.locator('select option').last().getAttribute('value')) === '__novo__', 'fechar a colheita traz cada fruta com os quilos que faltam e a lista de motivos acaba em «criar novo»');
     await s1.locator('[data-f="kg"]').fill('9000'); await s1.locator('[data-ff="mais"]').click(); ok((await s1.locator('[data-f="kg"]').nth(1).inputValue()) === '500' && /Tudo explicado/.test(await s1.locator('.ff-r').innerText()), 'uma segunda linha fica com os quilos que sobram');
     await s1.locator('select').first().selectOption('Vendida, mas sem venda registada'); await s1.locator('select').nth(1).selectOption('__novo__'); await s1.locator('.ln-box input').fill('Roubo'); await s1.locator('[data-ln="ok"]').click(); await page.waitForTimeout(300);
     await f.locator('button[type="submit"]').click(); await page.waitForTimeout(200); ok(await page.locator('#dlg').evaluate((d) => d.open), 'sem motivo não fecha');
     await f.locator('.ff-f').nth(1).locator('select').selectOption('Perda ou refugo'); await f.locator('button[type="submit"]').click(); await page.waitForTimeout(500);
     const fe = await page.evaluate(() => { const y = C.frutaAnos(AG.S(), AG.cfg()).find((x) => x.ano === 2023); return y.frutas.map((x) => x.estado + x.dif).join() + '|' + AG.L('acerto').map((x) => x.motivo + x.kg).sort().join() + '|' + AG.L('atv').filter((x) => /^2023/.test(x.data) && x.tipo === 'colheita').reduce((t, x) => t + x.kg, 0); });
-    ok(fe === 'Fechado0,Fechado0|Perda ou refugo4200,Roubo500,Vendida, mas sem venda registada9000|13700', 'a campanha fica fechada com três acertos e as colheitas não mudam');
+    ok(fe === 'Fechado0,Fechado0|Perda ou refugo4200,Roubo500,Vendida, mas sem venda registada9000|13700', 'a colheita fica fechada com três acertos e as colheitas não mudam');
     await a23.evaluate((d) => { d.open = true; }); await page.screenshot({ path: join(out, '20-colheita-vendas.png'), fullPage: true }); await a23.locator('[data-col="acerto"]').first().click(); await page.waitForTimeout(300);
-    ok(/acerto de campanha/i.test(await page.locator('#dlgt').innerText()) && (await page.locator('#dlg [data-act="del-gen"]').count()) === 1, 'cada acerto pode ser editado ou apagado'); await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
+    ok(/acerto de colheita/i.test(await page.locator('#dlgt').innerText()) && (await page.locator('#dlg [data-act="del-gen"]').count()) === 1, 'cada acerto pode ser editado ou apagado'); await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
     const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'o quadro da colheita e das vendas cabe no telemóvel'); await page.setViewportSize(vp);
     await page.evaluate(async ([a, v]) => { for (const x of AG.L('acerto')) await AG.apagar('acerto', x.id, true); for (const x of a) await AG.apagar('atv', x, true); await AG.apagar('venda', v, true); }, [ids, idv]);
   }

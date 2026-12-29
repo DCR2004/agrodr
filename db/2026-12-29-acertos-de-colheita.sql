@@ -1,4 +1,4 @@
--- Acertos de campanha (coleção «acerto»): pertencem ao menu Custos, como as vendas.
+-- Acertos de colheita (coleção «acerto»): pertencem ao menu Custos, como as vendas.
 -- Sem isto, o proprietário já os grava; com isto, quem tem o menu Custos também os vê e edita, e quem não o tem deixa de os ver.
 -- Só muda duas funções de permissões: nenhum registo é lido, alterado ou apagado. Pode correr-se mais do que uma vez.
 create or replace function public.menu_de(colecao text, dados jsonb)

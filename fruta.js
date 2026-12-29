@@ -3,7 +3,7 @@
 //  · o ano é o da colheita: a fruta vendida na primavera seguinte, antes de haver colheita nova, conta no ano em que foi colhida;
 //    uma venda com lote conta no ano da colheita desse lote, e a fatura de uma guia no ano da guia;
 //  · acertos (coleção «acerto»): fruta que saiu sem venda (perda, oferta, consumo…) ou vendida sem colheita registada.
-//    São eles que fecham a campanha; nenhuma colheita nem venda é alterada.
+//    São eles que fecham a colheita; nenhuma colheita nem venda é alterada.
 (function (C) {
   'use strict';
   if (!C) return;

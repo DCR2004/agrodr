@@ -1,6 +1,6 @@
-// AgroDR · Custos › Vendas › «Colheita e vendas»: conferir os quilos e fechar a campanha. As contas estão em fruta.js.
+// AgroDR · Custos › Vendas › «Colheita e vendas»: conferir os quilos e fechar a colheita. As contas estão em fruta.js.
 //  · cada ano de colheita, fruta a fruta: colhido, vendido, acertos e o que falta explicar, com pistas de onde pode estar a diferença;
-//  · «Fechar campanha»: diz-se o destino dos quilos sem venda (ou a razão dos vendidos a mais). Fica em registos próprios («acerto»),
+//  · «Fechar colheita»: diz-se o destino dos quilos sem venda (ou a razão dos vendidos a mais). Fica em registos próprios («acerto»),
 //    que se podem editar e apagar; as colheitas e as vendas não mudam.
 (function (C) {
   'use strict';
@@ -41,7 +41,7 @@
           + '<td class="n"><b' + (x.estado === 'Vendido a mais' ? ' class="neg"' : '') + '>' + (Math.round(x.dif) > 0 ? '+' : '') + kg(x.dif) + '</b></td><td><span class="pill ' + PILL[x.estado] + '">' + x.estado + '</span></td></tr>').join('') + '</tbody></table></div>' : '')
       + pistas(y)
       + (ac.length ? '<h3 class="fr-h">Acertos</h3><div class="scroll"><table class="stack" data-sem-pag="1"><thead><tr><th>Fruta</th><th class="n">Quilos</th><th>Motivo</th><th>Notas</th>' + (edita ? '<th></th>' : '') + '</tr></thead><tbody>' + ac.map(({ a, x }) => '<tr><td>' + esc(x.fruta) + '</td><td class="n">' + (a.sentido === 'Entrada' ? '+' : '−') + kg(a.kg) + '</td><td>' + esc(a.motivo || '—') + '</td><td>' + esc(a.notas || '') + '</td>' + (edita ? '<td class="acoes"><button class="b s" data-act="edit" data-col="acerto" data-id="' + esc(a.id) + '">Editar</button></td>' : '') + '</tr>').join('') + '</tbody></table></div>' : '')
-      + (edita && y.aberto && falta.length ? '<div class="row" style="margin-top:10px"><button class="b' + (antigo ? ' p' : '') + '" data-act="fr-fechar" data-ano="' + y.ano + '">Fechar campanha de ' + y.ano + '</button></div>' : '') + '</details>';
+      + (edita && y.aberto && falta.length ? '<div class="row" style="margin-top:10px"><button class="b' + (antigo ? ' p' : '') + '" data-act="fr-fechar" data-ano="' + y.ano + '">Fechar colheita de ' + y.ano + '</button></div>' : '') + '</details>';
   }
   function cartao(per, c) {
     const [ini, fim] = C.range(per, c), a0 = +ini.slice(0, 4), a1 = +C.addDays(fim === '9999-12-31' ? '9999-12-30' : fim, -1).slice(0, 4);
@@ -57,7 +57,7 @@
   };
   document.addEventListener('toggle', (e) => { const d = e.target; if (d && d.matches && d.matches('details.fr-a')) ABERTO.set(+d.dataset.ano, d.open); }, true);
 
-  // ---------- fechar a campanha ----------
+  // ---------- fechar a colheita ----------
   const dlg = () => document.getElementById('dlg'); let seq = 0;
   const linha = (sent, q) => { const i = ++seq; return '<div class="ff-l"><label>Quilos<input type="number" step="any" min="0" inputmode="decimal" data-f="kg" value="' + (q > 0 ? Math.round(q * 1000) / 1000 : '') + '"></label>'
     + '<label>Motivo *<select data-f="motivo" name="mot' + i + '" data-lista="acerto_' + (sent === 'Entrada' ? 'entrada' : 'saida') + '" data-lista-txt="Novo motivo">' + AGDR.optsLista('acerto_' + (sent === 'Entrada' ? 'entrada' : 'saida'), C.ACERTO_MOTIVOS[sent], '', '+ Criar novo motivo…') + '</select></label>'
@@ -67,7 +67,7 @@
   function abrir(ano) {
     const y = C.frutaAnos(S(), AG.cfg()).find((x) => x.ano === ano); if (!y) return;
     const xs = y.frutas.filter((x) => Math.abs(x.dif) >= 0.5 && PILL[x.estado] !== 'ok'); if (!xs.length) { toast('Nada por fechar em ' + ano + '.'); return; }
-    dlg().innerHTML = '<form method="dialog" id="ffruta" data-ano="' + ano + '" novalidate><header><h2>Fechar campanha de ' + ano + '</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body ff-b">'
+    dlg().innerHTML = '<form method="dialog" id="ffruta" data-ano="' + ano + '" novalidate><header><h2>Fechar colheita de ' + ano + '</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body ff-b">'
       + '<p class="mut" style="margin-top:0">Diga o destino da fruta que não tem venda, ou a razão da que foi vendida a mais. As colheitas e as vendas não mudam, e pode editar ou apagar cada acerto mais tarde. Se tiver o documento da venda, registe antes a venda.</p>'
       + xs.map((x) => { const s = x.dif > 0 ? 'Saída' : 'Entrada', q = Math.abs(x.dif); return '<section class="ff-f" data-fruta="' + esc(x.fruta) + '" data-sentido="' + s + '" data-dif="' + q + '"><h3><b>' + esc(x.fruta) + '</b> <span class="' + (s === 'Entrada' ? 'neg' : 'mut') + '">' + (s === 'Entrada' ? 'vendidos ' + kg(q) + ' a mais' : kg(q) + ' sem venda') + '</span></h3><div class="ff-ls">' + linha(s, q) + '</div><div class="row" style="justify-content:space-between"><button type="button" class="b s" data-ff="mais">+ Outro motivo</button><span class="ff-r"></span></div></section>'; }).join('')
       + '</div><footer><button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b p">Guardar</button></footer></form>';
@@ -87,7 +87,7 @@
     if (!novos.length) { toast('Escreva os quilos de pelo menos uma fruta.'); return; }
     const ids = []; for (const n of novos) { const id = await AG.gravar('acerto', n); if (id === null) return; ids.push(id); }
     const d = dlg(); delete d.dataset.sujo; d.close(); ABERTO.delete(ano); AG.render();
-    toast(ids.length === 1 ? 'Acerto da campanha de ' + ano + ' guardado.' : ids.length + ' acertos da campanha de ' + ano + ' guardados.', 'Desfazer', async () => { for (const id of ids) await AG.apagar('acerto', id, true); AG.render(); });
+    toast(ids.length === 1 ? 'Acerto da colheita de ' + ano + ' guardado.' : ids.length + ' acertos da colheita de ' + ano + ' guardados.', 'Desfazer', async () => { for (const id of ids) await AG.apagar('acerto', id, true); AG.render(); });
   };
 
   document.head.insertAdjacentHTML('beforeend', '<style>.fr-a{border-top:1px solid var(--line,#e5ebe7);padding:10px 0}.fr-a>summary{cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap;list-style:none;min-height:32px}.fr-a>summary::-webkit-details-marker{display:none}.fr-a>summary::before{content:"›";font-size:20px;line-height:1;transition:transform .15s}.fr-a[open]>summary::before{transform:rotate(90deg)}.fr-r{display:flex;gap:6px;flex-wrap:wrap}'

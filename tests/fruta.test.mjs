@@ -37,7 +37,7 @@ test('vendido a mais: aponta o documento repetido e o primeiro dia em que faltou
   assert.deepEqual(x.causas.dia, { data: '2026-07-16', vendido: 17000, colhido: 9000 }); assert.equal(x.causas.docs.length, 1); assert.equal(x.causas.docs[0].vs.length, 2);
   const a = C.frutaAlertas(S, {}, '2026-08-03'); assert.equal(a.length, 1); assert.match(a[0].t, /Pêra: vendidos mais 8.?000 kg/); assert.equal(a[0].ir, '#vendas');
 });
-test('por fechar: avisa só depois do prazo e uma vez por ano; o acerto fecha a campanha', () => {
+test('por fechar: avisa só depois do prazo e uma vez por ano; o acerto fecha a colheita', () => {
   const S = base({ atv: [col('2024-07-10', 'Ameixa', 9000), col('2024-09-10', 'Uva', 1000)] });
   assert.equal(C.frutaAlertas(S, {}, '2024-10-01').length, 0);
   const a = C.frutaAlertas(S, {}, '2025-03-01'); assert.equal(a.length, 1); assert.match(a[0].t, /2024 por fechar: 10.?000 kg/);
