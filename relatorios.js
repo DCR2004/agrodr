@@ -370,8 +370,9 @@
   R.FAZ.fruta = (rp, { S, cfg, y }) => {
     const [ini, fim] = C.range(y, cfg), a0 = +ini.slice(0, 4), a1 = +C.addDays(fim === '9999-12-31' ? '9999-12-30' : fim, -1).slice(0, 4), kg = (v) => INTL.loc(Math.round(v)) + ' kg';
     const ys = C.frutaAnos(S, cfg).filter((x) => x.ano >= a0 && x.ano <= a1).reverse(), fr = ys.flatMap((x) => x.frutas), S0 = (k) => fr.reduce((t, x) => t + x[k], 0);
-    const cols = [T('Ano da colheita'), T('Fruta'), T('Colhido (kg)', 'n0'), T('Vendido (kg)', 'n0'), T('Em guias por faturar (kg)', 'n0'), T('Acertos (kg)', 'n0'), T('Diferença (kg)', 'n0'), T('Estado')];
-    const rows = fr.map((x) => [String(x.ano), x.fruta, Math.round(x.colhido), Math.round(x.vendido), Math.round(x.faturar), Math.round(x.entra - x.sai), Math.round(x.dif), x.estado]);
+    const nk = fr.some((x) => [x.colhido, x.vendido, x.faturar, x.entra - x.sai].some((v) => Math.abs(v - Math.round(v)) > 0.004)) ? 'n2' : 'n0'; // casas decimais só quando as há
+    const cols = [T('Ano da colheita'), T('Fruta'), T('Colhido (kg)', nk), T('Vendido (kg)', nk), T('Em guias por faturar (kg)', nk), T('Acertos (kg)', nk), T('Diferença (kg)', nk), T('Estado')];
+    const rows = fr.map((x) => [String(x.ano), x.fruta, r2(x.colhido), r2(x.vendido), r2(x.faturar), r2(x.entra - x.sai), r2(x.dif), x.estado]);
     rp.kpis = [['Colhido', S0('colhido'), 'kg'], ['Vendido', S0('vendido'), 'kg'], ['Acertos', S0('entra') - S0('sai'), 'kg'], ['Diferença', S0('dif'), 'kg']];
     rp.secoes.push({ titulo: 'Colhido e vendido por ano e por fruta', nota: 'A fruta vendida no ano seguinte, antes da nova colheita, conta no ano em que foi colhida.', cols, rows, tot: tot(cols, rows) });
     const p = []; fr.filter((x) => x.causas).forEach((x) => {
@@ -380,8 +381,8 @@
       if (!x.colhido) p.push([String(x.ano), x.fruta, 'Vendas sem colheita registada', kg(x.vendido)]);
     });
     if (p.length) rp.secoes.push({ titulo: 'Onde pode estar a diferença', nota: 'São pistas para conferir: nada foi alterado nos registos.', cols: [T('Ano da colheita'), T('Fruta'), T('O que se encontrou'), T('Pormenor')], rows: p });
-    const ac = fr.flatMap((x) => x.acertos.map((a) => [String(x.ano), x.fruta, a.sentido === 'Entrada' ? Math.round(N(a.kg)) : -Math.round(N(a.kg)), a.motivo || '', a.notas || '']));
-    if (ac.length) { const ca = [T('Ano da colheita'), T('Fruta'), T('Quilos', 'n0'), T('Motivo'), T('Notas')]; rp.secoes.push({ titulo: 'Acertos', cols: ca, rows: ac, tot: tot(ca, ac) }); }
+    const ac = fr.flatMap((x) => x.acertos.map((a) => [String(x.ano), x.fruta, a.sentido === 'Entrada' ? r2(N(a.kg)) : -r2(N(a.kg)), a.motivo || '', a.notas || '']));
+    if (ac.length) { const ca = [T('Ano da colheita'), T('Fruta'), T('Quilos', nk), T('Motivo'), T('Notas')]; rp.secoes.push({ titulo: 'Acertos', cols: ca, rows: ac, tot: tot(ca, ac) }); }
   };
   // registo de tempos de trabalho (tempos.js): uma folha por trabalhador e por mês; o.trab: ids dos trabalhadores escolhidos
   R.FAZ.tempos = (rp, { S, cfg, y, hoje, ix, o }) => {

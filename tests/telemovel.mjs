@@ -54,7 +54,9 @@ export async function telemovel(browser, base, ok, erros, lg = 'pt') {
     ok(!mal.length && (await p.evaluate(() => location.hash)) === h0, nome + ': tocar num menu mostra os submenus sem sair da página e chega-se ao último (' + secs.length + ' menus' + (mal.length ? '; ' + mal.join('; ') : '') + ')');
     await p.tap('#navlinks a[data-sec="custos"]'); await p.tap('#navlinks a[href="#vendas"]'); await p.waitForTimeout(350);
     ok(await p.evaluate(() => location.hash === '#vendas' && !document.body.classList.contains('menu-aberto')), nome + ': escolher um submenu abre a página e fecha o menu');
-    await p.tap('.hamb'); await p.waitForTimeout(250); await p.touchscreen.tap(w - 12, h - 20); await p.waitForTimeout(250);
+    await p.evaluate(() => scrollTo(0, 400)); await p.waitForTimeout(150); await p.tap('.hamb'); await p.waitForTimeout(250);
+    ok(await p.evaluate(() => scrollY > 0 && Math.round(document.querySelector('.topbar').getBoundingClientRect().top) === 0), nome + ': com a página descida, o cabeçalho continua no sítio ao abrir o menu');
+    await p.touchscreen.tap(w - 12, h - 20); await p.waitForTimeout(250);
     ok(await p.evaluate(() => !document.body.classList.contains('menu-aberto') && location.hash === '#vendas'), nome + ': tocar fora fecha o menu');
     // ---------- menus «+» e recomendação ----------
     for (const [bt, id] of [['#acts [data-ui="novo"]', 'menunovo'], ['#acts [data-act="nova-rec"]', 'menurec']]) {

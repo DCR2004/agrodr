@@ -6,7 +6,8 @@
   'use strict';
   const AG = window.AG, AGDR = window.AGDR; if (!AG || !AGDR || !C || !C.frutaAnos) return;
   const { L, S, esc, ST, toast } = AG;
-  const kg = (v) => INTL.loc(Math.round(C.N(v))) + ' kg', dt = (s) => INTL.data(String(s || '').slice(0, 10));
+  // na tabela vão as casas decimais que houver, para as subtrações baterem certo; nas frases bastam quilos inteiros
+  const kg = (v) => INTL.loc(Math.round(C.N(v))) + ' kg', kx = (v) => INTL.loc(C.N(v), 0, 2) + ' kg', dt = (s) => INTL.data(String(s || '').slice(0, 10));
   const podeEditar = () => !AGDR.podeGravar || AGDR.podeGravar('acerto', {});
   const PILL = { Certo: 'ok', Fechado: 'ok', 'Por vender': 'av', 'Vendido a mais': 'bad' };
   const ABERTO = new Map(); // anos que o utilizador abriu ou fechou nesta página
@@ -37,10 +38,10 @@
     const antigo = y.fim && C.addDays(y.fim, dias) < AG.hoje();
     return '<details class="fr-a" data-ano="' + y.ano + '"' + (aberto ? ' open' : '') + '><summary><b>' + y.ano + '</b><span class="fr-r">' + res + '</span></summary>'
       + (y.frutas.length ? '<div class="scroll"><table class="stack" data-sem-pag="1"><thead><tr><th>Fruta</th><th class="n">Colhido</th><th class="n">Vendido</th>' + (fat ? '<th class="n">Em guias por faturar</th>' : '') + (ac.length ? '<th class="n">Acertos</th>' : '') + '<th class="n">Diferença</th><th>Estado</th></tr></thead><tbody>'
-        + y.frutas.map((x) => '<tr><td><b>' + esc(x.fruta) + '</b></td><td class="n">' + kg(x.colhido) + '</td><td class="n">' + kg(x.vendido) + '</td>' + (fat ? '<td class="n">' + kg(x.faturar) + '</td>' : '') + (ac.length ? '<td class="n">' + (x.entra - x.sai > 0 ? '+' : '') + kg(x.entra - x.sai) + '</td>' : '')
-          + '<td class="n"><b' + (x.estado === 'Vendido a mais' ? ' class="neg"' : '') + '>' + (Math.round(x.dif) > 0 ? '+' : '') + kg(x.dif) + '</b></td><td><span class="pill ' + PILL[x.estado] + '">' + x.estado + '</span></td></tr>').join('') + '</tbody></table></div>' : '')
+        + y.frutas.map((x) => '<tr><td><b>' + esc(x.fruta) + '</b></td><td class="n">' + kx(x.colhido) + '</td><td class="n">' + kx(x.vendido) + '</td>' + (fat ? '<td class="n">' + kx(x.faturar) + '</td>' : '') + (ac.length ? '<td class="n">' + (x.entra - x.sai > 0 ? '+' : '') + kx(x.entra - x.sai) + '</td>' : '')
+          + '<td class="n"><b' + (x.estado === 'Vendido a mais' ? ' class="neg"' : '') + '>' + (x.dif > 0 ? '+' : '') + kx(x.dif) + '</b></td><td><span class="pill ' + PILL[x.estado] + '">' + x.estado + '</span></td></tr>').join('') + '</tbody></table></div>' : '')
       + pistas(y)
-      + (ac.length ? '<h3 class="fr-h">Acertos</h3><div class="scroll"><table class="stack" data-sem-pag="1"><thead><tr><th>Fruta</th><th class="n">Quilos</th><th>Motivo</th><th>Notas</th>' + (edita ? '<th></th>' : '') + '</tr></thead><tbody>' + ac.map(({ a, x }) => '<tr><td>' + esc(x.fruta) + '</td><td class="n">' + (a.sentido === 'Entrada' ? '+' : '−') + kg(a.kg) + '</td><td>' + esc(a.motivo || '—') + '</td><td>' + esc(a.notas || '') + '</td>' + (edita ? '<td class="acoes"><button class="b s" data-act="edit" data-col="acerto" data-id="' + esc(a.id) + '">Editar</button></td>' : '') + '</tr>').join('') + '</tbody></table></div>' : '')
+      + (ac.length ? '<h3 class="fr-h">Acertos</h3><div class="scroll"><table class="stack" data-sem-pag="1"><thead><tr><th>Fruta</th><th class="n">Quilos</th><th>Motivo</th><th>Notas</th>' + (edita ? '<th></th>' : '') + '</tr></thead><tbody>' + ac.map(({ a, x }) => '<tr><td>' + esc(x.fruta) + '</td><td class="n">' + (a.sentido === 'Entrada' ? '+' : '−') + kx(a.kg) + '</td><td>' + esc(a.motivo || '—') + '</td><td>' + esc(a.notas || '') + '</td>' + (edita ? '<td class="acoes"><button class="b s" data-act="edit" data-col="acerto" data-id="' + esc(a.id) + '">Editar</button></td>' : '') + '</tr>').join('') + '</tbody></table></div>' : '')
       + (edita && y.aberto && falta.length ? '<div class="row" style="margin-top:10px"><button class="b' + (antigo ? ' p' : '') + '" data-act="fr-fechar" data-ano="' + y.ano + '">Fechar colheita de ' + y.ano + '</button></div>' : '') + '</details>';
   }
   function cartao(per, c) {

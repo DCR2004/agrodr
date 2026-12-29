@@ -171,6 +171,8 @@ test('colheita e vendas: anos, pistas e acertos; não usa a localização', () =
   const tudo = { tipo: 'tudo', de: '', ate: '' }, rp = R.gerar('fruta', D, cfg, tudo, hoje, { loc: { sub: [S.sub[0].id] } });
   const l = rp.secoes[0].rows.find((r) => r[0] === '2024'); assert.deepEqual(l.slice(1), ['Ameixa', 1000, 0, 0, -400, 600, 'Por vender']);
   assert.ok(rp.secoes.some((x) => x.titulo === 'Onde pode estar a diferença' && x.rows.length >= 1)); assert.equal(rp.secoes[rp.secoes.length - 1].rows[0][2], -400);
+  const dec = R.gerar('fruta', { ...S, venda: [], atv: [{ id: 'd1', tipo: 'colheita', data: '2024-08-10', fruta: 'Pera', kg: 100.22, subs: [] }], acerto: [{ id: 'd2', ano: 2024, fruta: 'Pera', kg: 50.1, sentido: 'Saída' }] }, cfg, tudo, hoje).secoes[0];
+  assert.equal(dec.cols[2].f, 'n2'); assert.deepEqual(dec.rows[0].slice(2, 7), [100.22, 0, 0, -50.1, 50.12]); assert.equal(rp.secoes[0].cols[2].f, 'n0'); // com decimais, as contas batem certo
   assert.equal(rp.avisos.length, 1); assert.equal(R.gerar('fruta', D, cfg, { tipo: 'datas', de: '2024-01-01', ate: '2024-12-31' }, hoje).secoes[0].rows.length, 1);
 });
 test('registo de tempos: uma folha por trabalhador e mês, com totais da semana e lugar para assinar', () => {

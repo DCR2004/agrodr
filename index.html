@@ -294,7 +294,7 @@ td.d{white-space:nowrap}
 <dialog id="dlg" aria-labelledby="dlgt"></dialog>
 <style>
 dialog{border:0;border-radius:3px;padding:0;width:min(760px,96vw);max-height:92vh;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
-html:has(dialog[open]),body:has(dialog[open]){overflow:hidden}dialog .body,.dropmenu{overscroll-behavior:contain}
+html:has(dialog[open]){overflow:hidden}dialog .body,.dropmenu{overscroll-behavior:contain}
 dialog::backdrop{background:rgba(0,0,0,.45)}dialog header h2{font-size:20px}dialog footer .b{border-color:#fff}dialog footer .b.p{background:#fff;color:var(--g)}dialog footer .b:not(.p){background:transparent;color:#fff}dialog footer .b.d{background:var(--bad);color:#fff;border-color:var(--bad);margin-right:auto}
 dialog form{display:flex;flex-direction:column;max-height:92vh}
 dialog header{padding:16px 20px;border-bottom:1px solid #eee;color:var(--g);display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -499,7 +499,7 @@ main:focus{outline:none}
 .cel{display:contents}
 @media(max-width:900px){
 .menu-fundo{position:fixed;inset:98px 0 0;z-index:39;background:rgba(20,30,25,.45)}body.menu-aberto .menu-fundo{display:block}
-html:has(body.menu-aberto),body.menu-aberto{overflow:hidden}
+html:has(body.menu-aberto){overflow:hidden}
 nav.side{width:min(300px,86vw);overscroll-behavior:contain;padding-top:0}nav.side .recolher{display:none}
 nav.side .sec>a.top-l{min-height:48px;font-size:15.5px}nav.side .subm a{padding:11px 16px 11px 54px;font-size:15px}
 #navun{display:block;border-bottom:1px solid var(--line);background:#f3faf5}
