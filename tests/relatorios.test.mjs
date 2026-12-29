@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const C = require('../calc.js');
+const C = require('../calc.js'); globalThis.C = C; require('../fruta.js');
 const R = require('../relatorios.js');
 const XL = require('../xlsx-lite.js');
 const cfg = { camp_inicio: '10-01', custo_hora: 7.5, janela_dias: 10, reparticao: 'nao', invest_modo: 'amortizar', auto: {} };
@@ -164,4 +164,19 @@ test('stock e compras com IVA: a taxa da compra, a da linha do documento ou a do
 test('o custo das máquinas no relatório é o das linhas dos registos', () => {
   const S3 = { cfg: [], sub: [], trab: [], prod: [], maq: [{ id: 'm1', nome: 'Trator', tipo: 'Trator', custo_hora: 20 }], atv: [{ id: 'a1', tipo: 'operacao', data: '2026-03-01', subs: [], trab: [], prods: [], maq: [{ m: 'm1', h: 2, ch: 10, iva: 0 }] }] };
   assert.equal(R.gerar('maquinas', S3, {}, C.periodo('tudo', '2026-12-27'), '2026-12-27', {}).secoes[0].rows[0][3], 20);
+});
+
+test('colheita e vendas: anos, pistas e acertos; não usa a localização', () => {
+  const D = { ...S, atv: S.atv.concat({ id: 'k1', tipo: 'colheita', data: '2024-07-10', fruta: 'Ameixa', kg: 1000, subs: [S.sub[0].id] }), venda: S.venda.concat({ ...S.venda.find((v) => /pera/i.test(v.fruta)), id: 'kv', kg: 5000 }), acerto: [{ id: 'k2', ano: 2024, fruta: 'Ameixa', kg: 400, sentido: 'Saída', motivo: 'Oferta' }] };
+  const tudo = { tipo: 'tudo', de: '', ate: '' }, rp = R.gerar('fruta', D, cfg, tudo, hoje, { loc: { sub: [S.sub[0].id] } });
+  const l = rp.secoes[0].rows.find((r) => r[0] === '2024'); assert.deepEqual(l.slice(1), ['Ameixa', 1000, 0, 0, -400, 600, 'Por vender']);
+  assert.ok(rp.secoes.some((x) => x.titulo === 'Onde pode estar a diferença' && x.rows.length >= 1)); assert.equal(rp.secoes[rp.secoes.length - 1].rows[0][2], -400);
+  assert.equal(rp.avisos.length, 1); assert.equal(R.gerar('fruta', D, cfg, { tipo: 'datas', de: '2024-01-01', ate: '2024-12-31' }, hoje).secoes[0].rows.length, 1);
+});
+test('registo de tempos: uma folha por trabalhador e mês, com totais da semana e lugar para assinar', () => {
+  const t = S.trab[0].id, D = { ...S, ordem: [], presenca: [], atv: [{ id: 't1', tipo: 'operacao', data: '2026-07-01', subs: [], hora_ini: '08:00', hora_fim: '12:00', trab: [{ t, h: 4 }, { t: S.trab[1].id, h: 4 }] }, { id: 't2', tipo: 'operacao', data: '2026-07-01', subs: [], hora_ini: '13:00', hora_fim: '17:00', trab: [{ t, h: 4 }] }, { id: 't3', tipo: 'operacao', data: '2026-06-30', subs: [], hora_ini: '08:00', hora_fim: '12:00', trab: [{ t, h: 4 }] }] };
+  const per = { tipo: 'datas', de: '2026-07-01', ate: '2026-07-31' }, rp = R.gerar('tempos', D, cfg, per, hoje, { trab: [t] }), s = rp.secoes[0];
+  assert.equal(rp.secoes.length, 1); assert.equal(s.folha, true); assert.equal(s.visto.length, 2); assert.deepEqual([s.rows[0][0], s.rows[0][2], s.rows[0][3], s.rows[0][4], s.rows[0][5]], ['2026-07-01', '08:00', '12:00–13:00', '17:00', 8]);
+  assert.equal(s.rows[1][4], 'Semana 27'); assert.equal(s.rows[1][5], 12); assert.equal(s.tot[5], 8); assert.match(rp.nota, /202\.º/);
+  assert.equal(R.gerar('tempos', D, cfg, per, hoje, {}).secoes.length, 3);
 });

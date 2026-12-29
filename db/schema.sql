@@ -933,7 +933,7 @@ alter table public.membros add column if not exists permissoes jsonb;
 create or replace function public.menu_de(colecao text, dados jsonb)
 returns text language sql immutable as $$
   select case
-    when colecao in ('custo', 'receita', 'venda', 'compra', 'doc', 'inv', 'ent') then 'custos'
+    when colecao in ('custo', 'receita', 'venda', 'compra', 'doc', 'inv', 'ent', 'acerto') then 'custos'
     when colecao in ('trab', 'presenca', 'justif', 'valdia', 'ordem') then 'maodeobra'
     when colecao in ('setor', 'contador') then 'rega'
     when colecao = 'rec' then 'fitossanidade'
@@ -959,7 +959,7 @@ $$;
 -- pessoas, máquinas, atividades) é preciso para a aplicação funcionar e fica visível a toda a equipa.
 create or replace function public.pode_ler(exp uuid, colecao text)
 returns boolean language sql stable security definer set search_path = public as $$
-  select case when colecao in ('custo', 'receita', 'venda', 'compra', 'doc', 'inv') then public.pode_menu(exp, 'custos', 'v')
+  select case when colecao in ('custo', 'receita', 'venda', 'compra', 'doc', 'inv', 'acerto') then public.pode_menu(exp, 'custos', 'v')
               when colecao in ('presenca', 'justif', 'valdia') then public.pode_menu(exp, 'maodeobra', 'v')
               else public.e_membro(exp) end;
 $$;

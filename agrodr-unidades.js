@@ -14,7 +14,7 @@
   // Igual à função menu_de da base de dados.
   const TIPO_MENU = { rega: 'rega', contador: 'rega', tanque: 'rega', fertilizacao: 'fertilizacao', analise: 'fertilizacao', plano_fert: 'fertilizacao', pulverizacao: 'fitossanidade', biologico: 'fitossanidade' };
   const menuDe = (col, o) => {
-    if (['custo', 'receita', 'venda', 'compra', 'doc', 'inv', 'ent'].includes(col)) return 'custos';
+    if (['custo', 'receita', 'venda', 'compra', 'doc', 'inv', 'ent', 'acerto'].includes(col)) return 'custos';
     if (['trab', 'presenca', 'justif', 'valdia', 'ordem'].includes(col)) return 'maodeobra';
     if (['setor', 'contador'].includes(col)) return 'rega';
     if (col === 'rec') return 'fitossanidade';

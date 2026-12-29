@@ -268,8 +268,10 @@ C.receitas = (S, y0, cfg, ix) => {
   });
   if (S._loc) { total = Object.values(rec).reduce((t, r) => t + r.rec, 0); total_i = Object.values(rec).reduce((t, r) => t + r.rec_i, 0); semColheita = semColheita_i = 0; }
   // colheitas que ficam sem receita: sem venda registada, ou com as vendas sem valor
-  const semVenda = { kg: 0, anos: [] };
-  parts.forEach((p) => { if (p.rec || p.ligada || direta.has(p.sub) || !p.kg) return; semVenda.kg += p.kg; const y = +String(p.data).slice(0, 4); if (!semVenda.anos.includes(y)) semVenda.anos.push(y); });
+  // (menos os quilos a que um acerto de campanha já deu destino: perda, consumo próprio, venda sem registo…)
+  const semVenda = { kg: 0, anos: [] }, fecho = C.frutaFechada ? C.frutaFechada(S) : {}, falta = {};
+  parts.forEach((p) => { if (p.rec || p.ligada || direta.has(p.sub) || !p.kg) return; const y = +String(p.data).slice(0, 4), k = y + '|' + (C.frutaK ? C.frutaK(p.fruta) : p.fruta); falta[k] = falta[k] || { y, kg: 0 }; falta[k].kg += p.kg; });
+  Object.entries(falta).forEach(([k, x]) => { const kg = x.kg - (fecho[k] || 0); if (kg < 0.5) return; semVenda.kg += kg; if (!semVenda.anos.includes(x.y)) semVenda.anos.push(x.y); });
   semVenda.anos.sort();
   return { rec, parts, semColheita, semColheita_i, total, total_i, semVenda };
 };
@@ -532,6 +534,7 @@ C.alertas = (S, cfg, hoje, meteo) => {
   const Emb = C.embIx(S);
   (S.venda || []).filter((v) => !(C.N(v.valor) > 0) && !C.embVenda(v, Emb)).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((v) => out.push({ n: 'erro', a: 'Vendas', t: 'Venda sem valor: ' + (v.doc ? v.doc + ', ' : '') + (v.data || '') + (v.cliente ? ', ' + v.cliente : '') + ' · ' + Math.round(C.N(v.kg)) + ' kg de ' + (v.fruta || 'fruta') + '. Insira o valor assim que o souber.', edit: { col: 'venda', id: v.id }, semValor: true }));
   if (on('embal')) out.push(...C.embAlertas(S, cfg, hoje));
+  if (on('fruta') && C.frutaAlertas) out.push(...C.frutaAlertas(S, cfg, hoje)); // colhido e vendido em cada ano (fruta.js)
   // fruta entregue com guia de remessa e ainda sem fatura (o preço chega mais tarde)
   if (C.remessas) C.remessas(S).guias.filter((g) => g.falta > 0 && g.kg > 0).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((g) => out.push({ n: 'aviso', a: 'Vendas', t: 'Guia de remessa por faturar: ' + (g.codigo ? g.codigo + ', ' : '') + (g.data || '') + (g.cliente ? ', ' + g.cliente : '') + ' · faltam faturar ' + Math.round(g.falta) + ' de ' + Math.round(g.kg) + ' kg. Emita a fatura quando souber o preço.', edit: { col: 'doc', id: g.id }, botao: 'Faturar', guia: g.id }));
   // fertirregas do RegaDR sem litros (o painel não tem caudal no depósito): o aviso fica até se indicarem os litros
@@ -620,7 +623,10 @@ C.filtrarLoc = (S, ids, cfg) => {
   const venda = (S.venda || []).filter((v) => (v.sub ? sel.has(v.sub) : v.lote ? lotes.has(v.lote) : frutas.has(v.fruta) || culturas.has(v.fruta)));
   const setor = (S.setor || []).filter((s) => (s.subs || []).some((x) => sel.has(x)));
   const zona = (S.zona || []).filter((z) => (z.subs || []).some((x) => sel.has(x)));
-  return { ...S, sub, atv, custo: porValor(S.custo), receita: porValor(S.receita), inv: porValor(S.inv), venda, setor, zona, _loc: { ids: [...sel], area: areaSel, areaTot, fGeral } };
+  // acertos de campanha: a parte da colheita desse ano e fruta que é das subparcelas escolhidas
+  let acerto = S.acerto || [];
+  if (acerto.length && C.frutaK) { const soma = (xs) => { const m = {}; xs.forEach((a) => { if (a.tipo !== 'colheita') return; const k = String(a.data).slice(0, 4) + '|' + C.frutaK(a.fruta); m[k] = (m[k] || 0) + C.N(a.kg); }); return m; }, tot = soma(S.atv || []), aqui = soma(atv); acerto = acerto.map((a) => { const k = Math.round(C.N(a.ano)) + '|' + C.frutaK(a.fruta); return { ...a, kg: tot[k] > 0 ? C.N(a.kg) * (aqui[k] || 0) / tot[k] : 0 }; }).filter((a) => a.kg > 0); }
+  return { ...S, sub, atv, acerto, custo: porValor(S.custo), receita: porValor(S.receita), inv: porValor(S.inv), venda, setor, zona, _loc: { ids: [...sel], area: areaSel, areaTot, fGeral } };
 };
 // Junta parcelas, subparcelas, zonas homogéneas e culturas escolhidas numa lista de subparcelas (interseção entre grupos, união dentro de cada grupo).
 C.subsDaEscolha = (S, e) => {
@@ -773,10 +779,12 @@ C.remessas = (S) => {
     return { id: g.id, doc: g, data: g.data || '', codigo: g.codigo || '', cliente: g.entidade || '', destino: g.destino || '', linhas, embs: C.embsDoc(g, E), kg, faturado, falta, faturas: [...(fat['f:' + g.id] || [])], estado: kg <= 0 ? 'Sem quilos' : falta <= 0.0005 ? 'Faturada' : faturado > 0 ? 'Faturada em parte' : 'Por faturar' };
   }).sort((a, b) => String(b.data).localeCompare(String(a.data)));
   const A = {};
-  const ac = (fr) => { const k = nk(fr); if (!k) return null; return (A[k] = A[k] || { fruta: String(fr).trim(), colhido: 0, remetido: 0, vendido: 0, saldo: 0 }); };
+  const ac = (fr) => { const k = nk(fr); if (!k) return null; return (A[k] = A[k] || { fruta: String(fr).trim(), colhido: 0, remetido: 0, vendido: 0, acertos: 0, saldo: 0 }); };
   (S.atv || []).filter((a) => a.tipo === 'colheita').forEach((a) => { const x = ac(a.fruta); if (x) x.colhido += C.N(a.kg); });
   G.forEach((g) => g.linhas.forEach((l) => { const x = ac(l.fruta); if (x) x.remetido += l.kg; }));
   (S.venda || []).filter((v) => !v.guia && !C.embVenda(v, E)).forEach((v) => { const x = ac(v.fruta); if (x) x.vendido += C.N(v.kg); });
-  const armazem = Object.values(A).map((x) => ({ ...x, saldo: Math.round((x.colhido - x.remetido - x.vendido) * 1000) / 1000 })).sort((a, b) => a.fruta.localeCompare(b.fruta, 'pt'));
+  // acertos de campanha: fruta que saiu sem venda (perda, oferta…) ou vendida sem colheita registada
+  (S.acerto || []).forEach((a) => { const x = ac(a.fruta); if (x) x.acertos += (a.sentido === 'Entrada' ? 1 : -1) * C.N(a.kg); });
+  const armazem = Object.values(A).map((x) => ({ ...x, acertos: Math.round(x.acertos * 1000) / 1000, saldo: Math.round((x.colhido - x.remetido - x.vendido + x.acertos) * 1000) / 1000 })).sort((a, b) => a.fruta.localeCompare(b.fruta, 'pt'));
   return { guias: G, armazem };
 };

@@ -139,7 +139,7 @@
   };
 
   // ---------- página ----------
-  const NM = () => ({ ...AGDR.NOMES, sub: 'Subparcelas', atv: 'Atividades', prod: 'Produtos', compra: 'Compras', venda: 'Vendas', custo: 'Custos', inv: 'Investimentos', trab: 'Trabalhadores', maq: 'Máquinas', tarefa: 'Tarefas', setor: 'Setores', ent: 'Entidades', parc: 'Parcelas', zona: 'Zonas', rec: 'Recomendações', regra: 'Alertas', anexo: 'Anexos', presenca: 'Presenças', doc: 'Documentos', wcx: 'Dados importados', cfg: 'Definições', receita: 'Receitas' });
+  const NM = () => ({ ...AGDR.NOMES, sub: 'Subparcelas', atv: 'Atividades', prod: 'Produtos', compra: 'Compras', venda: 'Vendas', custo: 'Custos', inv: 'Investimentos', trab: 'Trabalhadores', maq: 'Máquinas', tarefa: 'Tarefas', setor: 'Setores', ent: 'Entidades', parc: 'Parcelas', zona: 'Zonas', rec: 'Recomendações', regra: 'Alertas', anexo: 'Anexos', presenca: 'Presenças', doc: 'Documentos', wcx: 'Dados importados', cfg: 'Definições', receita: 'Receitas', acerto: 'Acertos de campanha', ordem: 'Ordens de trabalho', oper: 'Operações', justif: 'Justificações', embal: 'Tipos de embalagem', contador: 'Contadores de rega' });
   RENDER.admin = () => {
     const c = k();
     const t = 'Administração do site', s = 'Utilizadores, acessos, auditoria e todos os dados do sistema';

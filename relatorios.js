@@ -5,6 +5,7 @@
   const XL = raiz.XL || (typeof require !== 'undefined' ? require('./xlsx-lite.js') : null);
   const RUm = () => raiz.RU || (typeof require !== 'undefined' ? require('./registo-ue.js') : null);
   const SFm = () => raiz.SF || (typeof require !== 'undefined' ? require('./sifito-core.js') : null);
+  const TTm = () => raiz.TT || (typeof require !== 'undefined' ? require('./tempos.js') : null);
   const R = {};
   const N = (v) => C.N(v);
   const r2 = (v) => Math.round(N(v) * 100) / 100;
@@ -38,6 +39,8 @@
     ['maquinas', 'Máquinas e alfaias', 'Horas de trabalho, custo e próxima manutenção de cada máquina.'],
     ['observacoes', 'Observações e estado fenológico', 'Estados fenológicos, pragas, doenças, auxiliares, armadilhas e perdas observadas em cada subparcela.'],
     ['compras', 'Compras e documentos', 'Faturas e documentos de compra e venda por fornecedor e por produto, com IVA e estado de pagamento.'],
+    ['fruta', 'Colheita e vendas', 'Em cada ano de colheita e fruta: quilos colhidos, vendidos, acertos, diferença e onde ela pode estar.'],
+    ['tempos', 'Registo de tempos de trabalho', 'Uma folha por trabalhador e por mês: início, intervalos e fim de cada dia, horas por dia e por semana, com lugar para assinar.'],
     ['presencas', 'Relatório de presenças', 'Entradas, saídas, pausas e justificações de cada trabalhador, com o total de dias e de horas.'],
     ['diario', 'Registo diário de trabalhadores', 'Horas, operações, subparcelas e custo de cada trabalhador em cada dia.'],
     ['analises', 'Análises', 'Análises de solo, água, folhas, seiva, fruto e resíduos, com os valores do laboratório.'],
@@ -48,7 +51,9 @@
   // cabeçalho e rodapé: nome, NIF, logótipo e certificações em vigor da unidade de exploração
   R.cab = (geral, cfg, exp, o) => { geral = geral || {}; cfg = cfg || {}; o = o || {}; const h = String(o.agora || new Date().toISOString()).slice(0, 10); return { exploracao: exp || geral.nome_exploracao || cfg.nome_exploracao || '', titular: geral.titular || cfg.titular || '', nif: geral.nif || cfg.nif || '', morada: geral.morada || cfg.morada || '', utilizador: o.utilizador || '', logo: geral.logo || cfg.logo || '', logo_r: Number(geral.logo_r || cfg.logo_r) || 1, certs: (geral.certificacoes || cfg.certificacoes || []).filter((c) => c && c.cert && (!c.fim || c.fim >= h)).map((c) => c.cert) }; };
   R.gerar = (id, S, cfg, y, hoje, opc) => {
-    const o = opc || {}, st = C.stock(S), lbl = C.label(y);
+    let o = opc || {}; const st = C.stock(S), lbl = C.label(y);
+    // estes comparam a unidade inteira (a fruta vendida não diz de que subparcela veio; as horas são da pessoa)
+    const semLoc = R.SEM_LOC.has(id) && !!o.loc; if (semLoc) o = { ...o, loc: null, locTxt: '' };
     // Filtros do operador: localização (parcelas, subparcelas, zonas, culturas) e registos (tipo, operação, produto, pessoa, máquina).
     const ids = o.loc ? C.subsDaEscolha(S, o.loc) : null;
     if (ids) S = C.filtrarLoc(S, ids, cfg);
@@ -68,6 +73,7 @@
     F(base, { S, cfg, y, hoje, ix, st, atvs, o });
     // todos os valores em euros saem com IVA (ou sem, se for essa a escolha em Definições); as colunas que fogem à regra dizem-no no título
     if (base.kpis.some((k) => k[2] === 'eur') || base.secoes.some((x) => (x.cols || []).some((c) => c.f === 'eur'))) base.subtitulo += ' · Valores ' + (C.ivaOn(cfg) ? 'com' : 'sem') + ' IVA';
+    if (semLoc) (base.avisos = base.avisos || []).push('Este relatório é de toda a unidade de exploração: não usa a localização escolhida.');
     if (ids) {
       base.avisos = base.avisos || [];
       if (!ids.length) base.avisos.push('Nenhuma subparcela corresponde à localização escolhida.');
@@ -83,6 +89,7 @@
     return base;
   };
   R.FAZ = {};
+  R.SEM_LOC = new Set(['fruta', 'tempos']);
 
   R.FAZ.caderno = (rp, { S, ix, atvs, hoje, o }) => {
     const cols = [T('Data', 'data'), T('Subparcela(s)'), T('Cultura'), T('Área (ha)', 'n3'), T('Produto comercial'), T('N.º autorização'), T('Substância ativa'), T('Quantidade', 'n3'), T('Un.'), T('Dose/ha', 'n3'), T('Calda (L)', 'n0'), T('Alvo'), T('IS (dias)', 'n0', { semTotal: 1 }), T('Colher a partir de', 'data'), T('Aplicador'), T('Equipamento'), T('Condições')];
@@ -359,6 +366,43 @@
     rp.kpis = [['Presenças', String(rows.length)], ['Horas', soma(rows, 5), 'n1'], ['Trabalhadores', String(rt.length)]];
     rp.secoes.push({ titulo: 'Resumo por trabalhador', cols: ct, rows: rt, tot: tot(ct, rt) }, { titulo: 'Presenças', cols, rows, tot: tot(cols, rows) });
   };
+  // colheita e vendas (fruta.js): anos de colheita que tocam no período
+  R.FAZ.fruta = (rp, { S, cfg, y }) => {
+    const [ini, fim] = C.range(y, cfg), a0 = +ini.slice(0, 4), a1 = +C.addDays(fim === '9999-12-31' ? '9999-12-30' : fim, -1).slice(0, 4), kg = (v) => INTL.loc(Math.round(v)) + ' kg';
+    const ys = C.frutaAnos(S, cfg).filter((x) => x.ano >= a0 && x.ano <= a1).reverse(), fr = ys.flatMap((x) => x.frutas), S0 = (k) => fr.reduce((t, x) => t + x[k], 0);
+    const cols = [T('Ano da colheita'), T('Fruta'), T('Colhido (kg)', 'n0'), T('Vendido (kg)', 'n0'), T('Em guias por faturar (kg)', 'n0'), T('Acertos (kg)', 'n0'), T('Diferença (kg)', 'n0'), T('Estado')];
+    const rows = fr.map((x) => [String(x.ano), x.fruta, Math.round(x.colhido), Math.round(x.vendido), Math.round(x.faturar), Math.round(x.entra - x.sai), Math.round(x.dif), x.estado]);
+    rp.kpis = [['Colhido', S0('colhido'), 'kg'], ['Vendido', S0('vendido'), 'kg'], ['Acertos', S0('entra') - S0('sai'), 'kg'], ['Diferença', S0('dif'), 'kg']];
+    rp.secoes.push({ titulo: 'Colhido e vendido por ano e por fruta', nota: 'A fruta vendida no ano seguinte, antes da nova colheita, conta no ano em que foi colhida.', cols, rows, tot: tot(cols, rows) });
+    const p = []; fr.filter((x) => x.causas).forEach((x) => {
+      x.causas.docs.forEach((d) => p.push([String(x.ano), x.fruta, 'Documento com mais de uma venda desta fruta', d.doc + ': ' + d.vs.map((v) => kg(v.kg)).join(', ')]));
+      if (x.causas.dia) p.push([String(x.ano), x.fruta, 'Vendido antes de haver colheita que chegue', INTL.data(x.causas.dia.data) + ': ' + kg(x.causas.dia.vendido) + ' / ' + kg(x.causas.dia.colhido)]);
+      if (!x.colhido) p.push([String(x.ano), x.fruta, 'Vendas sem colheita registada', kg(x.vendido)]);
+    });
+    if (p.length) rp.secoes.push({ titulo: 'Onde pode estar a diferença', nota: 'São pistas para conferir: nada foi alterado nos registos.', cols: [T('Ano da colheita'), T('Fruta'), T('O que se encontrou'), T('Pormenor')], rows: p });
+    const ac = fr.flatMap((x) => x.acertos.map((a) => [String(x.ano), x.fruta, a.sentido === 'Entrada' ? Math.round(N(a.kg)) : -Math.round(N(a.kg)), a.motivo || '', a.notas || '']));
+    if (ac.length) { const ca = [T('Ano da colheita'), T('Fruta'), T('Quilos', 'n0'), T('Motivo'), T('Notas')]; rp.secoes.push({ titulo: 'Acertos', cols: ca, rows: ac, tot: tot(ca, ac) }); }
+  };
+  // registo de tempos de trabalho (tempos.js): uma folha por trabalhador e por mês; o.trab: ids dos trabalhadores escolhidos
+  R.FAZ.tempos = (rp, { S, cfg, y, hoje, ix, o }) => {
+    const TT = TTm(), [ini, fim] = C.range(y, cfg), a = ini.slice(0, 7), b = C.addDays(fim === '9999-12-31' ? hoje : fim, fim === '9999-12-31' ? 0 : -1), ate = b > hoje ? hoje : b;
+    const so = o.trab && o.trab.length ? new Set(o.trab) : null, fs = TT.meses(S).filter((m) => m >= a && m <= ate.slice(0, 7)).reverse().flatMap((m) => TT.mes(S, cfg, m, so));
+    const nome = (t) => (ix.trab[t] || {}).nome || '?', dSem = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString(INTL.LOC(), { weekday: 'short', timeZone: 'UTC' }), hs = (m) => r2(m / 60);
+    fs.sort((p, q) => nome(p.t).localeCompare(nome(q.t), 'pt') || p.mes.localeCompare(q.mes));
+    const cols = [T('Data', 'data'), T('Dia'), T('Início'), T('Intervalos'), T('Fim'), T('Horas', 'n2'), T('Origem'), T('Observações')];
+    if (fs.length > 1) { const cr = [T('Trabalhador'), T('Mês'), T('Dias', 'n0'), T('Horas', 'n2'), T('Dias por completar', 'n0')], rr = fs.map((f) => [nome(f.t), INTL.data(f.mes), f.nd, hs(f.min), f.av]); rp.secoes.push({ titulo: 'Resumo', cols: cr, rows: rr, tot: tot(cr, rr) }); }
+    fs.forEach((f) => {
+      const rows = [];
+      f.semanas.forEach((w) => {
+        f.dias.filter((x) => x.d >= w.seg && x.d <= w.dom).forEach((x) => rows.push([x.d, dSem(x.d), x.turnos.length ? INTL.hora(TT.iniTxt(x)) : '', TT.pausasTxt(x, INTL.hora).join(', '), x.turnos.length ? INTL.hora(TT.fimTxt(x)) + (TT.diaSeg(x) ? ' (+1)' : '') : '', hs(x.horas), x.origem, [x.just, x.notas].concat(x.avisos.map(TT.avisoTxt)).filter(Boolean).map((z) => INTL.t(z)).join('. ')]));
+        rows.push(['', '', '', '', 'Semana ' + w.n, hs(w.min), '', INTL.data(w.seg) + ' – ' + INTL.data(w.dom)]);
+      });
+      rp.secoes.push({ titulo: nome(f.t) + ' · ' + INTL.data(f.mes), cols, rows, tot: ['Total', '', '', '', '', hs(f.min), '', C.nq(f.nd, 'dia de trabalho', 'dias de trabalho')], folha: true, visto: ['Trabalhador', 'Entidade empregadora'] });
+    });
+    rp.kpis = [['Trabalhadores', String(new Set(fs.map((f) => f.t)).size)], ['Dias de trabalho', fs.reduce((t, f) => t + f.nd, 0), 'n0'], ['Horas', hs(fs.reduce((t, f) => t + f.min, 0)), 'n2'], ['Dias por completar', fs.reduce((t, f) => t + f.av, 0), 'n0']];
+    rp.nota = (INTL.eDe('PT') ? 'Registo de tempos de trabalho do artigo 202.º do Código do Trabalho: horas de início e de fim e intervalos de cada dia, com o total por dia e por semana. Fica à mão para consulta imediata e guarda-se durante cinco anos. ' : '') + 'O total de cada semana conta de segunda a domingo, mesmo com dias de outro mês.';
+    if (!fs.length) rp.secoes.push({ titulo: 'Registo de tempos de trabalho', cols, rows: [] });
+  };
   R.FAZ.diario = (rp, { cfg, ix, atvs }) => {
     const m = {};
     atvs.forEach((a) => (a.trab || []).forEach((l) => { const nm = (ix.trab[l.t] || {}).nome || '?', k = a.data + '|' + nm; const g = (m[k] = m[k] || { d: a.data, nm, h: 0, c: 0, ops: new Set(), subs: new Set() }); g.h += N(l.h); g.c += vI(cfg, C.valTrab(l, a, ix, cfg), C.ivaTrabL(l, cfg)); g.ops.add(a.operacao || C.TIPOS[a.tipo] || a.tipo); (a.subs || []).forEach((s) => g.subs.add((ix.sub[s] || {}).nome || '?')); }));
@@ -583,6 +627,7 @@
         y += it.length * lh + 6;
         return;
       }
+      if (s.folha && y > M + 8 && rp.secoes[0] !== s) { doc.addPage(); y = M + 6; } // uma folha por trabalhador
       tituloSec(s.titulo, s.nota);
       if (!s.rows.length) { doc.setFontSize(9); doc.setTextColor(...CINZA); doc.text(limpa('Sem registos.'), M, y + 3); y += 9; return; }
       const colStyles = {}; s.cols.forEach((c, i) => { if (c.f && c.f !== 'txt') colStyles[i] = { halign: c.f === 'data' ? 'left' : 'right', cellWidth: c.f === 'data' ? 18 : 'auto' }; if (c.w) colStyles[i] = { ...(colStyles[i] || {}), cellWidth: c.w }; if (c.centro) colStyles[i] = { ...(colStyles[i] || {}), halign: 'center' }; });
@@ -600,6 +645,7 @@
         didParseCell: (d) => { const cc = s.cols[d.column.index]; if (cc && cc.f && cc.f !== 'txt') d.cell.styles.halign = cc.f === 'data' ? 'left' : 'right'; if (cc && cc.centro) { d.cell.styles.halign = 'center'; d.cell.styles.cellPadding = 0.6; } if ((d.section === 'body' || d.section === 'foot') && s.cols[d.column.index] && s.cols[d.column.index].f === 'eur' && /^-/.test(d.cell.raw)) d.cell.styles.textColor = VERM; if (s.sombra && d.section !== 'foot' && s.sombra.includes(d.column.index)) d.cell.styles.fillColor = d.section === 'head' ? [90, 140, 105] : [236, 240, 237]; },
       });
       y = doc.lastAutoTable.finalY + 7;
+      if (s.visto) { if (y + 18 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(8.5); doc.setTextColor(50, 50, 50); doc.setDrawColor(120); const lg = (W - 2 * M - 10) / s.visto.length; s.visto.forEach((v, i) => { const x0 = M + i * (lg + 10); doc.line(x0, y + 9, x0 + lg, y + 9); doc.text(limpa(v), x0, y + 13); doc.text(limpa('Data: ____ / ____ / ______'), x0 + lg, y + 13, { align: 'right' }); }); y += 18; }
     });
     if (rp.assinatura !== undefined && (rp.id === 'caderno' || rp.id === 'folha_horas' || rp.id === 'recomendacao')) { if (y + 22 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text(limpa('Responsável:') + ' ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text(limpa('Assinatura:') + ' ______________________________', M + (W - 2 * M) / 2, y + 8); }
     const n = doc.internal.getNumberOfPages();

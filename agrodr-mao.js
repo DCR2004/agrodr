@@ -230,6 +230,7 @@
         + '<label>Custo por hora pré-definido (€)<input name="custo_hora" type="number" step="any" min="0" value="' + esc(c.custo_hora) + '"></label>'
         + '<label>Horas de trabalho por dia<input name="mo_horas_dia" type="number" step="any" min="0" value="' + esc(horasDia()) + '"></label>'
         + '<label>Pausa por dia (h)<input name="mo_pausa_h" type="number" step="any" min="0" value="' + esc(pausaDia()) + '"></label>'
+        + '<label>Início da pausa (dá as horas do intervalo no registo de tempos)<input name="mo_pausa_ini" type="time" value="' + esc(c.mo_pausa_ini || '') + '"></label>'
         + '<label>Hora de início pré-definida<input name="mo_hora_ini" type="time" value="' + esc(c.mo_hora_ini || '08:00') + '"></label>'
         + '<label>Hora de fim pré-definida<input name="mo_hora_fim" type="time" value="' + esc(c.mo_hora_fim || '17:00') + '"></label>'
         + '<label>Extra ao sábado (%)<input name="mo_extra_sab" type="number" step="any" min="0" value="' + esc(c.mo_extra_sab || 0) + '"></label>'
