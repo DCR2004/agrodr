@@ -269,11 +269,13 @@
     // marca em cada linha
     const de = new Map(); gs.forEach((g, i) => g.rs.forEach((o) => { if (!de.has(g.col + '|' + o.id)) de.set(g.col + '|' + o.id, i); }));
     const achada = (b) => { const id = b.dataset.id, a = b.dataset.act, col = a === 'doc-abrir' ? 'doc' : /^(edit|dup)-atv$/.test(a) ? 'atv' : a === 'edit' ? b.dataset.col : ''; if (!col) return; let i = de.get(col + '|' + id); if (i === undefined && (col === 'venda' || col === 'compra')) { const o = ST.data[col].get(id), d = o && C.docDaVenda(o); if (d) i = de.get('doc|' + d); } return i; };
-    view.querySelectorAll('tbody tr, [data-pag-lista] > *').forEach((r) => {
+    const marcar = (raiz, sel) => raiz.querySelectorAll(sel).forEach((r) => {
       let i; for (const b of r.querySelectorAll('[data-id][data-act]')) { i = achada(b); if (i !== undefined) break; } if (i === undefined) return;
       const td = r.tagName === 'TR' ? [...r.children].find((x) => !x.classList.contains('ac') && x.textContent.trim()) : r; if (!td) return;
       td.insertAdjacentHTML(r.tagName === 'TR' ? 'beforeend' : 'afterbegin', ' <button type="button" class="pill av rep-p" data-act="rep-comparar" data-ks="' + i + '" title="Já existe um registo igual: comparar">Repetido?</button>');
     });
+    marcar(view, 'tbody tr, [data-pag-lista] > *');
+    AGDR.aoVirar = (t) => marcar(t, 'tbody tr'); // ao mudar de página numa lista que só escreve as linhas à vista
   }
   // a janela abre sozinha quando há casos por ver, sem interromper um formulário nem a escrita
   let tSos = 0;
@@ -287,7 +289,7 @@
     }, AG.REP_ESPERA || 1500);
   }
   const depois = AGDR.after;
-  AGDR.after = (v) => { if (depois) depois(v); setTimeout(() => { try { if (J) desenharCasos(); avisos(v); talvezAbrir(v); } catch (e) { console.warn('registos repetidos', e); } }, 0); };
+  AGDR.after = (v) => { AGDR.aoVirar = null; if (depois) depois(v); setTimeout(() => { try { if (J) desenharCasos(); avisos(v); talvezAbrir(v); } catch (e) { console.warn('registos repetidos', e); } }, 0); };
 
   // ---------- alerta ----------
   const alBase = C.alertas;

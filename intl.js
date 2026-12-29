@@ -54,7 +54,14 @@
   // ---------- definição em vigor ----------
   let A = null, FMT = {}, BASE = null;
   const fusoOk = (f) => { try { new Intl.DateTimeFormat('en', { timeZone: f }); return true; } catch (e) { return false; } };
-  I.codPais = (v) => { const s = String(v || '').trim(); if (!s) return ''; if (/^[A-Za-z]{2}$/.test(s) && P[s.toUpperCase()]) return s.toUpperCase(); const n = norm(s); return I.paises().find((x) => norm(x[1]) === n || norm(I.nomePais(x[0], 'pt')) === n || norm(I.nomePais(x[0], 'en')) === n)?.[0] || ''; };
+  // o país escrito por extenso («Portugal») procura-se uma só vez: esta conta é pedida em cada linha de custo de cada registo
+  const CODS = new Map();
+  I.codPais = (v) => {
+    const s = String(v || '').trim(); if (!s) return ''; if (/^[A-Za-z]{2}$/.test(s) && P[s.toUpperCase()]) return s.toUpperCase();
+    const k = I.lingua + '|' + s; if (CODS.has(k)) return CODS.get(k);
+    const n = norm(s), c = I.paises().find((x) => norm(x[1]) === n || norm(I.nomePais(x[0], 'pt')) === n || norm(I.nomePais(x[0], 'en')) === n)?.[0] || '';
+    CODS.set(k, c); return c;
+  };
   const norm = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   // simb: como o país escreve a moeda (o símbolo antes ou depois do valor)
   const moedaDe = (m, c) => {

@@ -44,21 +44,23 @@
   });
   AGDR.detEsquerda = detEsquerda;
   // Listas compridas: 10 registos por página, com escolha de 25, 50 ou 100 (a mesma escolha vale para todas as listas).
-  const PAGS = {};
+  const PAGS = {}, LZ = {};
   function paginar() {
     const por = () => Number(AG.ls.get('por_pag')) || 10;
     // tabelas e listas de cartões (data-pag-lista: cada filho é um registo)
     [...document.querySelectorAll('#view table:not(.reg):not(.gantt):not(.lp-t), #view [data-pag-lista]')].forEach((t, ti) => {
       if (t.closest('dialog') || t.dataset.pag || t.dataset.semPag) return;
-      const linhas = t.tagName === 'TABLE' ? [...t.querySelectorAll(':scope > tbody > tr')] : [...t.children];
+      const lz = t.dataset.lz && LZ[t.dataset.lz]; // lista em que só se escrevem as linhas da página aberta
+      const linhas = lz ? lz.xs : t.tagName === 'TABLE' ? [...t.querySelectorAll(':scope > tbody > tr')] : [...t.children];
       if (linhas.length <= 10) return;
       t.dataset.pag = '1';
-      const chave = location.hash + '#' + ti;
+      const chave = location.hash + '#' + ti + (t.dataset.lz || '');
       const nav = document.createElement('div'); nav.className = 'pag-nav';
       const sc = t.closest('.scroll') || t; sc.insertAdjacentElement('afterend', nav);
       const mostrar = () => {
         const n = por(), np = Math.max(1, Math.ceil(linhas.length / n)); let p = Math.min(PAGS[chave] || 0, np - 1); PAGS[chave] = p;
-        linhas.forEach((tr, i) => { tr.hidden = i < p * n || i >= (p + 1) * n; });
+        if (lz) { const tb = t.tBodies[0]; tb.querySelectorAll(':scope > tr:not(.tot)').forEach((tr) => tr.remove()); tb.insertAdjacentHTML('beforeend', linhas.slice(p * n, (p + 1) * n).map(lz.f).join('')); if (AGDR.aoVirar) AGDR.aoVirar(t); }
+        else linhas.forEach((tr, i) => { tr.hidden = i < p * n || i >= (p + 1) * n; });
         nav.innerHTML = '<label class="mut">Mostrar <select class="pag-por" aria-label="Registos por página">' + [10, 25, 50, 100].map((x) => '<option' + (x === n ? ' selected' : '') + '>' + x + '</option>').join('') + '</select> registos</label>'
           + '<span class="mut">' + (p * n + 1) + '–' + Math.min(linhas.length, (p + 1) * n) + ' de ' + linhas.length + '</span>'
           + '<span class="pag-bt"><button type="button" class="b s" data-d="-1"' + (p ? '' : ' disabled') + ' aria-label="Página anterior">‹</button><span class="mut">' + (p + 1) + ' / ' + np + '</span><button type="button" class="b s" data-d="1"' + (p + 1 < np ? '' : ' disabled') + ' aria-label="Página seguinte">›</button></span>';
@@ -69,6 +71,8 @@
     });
   }
   AGDR.paginar = paginar;
+  // Tabela com muitas linhas: guarda os registos e escreve só os da página aberta. Usa-se com <table data-lz="chave">.
+  AGDR.linhasLz = (chave, xs, f) => { LZ[chave] = { xs, f }; return xs.length > 10 ? '' : xs.map(f).join(''); };
   AGDR.after = (v) => {
     setTimeout(detEsquerda, 0); setTimeout(paginar, 0);
     const c = cfg();

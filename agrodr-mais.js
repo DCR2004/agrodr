@@ -194,7 +194,7 @@
     const ult = todas.map((p) => leit(p).pop()).filter(Boolean);
     const media = ult.length ? ult.reduce((t2, x) => t2 + Number(x.v), 0) / ult.length : null;
     const fracas = ult.filter((x) => Number(x.v) < 0.4).length;
-    const kpis = '<div class="kpis">' + AG.kpi('Parcelas', String(todas.length), nf(todas.reduce((t2, p) => t2 + N(p.area_ha), 0), 2) + ' ha') + AG.kpi('Com limite no mapa', comGeo + ' de ' + todas.length, comGeo < todas.length ? 'desenhe as que faltam' : 'todas prontas') + AG.kpi('NDVI médio', media == null ? '—' : nf(media, 2), media == null ? 'registe a primeira leitura' : ndviClasse(media).t) + AG.kpi('Parcelas com vigor baixo', ult.length ? String(fracas) : '—', 'NDVI abaixo de 0,4 na última leitura', fracas ? 'neg' : '') + '</div>';
+    const kpis = '<div class="kpis">' + AG.kpi('Parcelas', String(todas.length), nf(todas.reduce((t2, p) => t2 + N(p.area_ha), 0), 2) + ' ha') + AG.kpi('Com limite no mapa', comGeo + ' de ' + todas.length, !todas.length ? 'sem parcelas' : comGeo < todas.length ? 'desenhe as que faltam' : 'todas prontas') + AG.kpi('NDVI médio', media == null ? '—' : nf(media, 2), media == null ? 'registe a primeira leitura' : ndviClasse(media).t) + AG.kpi('Parcelas com vigor baixo', ult.length ? String(fracas) : '—', 'NDVI abaixo de 0,4 na última leitura', fracas ? 'neg' : '') + '</div>';
     const cartao = (p) => {
       const cc = centro(p.geo) || cExp, ls2 = leit(p), u = ls2[ls2.length - 1], ant = ls2[ls2.length - 2], cl = u ? ndviClasse(Number(u.v)) : null;
       const dif = u && ant ? Number(u.v) - Number(ant.v) : null;

@@ -321,6 +321,8 @@
     $('#view').innerHTML = out.h;
     repor(rsc);
     if (out.after) out.after();
+    // as listas compridas ficam por páginas antes de o ecrã se desenhar: as linhas escondidas não custam tempo
+    if (window.AGDR && AGDR.paginar) { AGDR.detEsquerda(); AGDR.paginar(); }
   }
   const RENDER = {};
 
@@ -511,7 +513,7 @@
     const fe = tf.filter((t) => t.estado === 'feita').sort((a, b) => String(b.feita_em || '').localeCompare(a.feita_em || '')).slice(0, 15);
     const lin = (t) => '<tr><td class="d">' + esc(t.data ? dataPt(t.data) : '—') + '</td><td>' + esc(t.titulo) + (t.recorrencia ? ' <span class="tag">a cada ' + esc(t.recorrencia) + ' dias</span>' : '') + (t.notas ? '<div class="mut" style="font-size:13px">' + esc(t.notas) + '</div>' : '') + '</td><td>' + subsTags(t.subs) + '</td><td>' + esc(t.resp || '') + '</td><td class="n">' + (t.estado !== 'feita' ? '<button class="b s p" data-act="t-feita" data-id="' + esc(t.id) + '">Feita</button> ' : '') + '<button class="b s" data-act="edit" data-col="tarefa" data-id="' + esc(t.id) + '">Editar</button></td></tr>';
     const th = '<thead><tr><th>Data</th><th>Tarefa</th><th>Onde</th><th>Responsável</th><th></th></tr></thead>';
-    return { t: 'Tarefas', s: ab.length + ' abertas · as recorrentes reaparecem sozinhas quando as marca como feitas', ctl: '<button class="b p" data-act="new" data-col="tarefa">+ Tarefa</button>',
+    return { t: 'Tarefas', s: ab.length + (ab.length === 1 ? ' aberta' : ' abertas') + ' · as recorrentes reaparecem sozinhas quando as marca como feitas', ctl: '<button class="b p" data-act="new" data-col="tarefa">+ Tarefa</button>',
       h: '<div class="card">' + (window.AGF ? AGF.barra('tarefa', tb, DT, { ph: 'Procurar tarefa, notas…' }) : '') + (ab.length ? '<div class="scroll"><table class="stack">' + th + '<tbody>' + ab.map(lin).join('') + '</tbody></table></div>' : vazio('Sem tarefas abertas', 'Crie tarefas aqui ou a partir dos alertas (por exemplo, comprar um produto em falta ou fazer a manutenção de uma máquina).')) + '</div>' + (fe.length ? '<div class="card"><h2>Feitas recentemente</h2><div class="scroll"><table class="stack">' + th + '<tbody>' + fe.map(lin).join('') + '</tbody></table></div></div>' : '') };
   };
 

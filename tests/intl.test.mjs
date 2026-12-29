@@ -19,6 +19,12 @@ test('cada país traz a sua moeda, data, hora e números', () => {
   com({ pais_c: 'JP' }, () => { assert.equal(I.atual().casas, 0); assert.match(nb(I.dinheiro(1234.5)), /1,23[45]/); });
   com({ pais_c: 'DE' }, () => { assert.equal(nb(I.dinheiro(1234.5)), '1.234,50 €'); assert.equal(I.data('2026-12-31'), '31.12.2026'); });
 });
+test('o país escrito por extenso só se procura uma vez (a taxa do imposto pede-se milhares de vezes em cada página)', () => {
+  assert.equal(I.codPais('Portugal'), 'PT'); assert.equal(I.codPais('Espanha'), 'ES'); assert.equal(I.codPais('France'), 'FR'); assert.equal(I.codPais('Terra do Nunca'), '');
+  const paises = I.paises; let n = 0; I.paises = () => { n++; return paises(); };
+  try { for (let i = 0; i < 2000; i++) { assert.equal(I.taxa('iva_serv', { pais: 'Portugal' }, 23), 23); I.codPais('Terra do Nunca'); } } finally { I.paises = paises; }
+  assert.equal(n, 0);
+});
 test('o que a pessoa escolhe manda no que o país propõe', () => {
   const a = I.resolver({ pais_c: 'BR', moeda: 'EUR', fuso: 'America/Manaus', fmt_hora: 12, fmt_data: 'amd', semana_ini: 1, imposto_nome: 'ICMS' });
   assert.deepEqual([a.moeda.cod, a.fuso, a.hora, a.data, a.semana, a.imposto], ['EUR', 'America/Manaus', 12, 'amd', 1, 'ICMS']);
