@@ -38,13 +38,14 @@
     return { n, ok: p.length >= 8 && /[a-zA-Z]/.test(p) && /\d/.test(p) && n >= 2, falta: f };
   };
   AGDR.forcaSenha = forca;
+  const faltaTxt = (r, n) => { const e = r.falta.filter((x) => /^evite/.test(x)), o = r.falta.filter((x) => !/^evite/.test(x)).slice(0, n); return [...e, o.length ? 'falta ' + o.join(' e ') : ''].filter(Boolean).join('; '); };
   const medidor = (id) => '<div class="pw-m" id="' + id + '"><i></i><i></i><i></i><i></i><span class="mut"></span></div>';
   AG.ON.input.push((e) => {
     if (!e.matches || !e.matches('input[data-forca]')) return false;
     const m = document.getElementById(e.dataset.forca); if (!m) return true;
     const r = forca(e.value, (CT.perfil && CT.perfil.email) || '');
     m.querySelectorAll('i').forEach((x, i) => { x.className = i < r.n ? 'on n' + r.n : ''; });
-    m.querySelector('span').textContent = !e.value ? '' : r.ok ? (r.n >= 4 ? 'Muito forte' : r.n === 3 ? 'Forte' : 'Aceitável') + (r.falta.length && r.n < 4 ? ' · melhor com ' + r.falta[0] : '') : 'Fraca: falta ' + r.falta.slice(0, 2).join(' e ');
+    m.querySelector('span').textContent = !e.value ? '' : r.ok ? (r.n >= 4 ? 'Muito forte' : r.n === 3 ? 'Forte' : 'Aceitável') + (r.falta.length && r.n < 4 ? ' · melhor com ' + r.falta[0] : '') : 'Fraca: ' + faltaTxt(r, 2);
     return true;
   });
   // Palavra-passe aleatória forte (para o administrador dar a quem não recebe o e-mail).
@@ -54,10 +55,10 @@
   async function carregar() {
     const c = k(); if (!c || !c.sessao) return;
     CT.estado = 'a carregar';
-    try { CT.perfil = await c.perfil(); CT.erro = ''; INTL.daConta(CT.perfil); } catch (e) { CT.erro = /meu_perfil|404|function/i.test(e.message) ? 'A base de dados ainda não tem os perfis: o administrador tem de correr a versão nova de db/schema.sql.' : e.message; CT.perfil = CT.perfil || null; }
+    try { CT.perfil = await c.perfil(); CT.erro = ''; INTL.daConta(CT.perfil); } catch (e) { CT.erro = /meu_perfil|404|function/i.test(e.message) ? 'Não foi possível ler o seu perfil: avise o administrador do site.' : e.message; CT.perfil = CT.perfil || null; }
     CT.estado = 'ok';
     if (CT.perfil && CT.perfil.trocar_senha) pedirNovaSenha('A sua palavra-passe foi definida pelo administrador. Escolha agora uma só sua.', true);
-    avatar(); render();
+    avatar(); render(); if (CT.perfil && !CT.erro && AG.bdAcesso) await AG.bdAcesso(CT.perfil);
   }
   AGDR.contaPerfil = () => CT.perfil;
   AGDR.contaRecarregar = carregar;
@@ -105,7 +106,7 @@
   AG.ON.submit.fnovasenha = async (f) => {
     const s1 = f.elements.senha.value, s2 = f.elements.senha2.value, r = forca(s1, (CT.perfil && CT.perfil.email) || '');
     if (s1 !== s2) { toast('As duas palavras-passe não são iguais.'); return; }
-    if (!r.ok) { toast('Palavra-passe fraca: falta ' + r.falta.slice(0, 2).join(' e ') + '.'); return; }
+    if (!r.ok) { toast('Palavra-passe fraca: ' + faltaTxt(r, 2) + '.'); return; }
     try {
       await k().atualizarConta({ password: s1 });
       try { await k().rpc('senha_trocada'); } catch (e) {}
@@ -114,7 +115,7 @@
       toast('Palavra-passe alterada.');
     } catch (e) { toast('Não foi possível mudar a palavra-passe: ' + traduz(e.message)); }
   };
-  const traduz = (m) => (/same.*password|different from the old/i.test(m) ? 'tem de ser diferente da anterior' : /weak|short|at least/i.test(m) ? 'o Supabase não a aceita por ser fraca' : /invalid login/i.test(m) ? 'e-mail ou palavra-passe errados' : /not confirmed/i.test(m) ? 'confirme primeiro o e-mail (veja a caixa de correio)' : /rate limit|too many|seconds/i.test(m) ? 'muitas tentativas seguidas: espere um minuto' : /already registered|already exists/i.test(m) ? 'já existe uma conta com este e-mail' : m);
+  const traduz = (m) => (/same.*password|different from the old/i.test(m) ? 'tem de ser diferente da anterior' : /weak|short|at least/i.test(m) ? 'o sistema não a aceita por ser fraca' : /invalid login/i.test(m) ? 'e-mail ou palavra-passe errados' : /banned/i.test(m) ? 'esta conta está suspensa ou foi apagada: fale com o administrador do site' : /not confirmed/i.test(m) ? 'confirme primeiro o e-mail (veja a caixa de correio)' : /rate limit|too many|seconds/i.test(m) ? 'muitas tentativas seguidas: espere um minuto' : /already registered|already exists/i.test(m) ? 'já existe uma conta com este e-mail' : m);
   AGDR.traduzErroConta = traduz;
 
   // ---------- página «A minha conta» ----------
@@ -130,7 +131,7 @@
     else if (m === 'criar') f = '<form id="fccriar" class="conta-f"><div class="grid2">' + fld('nome', 'Nome', 'text', '', ' autocomplete="given-name" required') + fld('apelido', 'Apelido', 'text', '', ' autocomplete="family-name"') + fld('email', 'E-mail', 'email', '', ' autocomplete="email" required') + fld('telefone', 'Telemóvel', 'tel', '', ' autocomplete="tel" placeholder="+351 9xx xxx xxx"') + fld('senha', 'Palavra-passe', 'password', '', ' autocomplete="new-password" data-forca="pw-criar" required') + fld('senha2', 'Repita a palavra-passe', 'password', '', ' autocomplete="new-password" required') + '</div>' + medidor('pw-criar')
       + '<label class="chk" style="margin:10px 0"><input type="checkbox" name="termos" required> Aceito que o AgroDR guarde os meus dados pessoais, também em cópias de segurança, só para eu usar a aplicação (posso vê-los, corrigi-los e apagar a conta quando quiser, como prevê o RGPD).</label><div class="row"><button class="b p" type="submit">Criar conta</button></div></form>';
     else f = '<form id="fcrecuperar" class="conta-f">' + fld('email', 'E-mail da conta', 'email', '', ' autocomplete="email" required') + '<p class="mut" style="font-size:13px;margin:6px 0 10px">Enviamos-lhe uma ligação para escolher uma palavra-passe nova. Se o e-mail não chegar, peça ajuda ao administrador.</p><div class="row"><button class="b p" type="submit">Enviar a ligação</button></div></form>';
-    return box('Entrar no AgroDR', 'Uma conta para guardar os registos na base de dados e os ter no telemóvel e no computador', (INTL.selLingua ? '<div class="row" style="justify-content:flex-end;margin:-6px 0 10px">' + INTL.selLingua(' style="width:auto"') + '</div>' : '') + tabs + f + (CT.erro ? '<p class="neg">' + esc(CT.erro) + '</p>' : ''));
+    return box('Entrar no AgroDR', 'Uma conta para guardar os registos e os ter no telemóvel e no computador', (INTL.selLingua ? '<div class="row" style="justify-content:flex-end;margin:-6px 0 10px">' + INTL.selLingua(' style="width:auto"') + '</div>' : '') + tabs + f + (CT.erro ? '<p class="neg">' + esc(CT.erro) + '</p>' : ''));
   }
   // Página de entrada (depois da apresentação): entrar, criar conta, recuperar a palavra-passe ou ver a demonstração.
   RENDER.entrada = () => {
@@ -210,7 +211,7 @@
   AG.ACTS['conta-para-exp'] = async () => {
     const p = CT.perfil; if (!p) return;
     const atual = AG.L('cfg').find((x) => x.id === 'geral') || { id: 'geral' };
-    await AG.gravar('cfg', { ...atual, titular: atual.titular || [p.nome, p.apelido].filter(Boolean).join(' '), nome_exploracao: atual.nome_exploracao || p.empresa || '', nif: atual.nif || p.empresa_nif || '', morada: atual.morada || [p.morada, p.codigo_postal, p.empresa_localidade].filter(Boolean).join(', ') });
+    await AG.gravar('cfg', { ...atual, titular: atual.titular || [p.nome, p.apelido].filter(Boolean).join(' '), nome_exploracao: atual.nome_exploracao || p.empresa || '', empresa: atual.empresa || (p.empresa && p.empresa !== atual.nome_exploracao ? p.empresa : ''), nif: atual.nif || p.empresa_nif || '', nifap: atual.nifap || p.nifap || '', telefone: atual.telefone || p.empresa_telefone || '', email: atual.email || p.empresa_email || '', morada: atual.morada || [p.morada, p.codigo_postal, p.empresa_localidade].filter(Boolean).join(', ') });
     toast('Dados copiados para a exploração (só os campos que estavam vazios).');
   };
 
@@ -233,7 +234,7 @@
     const email = g('email'), s1 = f.elements.senha.value, s2 = f.elements.senha2.value, r = forca(s1, email);
     if (!g('nome')) { CT.erro = 'Indique o seu nome.'; render(); return; }
     if (s1 !== s2) { CT.erro = 'As duas palavras-passe não são iguais.'; render(); return; }
-    if (!r.ok) { CT.erro = 'Palavra-passe fraca: falta ' + r.falta.slice(0, 2).join(' e ') + '.'; render(); return; }
+    if (!r.ok) { CT.erro = 'Palavra-passe fraca: ' + faltaTxt(r, 2) + '.'; render(); return; }
     if (!f.elements.termos.checked) { CT.erro = 'Para criar a conta tem de aceitar a forma como guardamos os seus dados.'; render(); return; }
     try {
       const j = await k().registar(email, s1, { nome: g('nome'), apelido: g('apelido'), telefone: g('telefone'), termos: true });
@@ -250,22 +251,25 @@
   AG.ON.submit.fcsenha = async (f) => {
     const p = CT.perfil || {}, s1 = f.elements.senha.value, r = forca(s1, p.email);
     if (s1 !== f.elements.senha2.value) { toast('As duas palavras-passe novas não são iguais.'); return; }
-    if (!r.ok) { toast('Palavra-passe fraca: falta ' + r.falta.slice(0, 2).join(' e ') + '.'); return; }
-    try { await k().entrar(p.email, f.elements.atual.value); } catch (e) { toast('A palavra-passe atual não está certa.'); return; }
+    if (!r.ok) { toast('Palavra-passe fraca: ' + faltaTxt(r, 2) + '.'); return; }
+    try { await k().entrar(p.email, f.elements.atual.value); } catch (e) { toast(/invalid/i.test(e.message) ? 'A palavra-passe atual não está certa.' : 'Não foi possível: ' + traduz(e.message)); return; }
     try { await k().atualizarConta({ password: s1 }); try { await k().rpc('senha_trocada'); } catch (e) {} f.reset(); toast('Palavra-passe alterada.'); }
     catch (e) { toast('Não foi possível: ' + traduz(e.message)); }
   };
   AG.ON.submit.fcemail = async (f) => {
     const p = CT.perfil || {};
-    try { await k().entrar(p.email, f.elements.atual.value); } catch (e) { toast('A palavra-passe atual não está certa.'); return; }
+    try { await k().entrar(p.email, f.elements.atual.value); } catch (e) { toast(/invalid/i.test(e.message) ? 'A palavra-passe atual não está certa.' : 'Não foi possível: ' + traduz(e.message)); return; }
     try { await k().atualizarConta({ email: f.elements.email.value.trim() }); f.reset(); toast('Enviámos a confirmação para o e-mail novo. A mudança fica feita quando a abrir.'); }
     catch (e) { toast('Não foi possível: ' + traduz(e.message)); }
   };
   AG.ON.submit.fcapagar = async (f) => {
     const email = f.elements.email.value.trim();
     if (!CT.perfil || email.toLowerCase() !== String(CT.perfil.email || '').toLowerCase()) { toast('Escreva o e-mail da sua conta para confirmar.'); return; }
-    if (!confirm('Apagar a sua conta? Não pode ser desfeito.')) return;
-    try { toast(await k().rpc('apagar_minha_conta', { confirmacao: email })); k().sair(); CT.perfil = null; CT.estado = ''; avatar(); render(); }
+    if (!(await AGDR.confirmar('Apagar a sua conta?', 'Deixa de poder entrar e os registos saem deste navegador. Se mudar de ideias, só o administrador do site a pode restaurar.'))) return;
+    try {
+      const m = await k().rpc('apagar_minha_conta', { confirmacao: email });
+      if (AG.definirModo) AG.definirModo(''); AG.bdLargar(); k().sair(); CT.perfil = null; CT.estado = ''; CT.equipa = null; CT.equipaExp = ''; CT.aud = null; avatar(); location.hash = 'entrar'; toast(m); render();
+    }
     catch (e) { toast('Não foi possível: ' + e.message); }
   };
   AG.ON.submit.fcconvidar = async (f) => {
@@ -273,7 +277,8 @@
     try {
       const r = String((await k().convidar(CT.equipaExp, email, papel)) || 'Feito.');
       if (/feito/i.test(r) && perms) { const eq = (await k().rpc('equipa', { exp: CT.equipaExp })) || []; const m = eq.find((x) => String(x.email || '').toLowerCase() === email.toLowerCase()); if (m) await k().rpc('equipa_permissoes', { exp: CT.equipaExp, alvo: m.user_id, perms }); }
-      toast(r); CT.equipaExp = ''; render();
+      toast(r); if (!/feito/i.test(r)) return; // sem conta: o e-mail e as permissões escolhidas ficam no formulário
+      CT.equipaExp = ''; render();
     }
     catch (e) { toast('Não foi possível convidar: ' + e.message); }
   };
@@ -301,6 +306,7 @@
     if (AG.APOIO && AG.bdSync) { try { await AG.bdSync(true); } catch (e) {} }
     // apaga a cópia local da exploração do utilizador (os dados ficam na conta dele)
     try { await AG.IDB.del('apoio:' + AG.APOIO.exp); Object.keys(localStorage).filter((x) => x.startsWith('ag:apoio_' + AG.APOIO.exp + '_')).forEach((x) => localStorage.removeItem(x)); } catch (e) {}
+    if (AG.definirModo) AG.definirModo('admin'); // volta à administração, sem perguntar outra vez a área de trabalho
     location.href = location.pathname + '#admin';
   };
 })();

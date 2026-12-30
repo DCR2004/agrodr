@@ -50,7 +50,7 @@
       an(x.ano).frutas.push(x);
     });
     const out = [...A.values()].sort((a, b) => b.ano - a.ano);
-    out.forEach((y) => { y.frutas.sort((a, b) => b.colhido - a.colhido || a.fruta.localeCompare(b.fruta, 'pt')); y.fim = y.frutas.reduce((m, x) => (x.fim > m ? x.fim : m), ''); y.aberto = y.frutas.some((x) => x.estado === 'Por vender' || x.estado === 'Vendido a mais'); });
+    out.forEach((y) => { y.frutas.sort((a, b) => b.colhido - a.colhido || String(a.fruta || '').localeCompare(String(b.fruta || ''), 'pt')); y.fim = y.frutas.reduce((m, x) => (x.fim > m ? x.fim : m), ''); y.aberto = y.frutas.some((x) => x.estado === 'Por vender' || x.estado === 'Vendido a mais'); });
     return out;
   };
 
@@ -60,7 +60,7 @@
     const docs = [...D.values()].filter((d) => d.vs.length > 1);
     // primeiro dia em que o total vendido passou o total colhido até então
     let dia1 = null;
-    const saidas = x.vendas.concat(x.guias).sort((a, b) => a.data.localeCompare(b.data)); let sv = 0;
+    const saidas = x.vendas.concat(x.guias).sort((a, b) => String(a.data || '').localeCompare(String(b.data || ''))); let sv = 0;
     if (x.colhido > 0) for (let i = 0; i < saidas.length; i++) {
       sv += saidas[i].kg; if (i + 1 < saidas.length && saidas[i + 1].data === saidas[i].data) continue;
       const ate = C.addDays(saidas[i].data, DEPOIS), sc = x.colheitas.reduce((t, c) => t + (c.data <= ate ? c.kg : 0), 0);

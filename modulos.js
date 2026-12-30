@@ -261,7 +261,7 @@
 
   // ---------- relatórios ----------
   let OPC0 = {}; try { OPC0 = JSON.parse(ls.get('rel_opc') || '{}') || {}; } catch (e) { OPC0 = {}; }
-  const REL_ST = { id: ls.get('rel_id') || 'rentabilidade', gerando: '', grupo: ls.get('rel_grupo') || '', opc: { loc: OPC0.loc || {}, reg: OPC0.reg || {}, sem: OPC0.sem || {}, semGraficos: !!OPC0.semGraficos, semKpis: !!OPC0.semKpis, semTotais: !!OPC0.semTotais, orientacao: OPC0.orientacao || '' }, aberto: !!OPC0.aberto };
+  const REL_ST = { id: ls.get('rel_id') || 'rentabilidade', gerando: '', grupo: ls.get('rel_grupo') || '', opc: { loc: OPC0.loc || {}, reg: OPC0.reg || {}, sem: OPC0.sem || {}, semGraficos: !!OPC0.semGraficos, semKpis: !!OPC0.semKpis, semTotais: !!OPC0.semTotais, orientacao: OPC0.orientacao || '', locGerais: OPC0.locGerais || '' }, aberto: !!OPC0.aberto };
   const guardaOpc = () => ls.set('rel_opc', JSON.stringify({ ...REL_ST.opc, aberto: REL_ST.aberto }));
   // Relatórios de cada menu (o botão «Relatórios» no topo de cada página abre só os do seu menu).
   const GRUPOS = { inicio: ['rentabilidade', 'custos', 'colheitas', 'vendas', 'fruta'], rega: ['rega', 'parcelas'], fertilizacao: ['fertilizacao', 'analises', 'ndvi', 'observacoes'], fitossanidade: ['caderno', 'fitossanidade', 'registoue', 'conformidade', 'observacoes'], atividades: ['atividades', 'caderno', 'observacoes', 'colheitas'], custos: ['custos', 'rentabilidade', 'compras', 'vendas', 'fruta', 'embalagens', 'stock'], catalogos: ['stock', 'compras', 'caderno'], maodeobra: ['maodeobra', 'diario', 'tempos', 'maquinas'], definicoes: ['parcelas', 'stock', 'compras'], clima: ['fitossanidade', 'rega'] };
@@ -444,7 +444,7 @@
       + sec(RM.abF, 'abF', 'funil', 'Filtro', '<div class="rm-g3">' + boxMs('Subparcelas', 'loc', 'sub', subs.map((x) => [x.id, x.nome + (x.parcela ? ' (' + x.parcela + ')' : '')]), o.loc.sub) + boxMs('Zonas homogéneas', 'loc', 'zona', (S0.zona || []).map((z) => [z.id, z.nome]), o.loc.zona) + boxMs('Parcelas', 'loc', 'parcela', uniq(subs.map((x) => x.parcela)).map((v) => [v, v]), o.loc.parcela) + boxMs('Culturas', 'loc', 'cultura', uniq(subs.map((x) => x.cultura)).map((v) => [v, v]), o.loc.cultura) + reg + '</div>'
         + '<div class="lbl" style="margin-top:12px">Data *<div class="rm-dt">' + PERS.map(([k, t]) => '<button type="button" class="' + (p.tipo === k ? 'on' : '') + '" data-act="rm-per" data-v="' + k + '">' + t + '</button>').join('') + '<select id="rm-int" aria-label="Intervalos configurados" class="' + (emInt ? 'on' : '') + '"><option value="">Intervalos configurados</option>' + INTERV.map(([k, t]) => '<option value="' + k + '"' + (p.tipo === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div>'
         + (p.tipo === 'datas' ? '<div class="rm-g2" style="margin-top:8px"><label class="lbl">De<input type="date" id="rm-de" value="' + esc(p.de || '') + '"></label><label class="lbl">Até<input type="date" id="rm-ate" value="' + esc(p.ate || '') + '"></label></div>' : '')
-        + '<small class="mut">' + esc(C.titulo(perRM())) + (rp ? ' · ' + esc(rp.secoes.reduce((t, s) => t + (s.rows ? s.rows.length : 0), 0)) + ' linhas' : '') + '</small></div>')
+        + '<small class="mut">' + esc(C.titulo(perRM())) + (rp ? ' · ' + esc(C.nq(rp.secoes.reduce((t, s) => t + (s.rows ? s.rows.length : 0), 0), 'linha', 'linhas')) : '') + '</small></div>')
       + sec(RM.abFm, 'abFm', 'definicoes', 'Formatação', '<div class="rm-chk rm-tg">' + caixa('apr', 'semKpis', '1', 'Indicadores no topo', !o.semKpis) + caixa('apr', 'semGraficos', '1', 'Gráficos', !o.semGraficos) + caixa('apr', 'semTotais', '1', 'Linhas de totais', !o.semTotais) + '</div>'
         + (rp && (rp.secoesDisp || []).length > 1 ? '<div class="lbl" style="margin-top:12px">Secções<div class="rm-chk rm-tg">' + rp.secoesDisp.map((t) => caixa('sec', id, t, t, !semS.has(t))).join('') + '</div></div>' : '')
         + '<div class="rm-g2" style="margin-top:12px"><div class="lbl">Orientação do PDF' + seg('orientacao', [['', 'Automática'], ['p', 'Vertical'], ['l', 'Horizontal']], o.orientacao || '') + '</div>'
@@ -601,7 +601,11 @@
     return true;
   });
   AG.ACTS['up-logo-tirar'] = (b) => { const fm = b.closest('form'); fm.querySelector('[name=logo]').value = ''; fm.querySelector('[name=logo_r]').value = ''; const im = fm.querySelector('.up-logo img'); if (im) im.outerHTML = '<span class="mut">Sem logótipo.</span>'; b.remove(); };
-  AG.ON.submit.fexp = async (f) => { const g = AG.ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { if (e.name === 'certificacoes') { try { o.certificacoes = JSON.parse(e.value || '[]'); } catch (x) { o.certificacoes = []; } return; } o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value.trim(); }); if (o.pais_c) o.pais = INTL.nomePais(o.pais_c, 'pt'); await gravar('cfg', o); if (o.sifito_url !== g.sifito_url) { SIF.estado = 'por carregar'; } AG.UP_EDITAR = false; toast('Dados da unidade guardados.'); render(); };
+  AG.ON.submit.fexp = async (f) => { const g = AG.ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { if (e.name === 'certificacoes') { try { o.certificacoes = JSON.parse(e.value || '[]'); } catch (x) { o.certificacoes = []; } return; } o[e.name] = e.type === 'number' ? (e.value === '' ? '' : Number(e.value)) : e.value.trim(); }); if (o.pais_c) o.pais = INTL.nomePais(o.pais_c, 'pt'); await gravar('cfg', o); if (o.sifito_url !== g.sifito_url) { SIF.estado = 'por carregar'; } AG.UP_EDITAR = false; toast('Dados da unidade guardados.');
+    // o nome também muda na lista das unidades (a equipa e a administração veem o mesmo nome)
+    const u = AGDR.minhaUnidade && AGDR.minhaUnidade(), nome = String(o.nome_exploracao || '').trim().slice(0, 120);
+    if (u && u.papel === 'dono' && nome && nome !== u.nome && !AG.DEMO && !AG.APOIO && cli() && cli().sessao) cli().nomeExploracao(u.id, nome).then(() => { u.nome = nome; render(); }, () => {});
+    render(); };
 
   // Base de dados PostgreSQL (Supabase).
   const BD = { conf: null, cli: null, exps: null, membros: null, estado: '', erro: '', sujos: new Set(ls.get('sb_sujos') || []), a: false };
@@ -634,10 +638,10 @@
       const feitos = enviados.filter((x) => !foi.has(x) || !agora(x) || agora(x) === foi.get(x)); feitos.forEach((x) => BD.sujos.delete(x)); guardaSujos(feitos);
       if (BD.sujos.size) { clearTimeout(BD.t); BD.t = setTimeout(() => bdSync(true), 1500); }
       M.desde = max; AG.ST.tomb = SB.fundirTomb(AG.ST.tomb, ls.get('tomb')); ls.set('tomb', AG.ST.tomb); AG.guardarLocal();
-      ok = true; BD.erro = '';
+      ok = true; BD.erro = ''; M.lido = true;
       ls.set('sb_stat', { at: new Date().toISOString(), ok: true, rec: n, env: enviar.length });
       if (!silencioso) toast('Base de dados sincronizada: ' + n + ' recebidos, ' + enviar.length + ' enviados.');
-    } catch (e) { if (AG.ST.meta !== M) { BD.a = false; BD.estado = ''; return bdSync(true); } BD.erro = e.status === 401 ? 'sessão expirada: entre de novo' : e.message || 'sem ligação'; ls.set('sb_stat', { at: new Date().toISOString(), ok: false, msg: BD.erro }); if (!silencioso) toast('Sincronização falhou: ' + BD.erro); }
+    } catch (e) { if (AG.ST.meta !== M) { BD.a = false; BD.estado = ''; return bdSync(true); } if (e.status === 403) setTimeout(() => reverPerfil(0.05), 0); BD.erro = e.status === 401 ? 'sessão expirada: entre de novo' : e.message || 'sem ligação'; ls.set('sb_stat', { at: new Date().toISOString(), ok: false, msg: BD.erro }); if (!silencioso) toast('Sincronização falhou: ' + BD.erro); }
     BD.a = false; BD.estado = ''; render();
     if (ok && window.AGDR && AGDR.ANX) AGDR.ANX.enviarPendentes().catch(() => {}); // anexos que só estão neste dispositivo
     return ok;
@@ -653,12 +657,12 @@
     const k = cli(); if (!k || !k.sessao || AG.APOIO || AG.DEMO || bdConf().exp || BD.auto === 'a') return;
     BD.auto = 'a'; render();
     try {
-      const xs = await k.exploracoes(); BD.exps = xs;
+      const pf = await k.perfil(), xs = pf.exploracoes || []; // só as unidades desta pessoa (um administrador lê as de todos)
       let exp = null;
       // Com uma só unidade abre-a logo; sem nenhuma ou com várias, a pessoa escolhe ou cria em «Unidades de exploração».
       if (xs.length === 1) exp = xs[0];
       // com várias, abre a última em que trabalhou (neste ou noutro dispositivo)
-      if (!exp && xs.length > 1) { let ult = AGDR.ultimaUnidade ? AGDR.ultimaUnidade() : ''; if (!ult) { try { const p = await k.rpc('meu_perfil'); ult = (p && p.ultima_exploracao) || ''; } catch (e) {} } exp = xs.find((x) => x.id === ult) || null; }
+      if (!exp && xs.length > 1) { let ult = AGDR.ultimaUnidade ? AGDR.ultimaUnidade() : ''; if (!ult) ult = pf.ultima_exploracao || ''; exp = xs.find((x) => x.id === ult) || null; }
       if (exp) { BD.auto = 'feito'; await trocarUnidade(exp.id, { semIr: true }); }
       else BD.auto = 'escolher';
     } catch (e) { BD.auto = 'erro'; BD.erro = e.message; }
@@ -678,14 +682,38 @@
     guardaSujos();
     const conf = ls.get('sb_conf') || {};
     ls.set('sb_conf', { ...conf, url: c.url, chave: c.chave, exp: id }); ls.set('local_exp', id); AG.ST.meta = { exp: id, desde: '' };
+    { const p = AGDR.contaPerfil && AGDR.contaPerfil(), m = p && (p.exploracoes || []).find((x) => x.id === id); if (m) AG.ST.meta.acesso = assinatura(m); }
     if (AGDR.marcarUnidade) AGDR.marcarUnidade(id);
     BD.membros = null; BD.exps = null;
     if (!op.semIr) location.hash = 'painel';
     await bdSync(true); render();
   }
   AG.trocarUnidade = trocarUnidade;
+  // Outra pessoa pode retirar-lhe o acesso à unidade, mudar-lhe as permissões ou apagar a unidade. O que deixou de poder ver sai
+  // também deste dispositivo, e o que passou a poder ver é recebido desde o início (corre sempre que o perfil é lido).
+  const assinatura = (m) => m.papel + '|' + JSON.stringify(m.permissoes || null);
+  AG.bdAcesso = async (p) => {
+    BD.visto = Date.now();
+    if (AG.APOIO || AG.DEMO || !p || p.admin || !Array.isArray(p.exploracoes)) return;
+    if (!AG.ST.meta) { if (!AG.ST.db) setTimeout(() => AG.bdAcesso(p), 700); return; }
+    const exp = bdConf().exp, M = AG.ST.meta; if (!exp || M.exp !== exp) return;
+    const m = p.exploracoes.find((x) => x.id === exp);
+    if (!m) {
+      const nome = (AG.cfg() || {}).nome_exploracao || '', n = AG.bdLargar();
+      location.hash = 'unidades'; toast('Já não tem acesso à unidade de exploração' + (nome ? ' «' + nome + '»' : '') + ': o proprietário retirou-lhe o acesso ou apagou-a.' + (n ? ' Alterações que não chegaram a ser guardadas: ' + n + '.' : '')); render(); return;
+    }
+    const sig = assinatura(m); if (M.acesso === sig) return;
+    if (M.acesso || m.papel !== 'dono') {
+      if (BD.a) { setTimeout(() => AG.bdAcesso(p), 700); return; }
+      if (BD.sujos.size && !(await bdSync(true))) return; // primeiro envia o que falta; sem ligação, tenta-se na próxima leitura
+      if (AG.ST.meta !== M || BD.sujos.size) return;
+      AG.limparLocal(); AG.ST.meta = { exp, desde: '', acesso: sig }; await bdSync(true);
+    } else { M.acesso = sig; AG.guardarLocal(); }
+  };
   // Ao sair da conta: sem alterações por enviar, os registos saem deste dispositivo (outra pessoa pode entrar a seguir).
   AG.bdSairLimpo = () => { const pend = BD.sujos.size; const conf = ls.get('sb_conf') || {}; ls.set('sb_conf', { url: conf.url, chave: conf.chave }); AG.ST.meta = { exp: '', desde: '' }; BD.auto = ''; BD.exps = null; BD.membros = null; if (!pend) { AG.limparLocal(); ls.set('local_exp', null); } return pend; };
+  // o que faltava enviar já não pode chegar à conta (acesso retirado ou conta apagada): sai tudo deste navegador
+  AG.bdLargar = () => { const n = BD.sujos.size; clearTimeout(BD.t); BD.sujos.clear(); ls.set('sb_sujos', []); AG.bdSairLimpo(); return n; };
   async function bdExps() { const k = cli(); if (!k || !k.sessao) return; try { BD.exps = await k.exploracoes(); const c = bdConf(); if (c.exp) BD.membros = await k.membros(c.exp); } catch (e) { BD.erro = e.message; BD.exps = []; } render(); }
   function cardBD() {
     if (AG.ST.db || AG.DEMO) return '';
@@ -741,7 +769,9 @@
     aMudar = true; const ir = () => { if (bdConf().exp === (AG.ST.meta || {}).exp) { aMudar = false; return; } if (document.querySelector('dialog[open]')) { setTimeout(ir, 1500); return; } location.reload(); };
     (BD.sujos.size ? bdSync(true).catch(() => {}) : Promise.resolve()).then(() => setTimeout(ir, 300));
   });
-  setInterval(() => { if (document.visibilityState === 'visible') bdSync(true); }, 120000);
+  // de 5 em 5 minutos volta a ler o perfil: as permissões podem ter mudado
+  const reverPerfil = (min) => { if (AG.DEMO || AG.APOIO || !window.AGDR || !AGDR.contaRecarregar || !cli() || !cli().sessao || Date.now() - (BD.visto || 0) < min * 60000) return; BD.visto = Date.now(); AGDR.contaRecarregar(); };
+  setInterval(() => { if (document.visibilityState === 'visible') { bdSync(true); reverPerfil(5); } }, 120000);
 
   // Automatismo novo na lista das definições.
   render();

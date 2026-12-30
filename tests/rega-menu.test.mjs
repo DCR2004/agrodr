@@ -21,13 +21,13 @@ function carregarModulo(eventos, sts, atvs) {
   const AG = {
     L: (c) => (c === 'setor' ? setores.slice() : c === 'atv' ? (atvs || []).slice() : []), esc, N: (v) => (Number.isFinite(+v) ? +v : 0), hoje: () => '2026-12-18', toast: () => {},
     ls: { get: (k) => ls.get(k), set: (k, v) => ls.set(k, v) }, RENDER: { rega: () => ({ h: '<p>rega base</p>' }) }, VIEWS: [], SCH: { setor: { f: [['nome', 'Nome']] } },
-    IDB: { get: async () => null }, ST: { data: { atv: new Map(), setor: new Map() } }, ACTS: {}, ON: { submit: {}, change: [], click: [], input: [] }, render: () => {},
-    gravar: async (col, o) => { gravados.push(o); }, eAdmin: () => false, regaSetores: () => '', tabelaGen: () => '',
+    IDB: { get: async () => null }, ST: { data: { atv: new Map(), setor: new Map() }, meta: { exp: 'e1', desde: '2026-12-18T00:00:00Z' } }, ACTS: {}, ON: { submit: {}, change: [], click: [], input: [] }, render: () => {},
+    gravar: async (col, o) => { gravados.push(o); return o.id || 'novo'; }, eAdmin: () => false, regaSetores: () => '', tabelaGen: () => '',
     bdCli: () => ({ sessao: { user: { id: 'u1' } }, rest: async (q) => (q.startsWith('membros') ? [{ papel: 'dono' }] : q.startsWith('rega_eventos') ? (q.includes('tipo=eq.rega&') && q.includes('id=gt.0') ? eventos : []) : []), rpc: async () => ({}) }),
     bdConf: () => ({ exp: 'e1', url: 'https://exemplo', chave: 'anon' }),
   };
   const window = { AG, AGDR: {} };
-  const ctx = { window, INTL, C: { ePrepTanque: (a) => !!a && (a.tipo === 'tanque' || (a.tipo === 'rega' && a.operacao === 'Preparação do tanque de fertirrega')) }, document: { getElementById: () => null, hidden: true }, location: { hash: '' }, navigator: { userAgent: 'teste' },
+  const ctx = { window, INTL, C: { nq: (n, um, v) => n + ' ' + (n === 1 ? um : v), ePrepTanque: (a) => !!a && (a.tipo === 'tanque' || (a.tipo === 'rega' && a.operacao === 'Preparação do tanque de fertirrega')) }, document: { getElementById: () => null, hidden: true }, location: { hash: '' }, navigator: { userAgent: 'teste' },
     setInterval: () => 0, setTimeout: () => 0, crypto: globalThis.crypto, btoa, atob, TextEncoder, confirm: () => false, console };
   vm.runInNewContext(codigo, ctx);
   return { AG, R: window.AGDR.rega, AGDR: window.AGDR, gravados };
@@ -38,7 +38,7 @@ const iso = (ms) => new Date(ms).toISOString();
 const disp = (estado, tipo) => ({ id: 'd1', nome: 'RegaDR', tipo: tipo || 'regadr', comandos: true, chaves: [{ id: 'k1' }], estado_em: iso(agora - 30000), versao: 'agrodr-ligacao 1.1.0', estado });
 const prog = (extra) => ({ nome: 'Manhã', tipo: 'rega', hora: '06:00', dias: [1, 1, 1, 1, 1, 1, 1], setores: ['Setor 1'], dur: '20 min', ativo: true, ...extra });
 const menu = (R, AG, estado, tipo) => {
-  Object.assign(R.ST, { disp: [disp(estado, tipo)], carregado: Date.now(), papel: 'dono', chave: { id: 'k1', nome: 'teste' }, aberto: 'd1', erro: '' });
+  Object.assign(R.ST, { exp: 'e1', disp: [disp(estado, tipo)], carregado: Date.now(), papel: 'dono', chave: { id: 'k1', nome: 'teste' }, aberto: 'd1', erro: '' });
   return AG.RENDER.rega({}).h;
 };
 
@@ -82,6 +82,15 @@ test('cada rega do RegaDR entra no caderno de campo com o volume', async () => {
   assert.equal(a.horas_rega, 0.17);
   assert.equal(b.m3, undefined, 'sem contador não inventa volume');
   assert.doesNotMatch(b.notas, /m³/);
+});
+
+test('regas do RegaDR: as apagadas não voltam, quem só pode ver não as regista e, antes de receber os registos da conta, espera', async () => {
+  const ev = (id, ch) => ({ id, dispositivo: 'd1', chave: ch, quando: '2026-12-18T06:00:00+00:00', dados: { setor: 'Setor 1', inicio: '2026-12-18T06:00:00+00:00', fim: '2026-12-18T06:10:00+00:00', minutos: 10 } });
+  const novo = () => { const x = carregarModulo([ev(1, 'a'), ev(2, 'b')]), k0 = x.AG.bdCli(); x.apagadas = []; x.AG.bdCli = () => ({ ...k0, rest: async (q) => (q.startsWith('registos') ? x.apagadas : k0.rest(q)) }); return x; };
+  const m = novo(); m.apagadas = [{ id: 'rdr-d1-a' }]; await m.R.carregar(true); assert.deepEqual(m.gravados.map((o) => o.id), ['rdr-d1-b'], 'apagada noutro computador');
+  const l = novo(); l.AGDR.podeGravar = () => false; await l.R.carregar(true); assert.equal(l.gravados.length, 0, 'leitor'); assert.equal(l.AG.ls.get('rega_ev_e1'), undefined, 'o leitor não marca os eventos como tratados');
+  const s = novo(); s.AG.ST.meta.desde = ''; await s.R.carregar(true); assert.equal(s.gravados.length, 0, 'antes da primeira sincronização'); s.AG.ST.meta.lido = true; await s.R.carregar(true); assert.equal(s.gravados.length, 2);
+  const u = novo(); await u.R.carregar(true); u.AG.bdConf = () => ({ exp: 'e2', url: 'https://exemplo', chave: 'anon' }); u.R.ST.disp = [{ id: 'da outra unidade' }]; await u.R.carregar(true); assert.ok(!(u.R.ST.disp || []).some((x) => x.id === 'da outra unidade'), 'ao trocar de unidade não fica o painel da anterior'); assert.equal(u.gravados.length, 2);
 });
 
 const J = (x) => JSON.parse(JSON.stringify(x));

@@ -58,7 +58,7 @@
       if (p) Object.assign(p, Array.isArray(r) && r[0] ? r[0] : campos);
       toast('Ícone atualizado.');
     } catch (e) {
-      if (/avatar/i.test(e.message || '') && /column|coluna|schema|permission/i.test(e.message || '')) { toast('A base de dados ainda não aceita o ícone: o administrador tem de correr db/2026-12-24-icone-utilizador.sql.'); return; }
+      if (/avatar/i.test(e.message || '') && /column|coluna|schema|permission/i.test(e.message || '')) { toast('Não foi possível guardar o ícone: avise o administrador do site.'); return; }
       toast('Não consegui guardar o ícone: ' + e.message); return;
     }
     if (AGDR.contaAvatar) AGDR.contaAvatar();

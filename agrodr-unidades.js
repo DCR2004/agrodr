@@ -90,7 +90,7 @@
       AG.$('#dlg').close();
       if (conf().exp === id && AG.bdSairLimpo) { AG.bdSairLimpo(); }
       if (AGDR.contaRecarregar) await AGDR.contaRecarregar(); location.hash = 'unidades'; render();
-    } catch (e) { toast('Não foi possível apagar: ' + (/apagar_exploracao/.test(e.message) ? 'falta atualizar a base de dados.' : e.message)); bt.disabled = false; }
+    } catch (e) { toast('Não foi possível apagar: ' + (/apagar_exploracao/.test(e.message) ? 'avise o administrador do site.' : e.message)); bt.disabled = false; }
   };
   AG.ACTS['un-atualizar'] = async () => { if (AGDR.contaRecarregar) await AGDR.contaRecarregar(); render(); };
   AG.ON.submit['fun-nova'] = async (f) => {

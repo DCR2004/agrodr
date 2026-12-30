@@ -33,6 +33,7 @@
     ['emb_n', 'N.º de embalagens (palotes…)', ['palotes', 'embalagens', 'caixas', 'n palotes', 'n embalagens', 'numero de palotes', 'numero de embalagens']],
     ['emb_tipo', 'Tipo de embalagem', ['tipo de embalagem', 'tipo embalagem', 'embalagem']],
     ['alvo', 'Alvo / motivo', ['alvo', 'praga', 'doenca', 'inimigo', 'finalidade', 'motivo', 'inimigo a combater', 'praga/doenca', 'objetivo']],
+    ['m3', 'Água de rega (m³)', ['m3', 'agua m', 'agua m3', 'agua de rega', 'agua de rega m', 'agua de rega m3', 'volume de agua', 'volume de agua m', 'volume de agua m3', 'volume regado', 'water m', 'water m3', 'irrigation water', 'eau m', 'eau m3', 'volume d eau', 'volumen de agua', 'agua de riego']],
     ['calda', 'Calda (L)', ['calda', 'volume de calda', 'agua', 'volume calda', 'calda l']],
     ['desc', 'Descrição', ['descricao', 'designacao', 'descritivo', 'despesa', 'rubrica']],
     ['notas', 'Notas', ['notas', 'observacoes', 'obs', 'obs.', 'comentarios', 'nota']],
@@ -97,6 +98,15 @@
 
   // ---------- leitura dos ficheiros ----------
   const dec = (b) => new TextDecoder('utf-8').decode(b);
+  // Ficheiros de texto: o Excel em português guarda o CSV em Windows-1252; lido como UTF-8, «Produção» ficava «Produ??o».
+  I.texto = (buf) => {
+    const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    if (u[0] === 0xff && u[1] === 0xfe) return new TextDecoder('utf-16le').decode(u);
+    if (u[0] === 0xfe && u[1] === 0xff) return new TextDecoder('utf-16be').decode(u);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u); } catch (e) { return new TextDecoder('windows-1252').decode(u); }
+  };
+  // Mensagens do navegador (em inglês) ditas em português
+  I.erroTxt = (e) => { const m = String((e && e.message) || e || ''); return /password/i.test(m + ((e && e.name) || '')) ? 'o PDF está protegido por palavra-passe' : /invalid pdf|pdf structure|missing pdf|bad xref|xref/i.test(m) ? 'o PDF está danificado' : /decod|image source|InvalidStateError/i.test(m + ((e && e.name) || '')) ? 'a imagem está danificada ou não é uma fotografia' : /failed to fetch|dynamically imported|networkerror|load failed/i.test(m) ? 'não há ligação à Internet' : m; };
   const xmlTxt = (s) => String(s).replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (a, n) => String.fromCharCode(n)).replace(/&amp;/g, '&');
   // ZIP (xlsx, docx): diretório central + inflate do navegador
   I.unzip = async (buf) => {
@@ -246,7 +256,7 @@
       if (!Object.keys(r).length) return;
       const txt = norm(Object.values(r).join(' '));
       if (/^(total|subtotal|soma|totais)\b/.test(txt)) return;
-      const p = { linha: det.inicio + i + 1, data: I.data(r.data), dataTxt: r.data == null ? '' : String(r.data), operacao: String(r.operacao || '').trim(), sub: String(r.sub || '').trim(), produto: String(r.produto || '').trim(), q: I.num(r.q), dose: I.num(r.dose), unidade: String(r.unidade || '').trim(), area: I.num(r.area), horas: I.num(r.horas), trab: String(r.trab || '').trim(), maq: String(r.maq || '').trim(), kg: I.num(r.kg), fruta: String(r.fruta || '').trim(), valor: I.num(r.valor), preco: I.num(r.preco), entidade: String(r.entidade || '').trim(), doc: String(r.doc == null ? '' : r.doc).trim(), lote: String(r.lote || '').trim(), alvo: String(r.alvo || '').trim(), calda: I.num(r.calda), desc: String(r.desc || '').trim(), emb_n: I.num(r.emb_n), emb_tipo: String(r.emb_tipo || '').trim(), notas: String(r.notas || '').trim() };
+      const p = { linha: det.inicio + i + 1, data: I.data(r.data), dataTxt: r.data == null ? '' : String(r.data), operacao: String(r.operacao || '').trim(), sub: String(r.sub || '').trim(), produto: String(r.produto || '').trim(), q: I.num(r.q), dose: I.num(r.dose), unidade: String(r.unidade || '').trim(), area: I.num(r.area), m3: I.num(r.m3), horas: I.num(r.horas), trab: String(r.trab || '').trim(), maq: String(r.maq || '').trim(), kg: I.num(r.kg), fruta: String(r.fruta || '').trim(), valor: I.num(r.valor), preco: I.num(r.preco), entidade: String(r.entidade || '').trim(), doc: String(r.doc == null ? '' : r.doc).trim(), lote: String(r.lote || '').trim(), alvo: String(r.alvo || '').trim(), calda: I.num(r.calda), desc: String(r.desc || '').trim(), emb_n: I.num(r.emb_n), emb_tipo: String(r.emb_tipo || '').trim(), notas: String(r.notas || '').trim() };
       p.iva = I.taxa(r.iva); p.valor_iva = I.num(r.valor_iva);
       if (p.valor == null && p.preco != null && (p.kg != null || p.q != null)) p.valor = Math.round(p.preco * (p.kg != null ? p.kg : p.q) * 100) / 100;
       I.semIva(p);
@@ -258,10 +268,13 @@
     });
     return I.juntarEmbs(out);
   };
+  // Um registo do caderno não tem quilos, horas nem quantidades negativas (uma nota de crédito, sim)
+  I.negativo = (p) => !['compra', 'venda', 'custo'].includes(p.tipo) && ['q', 'dose', 'kg', 'area', 'horas', 'm3', 'calda'].some((k) => p[k] != null && p[k] < 0);
   // Avisos de cada registo proposto (ctx: funções para procurar subparcelas e produtos)
   I.avisos = (p, ctx) => {
     const a = [];
     if (!p.data) a.push('sem data');
+    if (I.negativo(p)) a.push('sem sentido: há um número negativo');
     if (['pulverizacao', 'fertilizacao', 'colheita', 'rega', 'operacao'].includes(p.tipo) && p.sub && ctx && ctx.subs && !ctx.subs(p.sub).length) a.push('subparcela «' + p.sub + '» não encontrada');
     if (['pulverizacao', 'fertilizacao', 'compra'].includes(p.tipo) && !p.produto) a.push('sem produto');
     if (['pulverizacao', 'fertilizacao', 'compra'].includes(p.tipo) && p.produto && ctx && ctx.prod && !ctx.prod(p.produto)) a.push('produto novo (será criado)');
@@ -303,7 +316,7 @@
     const say = (t) => { ST.msg = t; desenhar(); };
     if (/^(xlsx|xlsm)$/i.test(ext)) return I.lerXLSX(await file.arrayBuffer());
     if (/^docx$/i.test(ext)) return I.lerDOCX(await file.arrayBuffer());
-    if (/^(csv|txt|tsv)$/i.test(ext) || /text\/(csv|plain)/.test(file.type)) return I.lerCSV(await file.text());
+    if (/^(csv|txt|tsv)$/i.test(ext) || /text\/(csv|plain)/.test(file.type)) return I.lerCSV(I.texto(await file.arrayBuffer()));
     if (/^(xls|doc|ods|odt)$/i.test(ext)) throw new Error('o formato .' + ext + ' antigo não é lido diretamente: abra-o e guarde como .xlsx, .docx ou .csv');
     const F = raiz.FATURA; if (!F) throw new Error('leitura de PDF indisponível');
     if (/^pdf$/i.test(ext) || /pdf/.test(file.type)) {
@@ -333,7 +346,7 @@
   function jaExiste(p, Sx) { if (!raiz.RP || !p.data || ((AG.cfg() || {}).auto || {}).repet === false) return []; try { const [col, o] = rascunho(p); return RP.iguais(Sx || AG.S(), col, o); } catch (e) { return []; } }
   AG.ON.change.push((e) => {
     if (e.id === 'imp-file') { const f = e.files[0]; e.value = ''; if (!f) return true; ST.fich = f.name; ST.msg = 'A ler ' + f.name + '…'; ST.tabs = []; ST.props = []; ST.det = null; ST.tipo = ''; desenhar();
-      lerFicheiro(f).then((tabs) => { const ajuda = (window.AGDR && AGDR.FOLHAS_AJUDA) || []; const nn = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); ST.tabs = tabs.filter((t) => t.linhas.length > 1 && !ajuda.includes(nn(t.nome))); if (!ST.tabs.length) throw new Error('não encontrei tabelas nem linhas com dados'); ST.ti = melhorTabela(ST.tabs); ST.tipo = (window.AGDR && AGDR.tipoDaFolha && AGDR.tipoDaFolha(ST.tabs[ST.ti].nome)) || ''; interpretar(); ST.msg = ''; desenhar(); }).catch((er) => { ST.msg = 'Não consegui ler o ficheiro: ' + (er.message || er); desenhar(); });
+      lerFicheiro(f).then((tabs) => { const ajuda = (window.AGDR && AGDR.FOLHAS_AJUDA) || []; const nn = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); ST.tabs = tabs.filter((t) => t.linhas.length > 1 && !ajuda.includes(nn(t.nome))); if (!ST.tabs.length) throw new Error('não encontrei tabelas nem linhas com dados'); ST.ti = melhorTabela(ST.tabs); ST.tipo = (window.AGDR && AGDR.tipoDaFolha && AGDR.tipoDaFolha(ST.tabs[ST.ti].nome)) || ''; interpretar(); ST.msg = ''; desenhar(); }).catch((er) => { ST.msg = 'Não consegui ler o ficheiro: ' + I.erroTxt(er); desenhar(); });
       return true; }
     if (e.id === 'imp-folha') { ST.ti = Number(e.value); ST.tipo = (window.AGDR && AGDR.tipoDaFolha && AGDR.tipoDaFolha(ST.tabs[ST.ti].nome)) || ''; ST.det = null; interpretar(); desenhar(); return true; }
     if (e.id === 'imp-tipo') { ST.tipo = e.value; interpretar(); desenhar(); return true; }
@@ -341,7 +354,7 @@
     if (e.dataset && e.dataset.impCol != null) { ST.det.mapa[Number(e.dataset.impCol)] = e.value; interpretar(); desenhar(); return true; }
     if (e.dataset && e.dataset.impR != null) {
       const p = ST.props[Number(e.dataset.impR)], k = e.dataset.k; if (!p) return true;
-      if (k === 'on') p.on = e.checked; else if (k === 'data') { p.data = e.value; } else if (k === 'iva') { p.iva = I.taxa(e.value); if (p._deIva) p.valor = null; I.semIva(p); } else if (['q', 'kg', 'valor', 'horas', 'area'].includes(k)) { p[k] = I.num(e.value); if (k === 'valor') { delete p._deIva; p.valor_iva = null; } } else p[k] = e.value;
+      if (k === 'on') p.on = e.checked; else if (k === 'data') { p.data = e.value; } else if (k === 'iva') { p.iva = I.taxa(e.value); if (p._deIva) p.valor = null; I.semIva(p); } else if (['q', 'kg', 'valor', 'horas', 'area', 'm3'].includes(k)) { p[k] = I.num(e.value); if (k === 'valor') { delete p._deIva; p.valor_iva = null; } } else p[k] = e.value;
       // redesenha depois de o foco passar ao campo seguinte e devolve-lhe o foco
       setTimeout(() => { const a = document.activeElement, ch = a && a.dataset && a.dataset.impR != null ? [a.dataset.impR, a.dataset.k] : null; desenhar(); if (ch) { const n = document.querySelector('[data-imp-r="' + ch[0] + '"][data-k="' + ch[1] + '"]'); if (n) n.focus(); } }, 0);
       return true;
@@ -368,14 +381,16 @@
   AG.ACTS['imp-desfazer'] = async (b) => {
     const lote = b.dataset.lote; const cols = ['atv', 'compra', 'venda', 'custo', 'prod', 'trab'];
     const xs = cols.flatMap((c) => L(c).filter((o) => o.imp && o.imp.lote === lote).map((o) => [c, o.id]));
-    if (!xs.length) { toast('Já não há registos desta importação.'); } else if (AGDR.confirmar && !(await AGDR.confirmar('Desfazer a importação', 'Apagar os ' + xs.length + ' registos importados deste ficheiro (incluindo os produtos e trabalhadores criados)?'))) return;
+    if (!xs.length) { toast('Já não há registos desta importação.'); } else if (AGDR.confirmar && !(await AGDR.confirmar('Desfazer a importação', 'Apagar ' + C.nq(xs.length, 'registo importado', 'registos importados') + ' deste ficheiro (incluindo os produtos e trabalhadores criados)?'))) return;
     for (const [c, id] of xs) await AG.apagar(c, id, true);
     const h = (AG.cfg().imp_hist || []).filter((x) => x.lote !== lote); await gravar('cfg', { ...(L('cfg').find((c) => c.id === 'geral') || { id: 'geral' }), imp_hist: h });
-    toast(xs.length + ' registos apagados.'); render();
+    toast(C.nq(xs.length, 'registo apagado', 'registos apagados') + '.'); render();
   };
   AG.ACTS['imp-gravar'] = async (b) => {
     const xs = ST.props.filter((p) => p.on); if (!xs.length) { toast('Não há registos marcados.'); return; }
     const semTx = xs.filter(I.faltaIva).length; if (semTx) { toast('Falta indicar a taxa de IVA em ' + semTx + (semTx === 1 ? ' linha' : ' linhas') + '. Escreva-a em cada linha ou escolha uma para todas.'); return; }
+    const semDt = xs.filter((p) => !p.data).length; if (semDt) { toast('Falta a data em ' + C.nq(semDt, 'linha', 'linhas') + '. Escreva-a ou desmarque a linha.'); return; }
+    const neg = xs.filter(I.negativo).length; if (neg) { toast('Há números negativos em ' + C.nq(neg, 'linha', 'linhas') + '. Corrija-os ou desmarque a linha.'); return; }
     b.disabled = true; const lote = 'imp' + Date.now().toString(36); const imp = (p) => ({ lote, ficheiro: ST.fich, linha: p.linha });
     let n = 0; const novosProd = {}, novosTrab = {};
     const prodId = async (nome, un, tipo) => { const P = prodDe(nome); if (P) return P.id; const k = norm(nome); if (novosProd[k]) return novosProd[k]; const id = await gravar('prod', { nome: String(nome).trim(), tipo: tipo === 'fertilizacao' ? 'Fertilizante' : tipo === 'pulverizacao' ? 'Fitossanitário' : 'Outro', unidade: /kg/i.test(un) ? 'kg' : /^g$/i.test(un) ? 'g' : /ml/i.test(un) ? 'mL' : 'L', fonte: 'Importação', imp: { lote, ficheiro: ST.fich } }); novosProd[k] = id; return id; };
@@ -389,7 +404,7 @@
       else if (p.tipo === 'custo') { col = 'custo'; o = { ...comum, desc: p.desc || p.operacao || p.produto || 'Custo importado', cat: 'Outros', valor: p.valor != null ? p.valor : '', iva: p.iva != null ? p.iva : '', fornecedor: p.entidade, doc: p.doc, subs: subsDe(p.sub) }; }
       else {
         o = { ...comum, tipo: p.tipo, operacao: p.operacao || I.NOME_TIPO[p.tipo], subs: subsDe(p.sub) };
-        if (p.area != null) o.area_ha = p.area;
+        if (p.area != null) o.area_trab = p.area;
         if (['pulverizacao', 'fertilizacao'].includes(p.tipo)) {
           const ps = [{ produto: p.produto, q: p.q, dose: p.dose, unidade: p.unidade }].concat(p.extra || []).filter((x) => x.produto);
           o.prods = []; for (const x of ps) o.prods.push({ p: await prodId(x.produto, x.unidade, p.tipo), q: x.q != null ? x.q : x.dose != null && p.area ? Math.round(x.dose * p.area * 1000) / 1000 : '' , ...(x.dose != null ? { dose: x.dose } : {}) });
@@ -397,7 +412,11 @@
         }
         if (p.tipo === 'colheita') { o.fruta = p.fruta || p.produto; o.kg = p.kg != null ? p.kg : p.q; if (p.lote) o.lote = p.lote; }
         if (p.trab) { const ts = p.trab.split(/\s*[,;·]\s*|\s+e\s+/).filter(Boolean); o.trab = []; for (const t of ts) o.trab.push({ t: await trabId(t), h: p.horas != null ? p.horas : '' }); }
-        else if (p.horas != null) o.horas = p.horas;
+        if (p.tipo === 'rega') {
+          if (p.horas != null) o.horas_rega = p.horas;
+          const sts = L('setor').filter((s) => !C.arquivado(s) && o.subs.length && o.subs.every((x) => (s.subs || []).includes(x))); if (sts.length === 1) o.setor = sts[0].id; // só um setor rega estas subparcelas
+          const m3 = p.m3 != null ? p.m3 : p.q != null && /^m(3|³)$/i.test(p.unidade || '') ? p.q : null; if (m3 != null) o.m3 = m3;
+        }
         if (p.maq) { const M = maqDe(p.maq); if (M) o.maq = [{ m: M.id, h: p.horas != null ? p.horas : '' }]; else o.notas = [o.notas, 'Máquina: ' + p.maq].filter(Boolean).join(' · '); }
         if (p.valor != null) o.servico = p.valor;
       }
@@ -407,7 +426,7 @@
     const g = L('cfg').find((c) => c.id === 'geral') || { id: 'geral' };
     await gravar('cfg', { ...g, imp_hist: [{ lote, ficheiro: ST.fich, data: new Date().toISOString(), n }].concat(g.imp_hist || []).slice(0, 50) });
     Object.assign(ST, { fich: '', tabs: [], props: [], det: null, tipo: '', msg: '', mapSub: {} });
-    toast(n + ' registos importados.'); render();
+    toast(C.nq(n, 'registo importado', 'registos importados') + '.'); render();
   };
 
   const opcCampos = (v) => '<option value="">(ignorar)</option>' + I.CAMPOS.map(([k, l]) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
@@ -424,7 +443,7 @@
         + '<td>' + (o ? inp(i, 'entidade', p.entidade, '', 140) : inp(i, 'sub', p.sub, '', 120) + (ns && norm(ns) !== norm(p.sub) ? '<small class="mut">' + esc(ns) + '</small>' : '')) + '</td>'
         + '<td>' + (p.tipo === 'custo' ? inp(i, 'desc', p.desc || p.operacao, '', 150) : ['venda', 'colheita'].includes(p.tipo) ? inp(i, 'fruta', p.fruta || p.produto, '', 110) : inp(i, 'operacao', p.operacao, '', 130)) + '</td>'
         + '<td>' + (['pulverizacao', 'fertilizacao', 'compra'].includes(p.tipo) ? inp(i, 'produto', p.produto, '', 140) + (p.extra && p.extra.length ? '<small class="mut">+ ' + p.extra.map((x) => esc(x.produto)).join(', ') + '</small>' : '') : '') + '</td>'
-        + '<td>' + (['venda', 'colheita'].includes(p.tipo) ? inp(i, 'kg', p.kg, '', 80) + ' kg' + (p.tipo === 'venda' && p.emb_n > 0 ? '<small class="mut">em ' + esc(C.embTxt([{ tipo: C.embNome(p.emb_tipo || 'Palote', null), n: p.emb_n }])) + '</small>' : '') : inp(i, 'q', p.q != null ? p.q : p.dose, '', 70) + ' ' + esc(p.unidade || '')) + '</td>'
+        + '<td>' + (['venda', 'colheita'].includes(p.tipo) ? inp(i, 'kg', p.kg, '', 80) + ' kg' + (p.tipo === 'venda' && p.emb_n > 0 ? '<small class="mut">em ' + esc(C.embTxt([{ tipo: C.embNome(p.emb_tipo || 'Palote', null), n: p.emb_n }])) + '</small>' : '') : p.tipo === 'rega' && !(p.q != null && /^m(3|³)$/i.test(p.unidade || '')) ? inp(i, 'm3', p.m3, '', 70) + ' m³' : inp(i, 'q', p.q != null ? p.q : p.dose, '', 70) + ' ' + esc(p.unidade || '')) + '</td>'
         + '<td>' + (['compra', 'venda', 'custo'].includes(p.tipo) ? inp(i, 'valor', p.valor, '', 80) + (p.valor == null && p.valor_iva != null ? '<small class="mut">' + esc(AG.eur2(p.valor_iva)) + ' com IVA</small>' : '') : p.horas != null || p.trab ? inp(i, 'horas', p.horas, '', 60) + ' h' + (p.trab ? '<small class="mut">' + esc(p.trab) + '</small>' : '') : '') + '</td>'
         + '<td>' + (o ? inp(i, 'iva', p.iva, '', 54) + (p.valor != null && p.iva != null ? '<small class="mut">' + esc(AG.eur2(C.comIva(p.valor, p.iva))) + ' com IVA</small>' : '') : '') + '</td>'
         + '<td>' + (av.length ? '<small class="' + (av.some((x) => /sem |não encontrada|já existe|só embalagens/.test(x)) ? 'neg' : 'mut') + '">' + av.map(esc).join('<br>') + '</small>' : '<small class="pos">pronto</small>') + '</td>'
@@ -441,7 +460,7 @@
       + (ST.msg ? '<p class="' + (/Não consegui/.test(ST.msg) ? 'neg' : 'mut') + '">' + esc(ST.msg) + '</p>' : '') + '</div>';
     if (ST.tabs.length && ST.det) {
       const t = ST.tabs[ST.ti]; const tipoT = ST.tipo || I.tipoTabela(ST.det.mapa);
-      h += '<div class="card"><h2>1. Colunas reconhecidas</h2><div class="row">' + (ST.tabs.length > 1 ? '<label>Folha ou tabela<select id="imp-folha">' + ST.tabs.map((x, i) => '<option value="' + i + '"' + (i === ST.ti ? ' selected' : '') + '>' + esc(x.nome) + ' (' + x.linhas.length + ' linhas)</option>').join('') + '</select></label>' : '')
+      h += '<div class="card"><h2>1. Colunas reconhecidas</h2><div class="row">' + (ST.tabs.length > 1 ? '<label>Folha ou tabela<select id="imp-folha">' + ST.tabs.map((x, i) => '<option value="' + i + '"' + (i === ST.ti ? ' selected' : '') + '>' + esc(x.nome) + ' (' + C.nq(x.linhas.length, 'linha', 'linhas') + ')</option>').join('') + '</select></label>' : '')
         + '<label>Os registos são sobretudo<select id="imp-tipo"><option value="">Automático (' + esc(I.NOME_TIPO[I.tipoTabela(ST.det.mapa)]) + ')</option>' + I.TIPOS.map(([k, l]) => '<option value="' + k + '"' + (k === ST.tipo ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label></div>'
         + '<p class="mut" style="font-size:13px">Cabeçalho na linha ' + ST.det.inicio + ' · reconhecimento ' + ST.det.confianca + '. Corrija o campo de cada coluna se for preciso.' + (AG.CLAUDE ? ' <button class="b s" data-act="imp-ia">Pedir à IA para rever as colunas</button>' : '') + '</p>'
         + '<div class="imp-cols">' + ST.det.cab.map((c, j) => '<label><span>' + esc(String(c).slice(0, 40)) + '</span><select data-imp-col="' + j + '">' + opcCampos(ST.det.mapa[j]) + '</select></label>').join('') + '</div></div>';
@@ -455,7 +474,7 @@
       }
       const on = ST.props.filter((p) => p.on).length;
       h += '<div class="card"><h2>2. Registos propostos (' + ST.props.length + ')</h2><div class="row" style="margin-bottom:8px"><button class="b s" data-act="imp-todos" data-v="1">Marcar todos</button><button class="b s" data-act="imp-todos" data-v="0">Desmarcar todos</button><span class="mut">' + esc(t.nome) + ' · ' + I.NOME_TIPO[tipoT] + '</span></div>' + ivaTodas() + tabelaRev()
-        + '<div class="row" style="margin-top:12px"><button class="b p" data-act="imp-gravar"' + (on ? '' : ' disabled') + '>Importar os ' + on + ' registos marcados</button><button class="b" data-act="imp-limpar">Cancelar</button></div>'
+        + '<div class="row" style="margin-top:12px"><button class="b p" data-act="imp-gravar"' + (on ? '' : ' disabled') + '>Importar ' + C.nq(on, 'registo marcado', 'registos marcados') + '</button><button class="b" data-act="imp-limpar">Cancelar</button></div>'
         + '<p class="mut" style="font-size:12.5px">As linhas com «já existe um registo igual» ficam por marcar; marque-as só se forem mesmo outro registo. Os produtos e trabalhadores que ainda não existem são criados. Subparcelas que não reconheço ficam como nota no registo. Cada importação pode ser desfeita.</p></div>';
     }
     if (hist.length) h += '<div class="card"><h2>Importações feitas</h2><div class="scroll"><table><thead><tr><th>Data</th><th>Ficheiro</th><th class="n">Registos</th><th></th></tr></thead><tbody>' + hist.map((x) => '<tr><td>' + esc(AG.dataHora(x.data)) + '</td><td>' + esc(x.ficheiro) + '</td><td class="n">' + x.n + '</td><td><button class="b s neg" data-act="imp-desfazer" data-lote="' + esc(x.lote) + '">Desfazer</button></td></tr>').join('') + '</tbody></table></div></div>';

@@ -17,16 +17,28 @@
       if (j.access_token) { sess = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || agora() + (j.expires_in || 3600), user: j.user ? { id: j.user.id, email: j.user.email } : (sess && sess.user) }; guarda.gravar(sess); }
       return j;
     }
-    async function token() {
+    let renova = null; // renovação a decorrer: pedidos ao mesmo tempo esperam pela mesma
+    async function token(forcar) {
       // Outra janela do AgroDR pode já ter renovado a sessão (o Supabase só aceita cada renovação uma vez).
       const g = guarda.ler(); if (g && g.access_token && (!sess || (g.expires_at || 0) > (sess.expires_at || 0))) sess = g;
       if (!sess) throw Object.assign(new Error('sem sessão'), { status: 401 });
-      if (sess.expires_at - agora() < 60) { try { await auth('token?grant_type=refresh_token', { refresh_token: sess.refresh_token }); } catch (e) { sess = null; guarda.gravar(null); throw Object.assign(new Error('a sessão expirou, entre de novo'), { status: 401 }); } }
+      if (forcar || sess.expires_at - agora() < 60) {
+        const rt = sess.refresh_token;
+        renova = renova || auth('token?grant_type=refresh_token', { refresh_token: rt }).finally(() => { renova = null; });
+        try { await renova; } catch (e) {
+          // sem Internet ou com o servidor ocupado a sessão continua válida: tenta-se de novo mais tarde
+          if (!(e.status >= 400 && e.status < 500) || e.status === 429) throw e;
+          const h = guarda.ler(); if (h && h.access_token && h.refresh_token !== rt) { sess = h; return sess.access_token; }
+          sess = null; guarda.gravar(null); throw Object.assign(new Error('a sessão expirou, entre de novo'), { status: 401 });
+        }
+      }
       return sess.access_token;
     }
     async function rest(caminho, o) {
       o = o || {};
       const r = await F(url + '/rest/v1/' + caminho, { method: o.method || 'GET', headers: { apikey: chave, Authorization: 'Bearer ' + (await token()), 'Content-Type': 'application/json', Accept: 'application/json', ...(o.headers || {}) }, body: o.body ? JSON.stringify(o.body) : undefined });
+      // relógio do dispositivo atrasado: o servidor já não aceita a sessão que aqui parecia válida
+      if (r.status === 401 && !o.repetido) { await token(true); return rest(caminho, { ...o, repetido: true }); }
       if (!r.ok) throw await erro(r);
       if (r.status === 204) return null;
       const t = await r.text(); return t ? JSON.parse(t) : null;
@@ -57,7 +69,13 @@
       },
       // Terminar a sessão em todos os dispositivos.
       sairTodos: async () => { try { await F(url + '/auth/v1/logout?scope=global', { method: 'POST', headers: { apikey: chave, Authorization: 'Bearer ' + (await token()) } }); } finally { sess = null; guarda.gravar(null); } },
-      perfil: () => rest('rpc/meu_perfil', { method: 'POST', body: {} }),
+      // as unidades apagadas continuam ligadas à pessoa (o administrador pode restaurá-las), mas já não entram na lista dela
+      perfil: async () => {
+        const [p, vivas] = await Promise.all([rest('rpc/meu_perfil', { method: 'POST', body: {} }), rest('exploracoes?select=id&apagada_em=is.null').catch(() => null)]);
+        if (p && Array.isArray(p.exploracoes) && Array.isArray(vivas)) { const v = new Set(vivas.map((x) => x.id)); p.exploracoes = p.exploracoes.filter((x) => v.has(x.id)); }
+        return p;
+      },
+      nomeExploracao: (id, nome) => rest('exploracoes?id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: { nome } }),
       guardarPerfil: async (dados) => { const id = sess && sess.user && sess.user.id; if (!id) throw new Error('sem sessão'); return rest('perfis?user_id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: dados, headers: { Prefer: 'return=representation' } }); },
       rpc: (nome, args) => rest('rpc/' + nome, { method: 'POST', body: args || {} }),
       // Funções do servidor (Edge Functions), por exemplo a consulta do NIF no VIES

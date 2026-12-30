@@ -80,7 +80,7 @@
     const linha = (t, xs, n) => { if (xs.length) out.push('<div class="ru-l"><div><b>' + t + '</b>' + (n ? '<small class="mut">' + n + '</small>' : '') + '</div><div class="row">' + xs.join(' ') + '</div></div>'); };
     const subs = un(de('loc').map((x) => x.s)).map((s) => ix.sub[s]).filter(Boolean), parc = new Map(); subs.forEach((s) => { const p = (Sx.parc || []).find((q) => q.nome === s.parcela || q.id === s.parcela); if (p) parc.set(p.id, ['parc', p]); else parc.set(s.id, ['sub', s]); });
     linha('N.º de parcelário (iSIP)', [...parc.values()].map(([c, o]) => bt(c, o)), 'ou desenhe o limite no mapa: sem número, o registo leva as coordenadas');
-    linha('Código OEPP da cultura', un(de('oepp').map((x) => x.s)).map((s) => ix.sub[s]).filter(Boolean).map((o) => bt('sub', o, o.nome + ' · ' + (o.cultura || ''))));
+    linha('Código OEPP da cultura', un(de('oepp').map((x) => x.s)).map((s) => ix.sub[s]).filter(Boolean).map((o) => bt('sub', o, (o.nome || '(sem nome)') + ' · ' + (o.cultura || ''))));
     linha('N.º de autorização do produto', un(de('num').map((x) => x.p)).map((p) => ix.prod[p]).filter(Boolean).map((o) => bt('prod', o)), 'está no rótulo e no catálogo SIFITO');
     linha('N.º de aplicador', un(de('aplic').flatMap((x) => x.pessoas)).map((t) => ix.trab[t]).filter(Boolean).map((o) => bt('trab', o)), 'cartão de aplicador, na ficha da pessoa que fez o tratamento');
     const es = new Map(); de('estabn').forEach((x) => es.set(x.estab, x.e));
@@ -90,7 +90,7 @@
   };
   RENDER.registoue = () => {
     const c = AG.cfg(), y = AG.campanhaAtual(), Sx = S(), ix = C.index(Sx), h = hoje();
-    const ts = L('atv').filter((a) => C.inCamp(a.data, y, c) && a.data <= h && RU.ehTrat(a, ix)), linhas = RU.linhas(Sx, ts, ix), gs = RU.porTrat(linhas).sort((a, b) => b.data.localeCompare(a.data)), inc = gs.filter((g) => g.falta.size), ver = soFalta && inc.length ? inc : gs;
+    const ts = L('atv').filter((a) => C.inCamp(a.data, y, c) && a.data <= h && RU.ehTrat(a, ix)), linhas = RU.linhas(Sx, ts, ix), gs = RU.porTrat(linhas).sort((a, b) => String(b.data || '').localeCompare(String(a.data || ''))), inc = gs.filter((g) => g.falta.size), ver = soFalta && inc.length ? inc : gs;
     const pode = !AGDR.podeGravar || !ts.length || AGDR.podeGravar('atv', ts[0]);
     const rows = ver.map((g) => {
       const a = AG.ST.data.atv.get(g.id), cs = culturasDe(a), un = (k) => [...new Set(g.linhas.map((x) => x[k]))].filter(Boolean);

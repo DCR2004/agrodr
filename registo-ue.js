@@ -370,7 +370,7 @@
         });
       });
     });
-    return out.sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora) || a.sub.localeCompare(b.sub));
+    return out.sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora) || String(a.sub || '').localeCompare(String(b.sub || '')));
   };
   // resumo por tratamento: { id → { a, data, falta: Set } }, com as faltas de todas as suas linhas
   RU.porTrat = (linhas) => { const m = new Map(); linhas.forEach((x) => { const g = m.get(x.a) || { id: x.a, data: x.data, falta: new Set(), linhas: [] }; x.falta.forEach((f) => g.falta.add(f)); g.linhas.push(x); m.set(x.a, g); }); return [...m.values()]; };
@@ -381,7 +381,7 @@
     const ix = C.index(S), ts = (S.atv || []).filter((a) => a.data >= C.addDays(h, -365) && a.data <= h && RU.ehTrat(a, ix)); if (!ts.length) return [];
     const conta = (gs) => { const n = {}; gs.forEach((g) => g.falta.forEach((f) => { n[f] = (n[f] || 0) + 1; })); return Object.keys(RU.FALTAS).filter((f) => n[f]).map((f) => RU.FALTAS[f] + (gs.length > 1 ? ' (' + n[f] + ')' : '')).join(', '); };
     const dt = (d) => INTL.data(d), out = [];
-    const novos = RU.porTrat(RU.linhas(S, ts.filter((a) => a.data >= RU.DESDE), ix)).filter((g) => g.falta.size).sort((a, b) => a.data.localeCompare(b.data));
+    const novos = RU.porTrat(RU.linhas(S, ts.filter((a) => a.data >= RU.DESDE), ix)).filter((g) => g.falta.size).sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')));
     if (novos.length) {
       const lim = C.addDays(novos[0].data, RU.PRAZO);
       out.push({ n: lim < h ? 'erro' : 'aviso', a: 'Fitossanidade', ir: '#registoue', botao: 'Abrir', d: lim, t: (novos.length === 1 ? 'Registo eletrónico: o tratamento de ' + dt(novos[0].data) + ' está' : 'Registo eletrónico: ' + novos.length + ' tratamentos estão') + ' por completar. Falta: ' + conta(novos) + '. ' + (lim < h ? 'O prazo de 30 dias terminou a ' : 'Complete até ') + dt(lim) + ' em Fitossanidade › Registo eletrónico.' });

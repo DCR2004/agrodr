@@ -82,7 +82,7 @@
       + '<div class="chips">' + [['', 'Todos'], ['meus', 'Os meus produtos'], ['stock', 'Com stock']].map(([k, t]) => '<button class="chip ' + ((CT.ver || '') === k ? 'on' : '') + '" data-act="cat-ver" data-v="' + k + '">' + t + '</button>').join('') + '</div>'
       + '<label style="min-width:150px">Situação na data<input id="cat-data" type="date" value="' + esc(dE) + '"></label>'
       + '<label style="min-width:220px">Situação<select id="cat-est"><option value="">Todas</option>' + (SFx ? SFx.ESTADOS : []).map(([k, t]) => '<option value="' + k + '"' + (CT.estF === k ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label></div>'
-      + '<p class="mut" style="margin:4px 0 10px;font-size:13px">' + xs.length + ' produtos' + (!INTL.eDe('PT') ? '' : pronto ? ' · os seus e os ' + SIF.produtos.length + ' do SIFITO (DGAV)' + (SIF.meta && SIF.meta.atualizado ? ', ' + esc(AG.sifDatas(SIF.meta)) : '') : SIF.estado === 'erro' ? ' · não foi possível ler o SIFITO: ' + esc(SIF.erro) : ' · a carregar o SIFITO…') + '. A ' + esc(INTL.data(dE)) + ': <span class="pill ok">' + cnt.autorizado + ' autorizados</span> <span class="pill warn">' + cnt.escoamento + ' só para aplicar</span> <span class="pill bad">' + cnt.proibido + ' proibidos</span></p>';
+      + '<p class="mut" style="margin:4px 0 10px;font-size:13px">' + C.nq(xs.length, 'produto', 'produtos') + (!INTL.eDe('PT') ? '' : pronto ? ' · os seus e os ' + SIF.produtos.length + ' do SIFITO (DGAV)' + (SIF.meta && SIF.meta.atualizado ? ', ' + esc(AG.sifDatas(SIF.meta)) : '') : SIF.estado === 'erro' ? ' · não foi possível ler o SIFITO: ' + esc(SIF.erro) : ' · a carregar o SIFITO…') + '. A ' + esc(INTL.data(dE)) + ': <span class="pill ok">' + cnt.autorizado + ' autorizados</span> <span class="pill warn">' + cnt.escoamento + ' só para aplicar</span> <span class="pill bad">' + cnt.proibido + ' proibidos</span></p>';
     const estHtml = (x) => { const e = est(x); return e ? '<br><span class="pill ' + ({ autorizado: 'ok', escoamento: 'warn', proibido: 'bad' }[e.c]) + '">' + esc(e.t) + '</span>' : ''; };
     const lim = (x) => { if (x.sp && SFx) { const L0 = SFx.limites(x.sp); return '<span class="mut" style="font-size:12px">Venda até ' + esc(INTL.data((L0.venda || '—'))) + ' · aplicar até ' + esc(INTL.data((L0.uso || '—'))) + '</span>'; } return x.meu && x.meu.validade_aut ? '<span class="mut" style="font-size:12px">Utilizar até ' + esc(INTL.data(x.meu.validade_aut)) + '</span>' : ''; };
     const tabela = xs.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Nome / Titular</th><th>Autorização / Situação</th><th>Função</th><th>Formulação / Substâncias ativas</th><th class="n">IS (dias)</th><th class="n">Stock</th><th></th></tr></thead><tbody>'
@@ -209,7 +209,7 @@
   AG.ACTS['cat-novo'] = (b) => abrirProd({ _cat: b.dataset.c || CT.tab, catalogos: catalogos().length === 1 ? catalogos() : [] });
   AG.ACTS['cat-edit'] = (b) => { const p = ST.data.prod.get(b.dataset.id); if (p) abrirProd(p); };
   AG.ACTS['cat-dup'] = () => { const o = lerProd($('#fprod')); abrirProd({ ...o, id: undefined, nome: o.nome + ' (cópia)', sifito_k: undefined, fonte: undefined, stock_inicial: '' }); };
-  AG.ACTS['cat-del'] = async () => { const p = atual; if (!p || !p.id) return; const usos = L('atv').filter((a) => (a.prods || []).some((l) => l.p === p.id)).length + L('compra').filter((c) => c.prod === p.id).length; if (usos && !confirm('O produto ' + p.nome + ' tem ' + usos + ' registos (aplicações ou compras). Apagar mesmo assim? Os registos ficam sem produto.')) return; $('#dlg').close(); await AG.apagar('prod', p.id); };
+  AG.ACTS['cat-del'] = async () => { const p = atual; if (!p || !p.id) return; const usos = L('atv').filter((a) => (a.prods || []).some((l) => l.p === p.id)).length + L('compra').filter((c) => c.prod === p.id).length; if (usos && !(await AGDR.confirmar('Apagar o produto ' + p.nome + '?', 'Tem registos de aplicações ou compras: ' + usos + '. Esses registos ficam sem produto.'))) return; $('#dlg').close(); await AG.apagar('prod', p.id); };
   AG.ACTS['cat-sif-atual'] = async () => { if (!atual || !atual.sifito_k) return; const o = lerProd($('#fprod')); await gravar('prod', o); await AG.sifAdicionar(atual.sifito_k); const p = ST.data.prod.get(o.id || atual.id); if (p) abrirProd(p); };
   AG.ACTS['cat-sif-ligar'] = async (b) => {
     const SIF = AG.SIF; if (!SIF) return;
@@ -219,7 +219,7 @@
     const m = window.FATURA ? window.FATURA.casar(o.nome, SIF.produtos.map((x) => ({ id: x.k, nome: x.n }))) : null;
     const x = m && SIF.idx.get(m.id);
     if (!x) { toast('Não encontrei «' + o.nome + '» no SIFITO. Procure-o em «Todo o catálogo SIFITO».'); return; }
-    if (!confirm('Ligar a ' + x.n + ' (' + (x.t || '') + ' ' + (x.num || '') + ', ' + (x.tit || '') + ')?')) return;
+    if (!(await AGDR.confirmar('Ligar ao produto do SIFITO?', x.n + ' (' + [((x.t || '') + ' ' + (x.num || '')).trim(), x.tit].filter(Boolean).join(', ') + ')'))) return;
     o.sifito_k = x.k; const id = await gravar('prod', o); await AG.sifAdicionar(x.k); const p = ST.data.prod.get(id); if (p) abrirProd(p);
   };
 
@@ -247,7 +247,7 @@
   async function importar(file) {
     if (!file) return;
     let txt;
-    try { txt = /\.gz$/i.test(file.name) ? await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text() : await file.text(); } catch (e) { toast('Não consegui ler o ficheiro.'); return; }
+    try { txt = /\.gz$/i.test(file.name) ? await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text() : window.IMPF ? IMPF.texto(await file.arrayBuffer()) : await file.text(); } catch (e) { toast('Não consegui ler o ficheiro.'); return; }
     if (/^\s*[{[]/.test(txt)) {
       let X; try { X = JSON.parse(txt); } catch (e) { toast('O ficheiro JSON está danificado.'); return; }
       if (window.WCI && WCI.eCat && WCI.eCat(X)) { const r = WCI.catalogo(X, AG.S()); for (const p of r.lotes.prod) await gravar('prod', p); toast(r.lotes.prod.length + ' fichas do catálogo importadas (' + r.novos + ' novas, ' + (r.lotes.prod.length - r.novos) + ' atualizadas).'); render(); return; }
@@ -265,7 +265,7 @@
       Object.entries(idx).forEach(([k, i]) => { const v = (r[i] || '').trim(); if (v === '') return; o[k] = k === 'catalogos' ? v.split(',').map((s) => s.trim()).filter(Boolean) : /^(n|p2o5|k2o|cao|mgo|so3|b|fe|zn|mn|cu|mo|cl|na|si|co|al|aa|mat_org|c_org|ac_\w+|dose_\w+|conc_min|conc_max|emb_q|preco_ref|stock_min|is_dias)$/.test(k) && !/_un$/.test(k) ? ((window.FATURA ? window.FATURA.num(v) : Number(v.replace(',', '.'))) || 0) : v; });
       if (!ex) novos++; await gravar('prod', o); n++;
     }
-    toast(n + ' produtos importados (' + novos + ' novos).'); render();
+    toast(C.nq(n, 'produto importado', 'produtos importados') + ' (' + C.nq(novos, 'novo', 'novos') + ').'); render();
   }
   AGDR.catImportar = importar;
 })(typeof C !== 'undefined' ? C : null);

@@ -34,6 +34,7 @@
 "Em cada compra, venda, custo, receita ou serviço, o IVA abre em branco e é quem regista que o indica. Estas taxas servem para o que não tem campo de IVA (horas de trabalho e de máquinas, produtos aplicados sem compra registada) e, só como estimativa, para os registos antigos com «IVA por indicar». {}",
 "Escreva o código da moeda com três letras, por exemplo EUR.",
 "Esta venda não tem a taxa de IVA gravada: a conta usa a das Definições. Abra a venda, confirme a taxa e guarde.",
+"Este NIF é de «{}»: o documento passou para essa entidade.",
 "Este registo não tem a taxa de IVA gravada: a conta usa a das Definições. Abra-o, indique a taxa e guarde.",
 "Falta a taxa de IVA em {}{}",
 "Falta indicar a taxa de IVA em {}{}. Escreva-a em cada linha ou escolha uma para todas.",

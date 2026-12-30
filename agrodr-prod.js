@@ -265,14 +265,14 @@
             const excede = u.max_n && feitos + 1 > u.max_n;
             return '<tr class="' + (sel ? 'sel' : '') + (lim ? ' lp-off' : '') + '" data-act="lp-uso" data-r="' + row.dataset.n + '" data-u="' + esc(g.k) + '"><td class="c">' + (sel ? '●' : '○') + '</td><td>' + esc(u.cultura) + '</td>'
               + '<td class="lp-alvos">' + (g.alvos.length ? g.alvos.map((a) => '<a href="#" class="lp-lnk" data-act="lp-set" data-c="mot" data-v="' + esc(a.n) + '" data-r="' + row.dataset.n + '"' + (a.c ? ' title="' + esc(a.c) + '"' : '') + '>' + esc(a.n) + '</a>').join('; ') : '-') + '</td>'
-              + '<td class="n">' + (u.is_dias !== '' && u.is_dias != null ? esc(u.is_dias + ' dias') : esc(u.is_ir || '-')) + '</td>'
+              + '<td class="n">' + (u.is_dias !== '' && u.is_dias != null ? esc(u.is_dias + (Number(u.is_dias) === 1 ? ' dia' : ' dias')) : esc(u.is_ir || '-')) + '</td>'
               + '<td class="n">' + celDose(row, u, 'dose', un) + '</td><td class="n">' + celDose(row, u, 'concentracao', un) + '</td><td class="n">' + celCalda(row, u.calda) + '</td>'
               + '<td class="lp-det' + (excede ? ' lp-mal' : '') + '">' + det.map(esc).join('<br>') + '</td>'
               + '<td class="lp-notas">' + esc([u.epoca, u.tecnica, u.condicoes, u.sit].filter(Boolean).join(' | ') || '-') + (lim ? '<br><b class="lp-mal">Uso fora do prazo de utilização.</b>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>';
         const uS = R.lista.find((u) => chaveUso(u) === row.dataset.uso);
         if (row.dataset.uso && !uS) row.dataset.uso = '';
-        if (uS && N(uS.is_dias)) h += '<p class="mut" style="margin:6px 0 0">Intervalo de segurança do uso escolhido: <b>' + esc(uS.is_dias) + ' dias</b> — colher a partir de <b>' + esc(dataPt(C.addDays(cx.data, N(uS.is_dias)))) + '</b>.</p>';
+        if (uS && N(uS.is_dias)) h += '<p class="mut" style="margin:6px 0 0">Intervalo de segurança do uso escolhido: <b>' + esc(uS.is_dias) + (Number(uS.is_dias) === 1 ? ' dia' : ' dias') + '</b> — colher a partir de <b>' + esc(dataPt(C.addDays(cx.data, N(uS.is_dias)))) + '</b>.</p>';
       }
       const pict = String(info2.cl || '').match(/GHS0\d/g) || [];
       const sinal = (String(info2.fr || '').match(/^(Perigo|Atenção)/) || [])[0];

@@ -109,7 +109,7 @@
     const I = raiz.IMPF, F = raiz.FATURA;
     if (/^(xlsx|xlsm)$/i.test(ext) && I) return linhasDeTabelas(await I.lerXLSX(await file.arrayBuffer()));
     if (/^docx$/i.test(ext) && I) return linhasDeTabelas(await I.lerDOCX(await file.arrayBuffer()));
-    if (/^(csv|txt|tsv)$/i.test(ext) && I) return linhasDeTabelas(I.lerCSV(await file.text()));
+    if (/^(csv|txt|tsv)$/i.test(ext) && I) return linhasDeTabelas(I.lerCSV(I.texto(await file.arrayBuffer())));
     if (!F) throw new Error('a leitura de PDF e fotografias não está disponível');
     if (/^pdf$/i.test(ext) || /pdf/.test(file.type)) {
       say && say('A ler o PDF…'); const r = await F.lerPDF(await file.arrayBuffer(), say); let rows = r.rows;
@@ -157,7 +157,7 @@
       if (ANX) { if (id) ANX.adicionar(file, 'atv', id, '').catch(() => {}); else { ANX.pend = ANX.pend && ANX.pend.col === 'atv' ? ANX.pend : { col: 'atv', files: [] }; ANX.pend.files.push(file); } }
       say((n ? n + (n === 1 ? ' parâmetro preenchido' : ' parâmetros preenchidos') : 'Não encontrei parâmetros') + (r.tipo ? ' · análise de ' + r.tipo.toLowerCase() : '') + (r.lab ? ' · ' + r.lab : r.lab_txt ? ' · laboratório no boletim: «' + r.lab_txt + '» (registe-o em Entidades com a função Laboratório)' : '') + '. Confira os campos assinalados antes de guardar; o boletim fica nos anexos.');
       AG.toast(n ? 'Boletim lido: confira os ' + n + ' valores preenchidos.' : 'Li o boletim, mas não encontrei os parâmetros: preencha-os à mão.');
-    } catch (e) { say('Não consegui ler o boletim: ' + (e.message || e) + '.'); }
+    } catch (e) { say('Não consegui ler o boletim: ' + (raiz.IMPF ? raiz.IMPF.erroTxt(e) : e.message || e) + '.'); }
     inp.value = '';
   });
   document.head.insertAdjacentHTML('beforeend', '<style>.an-ler{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.an-ler .file-b{display:inline-flex;gap:6px;align-items:center;cursor:pointer}#fatv .an-auto{background:#fff8dc;box-shadow:inset 0 -2px 0 #f5b400}</style>');

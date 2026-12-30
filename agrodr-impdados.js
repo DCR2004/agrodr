@@ -19,7 +19,7 @@
     ['pulverizacao', 'Tratamentos', [['Data', D], ['Subparcela'], ['Produto'], ['Dose'], ['Unidade'], ['Área (ha)'], ['Alvo'], ['Calda (L)'], ['Trabalhador'], ['Horas'], ['Máquina'], ['Notas']]],
     ['fertilizacao', 'Fertilizações', [['Data', D], ['Subparcela'], ['Produto'], ['Quantidade'], ['Unidade'], ['Área (ha)'], ['Trabalhador'], ['Horas'], ['Máquina'], ['Notas']]],
     ['colheita', 'Colheitas', [['Data', D], ['Subparcela'], ['Fruta'], ['Quilos'], ['Lote'], ['Trabalhador'], ['Horas'], ['Notas']]],
-    ['rega', 'Regas', [['Data', D], ['Subparcela'], ['Horas'], ['Notas']]],
+    ['rega', 'Regas', [['Data', D], ['Subparcela'], ['Horas'], ['Água de rega (m³)'], ['Notas']]],
     ['operacao', 'Operações culturais', [['Data', D], ['Subparcela'], ['Operação'], ['Área (ha)'], ['Trabalhador'], ['Horas'], ['Máquina'], ['Notas']]],
     ['compra', 'Compras', [['Data', D], ['Fornecedor'], ['Documento'], ['Produto'], ['Quantidade'], ['Unidade'], ['Valor sem IVA (€)'], ['Taxa de IVA (%)'], ['Lote'], ['Notas']]],
     ['venda', 'Vendas', [['Data', D], ['Cliente'], ['Documento'], ['Fruta'], ['Quilos'], ['Tipo de embalagem'], ['N.º de embalagens'], ['Valor sem IVA (€)'], ['Taxa de IVA (%)'], ['Lote'], ['Notas']]],

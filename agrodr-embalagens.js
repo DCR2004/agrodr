@@ -16,7 +16,7 @@
 
   RENDER.embalagens = (c) => {
     const y = AG.campanhaAtual(), Sx = S(), E = C.embIx(Sx), [, fim] = C.range(y, c);
-    const contas = C.embContas(Sx, y, c, E), movs = C.embMovs(Sx, E).filter((x) => C.inCamp(x.data, y, c)).map((x) => ({ ...x, entidade: x.empresa })).sort((a, b) => b.data.localeCompare(a.data) || a.s - b.s);
+    const contas = C.embContas(Sx, y, c, E), movs = C.embMovs(Sx, E).filter((x) => C.inCamp(x.data, y, c)).map((x) => ({ ...x, entidade: x.empresa })).sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')) || a.s - b.s);
     const edita = podeEditar();
     // totais por tipo de embalagem
     const T = {}; contas.forEach((x) => { const t = (T[C.embK(x.tipo)] = T[C.embK(x.tipo)] || { tipo: x.tipo, rec: 0, ent: 0, saldo: 0 }); t.rec += x.rec; t.ent += x.fruta + x.vazias; t.saldo += x.saldo; });

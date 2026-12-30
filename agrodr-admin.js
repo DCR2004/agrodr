@@ -89,7 +89,7 @@
   const naFicha = async (fn) => { try { const r = await fn(); toast(String(r || 'Feito.')); } catch (e) { toast('Não foi possível: ' + e.message); } A.estado = ''; A.aud = null; await carregar(); };
   Object.assign(AG.ACTS, {
     'adm-reclamar': () => accao(() => k().rpc('reclamar_admin')),
-    'adm-tab': (b) => { A.tab = b.dataset.v; if (A.tab === 'aud') A.aud = null; render(); },
+    'adm-tab': (b) => { A.tab = b.dataset.v; if (A.tab === 'aud') A.aud = null; if (A.tab === 'apag') A.apag = null; render(); },
     'adm-ficha': (b) => { A.senhaNova = ''; abrirFicha(b.dataset.id, 'perfil'); },
     'adm-ficha-fechar': () => { A.ficha = ''; A.senhaNova = ''; $('#dlg').close(); },
     'adm-admin': (b) => naFicha(() => k().rpc('admin_definir_admin', { alvo: b.dataset.id, sim: b.dataset.v === '1' })),
@@ -107,7 +107,7 @@
     'adm-col': (b) => { A.col = b.dataset.v; A.edit = ''; render(); },
     'adm-edit': (b) => { A.edit = b.dataset.id; render(); },
     'adm-del-reg': async (b) => { const r = (A.regs || []).find((x) => x.colecao + '|' + x.id === b.dataset.id); if (!r) return; await accao(() => k().empurrar(A.ver, [{ colecao: r.colecao, id: r.id, dados: {}, atualizado: new Date().toISOString(), apagado: true }]), 'Registo apagado.'); r.apagado = true; render(); },
-    'adm-recarregar': () => { A.estado = ''; A.admin = null; A.aud = null; render(); },
+    'adm-recarregar': () => { A.estado = ''; A.admin = null; A.aud = null; A.apag = null; render(); },
     'adm-gerar': (b) => { const f = b.closest('form'); if (f) { f.elements.senha.value = AGDR.gerarSenha(); f.elements.senha.type = 'text'; } },
   });
   AG.ON.change.push(async (e) => {
@@ -169,7 +169,7 @@
           const col = A.col && cols[A.col] ? A.col : Object.keys(cols)[0], nm = NM();
           const lista = vivos.filter((r) => r.colecao === col).slice(0, 400);
           const ed = A.edit && vivos.find((r) => r.colecao + '|' + r.id === A.edit);
-          h += box('Dados de ' + esc(ex.nome || ''), vivos.length + ' registos', '<div class="chips" style="margin-bottom:10px">' + Object.entries(cols).sort().map(([c2, n]) => '<button class="chip ' + (c2 === col ? 'on' : '') + '" data-act="adm-col" data-v="' + esc(c2) + '">' + esc(nm[c2] || c2) + ' (' + n + ')</button>').join('') + '</div>'
+          h += box('Dados de ' + esc(ex.nome || ''), C.nq(vivos.length, 'registo', 'registos'), '<div class="chips" style="margin-bottom:10px">' + Object.entries(cols).sort().map(([c2, n]) => '<button class="chip ' + (c2 === col ? 'on' : '') + '" data-act="adm-col" data-v="' + esc(c2) + '">' + esc(nm[c2] || c2) + ' (' + n + ')</button>').join('') + '</div>'
             + (ed ? '<form id="fadmreg" style="margin-bottom:12px"><p class="mut" style="margin:0 0 6px">' + esc(ed.colecao + ' / ' + ed.id) + '</p><textarea name="json" style="min-height:260px;font-family:monospace;font-size:12px">' + esc(JSON.stringify(ed.dados, null, 2)) + '</textarea><div class="row" style="margin-top:8px"><button class="b p" type="submit">Gravar alterações</button><button class="b" type="button" data-act="adm-edit" data-id="">Fechar</button></div></form>' : '')
             + '<div class="scroll"><table><tbody>' + lista.map((r) => { const d = r.dados || {}; return '<tr><td>' + esc(d.nome || d.titulo || d.desc || d.codigo || d.num || (d.data ? d.data + ' · ' + (d.tipo || '') : r.id)) + '</td><td class="mut" style="font-size:12px">' + esc(r.id) + '</td><td class="d">' + dt(r.atualizado) + '</td><td class="n"><button class="b s" data-act="adm-edit" data-id="' + esc(r.colecao + '|' + r.id) + '">Editar</button> <button class="b s d" data-act="adm-del-reg" data-id="' + esc(r.colecao + '|' + r.id) + '">Apagar</button></td></tr>'; }).join('') + '</tbody></table></div>');
         }

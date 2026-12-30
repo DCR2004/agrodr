@@ -205,7 +205,7 @@
   const cel = (n, h) => '<span class="cel" data-l="' + n + '">' + h + '</span>';
   function linhaP(l, i, ent) {
     const P = l.p && ST.data.prod.get(l.p);
-    const sub = L('sub').sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+    const sub = L('sub').sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt'));
     return '<div class="dl-l' + (l._lida ? ' lida' : '') + '" data-t="linhas" data-i="' + i + '">'
       + '<input data-k="produto" list="doc-dl-prod" value="' + esc(l.produto || (P && P.nome) || '') + '" placeholder="' + (ent ? 'Produto' : 'Fruta ou produto') + '" autocomplete="off">'
       + cel('Quantidade', '<input data-k="quantidade" type="number" step="any" value="' + esc(l.quantidade) + '">')
@@ -247,7 +247,7 @@
       + cel('Valor sem IVA', '<input data-k="valor" type="number" step="any" value="' + esc(s.valor) + '">')
       + cel('IVA (%)', '<input data-k="iva" type="number" step="any" min="0" max="100" list="dl-taxas" placeholder="%" aria-label="IVA (%)" value="' + esc(s.iva) + '">')
       + cel('Valor com IVA', '<input data-k="valor_iva" type="number" step="any" value="' + esc(s.valor_iva) + '">')
-      + cel('Subparcelas', '<details class="dl-subs"><summary>' + (sel.size ? sel.size + ' subparcelas' : 'Geral') + '</summary><div>' + L('sub').sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).map((x) => '<label><input type="checkbox" data-sub="' + esc(x.id) + '"' + (sel.has(x.id) ? ' checked' : '') + '>' + esc(x.nome) + '</label>').join('') + '</div></details>')
+      + cel('Subparcelas', '<details class="dl-subs"><summary>' + (sel.size ? C.nq(sel.size, 'subparcela', 'subparcelas') : 'Geral') + '</summary><div>' + L('sub').sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt')).map((x) => '<label><input type="checkbox" data-sub="' + esc(x.id) + '"' + (sel.has(x.id) ? ' checked' : '') + '>' + esc(x.nome) + '</label>').join('') + '</div></details>')
       + cel('Início', '<input data-k="data_ini" type="date" value="' + esc(s.data_ini || '') + '">')
       + cel('Fim', '<input data-k="data_fim" type="date" value="' + esc(s.data_fim || '') + '">')
       + '<button type="button" class="b s d" data-act="doc-rm" data-t="servicos" data-i="' + i + '" title="Retirar">×</button></div>';
@@ -321,10 +321,10 @@
       desenhar(); const nr = document.querySelector('#fdoc .dl-l[data-t="linhas"][data-i="' + r.dataset.i + '"] [data-k="quantidade"]'); if (nr && !nr.value) nr.focus(); return true;
     }
     if (r && e.dataset.k === 'novo_tipo') return true;
-    if (r && (e.dataset.k === 'unidade' || e.dataset.sub)) { if (e.dataset.sub) { const s = r.querySelector('summary'); const n = r.querySelectorAll('input[data-sub]:checked').length; if (s) s.textContent = n ? n + ' subparcelas' : 'Geral'; } else { const inf = r.querySelector('.dl-info'); if (inf) inf.innerHTML = infoLinha(D.linhas[Number(r.dataset.i)], D.mov === 'Entrada'); } return true; }
-    if (e.name === 'entidade') { const x = entPorNome(e.value); if (x && x.nif && !D.nif) { D.nif = x.nif; const n = $('#fdoc [name="nif"]'); if (n) n.value = x.nif; } return true; }
+    if (r && (e.dataset.k === 'unidade' || e.dataset.sub)) { if (e.dataset.sub) { const s = r.querySelector('summary'); const n = r.querySelectorAll('input[data-sub]:checked').length; if (s) s.textContent = n ? C.nq(n, 'subparcela', 'subparcelas') : 'Geral'; } else { const inf = r.querySelector('.dl-info'); if (inf) inf.innerHTML = infoLinha(D.linhas[Number(r.dataset.i)], D.mov === 'Entrada'); } return true; }
+    if (e.name === 'entidade') { const x = entPorNome(e.value), y = entPorNif(D.nif); /* o NIF de outra entidade não pode ficar: ao guardar, o documento passava para ela */ if (x && (!D.nif || (y && y.id !== x.id))) { D.nif = x.nif || ''; const n = $('#fdoc [name="nif"]'); if (n) n.value = D.nif; } return true; }
     if (e.name === 'tipo_mov') { if (C.EMB_MOV.test(e.value) || ehVendaFruta(D)) { D.embs = D.embs || []; if (soEmb(D)) { D.pago = ''; if (/^(Fatura|Fatura-recibo|Fatura simplificada)$/.test(D.tipo_doc || '')) D.tipo_doc = 'Guia de transporte'; } if (!D.embs.length && !guiasEmb().length) D.embs.push(novaEmb()); } else D.embs = embCheias(D); if (!D.pago && !soEmb(D) && !C.ehGuia(D)) D.pago = 'Não'; if (!D.linhas.length && !soEmb(D)) D.linhas.push(linhaVazia()); desenhar(); return true; }
-    if (e.name === 'nif') { const x = entPorNif(e.value); if (x && !D.entidade) { D.entidade = x.nome; const n = $('#fdoc [name="entidade"]'); if (n) n.value = x.nome; atualizaEmb(); } return true; }
+    if (e.name === 'nif') { const x = entPorNif(e.value); if (x && x.nome !== D.entidade) { if (D.entidade) toast('Este NIF é de «' + x.nome + '»: o documento passou para essa entidade.'); D.entidade = x.nome; const n = $('#fdoc [name="entidade"]'); if (n) n.value = x.nome; atualizaEmb(); } return true; }
     if (e.name === 'tipo_doc') { if (/recibo|simplificada/i.test(e.value) && D.pago !== 'Sim') { D.pago = 'Sim'; const n = $('#fdoc [name="pago"]'); if (n) n.value = 'Sim'; } if (/nota de cr/i.test(e.value)) { D.tipo_mov = 'Nota de crédito'; const n = $('#fdoc [name="tipo_mov"]'); if (n) n.value = 'Nota de crédito'; } return true; }
     return true;
   });
@@ -342,7 +342,7 @@
     if (!PEND.includes(file)) PEND.push(file);
     estado('A ler «' + file.name + '»…');
     let r;
-    try { r = await F.ler(file, (t) => estado(t)); } catch (e) { aLer = false; estado('Não consegui ler a fatura: ' + (e.message || e) + '. Preencha à mão; o ficheiro fica anexado.', 'neg'); desenhar(); return; }
+    try { r = await F.ler(file, (t) => estado(t)); } catch (e) { aLer = false; estado('Não consegui ler a fatura: ' + (window.IMPF ? IMPF.erroTxt(e) : e.message || e) + '. Preencha à mão; o ficheiro fica anexado.', 'neg'); desenhar(); return; }
     aLer = false;
     if (!$('#fdoc')) return;
     lerDOM(); aplicar(r, file.name); desenhar();
@@ -500,6 +500,7 @@
     lerDOM();
     const sw = f && f.querySelector('#sw-exp'); if (sw) D.exportavel = sw.checked ? 'Sim' : 'Não';
     if (!D.data) { toast('Indique a data do documento.'); return; }
+    if (AG.recusaDatas && AG.recusaDatas(f, D, 'doc')) return;
     if (soEmb(D) && !embCheias(D).length) { toast('Indique quantas embalagens.'); return; }
     if (soEmb(D) && !String(D.entidade || '').trim()) { toast('Indique a empresa: a conta das embalagens faz-se por empresa.'); return; }
     if (faltaIva()) return;

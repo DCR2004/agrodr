@@ -48,7 +48,7 @@
       if (cult) { (culturas[cult] = culturas[cult] || new Set()).add(k); if (!oepp[cult] && /\w/.test(t(u.Oeppcult))) oepp[cult] = t(u.Oeppcult); if (!cient[cult] && t(u.NomeCientCult)) cient[cult] = t(u.NomeCientCult); }
       if (inim) inimigos[inim] = (inimigos[inim] || 0) + 1;
     });
-    const lista = Object.values(produtos).sort((a, b) => a.n.localeCompare(b.n, 'pt'));
+    const lista = Object.values(produtos).sort((a, b) => String(a.n || '').localeCompare(String(b.n || ''), 'pt'));
     lista.forEach((p) => { const g = porProduto[p.k]; p.nu = g ? g.usos.length : 0; p.nc = g ? new Set(g.usos.map((u) => u[0])).size : 0; });
     const nomesC = Object.keys(culturas).sort((a, b) => a.localeCompare(b, 'pt'));
     const usos = {};

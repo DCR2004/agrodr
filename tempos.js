@@ -99,7 +99,7 @@
   // Folha de um trabalhador num mês: os dias, os totais de cada semana (com os dias da semana que são de outro mês) e o total do mês
   TT.folha = (S, cfg, t, mes, R0) => {
     const de = mes + '-01', ate = TT.fimMes(mes), ini = TT.seg(de), fim = addD(TT.seg(ate), 6), m = (R0 || TT.registo(S, cfg, ini, fim, { trab: new Set([t]) })).get(t) || new Map();
-    const todos = [...m.values()].sort((a, b) => a.d.localeCompare(b.d)), dias = todos.filter((x) => x.d >= de && x.d <= ate), sem = new Map();
+    const todos = [...m.values()].sort((a, b) => String(a.d || '').localeCompare(String(b.d || ''))), dias = todos.filter((x) => x.d >= de && x.d <= ate), sem = new Map();
     todos.forEach((x) => { const s = TT.seg(x.d); if (s < ini || s > fim) return; if (!sem.has(s)) sem.set(s, { seg: s, dom: addD(s, 6), n: TT.semana(s), min: 0, fora: 0 }); const w = sem.get(s); w.min += x.horas; if (x.d < de || x.d > ate) w.fora += x.horas; });
     const semanas = [...sem.values()].filter((w) => dias.some((x) => x.d >= w.seg && x.d <= w.dom));
     return { t, mes, dias, semanas, min: dias.reduce((u, x) => u + x.horas, 0), nd: dias.filter((x) => x.horas > 0).length, av: dias.filter((x) => x.avisos.length).length };

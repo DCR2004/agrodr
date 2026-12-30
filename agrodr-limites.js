@@ -9,7 +9,7 @@
   const CAMPOS = { is: 'is_dias', n: 'max_apl', ha: 'dose_max_ha' };
   const vz = (x) => x === undefined || x === null || x === '';
   // culturas da unidade: [{ k: nome usado na subparcela, s: nome no SIFITO }]
-  LIM.chaves = (subs, nomes) => { const m = new Map(); (subs || []).forEach((s) => { const k = C.chaveCult(s); if (k && !m.has(k)) { const n = SF.culturaSifito(s, nomes); if (n) m.set(k, { k, s: n }); } }); return [...m.values()].sort((a, b) => a.k.localeCompare(b.k)); };
+  LIM.chaves = (subs, nomes) => { const m = new Map(); (subs || []).forEach((s) => { const k = C.chaveCult(s); if (k && !m.has(k)) { const n = SF.culturaSifito(s, nomes); if (n) m.set(k, { k, s: n }); } }); return [...m.values()].sort((a, b) => String(a.k || '').localeCompare(String(b.k || ''))); };
   // ficha com os limites atualizados (o mesmo objeto se nada mudou)
   LIM.ficha = (p, usos, chaves, hoje, em, sp) => {
     const lim = SF.fichaLimites(usos, chaves, p.unidade, hoje, em), o = { ...p }, antes = (p.lim && p.lim.f) || {};
