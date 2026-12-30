@@ -597,12 +597,14 @@
   const recusaDatas = (f, o, col) => { const t = datasTrocadas(o, o.id && ST.data[col] ? ST.data[col].get(o.id) : null); if (!t) return false; const x = f.querySelector('[name="' + t.campo + '"]'); mostraCampo(x); if (x) x.focus(); toast(t.msg + ' Corrija e guarde outra vez.'); return true; };
   // Um campo por corrigir pode estar noutro separador da janela: sem isto, o botão «Guardar» não fazia nada nem dizia porquê.
   const mostraCampo = (e) => { if (!e || e.offsetParent !== null) return false; const p = e.closest('.aba-p'), f = e.closest('form'); if (p && p.hidden && f) { const b = f.querySelector('.abas [data-aba="' + p.dataset.aba + '"]'); if (b) b.click(); } for (let d = e.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true; return true; };
+  // o que falta corrigir, na língua do AgroDR (a mensagem do navegador vem na língua do navegador)
+  const porCorrigir = (e) => { const v = e.validity || {}; return v.customError ? e.validationMessage : v.valueMissing ? 'preencha este campo.' : v.rangeUnderflow ? 'o valor mínimo é ' + e.min + '.' : v.rangeOverflow ? 'o valor máximo é ' + e.max + '.' : v.badInput ? 'escreva um número.' : v.typeMismatch && e.type === 'email' ? 'escreva um endereço de e-mail completo.' : e.validationMessage; };
   let invalidoVisto = 0;
   document.addEventListener('invalid', (ev) => {
     const e = ev.target, f = e.form; if (!f || Date.now() - invalidoVisto < 60 || e.offsetParent !== null) return; invalidoVisto = Date.now();
     if (f.querySelector(':invalid') !== e && [...f.querySelectorAll(':invalid')].some((x) => x !== e && x.matches('input,select,textarea') && x.offsetParent !== null)) return; // o navegador mostra o que está à vista
-    mostraCampo(e); const lb = e.closest('label'), nome = (e.getAttribute('aria-label') || (lb && [...lb.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join(' ')) || '').trim();
-    setTimeout(() => { if (e.offsetParent !== null && f.isConnected) { e.reportValidity(); } toast((nome ? nome + ': ' : '') + e.validationMessage); }, 70);
+    mostraCampo(e); const lb = e.closest('label'), nome = (e.getAttribute('aria-label') || (lb && [...lb.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join(' ').trim()) || (lb && lb.innerText.trim().split('\n')[0]) || '').replace(/\s*\*$/, '').trim();
+    setTimeout(() => { if (e.offsetParent !== null && f.isConnected) { e.reportValidity(); } { const q = INTL.t(porCorrigir(e)); toast(nome ? nome + ': ' + q : q.charAt(0).toUpperCase() + q.slice(1)); } }, 70);
   }, true);
   function abrirForm(col, o) {
     edit = { ...o, _col: col };

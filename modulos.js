@@ -620,7 +620,7 @@
     // M: a unidade dos registos deste separador; muda de objeto quando se abre outra
     const M = AG.ST.meta, exp = M.exp; if (!k || !k.sessao || !exp || AG.ST.db) return false;
     if (BD.a) return false; BD.a = true; BD.estado = 'a sincronizar';
-    let ok = false;
+    let ok = false, novo = true; const erroAntes = BD.erro || '';
     try {
       const desde = M.desde || '';
       const linhas = await k.puxar(exp, desde);
@@ -637,12 +637,16 @@
       const agora = (x) => { const i = x.indexOf('|'), col = x.slice(0, i), id = x.slice(i + 1), o = AG.ST.data[col] && AG.ST.data[col].get(id); return o ? o.atualizado : (AG.ST.tomb[col] || {})[id]; };
       const feitos = enviados.filter((x) => !foi.has(x) || !agora(x) || agora(x) === foi.get(x)); feitos.forEach((x) => BD.sujos.delete(x)); guardaSujos(feitos);
       if (BD.sujos.size) { clearTimeout(BD.t); BD.t = setTimeout(() => bdSync(true), 1500); }
-      M.desde = max; AG.ST.tomb = SB.fundirTomb(AG.ST.tomb, ls.get('tomb')); ls.set('tomb', AG.ST.tomb); AG.guardarLocal();
+      const apAntes = JSON.stringify(AG.ST.tomb); M.desde = max; AG.ST.tomb = SB.fundirTomb(AG.ST.tomb, ls.get('tomb')); const apAgora = JSON.stringify(AG.ST.tomb);
+      // Sem nada de novo, não volta a gravar no navegador a cópia inteira dos registos nem a desenhar a página.
+      novo = !M.lido || n > 0 || enviados.length > 0 || max !== desde || apAgora !== apAntes;
+      if (novo) { ls.set('tomb', AG.ST.tomb); AG.guardarLocal(); }
       ok = true; BD.erro = ''; M.lido = true;
       ls.set('sb_stat', { at: new Date().toISOString(), ok: true, rec: n, env: enviar.length });
       if (!silencioso) toast('Base de dados sincronizada: ' + n + ' recebidos, ' + enviar.length + ' enviados.');
     } catch (e) { if (AG.ST.meta !== M) { BD.a = false; BD.estado = ''; return bdSync(true); } if (e.status === 403) setTimeout(() => reverPerfil(0.05), 0); BD.erro = e.status === 401 ? 'sessão expirada: entre de novo' : e.message || 'sem ligação'; ls.set('sb_stat', { at: new Date().toISOString(), ok: false, msg: BD.erro }); if (!silencioso) toast('Sincronização falhou: ' + BD.erro); }
-    BD.a = false; BD.estado = ''; render();
+    BD.a = false; BD.estado = '';
+    if (novo || !silencioso || (BD.erro || '') !== erroAntes || /^#(admin|conta|dados|definicoes)/.test(location.hash)) render(); // nestas páginas vê-se o estado da sincronização
     if (ok && window.AGDR && AGDR.ANX) AGDR.ANX.enviarPendentes().catch(() => {}); // anexos que só estão neste dispositivo
     return ok;
   }

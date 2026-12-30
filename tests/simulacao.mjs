@@ -16,6 +16,7 @@ export async function simulacaoDemo(browser, base, ok, erros) {
   await p.evaluate(() => AG.abrirAtv({ tipo: 'operacao', data: AG.hoje(), subs: [AG.L('sub')[0].id] })); await p.waitForSelector('dialog[open] .abas'); await p.fill('dialog[open] [name="data"]', '31/02/2026'); await p.keyboard.press('Tab');
   await p.click('dialog[open] .abas [data-aba="mao"]'); await p.click('dialog[open] button[type="submit"]'); await espera('data no formato');
   ok(await p.evaluate(() => document.querySelector('dialog[open] [name="data"]').offsetParent !== null && document.activeElement.name === 'data'), 'guardar com um erro noutro separador da janela: abre esse separador e diz o que falta (' + (await aviso()).slice(0, 60) + ')');
+  await p.fill('dialog[open] [name="data"]', ''); await p.keyboard.press('Tab'); await p.click('dialog[open] .abas [data-aba="mao"]'); await p.evaluate(() => AG.toast('')); await p.click('dialog[open] button[type="submit"]'); ok(await espera('reencha este campo'), 'um campo por preencher é pedido em português, mesmo num navegador em inglês (' + (await aviso()) + ')');
   // datas trocadas e números negativos
   await fecha(); const n0 = await p.evaluate(() => AG.L('atv').length);
   await p.evaluate(() => AG.abrirAtv({ tipo: 'operacao', data: '2026-10-05', data_fim: '2026-10-01', subs: [AG.L('sub')[0].id] })); await p.waitForSelector('dialog[open] .abas'); await p.click('dialog[open] button[type="submit"]');
@@ -77,6 +78,14 @@ export async function simulacaoServidor(browser, base, ok, erros) {
     await ana.evaluate(async () => { const s = await AG.gravar('sub', { nome: 'Norte', cultura: 'Ameixeira', area_ha: 1.5 }); await AG.gravar('venda', { data: '2026-07-02', fruta: 'Ameixa', kg: 900, valor: 500, iva: 6 }); await AG.gravar('custo', { data: '2026-04-01', desc: 'Luz', valor: 50, iva: 23 }); await AG.gravar('atv', { tipo: 'colheita', data: '2026-07-01', fruta: 'Ameixa', kg: 900, subs: [s] }); await AG.bdSync(true); });
     const E = await f.sql('select id from exploracoes'), papel = (x) => f.sql(`insert into membros(exploracao_id,user_id,papel,permissoes) values ('${E}','${R}','editor',${x ? `'${JSON.stringify(x)}'::jsonb` : 'null'}) on conflict (exploracao_id,user_id) do update set papel=excluded.papel, permissoes=excluded.permissoes`);
     const tem = (p, t, ms) => ate(p, (x) => window.AG && AG.ST && AG.ST.data && AG.ST.data.atv && ['atv', 'venda', 'custo'].map((k) => AG.ST.data[k].size).join() === x, t, ms);
+    // sincronizar sem nada de novo: não volta a gravar a cópia inteira no navegador nem a desenhar a página
+    await ana.waitForTimeout(600); const parada = await ana.evaluate(async () => {
+      let g = 0, d = 0; const put = IDBObjectStore.prototype.put, h = location.hash; IDBObjectStore.prototype.put = function (v, k) { if (k === 'local') g++; return put.call(this, v, k); };
+      location.hash = 'vendas'; await new Promise((r) => setTimeout(r, 900)); const R = AG.RENDER.vendas; AG.RENDER.vendas = (...x) => { d++; return R(...x); }; g = 0;
+      for (let i = 0; i < 3; i++) { await AG.bdSync(true); await new Promise((r) => setTimeout(r, 250)); } const a = [g, d];
+      AG.RENDER.vendas = R; IDBObjectStore.prototype.put = put; location.hash = h || 'painel'; return a;
+    }); ok(parada.join() === '0,0', 'sincronizar sem nada de novo não grava nem desenha outra vez (' + parada.join(' gravações, ') + ' desenhos)');
+    await f.sql(`update registos set dados = dados || '{"kg":950}'::jsonb, atualizado = now() + interval '1 second' where exploracao_id='${E}' and colecao='venda'`); await ana.evaluate(() => AG.bdSync(true)); ok(await ate(ana, () => AG.L('venda')[0].kg === 950, null, 3000) && (await ate(ana, async () => { const g = await AG.IDB.get('local'); return Object.values(g.venda)[0].kg === 950; }, null, 3000)), 'uma alteração feita noutro computador chega e fica guardada');
     // permissões que mudam com os dados já no navegador
     await papel(null); await entrar(rui, 'rui@x.pt'); ok(await tem(rui, '1,1,1'), 'quem tem acesso a tudo recebe o caderno, as vendas e os custos');
     await papel({ atividades: 've' }); await rui.reload(); ok(await tem(rui, '1,0,0'), 'ao perder permissões, as vendas e os custos saem do navegador');
