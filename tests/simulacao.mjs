@@ -33,6 +33,13 @@ export async function simulacaoDemo(browser, base, ok, erros) {
   await p.evaluate(() => { AG.ST.data.sub.set('z', { id: 'z' }); AG.ST.data.prod.set('z', { id: 'z' }); AG.ST.data.trab.set('z', { id: 'z' }); AG.ST.data.atv.set('z', { id: 'z', data: 'sem data' }); });
   const maus = await p.evaluate(async () => { const o = []; for (const v of Object.keys(AG.RENDER)) { if (v === 'assistente') continue; location.hash = v; await new Promise((r) => setTimeout(r, 10)); try { AG.render(); } catch (e) { o.push(v + ' parou: ' + e.message); continue; } const m = document.querySelector('main').innerText.match(/.{0,30}(\bundefined\b|\bNaN\b|\[object Object\]|Invalid Date|Erro ao ).{0,30}/); if (m) o.push(v + ': ' + m[0]); } for (const [c] of [['sub'], ['prod'], ['trab'], ['atv']]) AG.ST.data[c].delete('z'); return o; });
   ok(!maus.length, 'todas as páginas abrem com registos sem nome, sem tipo e com a data estragada' + (maus.length ? ' — ' + maus.slice(0, 4).join(' | ') : ''));
+  // nomes muito compridos e sem espaços: nenhuma página fica mais larga do que o ecrã
+  const largas = await p.evaluate(async (x) => {
+    const c = JSON.stringify(AG.L('trab').concat(AG.L('sub'), AG.L('maq'), AG.L('prod')).map((o) => [o.id, o.nome])), n = new Map(JSON.parse(c)), o = [], g = AG.cfg().nome_exploracao, h = location.hash;
+    for (const k of ['trab', 'sub', 'maq', 'prod']) AG.L(k).forEach((r) => { r.nome = x; }); AG.cfg().nome_exploracao = x;
+    for (const v of Object.keys(AG.RENDER)) { if (v === 'assistente') continue; location.hash = v; await new Promise((r) => setTimeout(r, 15)); AG.render(); const d = document.documentElement; if (d.scrollWidth > d.clientWidth + 1) o.push(v + ' ' + d.scrollWidth); }
+    for (const k of ['trab', 'sub', 'maq', 'prod']) AG.L(k).forEach((r) => { r.nome = n.get(r.id); }); AG.cfg().nome_exploracao = g; location.hash = h || 'painel'; await new Promise((r) => setTimeout(r, 60)); AG.render(); return o;
+  }, 'Pulverizador'.repeat(14)); ok(!largas.length, 'nomes muito compridos: nenhuma página fica mais larga do que o ecrã' + (largas.length ? ' (' + largas.join(', ') + ')' : ''));
   // aviso com um nome muito comprido
   await p.evaluate(() => AG.toast('Documento ' + 'x'.repeat(3000) + ' guardado.')); const q = await p.evaluate(() => { const r = document.querySelector('#toast').getBoundingClientRect(); return [r.left, r.right, r.height]; }); ok(q[0] >= 0 && q[1] <= 1280 && q[2] < 260, 'um aviso com um nome muito comprido não sai do ecrã nem o tapa');
   // opções do relatório que têm de ficar guardadas
