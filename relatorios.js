@@ -241,16 +241,8 @@
   };
   const cols0 = (cols, rows, quais) => tot(cols, rows, 'Total', quais);
 
-  // Unidades fertilizantes: kg × % / 100. Um produto em litros passa a quilos pela densidade da ficha (sem ela, 1 L conta como 1 kg).
-  R.nutrientes = (S, cfg, y, ix) => {
-    const m = {};
-    (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg) && (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => {
-      const p = ix.prod[l.p]; if (!p || !(N(p.n) || N(p.p2o5) || N(p.k2o))) return;
-      let q = N(l.q); const u = String(p.unidade || '').toLowerCase(); if (u === 'g' || u === 'ml') q /= 1000; if (u === 'l' || u === 'ml') q *= N(p.densidade) || 1;
-      C.pesos(a.subs, ix).forEach(([s, w]) => { const g = (m[s] = m[s] || { n: 0, p: 0, k: 0, apl: 0 }); g.n += q * w * N(p.n) / 100; g.p += q * w * N(p.p2o5) / 100; g.k += q * w * N(p.k2o) / 100; g.apl++; });
-    }));
-    return m;
-  };
+  // Unidades fertilizantes de cada subparcela (planear.js)
+  R.nutrientes = (S, cfg, y, ix) => { if (!C.nutrientes && typeof require !== 'undefined') require('./planear.js'); return C.nutrientes(S, cfg, y, ix); };
   R.FAZ.fertilizacao = (rp, { S, cfg, y, ix, atvs }) => {
     const m = R.nutrientes(S, cfg, y, ix);
     const cols = [T('Subparcela'), T('Cultura'), T('Área (ha)', 'n3'), T('N (kg)', 'n1'), T('P2O5 (kg)', 'n1'), T('K2O (kg)', 'n1'), T('N/ha', 'n1', { semTotal: 1 }), T('P2O5/ha', 'n1', { semTotal: 1 }), T('K2O/ha', 'n1', { semTotal: 1 }), T('Aplicações', 'n0')];
@@ -324,7 +316,7 @@
   R.FAZ.rega = (rp, { S, ix, atvs }) => {
     const setores = {}; (S.setor || []).forEach((s) => { setores[s.id] = s; });
     const regas = atvs.filter((a) => a.tipo === 'rega');
-    const m3de = (a) => { if (N(a.m3)) return N(a.m3); const s = setores[a.setor]; return s && N(s.caudal_m3h) ? N(a.horas_rega) * N(s.caudal_m3h) : 0; };
+    const m3de = (a) => { if (N(a.m3)) return N(a.m3); const s = setores[a.setor]; return s ? N(a.horas_rega) * (N(s.caudal_m3h) || N(s.emissores) * N(s.debito_lh) / 1000) : 0; };
     const porSub = {};
     regas.forEach((a) => { const ps = C.pesos(a.subs, ix); (ps.length ? ps : [['', 1]]).forEach(([s, w]) => { const g = (porSub[s] = porSub[s] || { m3: 0, h: 0, n: 0 }); g.m3 += m3de(a) * w; g.h += N(a.horas_rega); g.n++; }); });
     const cs = [T('Subparcela'), T('Setor'), T('Área (ha)', 'n3'), T('Regas', 'n0'), T('Horas', 'n1'), T('Água (m³)', 'n1'), T('mm', 'n1', { semTotal: 1 }), T('m³/ha', 'n0', { semTotal: 1 })];

@@ -1,6 +1,6 @@
 // AgroDR — interface
 {
-  const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'setor', 'ent', 'parc', 'zona', 'rec', 'regra', 'anexo', 'presenca', 'doc', 'wcx', 'cfg', 'contador', 'oper', 'justif', 'embal', 'valdia', 'ordem', 'acerto'];
+  const COLS = ['sub', 'atv', 'prod', 'compra', 'venda', 'receita', 'custo', 'inv', 'trab', 'maq', 'tarefa', 'setor', 'ent', 'parc', 'zona', 'rec', 'regra', 'anexo', 'presenca', 'doc', 'wcx', 'cfg', 'contador', 'oper', 'justif', 'embal', 'valdia', 'ordem', 'acerto', 'fixo', 'orcam', 'entrega', 'lcompra'];
   const HOOK = { gravou: [], iniciou: [] };
   const CLAUDE = !!(window.claude && window.claude.use);
   // meta: unidade de exploração a que pertencem os registos deste separador e até onde já recebeu os do servidor (guarda-se com eles)
@@ -19,14 +19,14 @@
   const $ = (s, r = document) => r.querySelector(s);
   const L = (c) => [...ST.data[c].values()];
   const S = () => { const o = {}; COLS.forEach((c) => { o[c] = L(c); }); return o; };
-  const DEF = { camp_inicio: '10-01', custo_hora: 7.5, janela_dias: 10, reparticao: 'nao', invest_modo: 'amortizar', localidade: 'Lisboa, Portugal', vento_max: 15, temp_max: 28, geada: 1, emb_dias: 60, fruta_tol: 0.5, fruta_dias: 120, validade_dias: 30, manut_aviso_h: 10, frio_inicio: '11-01', gd_inicio: '03-01', lat: '', lon: '', auto: {} };
+  const DEF = { camp_inicio: '10-01', custo_hora: 7.5, janela_dias: 10, reparticao: 'nao', invest_modo: 'amortizar', localidade: 'Lisboa, Portugal', vento_max: 15, temp_max: 28, geada: 1, emb_dias: 60, vazias_dias: 365, fruta_tol: 0.5, fruta_dias: 120, validade_dias: 30, manut_aviso_h: 10, frio_inicio: '11-01', gd_inicio: '03-01', lat: '', lon: '', auto: {} };
   let geralVisto = null; // o país, a moeda e os formatos acompanham as definições da unidade aberta
   const cfg = () => { const g = ST.data.cfg.get('geral') || null; if (g !== geralVisto) { geralVisto = g; INTL.definir(g); } return { ...DEF, ...INTL.partida(INTL.atual().pais), ...(g || {}), auto: { ...((g || {}).auto || {}) } }; };
   const meteo = () => ST.data.cfg.get('meteo') || null;
   // Modo de apoio (administrador): ?apoio=<id da exploração>. Os dados dessa exploração ficam numa cópia à parte,
   // sem tocar nos registos deste dispositivo, e cada alteração vai direta para a conta do utilizador.
   const APOIO = (() => { const m = /[?&]apoio=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:&|$)/i.exec(location.search); return m ? { exp: m[1].toLowerCase() } : null; })();
-  const ISOLADO = /^(tomb|sb_sujos|sb_stat|sb_desde_.*|gh|ghstat|local|camp)$/;
+  const ISOLADO = /^(tomb|sb_sujos|sb_stat|sb_desde_.*|local|camp)$/;
   // Demonstração (?demo=1): dados de exemplo à parte, sem conta e sem base de dados; não toca nos registos deste dispositivo.
   const DEMO = !APOIO && (/[?&]demo=1(?:&|$)/.test(location.search) || (() => { try { return sessionStorage.getItem('ag:demo') === '1'; } catch (e) { return false; } })());
   if (DEMO) { try { sessionStorage.setItem('ag:demo', '1'); } catch (e) {} }
@@ -56,7 +56,7 @@
     }));
     return n;
   }
-  async function carregarExemplo() { const ex = C.exemplo(hoje()); let n = 0; for (const [k, arr] of Object.entries(ex)) for (const o of arr) { await gravar(k, o); n++; } toast(DEMO ? 'Unidade de demonstração pronta.' : n + ' registos de exemplo carregados.'); }
+  async function carregarExemplo() { const ex = C.exemploCompleto ? C.exemploCompleto(hoje(), DEMO) : C.exemplo(hoje()); let n = 0; for (const [k, arr] of Object.entries(ex)) for (const o of arr) { await gravar(k, o); n++; } toast(DEMO ? 'Unidade de demonstração pronta.' : n + ' registos de exemplo carregados.'); }
   async function iniciar() {
     render();
     let db = null;
@@ -95,8 +95,8 @@
     if (DEMO && !L('sub').length) setTimeout(async () => { await carregarExemplo(); render(); }, 0);
     ST.tomb = ls.get('tomb') || {};
     render();
-    const g = ls.get('gh');
-    if (g && g.token && g.auto) sincronizar(true);
+    // a sincronização com um repositório saiu do AgroDR (há cópias de segurança todos os dias): esquece a chave que tenha ficado guardada
+    try { ['gh', 'ghstat'].forEach((k) => localStorage.removeItem('ag:' + k)); } catch (e) {}
     if (!CLAUDE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   let tGuardar = null;
@@ -120,49 +120,6 @@
     } catch (e) { ls.set('local', tudo()); }
     if (n) agendar();
   }
-  // ---------- sincronização com um repositório GitHub ----------
-  const b64e = (str) => { const by = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000)); return btoa(bin); };
-  const b64d = (b) => new TextDecoder().decode(Uint8Array.from(atob(String(b).replace(/\s/g, '')), (c) => c.charCodeAt(0)));
-  async function ghApi(g, method, body, raw) {
-    const path = '/repos/' + encodeURIComponent(g.owner) + '/' + encodeURIComponent(g.repo) + '/contents/' + String(g.path || 'agrogestor-dados.json').split('/').map(encodeURIComponent).join('/');
-    const q = method === 'GET' ? '?ref=' + encodeURIComponent(g.branch || 'main') : '';
-    return fetch('https://api.github.com' + path + q, { method, cache: 'no-store', headers: { Authorization: 'Bearer ' + g.token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  }
-  function juntar(remoto) {
-    const rd = (remoto && remoto.dados) || {}, rt = (remoto && remoto.tomb) || {};
-    COLS.forEach((c) => {
-      const tb = { ...(rt[c] || {}), ...(ST.tomb[c] || {}) };
-      Object.keys(rt[c] || {}).forEach((id) => { if ((rt[c][id] || '') > (tb[id] || '')) tb[id] = rt[c][id]; });
-      (rd[c] || []).forEach((o) => { const loc = ST.data[c].get(o.id); if (!loc || String(o.atualizado || '') > String(loc.atualizado || '')) ST.data[c].set(o.id, o); });
-      Object.entries(tb).forEach(([id, ts]) => { const o = ST.data[c].get(id); if (o && String(o.atualizado || '') <= ts) ST.data[c].delete(id); });
-      ST.tomb[c] = tb;
-    });
-    ls.set('tomb', ST.tomb); guardarLocal();
-  }
-  let syncing = false, syncTimer = null;
-  function autoSync() { const g = ls.get('gh'); if (!g || !g.token || !g.auto) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => sincronizar(true), 4000); }
-  async function sincronizar(silencioso) {
-    const g = ls.get('gh'); if (!g || !g.token || !g.owner || !g.repo) { if (!silencioso) toast('Configure primeiro o repositório e o token.'); return false; }
-    if (syncing) return false; syncing = true;
-    let ok = false, msg = '';
-    try {
-      for (let tent = 0; tent < 2 && !ok; tent++) {
-        const r = await ghApi(g, 'GET');
-        let sha;
-        if (r.status === 200) { const j = await r.json(); sha = j.sha; let txt = j.content && j.encoding === 'base64' ? b64d(j.content) : ''; if (!txt && j.size) { const rr = await ghApi(g, 'GET', null, true); txt = await rr.text(); } if (txt) juntar(JSON.parse(txt)); }
-        else if (r.status !== 404) { msg = r.status === 401 ? 'token inválido ou expirado' : r.status === 403 ? 'o token não tem permissão de escrita neste repositório' : 'erro ' + r.status; break; }
-        const dados = {}; COLS.forEach((c) => { dados[c] = L(c); });
-        const body = { message: 'AgroDR: sincronização ' + new Date().toISOString().slice(0, 16).replace('T', ' '), content: b64e(JSON.stringify({ versao: 1, app: 'AgroDR', atualizado: new Date().toISOString(), dados, tomb: ST.tomb }, null, 1)), branch: g.branch || 'main', ...(sha ? { sha } : {}) };
-        const w = await ghApi(g, 'PUT', body);
-        if (w.status === 200 || w.status === 201) ok = true; else if (w.status === 409 || w.status === 422) msg = 'conflito, a tentar de novo'; else { msg = 'erro ' + w.status + ' ao gravar'; break; }
-      }
-    } catch (e) { msg = 'sem ligação à internet'; }
-    syncing = false;
-    ls.set('ghstat', { at: new Date().toISOString(), ok, msg: ok ? '' : msg });
-    if (!silencioso || !ok) toast(ok ? 'Sincronizado com o GitHub.' : 'Sincronização falhou: ' + msg);
-    agendar();
-    return ok;
-  }
   async function gravar(col, obj) {
     // permissões da unidade partilhada: sem «editar» no menu deste registo não grava (a cache do tempo grava-se só neste dispositivo)
     if (window.AGDR && AGDR.podeGravar && !AGDR.podeGravar(col, obj) && !(col === 'cfg' && obj.id === 'meteo')) { toast('Não tem permissão para editar este menu nesta unidade de exploração. Peça ao proprietário da unidade.'); return null; }
@@ -180,7 +137,7 @@
     const data = JSON.parse(JSON.stringify({ ...obj, ...criado, id: undefined, atualizado: agora, ...(quem ? { por: quem } : {}) }));
     ST.data[col].set(id, { ...data, id });
     if (ST.db) { try { await ST.db.doc(col + '/' + id).set(data); } catch (e) { toast(e && e.code === 'quota_exceeded' ? 'A base de dados está cheia: apague registos antigos.' : 'Não foi possível gravar (' + ((e && e.code) || 'erro') + ').'); } }
-    else { guardarLocal(); autoSync(); }
+    else { guardarLocal(); }
     HOOK.gravou.forEach((f) => { try { f(col, id); } catch (e) {} });
     agendar();
     return id;
@@ -189,7 +146,7 @@
     const old = ST.data[col].get(id);
     if (old && window.AGDR && AGDR.podeGravar && !AGDR.podeGravar(col, old)) { toast('Não tem permissão para apagar neste menu desta unidade de exploração.'); return; }
     ST.data[col].delete(id);
-    if (ST.db) { try { await ST.db.doc(col + '/' + id).delete(); } catch (e) { toast('Não foi possível apagar.'); } } else { ST.tomb[col] = ST.tomb[col] || {}; ST.tomb[col][id] = new Date().toISOString(); ls.set('tomb', ST.tomb); guardarLocal(); autoSync(); }
+    if (ST.db) { try { await ST.db.doc(col + '/' + id).delete(); } catch (e) { toast('Não foi possível apagar.'); } } else { ST.tomb[col] = ST.tomb[col] || {}; ST.tomb[col][id] = new Date().toISOString(); ls.set('tomb', ST.tomb); guardarLocal(); }
     HOOK.gravou.forEach((f) => { try { f(col, id, true); } catch (e) {} });
     agendar();
     if (old && !silencioso) toast('Registo apagado.', 'Desfazer', () => gravar(col, old));
@@ -199,12 +156,14 @@
   function toast(msg, btn, fn) {
     // com uma janela aberta, a mensagem vai para dentro dela: por baixo não se via nem se podia carregar em «Desfazer»
     const t = toast.el || (toast.el = $('#toast')), jan = document.querySelector('#dlg[open]') || [...document.querySelectorAll('dialog[open]')].pop() || document.body; if (t.parentNode !== jan) jan.appendChild(t);
+    // numa janela, a mensagem fica acima dos botões do fundo: por cima deles, no telemóvel, não se podia carregar em «Guardar»
+    const pe = jan.querySelector && jan !== document.body ? jan.querySelector('form > footer') : null, r = pe && pe.getBoundingClientRect(); t.style.bottom = r && r.height && r.bottom > innerHeight - 90 ? Math.round(innerHeight - r.top + 10) + 'px' : '';
     t.replaceChildren(); const s = document.createElement('span'); s.textContent = msg; t.appendChild(s);
     if (btn) { const b = document.createElement('button'); b.textContent = btn; b.addEventListener('click', () => { t.hidden = true; fn(); }); t.appendChild(b); }
     t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 6000);
   }
 
-  document.addEventListener('close', (e) => { if (toast.el && e.target.contains && e.target.contains(toast.el)) document.body.appendChild(toast.el); }, true);
+  document.addEventListener('close', (e) => { if (toast.el && e.target.contains && e.target.contains(toast.el)) { document.body.appendChild(toast.el); toast.el.style.bottom = ''; } }, true);
   // a janela foi desenhada outra vez por cima da mensagem que estava dentro dela: a mensagem volta a aparecer
   { const d = $('#dlg'); if (d && window.MutationObserver) new MutationObserver(() => { const t = toast.el; if (t && !t.isConnected) (d.open ? d : document.body).appendChild(t); }).observe(d, { childList: true }); }
 
@@ -291,9 +250,8 @@
     AL_ATUAL.length = 0;
     { const nAl = al.filter((a) => a.n !== 'info' && alAtivo(a)).length; if (window.AGDR && AGDR.navs) AGDR.navs(VIEWS, vista(), nAl); else navs(nAl); }
     const b = $('#banner');
-    const gh = ls.get('gh') || {}, gs = ls.get('ghstat');
     const bd = ls.get('sb_sess') && (ls.get('sb_conf') || {}).exp;
-    b.innerHTML = APOIO ? '<div class="banner apoio"><b>Modo de apoio</b> · está a ver e a editar a exploração «' + esc(APOIO.nome || 'do utilizador') + '»' + (APOIO.dono ? ' de ' + esc(APOIO.dono) : '') + '. As alterações gravam-se diretamente na conta do utilizador e ficam registadas. <a href="' + esc(location.pathname) + '#admin" data-act="apoio-sair">Sair do modo de apoio</a></div>' + (APOIO.erro ? '<div class="banner">' + esc(APOIO.erro) + '</div>' : '') : DEMO ? '<div class="banner"><b>Unidade de demonstração</b> · está a ver uma unidade de exploração fictícia, sem sessão iniciada. O que alterar apaga-se quando atualizar a página. <a href="#" data-act="demo-sair">Sair da demonstração</a></div>' : ST.mode === 'local' && bd ? '' : ST.mode === 'local' && ls.get('sb_sess') ? (window.AG && AG.bdEstado && AG.bdEstado() === 'escolher' ? '<div class="banner">A sua conta tem várias explorações: escolha a que quer usar em <a href="#conta">A minha conta › Equipa</a>.</div>' : window.AG && AG.bdEstado && AG.bdEstado() === 'erro' ? '<div class="banner">Não foi possível abrir a unidade de exploração. Tente de novo em <a href="#conta">A minha conta › Equipa</a>.</div>' : '<div class="banner">A abrir a sua unidade de exploração…</div>') : ST.mode === 'local' ? (gh.token && gh.repo ? (gs && !gs.ok ? '<div class="banner">A última sincronização com o GitHub falhou: ' + esc(gs.msg) + '. <a href="#definicoes">Ver definições</a></div>' : '') : '<div class="banner">Para gerir a exploração, entre ou crie a sua conta em <a href="#conta">A minha conta</a>.</div>')
+    b.innerHTML = APOIO ? '<div class="banner apoio"><b>Modo de apoio</b> · está a ver e a editar a exploração «' + esc(APOIO.nome || 'do utilizador') + '»' + (APOIO.dono ? ' de ' + esc(APOIO.dono) : '') + '. As alterações gravam-se diretamente na conta do utilizador e ficam registadas. <a href="' + esc(location.pathname) + '#admin" data-act="apoio-sair">Sair do modo de apoio</a></div>' + (APOIO.erro ? '<div class="banner">' + esc(APOIO.erro) + '</div>' : '') : DEMO ? '<div class="banner"><b>Unidade de demonstração</b> · está a ver uma unidade de exploração fictícia, sem sessão iniciada. O que alterar apaga-se quando atualizar a página. <a href="#" data-act="demo-sair">Sair da demonstração</a></div>' : ST.mode === 'local' && bd ? '' : ST.mode === 'local' && ls.get('sb_sess') ? (window.AG && AG.bdEstado && AG.bdEstado() === 'escolher' ? '<div class="banner">A sua conta tem várias explorações: escolha a que quer usar em <a href="#conta">A minha conta › Equipa</a>.</div>' : window.AG && AG.bdEstado && AG.bdEstado() === 'erro' ? '<div class="banner">Não foi possível abrir a unidade de exploração. Tente de novo em <a href="#conta">A minha conta › Equipa</a>.</div>' : '<div class="banner">A abrir a sua unidade de exploração…</div>') : ST.mode === 'local' ? '<div class="banner">Para gerir a exploração, entre ou crie a sua conta em <a href="#conta">A minha conta</a>.</div>'
       : ST.mode === 'lento' ? '<div class="banner">A base de dados ainda não respondeu. Os dados podem estar incompletos.</div>'
       : ST.mode === 'erro' ? '<div class="banner">Perdeu-se a ligação à base de dados (' + esc(ST.erro) + '). Recarregue a página mais tarde.</div>' : '';
     // Sem sessão iniciada, o AgroDR abre na página de entrada (apresentação, entrar, criar conta e demonstração).
@@ -571,7 +529,7 @@
   // ---------- listas genéricas ----------
   // valor sem taxa de IVA gravada: a conta usa a das Definições até alguém a indicar
   const ivaPill = (o) => (N(o.valor) > 0 && C.vazio(o.iva) && !(N(o.valor_iva) > 0) ? ' <span class="pill warn" title="Este registo não tem a taxa de IVA gravada: a conta usa a das Definições. Abra-o, indique a taxa e guarde.">IVA por indicar</span>' : '');
-  const IVA_REG = ['compra', 'venda', 'receita', 'custo', 'inv']; // registos com valor e taxa de IVA indicada por quem regista
+  const IVA_REG = ['compra', 'venda', 'receita', 'custo', 'inv', 'fixo']; // registos com valor e taxa de IVA indicada por quem regista
   const SCH = {
     sub: { t: 'Subparcela', f: [['nome', 'Nome', 'text', 1], ['parcela', 'Parcela'], ['cultura', 'Cultura (para agrupar)', 'text', 1], ['variedade', 'Variedade'], ['grupo', 'Grupo (zona homogénea)'], ['area_ha', 'Área (ha)', 'number', 1], ['plantas', 'Nº de plantas', 'number'], ['ano', 'Ano de plantação', 'number'], ['compasso', 'Compasso (m)'], ['setor', 'Setor de rega', 'ref:setor'], ['cultura_sifito', 'Cultura no SIFITO (para verificar os produtos autorizados)', 'list:sifito-culturas'], ['parcelario', 'N.º de parcelário (IFAP)'], ['kc', 'Kc em plena atividade (rega; vazio = FAO-56)', 'number'], ['prev_kg_ha', 'Produção prevista (kg/ha)', 'number'], ['prev_preco', 'Preço previsto sem IVA (€/kg)', 'number'], ['notas', 'Notas', 'textarea']] },
     prod: { t: 'Produto', f: [['nome', 'Nome comercial', 'text', 1], ['tipo', 'Tipo', ['Fitossanitário', 'Fertilizante', 'Combustível', 'Embalagem', 'Semente/planta', 'Outro']], ['unidade', 'Unidade', ['L', 'kg', 'g', 'mL', 'un']], ['substancia', 'Substância ativa'], ['num_aut', 'N.º de autorização de venda'], ['titular', 'Titular / fabricante'], ['formulacao', 'Formulação e teor'], ['func', 'Função (inseticida, fungicida…)'], ['validade_aut', 'Autorização: utilizar até', 'date'], ['is_dias', 'Intervalo de segurança (dias)', 'number'], ['dose_max_ha', 'Dose máxima por ha', 'number'], ['max_apl', 'Máx. aplicações por ciclo cultural', 'number'], ['n', 'N (%)', 'number'], ['p2o5', 'P₂O₅ (%)', 'number'], ['k2o', 'K₂O (%)', 'number'], ['stock_inicial', 'Stock inicial', 'number'], ['preco_ref', 'Preço de referência por unidade sem IVA (€)', 'number'], ['stock_min', 'Stock mínimo', 'number'], ['notas', 'Notas', 'textarea']] },
@@ -592,7 +550,7 @@
   const LIM_NUM = { lat: [-90, 90], lon: [-180, 180], ano: [1900, 2100], horas_dia: [0, 24], pausa_min: [0, 1440], eficiencia: [0, 100] };
   const limNum = (col, k, v) => { if (col === 'regra') return ''; const [a, b] = LIM_NUM[k] || [0, null], n = v === '' ? null : Number(v); if (n != null && (n < a || (b != null && n > b))) return ''; return ' min="' + a + '"' + (b != null ? ' max="' + b + '"' : ''); };
   // Datas que não podem estar trocadas: a do fim nunca é anterior à do início.
-  const PAR_DATA = [['data', 'data_fim', 'A data do fim é anterior à do início.'], ['aluguer_inicio', 'aluguer_fim', 'O fim do aluguer é anterior ao início.'], ['data_inst', 'data_remocao', 'A data de remoção é anterior à de instalação.'], ['data_plant', 'data_remocao', 'A data de remoção é anterior à de plantação.'], ['data', 'data_venc', 'O vencimento é anterior à data do documento.']];
+  const PAR_DATA = [['data', 'data_fim', 'A data do fim é anterior à do início.'], ['aluguer_inicio', 'aluguer_fim', 'O fim do aluguer é anterior ao início.'], ['data_inst', 'data_remocao', 'A data de remoção é anterior à de instalação.'], ['data_plant', 'data_remocao', 'A data de remoção é anterior à de plantação.'], ['data', 'data_venc', 'O vencimento é anterior à data do documento.'], ['inicio', 'fim', 'A última data é anterior à primeira.']];
   const datasTrocadas = (o, velho) => { const p = PAR_DATA.find(([a, b]) => /^\d{4}-/.test(o[a] || '') && /^\d{4}-/.test(o[b] || '') && o[b] < o[a] && !(velho && velho[a] === o[a] && velho[b] === o[b])); return p ? { campo: p[1], msg: p[2] } : null; };
   const recusaDatas = (f, o, col) => { const t = datasTrocadas(o, o.id && ST.data[col] ? ST.data[col].get(o.id) : null); if (!t) return false; const x = f.querySelector('[name="' + t.campo + '"]'); mostraCampo(x); if (x) x.focus(); toast(t.msg + ' Corrija e guarde outra vez.'); return true; };
   // Um campo por corrigir pode estar noutro separador da janela: sem isto, o botão «Guardar» não fazia nada nem dizia porquê.
@@ -720,7 +678,7 @@
 
   // ---------- definições ----------
   // Automatismos: avisos que o sistema calcula sozinho (cada um com o seu parâmetro ao lado) e valores por omissão.
-  // Os dados da unidade e a localização ficam em Definições › Unidade de produção; a base de dados e o GitHub, na Administração.
+  // Os dados da unidade e a localização ficam em Definições › Unidade de produção; a base de dados, na Administração.
   const AUTOS = [
     ['is', 'Intervalo de segurança', 'Avisa até ao fim do IS de cada tratamento e assinala colheitas feitas dentro dele.'],
     ['dose', 'Dose máxima', 'Avisa quando a dose por hectare passa a máxima do produto.'],
@@ -736,6 +694,11 @@
     ['meteo', 'Geada', 'Avisa quando a previsão traz temperaturas mínimas abaixo do limite.', [['geada', 'Limite (°C)', 'number']]],
     ['embal', 'Embalagens de quem compra a fruta', 'Compara as embalagens (palotes, caixas…) recebidas com guia e as entregues com a fruta: avisa quando saíram mais do que as que entraram e quando há embalagens por devolver há muito tempo.', [['emb_dias', 'Dias sem movimentos', 'number']]],
     ['fruta', 'Colheita e vendas da fruta', 'Compara, em cada ano, os quilos colhidos com os vendidos: avisa quando foi vendida mais fruta do que a colhida e quando uma colheita antiga ficou sem venda nem destino.', [['fruta_tol', 'Diferença aceite (%)', 'number'], ['fruta_dias', 'Dias depois da última colheita', 'number']]],
+    ['fixos', 'Custos que se repetem', 'Lembra a renda, os seguros, a eletricidade e outros custos que se repetem, em cada data, até os confirmar.'],
+    ['orcam', 'Orçamento do ano', 'Avisa quando uma cultura chega a 90 % do orçamento do ano e quando o passa.'],
+    ['colheita', 'Tratamentos antes da colheita', 'Avisa quando o intervalo de segurança de um tratamento acaba depois do início previsto da colheita.'],
+    ['vazias', 'Embalagens vazias de fitofármacos', 'Lembra a entrega das embalagens vazias no ponto de retoma.', [['vazias_dias', 'Dias depois da última entrega', 'number']]],
+    ['azoto', 'Azoto em zona vulnerável', 'Avisa quando o azoto aplicado passa o máximo da Portaria n.º 259/2012 numa parcela em zona vulnerável aos nitratos.'],
     ['qualidade', 'Preços de venda anormais', 'Assinala vendas com preço por quilo muito baixo (provável erro de unidade ou de valor).'],
   ];
   const SEMPRE = ['Vendas sem valor, até se inserir o valor (a fruta é paga mais tarde).', 'Guias de remessa ainda sem fatura.', 'Fertirregas do RegaDR sem litros indicados.', 'Fertirregas do RegaDR sem produtos (para preencher o registo de fertirrigação).', 'Recomendações pendentes depois do prazo para aplicar.', 'Custo de cada atividade: mão de obra, produtos ao preço da última compra antes da aplicação, máquinas e serviços, repartido pela área das subparcelas.', 'Receita das colheitas e lotes atribuída às subparcelas, e amortização dos investimentos.'];
@@ -749,17 +712,6 @@
       + '<h3 class="aut-h">Custos e vendas</h3><div class="grid2" style="gap:12px">' + campo(c, 'custo_hora', 'Custo por hora da mão de obra, quando o trabalhador não tem o seu (€)', 'number') + campo(c, 'janela_dias', 'Dias entre colheita e venda para valorizar a fruta', 'number') + '</div>'
       + '<h3 class="aut-h">Ecrãs</h3><div class="grid2" style="gap:12px"><label class="lbl">Datas mostradas ao abrir (pode mudar em cada ecrã)<select name="periodo_padrao">' + C.PERIODOS.filter(([k]) => k !== 'datas').map(([k, t]) => '<option value="' + k + '"' + ((c.periodo_padrao || 'tudo') === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label></div>'
       + '<div style="margin-top:14px"><button class="b p" type="submit">Guardar valores</button></div></form></section>' });
-  function ghCard() {
-    const g = ls.get('gh') || {}, st = ls.get('ghstat');
-    const f = (k, l, t, ph) => '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)">' + l + '<input name="' + k + '" type="' + (t || 'text') + '" value="' + esc(k === 'token' ? '' : g[k] || '') + '" placeholder="' + esc(ph || '') + '" autocomplete="off"></label>';
-    return '<section class="card" id="github"><h2>Sincronização com o GitHub</h2><p class="mut">Os registos ficam neste dispositivo e são copiados para um ficheiro num repositório GitHub <b>privado</b> seu. Assim tem cópia de segurança, histórico de alterações e os mesmos dados no telemóvel e no computador. Crie um token de acesso <a href="https://github.com/settings/personal-access-tokens/new">fine-grained</a> só para esse repositório, com permissão <i>Contents: Read and write</i>. O token fica guardado apenas neste navegador.</p>'
-      + (st ? '<p class="' + (st.ok ? 'pos' : 'neg') + '">Última sincronização: ' + esc(dataHora(st.at)) + (st.ok ? ' · correu bem' : ' · falhou: ' + esc(st.msg)) + '</p>' : '')
-      + '<form id="fgh" class="grid2" style="gap:12px">' + f('owner', 'Utilizador ou organização', 'text', 'ex.: a-minha-conta') + f('repo', 'Repositório privado', 'text', 'ex.: agrogestor-dados') + f('branch', 'Ramo', 'text', 'main') + f('path', 'Ficheiro', 'text', 'agrogestor-dados.json') + f('token', g.token ? 'Token (guardado; escreva só para trocar)' : 'Token', 'password', 'github_pat_…')
-      + '<label class="chk"><input type="checkbox" class="tog" name="auto"' + (g.auto !== false ? ' checked' : '') + '> Sincronizar sozinho ao abrir e após cada alteração</label>'
-      + '<div class="row"><button class="b p" type="submit">Guardar e sincronizar</button>' + (g.token ? '<button class="b" type="button" data-act="gh-sync">Sincronizar agora</button><button class="b d" type="button" data-act="gh-off">Esquecer token</button>' : '') + '</div></form></section>';
-  }
-
-
   // ---------- eventos ----------
   document.addEventListener('click', async (ev) => {
     const b = ev.target.closest('[data-act]'); if (!b) return;
@@ -786,10 +738,8 @@
     if (act === 'exemplo') { await carregarExemplo(); location.hash = '#painel'; render(); return; }
     if (act === 'demo-entrar') { try { sessionStorage.setItem('ag:demo', '1'); } catch (x) {} location.href = location.pathname + '?demo=1#painel'; return; }
     if (act === 'demo-sair') { let s = null; try { sessionStorage.removeItem('ag:demo'); s = JSON.parse(localStorage.getItem('ag:sb_sess') || 'null'); } catch (x) {} location.href = s ? location.pathname + '#unidades' : location.pathname.replace(/[^/]*$/, '') + 'apresentacao.html'; return; }
-    if (act === 'apagar-exemplo') { let n = 0; for (const c of COLS) for (const o of L(c)) if (o.fonte === 'Exemplo') { ST.data[c].delete(o.id); if (ST.db) { try { await ST.db.doc(c + '/' + o.id).delete(); } catch (e) {} } else { ST.tomb[c] = ST.tomb[c] || {}; ST.tomb[c][o.id] = new Date().toISOString(); } n++; } if (!ST.db) { ls.set('tomb', ST.tomb); guardarLocal(); autoSync(); } toast(n + ' registos de exemplo apagados.'); render(); return; }
-    if (act === 'gh-sync') { await sincronizar(false); return; }
+    if (act === 'apagar-exemplo') { let n = 0; for (const c of COLS) for (const o of L(c)) if (o.fonte === 'Exemplo') { ST.data[c].delete(o.id); if (ST.db) { try { await ST.db.doc(c + '/' + o.id).delete(); } catch (e) {} } else { ST.tomb[c] = ST.tomb[c] || {}; ST.tomb[c][o.id] = new Date().toISOString(); } n++; } if (!ST.db) { ls.set('tomb', ST.tomb); guardarLocal(); } toast(n + ' registos de exemplo apagados.'); render(); return; }
     if (act === 'importar') { await correrImport(); return; }
-    if (act === 'gh-off') { const g = ls.get('gh') || {}; delete g.token; ls.set('gh', g); toast('Token apagado deste navegador.'); render(); return; }
     if (act === 'avisos') { await pedirAvisos(b); return; }
     if (act === 'exp') { await exportar(b.dataset.x); return; }
     if (act === 'copiar') { try { await navigator.clipboard.writeText($('#exptxt').value); toast('Copiado.'); } catch (e) { $('#exptxt').select(); toast('Selecione e copie o texto.'); } return; }
@@ -839,7 +789,6 @@
     }
     if (f.id === 'fcfg') { const g = ST.data.cfg.get('geral') || {}; const o = { ...g, id: 'geral' }; f.querySelectorAll('[name]').forEach((e) => { o[e.name] = e.type === 'number' ? Number(e.value) : e.value.trim(); }); if (window.AG && AG.antesGravarPreco && (await AG.antesGravarPreco('cfg', o)) === false) return; await gravar('cfg', o); toast('Definições guardadas.'); return; }
     if (f.id === 'fchat') { await perguntar(); return; }
-    if (f.id === 'fgh') { const old = ls.get('gh') || {}; const g = { ...old }; ['owner', 'repo', 'branch', 'path'].forEach((k) => { g[k] = f.elements[k].value.trim(); }); if (f.elements.token.value.trim()) g.token = f.elements.token.value.trim(); g.auto = f.elements.auto.checked; if (!g.branch) g.branch = 'main'; if (!g.path) g.path = 'agrogestor-dados.json'; ls.set('gh', g); await sincronizar(false); render(); return; }
   });
 
   // ---------- assistente, previsão e avisos ----------
@@ -976,7 +925,7 @@
     ST.imp = { lotes, apagar: apagarIds, total, n: 0, estado: 'pronto', msg: (apagarIds ? 'Extração completa. ' : '') + 'Encontrei ' + total + ' registos: ' + Object.entries(lotes).filter(([k, a]) => COLS.includes(k) && Array.isArray(a) && a.length).map(([k, a]) => INTL.t(C.nq(a.length, ...(NOME_COL[k] || ['outro registo', 'outros registos'])))).join(', ') + '. Os registos com o mesmo identificador são substituídos.' };
     render();
   }
-  const NOME_COL = { sub: ['subparcela', 'subparcelas'], parc: ['parcela', 'parcelas'], zona: ['zona', 'zonas'], atv: ['atividade', 'atividades'], prod: ['produto', 'produtos'], compra: ['compra', 'compras'], venda: ['venda', 'vendas'], receita: ['receita', 'receitas'], custo: ['custo', 'custos'], inv: ['investimento', 'investimentos'], trab: ['trabalhador', 'trabalhadores'], maq: ['máquina', 'máquinas'], tarefa: ['tarefa', 'tarefas'], setor: ['setor de rega', 'setores de rega'], contador: ['contador', 'contadores'], ent: ['entidade', 'entidades'], doc: ['documento', 'documentos'], oper: ['operação', 'operações'], rec: ['recomendação', 'recomendações'], anexo: ['anexo', 'anexos'], regra: ['alerta', 'alertas'], presenca: ['presença', 'presenças'], cfg: ['definição', 'definições'] };
+  const NOME_COL = { sub: ['subparcela', 'subparcelas'], parc: ['parcela', 'parcelas'], zona: ['zona', 'zonas'], atv: ['atividade', 'atividades'], prod: ['produto', 'produtos'], compra: ['compra', 'compras'], venda: ['venda', 'vendas'], receita: ['receita', 'receitas'], custo: ['custo', 'custos'], inv: ['investimento', 'investimentos'], trab: ['trabalhador', 'trabalhadores'], maq: ['máquina', 'máquinas'], tarefa: ['tarefa', 'tarefas'], setor: ['setor de rega', 'setores de rega'], contador: ['contador', 'contadores'], ent: ['entidade', 'entidades'], doc: ['documento', 'documentos'], oper: ['operação', 'operações'], rec: ['recomendação', 'recomendações'], anexo: ['anexo', 'anexos'], regra: ['alerta', 'alertas'], presenca: ['presença', 'presenças'], acerto: ['acerto de colheita', 'acertos de colheita'], fixo: ['custo que se repete', 'custos que se repetem'], orcam: ['orçamento', 'orçamentos'], entrega: ['entrega de embalagens', 'entregas de embalagens'], lcompra: ['item da lista de compras', 'itens da lista de compras'], cfg: ['definição', 'definições'] };
   async function correrImport() {
     const I = ST.imp; if (!I || I.estado !== 'pronto') return;
     I.estado = 'a importar'; render();
@@ -987,11 +936,11 @@
       // Em lote: grava tudo de uma vez neste dispositivo e marca para a base de dados.
       const agora = new Date().toISOString();
       for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { const id = o.id || uid(); ST.data[k].set(id, { ...JSON.parse(JSON.stringify({ ...o, id: undefined })), id, atualizado: agora }); if (ST.tomb[k]) delete ST.tomb[k][id]; HOOK.gravou.forEach((f) => { try { f(k, id); } catch (e) {} }); I.n++; } if (I.n % 500 < arr.length) { render(); await new Promise((r) => setTimeout(r, 0)); } }
-      ls.set('tomb', ST.tomb); guardarLocal(); autoSync();
+      ls.set('tomb', ST.tomb); guardarLocal();
     } else for (const [k, arr] of Object.entries(I.lotes)) { if (!COLS.includes(k) || !Array.isArray(arr)) continue; for (const o of arr) { await gravar(k, o); I.n++; await new Promise((r) => setTimeout(r, 40)); } }
     I.estado = 'feito'; render(); toast('Importação concluída: ' + C.nq(I.n, 'registo', 'registos') + '.');
   }
-    const AG = (window.AG = { ghCard: () => (CLAUDE ? '' : ghCard()), lerAtv: () => lerForm(), abrirAtv, meteoAuto, swExp, APOIO, DEMO, importarObj, recusaDatas, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, limparLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; }, setEdit: (x) => { edit = x; } });
+    const AG = (window.AG = { lerAtv: () => lerForm(), abrirAtv, meteoAuto, swExp, APOIO, DEMO, importarObj, recusaDatas, IDB, ST, COLS, HOOK, L, S, cfg, hoje, uid, esc, $, gravar, apagar, render, agendar, toast, RENDER, VIEWS, SCH, fmt0, fmt1, fmt2, fmt3, eur, eur2, eurS, cls, kpi, vazio, barrasDiv, campSelect, campanhaAtual, subsTags, tabelaGen, abrirForm, abrirAtv, ls, N, CLAUDE, meteo, guardarLocal, limparLocal, ACTS: {}, ON: { change: [], input: [], submit: {} }, get edit() { return edit; }, setEdit: (x) => { edit = x; } });
     Object.assign(AG.ACTS, AL_ACTS); AG.txtPt = txtPt; AG.dataPt = dataPt; AG.dataHora = dataHora; AG.alAtivo = alAtivo; AG.alEstado = alEstado;
   Object.assign(AG.ACTS, ACTS_REG);
   AG.ON.change.push((e) => { if (e.id !== 'atv-por') return false; POR_ATV = Number(e.value) || 10; ls.set('por_pag', POR_ATV); PAG_ATV = 0; render(); return true; });

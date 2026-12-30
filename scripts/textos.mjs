@@ -5,7 +5,7 @@ import { parse } from 'acorn';
 import { parseFragment } from 'parse5';
 
 const H = '\uFFFC';
-const FORA = new Set(['agrodr-wc.js', 'agrodr-wc2.js', 'agrodr-wc3.js', 'config.js', 'sw.js', 'intl.js', 'paises.js', 'db-supabase.js', 'agrodr-admin.js', 'agrodr-copias.js', 'copias.js', 'sifito-core.js']);
+const FORA = new Set(['agrodr-wc.js', 'agrodr-wc2.js', 'agrodr-wc3.js', 'config.js', 'sw.js', 'intl.js', 'paises.js', 'db-supabase.js', 'agrodr-admin.js', 'agrodr-copias.js', 'copias.js', 'sifito-core.js', 'exemplo.js']);
 const ATR = new Set(['placeholder', 'title', 'aria-label', 'alt', 'data-dica', 'data-lista-txt']);
 // palavras minúsculas soltas que aparecem no ecrã (as outras são chaves do código)
 const SOLTAS = new Set(['e', 'a', 'às']);

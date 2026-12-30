@@ -50,7 +50,7 @@
     if (t == null) { const b = /^(\d\d|NA|BBCH \d\d) – ([\s\S]+)$/.exec(s); if (b) { const y = dentro(b[2], fundo + 1); if (y !== b[2]) t = b[1] + ' – ' + y; } } // estado BBCH: «65 – Plena floração»
     if (t == null) { const r = /^([^:]{2,60}): ([\s\S]+)$/.exec(s), e = r && (EX.get(r[1]) || EX.get(r[1] + ':')); if (e) t = INTL.rot(e).replace(/[\s\u00a0]*:$/, '') + (L === 'fr' ? '\u00a0: ' : ': ') + dentro(r[2], fundo + 1); }
     if (t == null && s.includes(' · ')) { const ps = s.split(' · '), q = ps.map((p) => dentro(p, fundo + 1)); if (q.some((y, i) => y !== ps[i])) t = q.join(' · '); }
-    if (t == null) { const f = /^([(«"+✓✱○·–—-]*\s*)([\s\S]*?)(\s*[)»":*.…,;›!?·⇅▾▴▲▼]+)?$/.exec(s); if (f && f[2] && (f[1] || f[3])) { const y = procurar(f[2], fundo); if (y != null) t = f[1] + y + (f[3] || ''); } }
+    if (t == null) { const f = /^([(«"+✓✱○·–—-]*\s*)([\s\S]*?)(\s*[)»":*.…,;›!?·⇅▾▴▲▼]+)?$/.exec(s); if (f && f[2] && (f[1] || f[3])) { let y = procurar(f[2], fundo); if (y != null) t = f[1] + y + (f[3] || ''); else if (f[1] && f[3]) { y = procurar(f[2] + f[3].trimEnd(), fundo); if (y != null) t = f[1] + y; } } }
     if (t == null) { const c = /^([^()]{2,60}) \(([^()]{2,60})\)$/.exec(s); if (c) { const y = c.slice(1).map((p) => procurar(p, fundo + 1) || p); if (y[0] !== c[1] || y[1] !== c[2]) t = y[0] + ' (' + y[1] + ')'; } } // «Pereira (PYUCO)»
     if (t == null) { const c = /^([-−+]?\d[\d\s.,]*) ([a-zà-ÿ][^\d]{2,60})$/.exec(s), y = c && procurar(c[2], fundo + 1); if (y) t = c[1] + ' ' + y; } // «152 palotes»
     for (const j of [', ', ' + ']) if (t == null && s.includes(j) && s.length < 200) { const ps = s.split(j), q = ps.map((p) => (EX.has(p) ? INTL.rot(EX.get(p)) : p)); if (q.some((y, i) => y !== ps[i])) t = q.join(j); }
@@ -118,7 +118,7 @@
   INTL.orig = (e) => { if (!e) return ''; if (!ativo) return e.textContent; let s = ''; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) s += antes(n); return s; };
   const antes = (n) => { const g = NOS.get(n); return g && g.out === n.data ? g.pt : n.data; };
   // título de uma coluna, para o rótulo de cada célula no telemóvel: as linhas do título separadas, sem as setas de ordenar
-  INTL.titulo = (e) => { const o = []; if (!e) return ''; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const v = limpo(ativo ? antes(n) : n.data); if (/[A-Za-zÀ-ÿ%€$£]/.test(v)) o.push(v); } return o.join(' · '); };
+  INTL.titulo = (e) => { const o = []; if (!e) return ''; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const v = limpo(ativo ? antes(n) : n.data); if (/[A-Za-zÀ-ÿ%€$£]|^\d{4}(\/\d{4})?$/.test(v)) o.push(v); } return o.join(' · '); };
   let ativo = false, OBS = null;
   // voltar a traduzir tudo a partir do original (a moeda, o país ou as unidades mudaram)
   function repor() { MEMO.clear(); const w = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT), xs = []; let n; while ((n = w.nextNode())) xs.push(n); xs.forEach((x) => { const g = NOS.get(x); if (g && g.out === x.data) { NOS.delete(x); x.data = g.pt; } }); document.querySelectorAll(SEL).forEach((e) => { const g = ATRS.get(e); if (g) { ATR.forEach((a) => { if (g[a] && g[a].out === e.getAttribute(a)) e.setAttribute(a, g[a].pt); }); ATRS.delete(e); } }); if (ativo) arvore(document.documentElement); }

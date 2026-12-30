@@ -537,6 +537,8 @@ C.alertas = (S, cfg, hoje, meteo) => {
   (S.venda || []).filter((v) => !(C.N(v.valor) > 0) && !C.embVenda(v, Emb)).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((v) => out.push({ n: 'erro', a: 'Vendas', t: 'Venda sem valor: ' + (v.doc ? v.doc + ', ' : '') + (v.data || '') + (v.cliente ? ', ' + v.cliente : '') + ' · ' + Math.round(C.N(v.kg)) + ' kg de ' + (v.fruta || 'fruta') + '. Insira o valor assim que o souber.', edit: { col: 'venda', id: v.id }, semValor: true }));
   if (on('embal')) out.push(...C.embAlertas(S, cfg, hoje));
   if (on('fruta') && C.frutaAlertas) out.push(...C.frutaAlertas(S, cfg, hoje)); // colhido e vendido em cada ano (fruta.js)
+  if (C.campoAlertas) out.push(...C.campoAlertas(S, cfg, hoje, on)); // colheita prevista, embalagens vazias (campo.js)
+  if (C.planearAlertas) out.push(...C.planearAlertas(S, cfg, hoje, on)); // custos por confirmar, orçamento, azoto (planear.js)
   // fruta entregue com guia de remessa e ainda sem fatura (o preço chega mais tarde)
   if (C.remessas) C.remessas(S).guias.filter((g) => g.falta > 0 && g.kg > 0).sort((x, y) => String(x.data).localeCompare(String(y.data))).forEach((g) => out.push({ n: 'aviso', a: 'Vendas', t: 'Guia de remessa por faturar: ' + (g.codigo ? g.codigo + ', ' : '') + (g.data || '') + (g.cliente ? ', ' + g.cliente : '') + ' · faltam faturar ' + Math.round(g.falta) + ' de ' + Math.round(g.kg) + ' kg. Emita a fatura quando souber o preço.', edit: { col: 'doc', id: g.id }, botao: 'Faturar', guia: g.id }));
   // fertirregas do RegaDR sem litros (o painel não tem caudal no depósito): o aviso fica até se indicarem os litros

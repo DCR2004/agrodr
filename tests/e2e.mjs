@@ -1,11 +1,11 @@
 // Teste de ponta a ponta do AgroGestor num navegador real (Playwright).
-// Uso: node tests/e2e.mjs [url]   — sem url, serve a pasta do repositório num servidor local.
+// Uso: node tests/e2e.mjs [url]   — sem url, serve a pasta do repositório num servidor local (com RAIZ=site, a pasta que se publica).
 import { chromium } from 'playwright';
 import http from 'node:http';
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
-import { extname, join, dirname } from 'node:path';
+import { extname, join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { telemovel } from './telemovel.mjs';
 import { separadores } from './separadores.mjs';
@@ -13,6 +13,7 @@ import { linguas } from './linguas.mjs';
 import { simulacaoDemo, simulacaoServidor } from './simulacao.mjs';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
+const pasta = process.env.RAIZ ? resolve(process.env.RAIZ) : raiz;
 const tipos = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.mjs': 'text/javascript', '.pdf': 'application/pdf', '.gz': 'application/gzip', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.css': 'text/css' };
 let servidor, base = process.argv[2];
 const out = join(raiz, 'tests', 'out');
@@ -20,10 +21,10 @@ await mkdir(out, { recursive: true });
 // Sem catálogo SIFITO no repositório, o servidor local usa um catálogo pequeno feito da amostra de testes.
 let sifitoLocal = null;
 if (!base) {
-  try { await access(join(raiz, 'dados', 'sifito', 'meta.json')); } catch { sifitoLocal = join(out, 'sifito'); execFileSync(process.execPath, [join(raiz, 'scripts', 'sifito.mjs'), join(raiz, 'tests', 'fixtures', 'sifito-amostra.json')], { env: { ...process.env, SIFITO_DEST: sifitoLocal }, stdio: 'ignore' }); }
+  try { await access(join(pasta, 'dados', 'sifito', 'meta.json')); } catch { sifitoLocal = join(out, 'sifito'); execFileSync(process.execPath, [join(raiz, 'scripts', 'sifito.mjs'), join(raiz, 'tests', 'fixtures', 'sifito-amostra.json')], { env: { ...process.env, SIFITO_DEST: sifitoLocal }, stdio: 'ignore' }); }
   servidor = http.createServer(async (req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    try { const f = sifitoLocal && p.startsWith('/dados/sifito/') ? join(sifitoLocal, p.slice('/dados/sifito/'.length)) : join(raiz, p.endsWith('/') ? p + 'index.html' : p); const b = await readFile(f); res.writeHead(200, { 'Content-Type': tipos[extname(f)] || 'application/octet-stream' }); res.end(b); }
+    try { const f = sifitoLocal && p.startsWith('/dados/sifito/') ? join(sifitoLocal, p.slice('/dados/sifito/'.length)) : join(pasta, p.endsWith('/') ? p + 'index.html' : p); const b = await readFile(f); res.writeHead(200, { 'Content-Type': tipos[extname(f)] || 'application/octet-stream' }); res.end(b); }
     catch { res.writeHead(404); res.end('não encontrado'); }
   });
   await new Promise((r) => servidor.listen(0, '127.0.0.1', r));

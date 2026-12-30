@@ -64,7 +64,7 @@
     ['freguesia', 'Freguesia'], ['concelho', 'Concelho'],
     ['', 'Dados do IFAP', 'tit'],
     ['iqfp', 'IQFP (índice de qualificação fisiográfica)', 'number'], ['seq_ifap', 'N.º de sequência (IFAP)'],
-    ['zona_ifap', 'Zona homogénea (IFAP)'], ['zv_area', 'Área em zona vulnerável (ha)', 'number'],
+    ['zona_ifap', 'Zona homogénea (IFAP)'], ['zona_vuln', 'Em zona vulnerável aos nitratos', SN], ['zv_area', 'Área em zona vulnerável (ha)', 'number'],
     ['lat', 'Latitude', 'number'], ['lon', 'Longitude', 'number'],
     ['notas', 'Sobre a parcela', 'textarea'],
   ];
@@ -84,7 +84,7 @@
     ['protecao', 'Tipo de proteção', PROTECAO], ['sistema', 'Tipo de sistema agrícola', SISTEMA], ['cultivo', 'Sistema de cultivo', CULTIVO],
     ['modo_producao', 'Modo de produção', MODO], ['kc', 'Kc em plena atividade (rega; vazio = FAO-56)', 'number'],
     ['', 'Produção', 'tit'],
-    ['prev_kg_ha', 'Produção esperada (kg/ha)', 'number'], ['prev_preco', 'Preço previsto sem IVA (€/kg)', 'number'],
+    ['prev_colheita', 'Início previsto da colheita (vale para todos os anos)', 'date'], ['prev_kg_ha', 'Produção esperada (kg/ha)', 'number'], ['prev_preco', 'Preço previsto sem IVA (€/kg)', 'number'],
     ['', 'Outros', 'tit'],
     ['parcelario', 'N.º de parcelário (IFAP)'], ['codigo', 'Código interno'], ['cor', 'Cor', 'color'],
     ['viveiro', 'É um viveiro', NS], ['viveiro_origem', 'Plantas vindas do viveiro', 'viveiros'], ['arquivado', 'Arquivada', NS], ['notas', 'Notas', 'textarea'],

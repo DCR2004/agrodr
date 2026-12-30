@@ -147,7 +147,7 @@
   const mmRega = (sub) => {
     const setores = Object.fromEntries(L('setor').map((x) => [x.id, x])), S = AG.S(), ix = { sub: Object.fromEntries(S.sub.map((x) => [x.id, x])) }, out = {};
     L('atv').filter((a) => a.tipo === 'rega' && (a.subs || []).includes(sub.id)).forEach((a) => {
-      const st = setores[a.setor]; const m3 = N(a.m3) || (st && N(st.caudal_m3h) ? N(a.horas_rega) * N(st.caudal_m3h) : 0);
+      const m3 = C.m3Rega(a, setores);
       const w = (C.pesos(a.subs, ix).find(([s]) => s === sub.id) || [0, 0])[1];
       const mm = N(sub.area_ha) ? (m3 * w) / (N(sub.area_ha) * 10) : 0; out[a.data] = (out[a.data] || 0) + mm;
     });

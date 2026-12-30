@@ -126,10 +126,6 @@ A ação [`Catálogo SIFITO`](.github/workflows/sifito.yml) corre todas as segun
 
 Se o SIFITO devolver muito menos registos do que da última vez, a ação recusa substituir o catálogo.
 
-## Sincronização com o GitHub (opcional)
-
-Em alternativa, ou além da base de dados, os registos podem ser copiados para um ficheiro JSON num repositório GitHub **privado** seu, com histórico. Precisa de um [token fine-grained](https://github.com/settings/personal-access-tokens/new) só para esse repositório, com *Contents: Read and write*. O token fica guardado apenas no navegador.
-
 ## Testes
 
 Cada envio corre três verificações (ver *Actions*):

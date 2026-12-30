@@ -38,6 +38,7 @@
   const entPorNome = (nm) => { const n = F.norm(nm); return n ? L('ent').find((e) => F.norm(e.nome) === n) : null; };
   // quantidade da linha na unidade do produto (kg↔g↔ton, L↔mL, embalagens pela quantidade por embalagem)
   const embDe = (P, desc) => { if (N(P.emb_q)) return N(P.emb_q); const e = F.embalagem(desc) || F.embalagem(P.nome); if (!e) return 0; const pu = P.unidade; return e.un === pu ? e.q : e.un === 'kg' && pu === 'g' ? e.q * 1000 : e.un === 'L' && pu === 'mL' ? e.q * 1000 : 0; };
+  AGDR.embTam = (P) => (P ? embDe(P, '') : 0); // quantidade de cada embalagem de um produto (0: não se sabe)
   const paraUnidade = (q, un, P, desc) => {
     q = N(q); if (!P) return q; const pu = P.unidade || un;
     if (!un || un === pu) return q;
@@ -234,8 +235,8 @@
     } else if (l.produto && ent) {
       const sif = AG.SIF && AG.SIF.estado === 'pronto' ? F.casar(l.produto, AG.SIF.produtos.map((x) => ({ id: x.k, nome: x.n }))) : null;
       partes.push('<span class="pill av">Produto novo</span> será criada a ficha como <select data-k="novo_tipo">' + opt(TIPOS_NOVO, l.novo_tipo || (sif ? 'Fitossanitário' : /\d+-\d+-\d+|adubo|fertiliz|nitrato|sulfato de am|ureia|superfosf/i.test(l.produto) ? 'Fertilizante' : /gas[óo]leo|gasolina|combust/i.test(l.produto) ? 'Combustível' : /palote|caixa|embalag|saco/i.test(l.produto) ? 'Embalagem' : 'Outro')).replace('<option value=""></option>', '') + '</select>' + (sif ? ' com a ficha do SIFITO (' + esc(sif.nome) + ')' : ''));
-    } else if (!ent && l.produto) partes.push('<span class="pill ok">Fruta</span> entra nas vendas' + (l.unidade && l.unidade !== 'kg' ? ' (' + nf(kgDe(l)) + ' kg)' : ''));
-    return partes.join(' · ');
+    } else if (!ent && l.produto) partes.push('<span class="pill ok">Fruta</span> entra nas vendas' + (l.unidade && l.unidade !== 'kg' ? ' (' + nf(kgDe(l)) + ' kg)' : ''), AGDR.loteInfo ? AGDR.loteInfo(D, l, D.linhas.indexOf(l), kgDe(l)) : '');
+    return partes.filter(Boolean).join(' · ');
   }
   function linhaS(s, i) {
     const sel = new Set(s.subs || []);
@@ -297,6 +298,7 @@
     const r = e.closest('.dl-l');
     if (r && e.dataset.k && e.type === 'number') recalcLinha(r, e.dataset.k);
     lerDOM(); const t = $('#doc-tot'); if (t) t.innerHTML = totaisHTML(); atualizaEmb();
+    if (D.mov !== 'Entrada' && AGDR.loteInfo && ((r && /^(quantidade|lote)$/.test(e.dataset.k || '')) || e.name === 'data')) document.querySelectorAll('#fdoc .dl-l[data-t="linhas"]').forEach((x) => { const i = x.querySelector('.dl-info'), l = D.linhas[Number(x.dataset.i)]; if (i && l && !l.p) i.innerHTML = infoLinha(l, false); });
     return true;
   });
   AG.ON.change.push((e) => {
@@ -329,6 +331,7 @@
     return true;
   });
   AG.ACTS['doc-add'] = (b) => { lerDOM(); D[b.dataset.t].push(b.dataset.t === 'linhas' ? linhaVazia() : { cat: 'Serviços', desc: '', quantidade: 1, unidade: 'un', valor: '', iva: '', valor_iva: '', subs: [] }); ABA = b.dataset.t === 'linhas' ? 'prod' : 'serv'; desenhar(); const rs = document.querySelectorAll('#fdoc .dl-l[data-t="' + b.dataset.t + '"]'); const u = rs[rs.length - 1]; if (u) { const x = u.querySelector('input'); if (x) x.focus(); } };
+  AG.ACTS['doc-lote'] = (b) => { lerDOM(); const l = D.linhas[Number(b.dataset.i)]; if (l) l.lote = b.dataset.v; desenhar(); };
   AG.ACTS['doc-rm'] = (b) => { lerDOM(); D[b.dataset.t].splice(Number(b.dataset.i), 1); desenhar(); };
   AG.ACTS['doc-mov'] = (b) => { lerDOM(); D.mov = b.dataset.v; D.tipo_mov = MOV[D.mov][0]; D.embs = embCheias(D); if (ehVendaFruta(D) && !D.embs.length) D.embs.push(novaEmb()); desenhar(); };
   AG.ACTS['doc-pend-rm'] = (b) => { lerDOM(); PEND.splice(Number(b.dataset.i), 1); desenhar(); };
@@ -575,6 +578,8 @@
     for (const [col, o] of quer) { const ex = ST.data[col].get(o.id); if (ex && igual(ex, o)) continue; await gravar(col, { ...(ex || {}), ...o }); }
   }
   AGDR.docLigados = ligados;
+  // a linha do documento de onde nasceu uma venda
+  AGDR.docLinhaVenda = (v) => { const id = C.docDaVenda(v), d = id && ST.data.doc.get(id); if (!d) return null; const x = ligados(d).filter(([c]) => c === 'venda').findIndex(([, o]) => o.id === v.id); if (x < 0) return { d, i: -1 }; const w = prefWc(d.id), n = Number(v.id.slice((w ? w.v : d.id + '-v').length)); return { d, i: Number.isInteger(n) && (d.linhas || [])[n] ? n : -1 }; };
   AG.HOOK.gravou.push((col, id, apagado) => {
     if (col !== 'doc' || emCurso.has(id)) return;
     if (apagado) { if (ligadosExistentes(id).some(([, o]) => o.doc_id === id)) sincronizar({ id }, true); return; }

@@ -442,7 +442,7 @@ body.portao .app{display:block}body.portao main{max-width:1180px;margin:0 auto;p
 .b.x{border:0;background:none;color:var(--g);font-size:28px;line-height:1;padding:0 6px;min-height:0}.b.x:hover{color:var(--g2)}
 dialog .body .sep{border-top:1px solid #e6ebe7;margin:4px 0;height:0;padding:0}.req{color:var(--bad)}.req-nota{font-size:12px;margin:4px 0 0}
 @supports(height:1dvh){dialog,dialog form{max-height:92dvh}.dropmenu{max-height:calc(100dvh - 110px)}}
-.conf-w{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:1000}.conf{background:#fff;border-radius:6px;padding:26px 30px;max-width:420px;width:calc(100% - 32px);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.25)}.conf-i{width:64px;height:64px;border-radius:50%;border:3px solid #f8bb86;color:#f8bb86;font-size:38px;line-height:58px;margin:0 auto 12px}.conf h3{font-size:24px;margin:0 0 8px;color:#545454}.conf p{color:#666;margin:0 0 18px}.conf .b{min-width:90px}
+.conf-w{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:1000}.conf{background:#fff;border-radius:6px;padding:26px 30px;max-width:420px;width:calc(100% - 32px);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.25)}.conf .b{justify-content:center;text-align:center}.conf-i{width:64px;height:64px;border-radius:50%;border:3px solid #f8bb86;color:#f8bb86;font-size:38px;line-height:58px;margin:0 auto 12px}.conf h3{font-size:24px;margin:0 0 8px;color:#545454}.conf p{color:#666;margin:0 0 18px}.conf .b{min-width:90px}
 .relh{font-size:14px;margin:12px 0 6px;color:#4c5b52}.relf .fpainel{gap:8px}
 .fops{max-height:170px;overflow:auto;display:flex;flex-direction:column;gap:2px}.fops label{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}.fops input{width:16px;min-height:16px;flex:none}.fops small{color:#8a9a8e;margin-left:auto}
 .per{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.per select{max-width:230px}.per input[type=date],.per input.dp-in{width:148px;min-height:36px} .qr-cam{position:fixed;inset:0;z-index:10060;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px}.qr-cam-c{background:#fff;border-radius:14px;padding:14px;width:min(460px,100%)}.qr-cam-v{position:relative;margin-top:8px;border-radius:10px;overflow:hidden;background:#000;aspect-ratio:4/3}.qr-cam-v video{width:100%;height:100%;object-fit:cover;display:block}.qr-cam-m{position:absolute;inset:18% 22%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.25)} .guias-f{background:#f6fbf8;border:1px solid #cfe9d9;border-radius:10px;padding:10px 12px;margin-bottom:10px}.guias-f .b.on{border-color:var(--g);color:var(--g2)} .des-proc{display:flex;gap:8px;margin:8px 0}.des-proc input{flex:1;min-height:38px;border:1px solid var(--line);border-radius:8px;padding:0 10px}.des-res{display:flex;flex-direction:column;gap:4px;margin:0 0 8px;border:1px solid var(--line);border-radius:10px;padding:6px;background:#fff}.des-r{border:0;background:none;text-align:left;padding:8px;border-radius:8px;cursor:pointer;font:inherit}.des-r:hover{background:var(--g3)} .sec-t{font-size:15px;color:var(--g2);margin:10px 0 0;padding-bottom:4px;border-bottom:1px solid var(--line);font-weight:600}.var-box{display:flex;flex-direction:column;gap:6px}.var-chips{display:flex;flex-wrap:wrap;gap:6px}.var-c{display:inline-flex;align-items:center;gap:4px;background:var(--g3);color:var(--g2);border-radius:14px;padding:3px 4px 3px 10px;font-size:13px}.var-c button{border:0;background:none;color:var(--g2);cursor:pointer;font-size:15px;width:22px;height:22px;border-radius:50%}.var-c button:hover{background:#cfe9d9}.var-q{min-height:38px;border:0;border-bottom:1px solid var(--line);padding:0 2px} .dt-par{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:10px;align-items:end}.dt-par>label{min-width:0}
@@ -591,6 +591,9 @@ dialog:not(.sat-w){max-height:100vh!important}dialog form{display:block;overflow
 <script src="repetidos.js"></script>
 <script src="fruta.js"></script>
 <script src="tempos.js"></script>
+<script src="campo.js"></script>
+<script src="planear.js"></script>
+<script src="exemplo.js"></script>
 <script src="copias.js"></script>
 <script src="relatorios.js"></script>
 <script src="db-supabase.js"></script>
@@ -645,5 +648,8 @@ dialog:not(.sat-w){max-height:100vh!important}dialog form{display:block;overflow
 <script src="agrodr-registo.js"></script>
 <script src="agrodr-repetidos.js"></script>
 <script src="agrodr-impdados.js"></script>
+<script src="agrodr-campo.js"></script>
+<script src="agrodr-planear.js"></script>
+<script src="agrodr-pesquisa.js"></script>
 </body>
 </html>
