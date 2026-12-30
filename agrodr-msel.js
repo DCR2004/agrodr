@@ -49,7 +49,8 @@
     w.querySelector('.msel-ok').addEventListener('click', fechar);
     todas.addEventListener('change', () => { const marcar = todas.checked; labs().filter((l) => !l.hidden).forEach((l) => { const i = l.querySelector('input'); if (i.checked !== marcar) { i.checked = marcar; avisa(i); } }); desenhar(); });
     box.addEventListener('change', desenhar);
-    document.addEventListener('click', (e) => { if (!pop.hidden && !w.contains(e.target)) fechar(); }, true);
+    const fora = (e) => { if (!w.isConnected) { document.removeEventListener('click', fora, true); return; } if (!pop.hidden && !w.contains(e.target)) fechar(); }; // a lista que já saiu da página deixa de ouvir
+    document.addEventListener('click', fora, true);
     w._desenhar = desenhar;
     desenhar();
     return w;

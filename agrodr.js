@@ -379,15 +379,20 @@
     return rings.map((r) => r.map((p) => (Math.abs(p[0]) > 90 || (p[0] < 0 && p[1] > 20) ? [p[1], p[0]] : [p[0], p[1]])));
   };
   let LF = null;
-  const carregarLeaflet = () => (window.L ? Promise.resolve() : (LF = LF || new Promise((ok, falha) => { const s = document.createElement('script'); s.src = 'vendor/leaflet/leaflet.js'; s.onload = ok; s.onerror = falha; document.head.appendChild(s); })));
+  // Um mapa que já saiu da página é desmontado: senão ficava na memória (imagens e tudo) de cada vez que a página era desenhada.
+  const MAPAS = new Set();
+  const limparMapas = () => MAPAS.forEach((m) => { if (m._container && m._container.isConnected) return; MAPAS.delete(m); try { m.remove(); } catch (e) { /* já desmontado */ } });
+  const vigiarMapas = () => { window.L.Map.addInitHook(function () { limparMapas(); MAPAS.add(this); }); window.addEventListener('hashchange', () => setTimeout(limparMapas, 300)); };
+  AGDR.mapasVivos = () => MAPAS.size;
+  const carregarLeaflet = () => (window.L ? Promise.resolve() : (LF = LF || new Promise((ok, falha) => { const s = document.createElement('script'); s.src = 'vendor/leaflet/leaflet.js'; s.onload = () => { vigiarMapas(); ok(); }; s.onerror = falha; document.head.appendChild(s); })));
   async function mapa(id, foco) {
     const el = document.getElementById(id); if (!el) return;
     try { await carregarLeaflet(); } catch (e) { el.innerHTML = '<p class="mut" style="padding:20px">Não foi possível carregar o mapa.</p>'; return; }
-    if (!document.getElementById(id)) return;
+    if (document.getElementById(id) !== el || el._leaflet_id) return; // entretanto a página foi desenhada outra vez
     const m = window.L.map(el, { scrollWheelZoom: false });
     window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
     const grupo = window.L.featureGroup().addTo(m);
-    const add = (o, cor, peso, tipo) => { const r = AGDR.coords(o.geo); if (!r) return; const p = window.L.polygon(r, { color: cor, weight: peso, fillOpacity: tipo === 'parc' ? 0.05 : 0.3 }).addTo(grupo); p.bindTooltip(esc(o.nome) + (o.area_ha ? ' · ' + fmt3.format(N(o.area_ha)) + ' ha' : '') + (o.cultura ? ' · ' + esc(o.cultura) : '')); if (foco && foco === o.id) { setTimeout(() => m.fitBounds(p.getBounds(), { maxZoom: 18 }), 50); if (AGDR.linhasNoMapa) AGDR.linhasNoMapa(o, m); } };
+    const add = (o, cor, peso, tipo) => { const r = AGDR.coords(o.geo); if (!r) return; const p = window.L.polygon(r, { color: cor, weight: peso, fillOpacity: tipo === 'parc' ? 0.05 : 0.3 }).addTo(grupo); p.bindTooltip(esc(o.nome) + (o.area_ha ? ' · ' + fmt3.format(N(o.area_ha)) + ' ha' : '') + (o.cultura ? ' · ' + esc(o.cultura) : '')); if (foco && foco === o.id) { setTimeout(() => { if (m._mapPane) m.fitBounds(p.getBounds(), { maxZoom: 18 }); }, 50); if (AGDR.linhasNoMapa) AGDR.linhasNoMapa(o, m); } };
     L('parc').forEach((o) => add(o, '#f5b400', 2, 'parc'));
     L('sub').forEach((o) => add(o, o.cor && o.cor !== '#000000' ? o.cor : '#37a864', 1.5, 'sub'));
     const c = cfg();

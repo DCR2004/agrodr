@@ -276,8 +276,7 @@
 
   // ---------- Atividades de Campo › Painel, mapa e Gantt ----------
   const AP = { aba: 'painel', tipo: '' };
-  let LFm = null;
-  const leaflet = () => (window.L ? Promise.resolve() : (LFm = LFm || new Promise((ok, falha) => { const s = document.createElement('script'); s.src = 'vendor/leaflet/leaflet.js'; s.onload = ok; s.onerror = falha; document.head.appendChild(s); })));
+  const leaflet = () => AGDR.carregarLeaflet(); // o mesmo carregador em todo o lado: desmonta os mapas que saem da página
   AG.RENDER.atvpainel = (c) => {
     const y = AG.campanhaAtual(), S = AG.S(), ix = { trab: Object.fromEntries(S.trab.map((x) => [x.id, x])), maq: Object.fromEntries(S.maq.map((x) => [x.id, x])), sub: Object.fromEntries(S.sub.map((x) => [x.id, x])) }, st = C.stock(S), cfg = AG.cfg();
     const atvs = S.atv.filter((a) => C.inCamp(a.data, y, c) && (!AP.tipo || a.tipo === AP.tipo));
@@ -312,7 +311,7 @@
   async function desenharMapa(atvs, ref) {
     const el = document.getElementById('ap-mapa'); if (!el) return;
     try { await leaflet(); } catch (e) { el.innerHTML = '<p class="mut" style="padding:20px">Não foi possível carregar o mapa.</p>'; return; }
-    if (!document.getElementById('ap-mapa') || el._mapa) return;
+    if (document.getElementById('ap-mapa') !== el || el._mapa) return;
     const m = window.L.map(el, { scrollWheelZoom: false }); el._mapa = m;
     window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
     const grupo = window.L.featureGroup().addTo(m), h = ref || hoje();

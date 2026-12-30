@@ -40,6 +40,12 @@ export async function simulacaoDemo(browser, base, ok, erros) {
     for (const v of Object.keys(AG.RENDER)) { if (v === 'assistente') continue; location.hash = v; await new Promise((r) => setTimeout(r, 15)); AG.render(); const d = document.documentElement; if (d.scrollWidth > d.clientWidth + 1) o.push(v + ' ' + d.scrollWidth); }
     for (const k of ['trab', 'sub', 'maq', 'prod']) AG.L(k).forEach((r) => { r.nome = n.get(r.id); }); AG.cfg().nome_exploracao = g; location.hash = h || 'painel'; await new Promise((r) => setTimeout(r, 60)); AG.render(); return o;
   }, 'Pulverizador'.repeat(14)); ok(!largas.length, 'nomes muito compridos: nenhuma página fica mais larga do que o ecrã' + (largas.length ? ' (' + largas.join(', ') + ')' : ''));
+  // abrir muitas vezes o Início e as janelas não deixa mapas nem listas antigas na memória
+  const cdp = await p.context().newCDPSession(p); await cdp.send('Performance.enable');
+  const medir = async () => { await p.waitForTimeout(400); await p.evaluate(() => document.body.click()); await cdp.send('HeapProfiler.collectGarbage'); const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value])); return [m.Nodes, m.JSEventListeners]; };
+  const repetir = (n) => p.evaluate(async (k) => { const t = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < k; i++) { location.hash = 'painel'; await t(40); AG.render(); await t(20); location.hash = 'atividades'; await t(20); AG.abrirAtv({ tipo: 'operacao', data: AG.hoje(), subs: [AG.L('sub')[0].id] }); await t(60); document.querySelectorAll('dialog[open]').forEach((d) => { delete d.dataset.sujo; d.close(); }); } }, n);
+  await repetir(3); const m0 = await medir(); await repetir(8); const m1 = await medir(), dn = m1[0] - m0[0], dl = m1[1] - m0[1];
+  ok(dn < 1500 && dl < 100, 'abrir o Início e o formulário do caderno muitas vezes não enche a memória (mais ' + dn + ' elementos e ' + dl + ' ouvintes em 8 vezes)');
   // aviso com um nome muito comprido
   await p.evaluate(() => AG.toast('Documento ' + 'x'.repeat(3000) + ' guardado.')); const q = await p.evaluate(() => { const r = document.querySelector('#toast').getBoundingClientRect(); return [r.left, r.right, r.height]; }); ok(q[0] >= 0 && q[1] <= 1280 && q[2] < 260, 'um aviso com um nome muito comprido não sai do ecrã nem o tapa');
   // opções do relatório que têm de ficar guardadas
