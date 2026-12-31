@@ -17,6 +17,7 @@
   const ABAS = {
     observacao: ['registo', 'planta', 'pragas', 'mao', 'equip', 'local', 'anexos'],
     operacao: ['registo', 'produtos', 'mao', 'equip', 'serv', 'param', 'anexos'],
+    tarefa: ['registo', 'produtos', 'mao', 'equip', 'serv', 'param', 'anexos'], // trabalho geral: como a operação cultural, mas a subparcela é opcional
     pulverizacao: ['registo', 'produtos', 'mao', 'equip', 'serv', 'anexos'],
     fertilizacao: ['registo', 'produtos', 'mao', 'equip', 'serv', 'anexos'],
     biologico: ['registo', 'produtos', 'mao', 'equip', 'serv', 'anexos'],
@@ -373,7 +374,7 @@
       const kg = paineis.registo.querySelector('input[name="kg"]');
       if (kg) kg.insertAdjacentHTML('afterend', '<button type="button" class="b s" data-act="kg-emb" title="Peso = embalagens × peso por embalagem" style="margin-top:4px;align-self:flex-start">↻ Calcular pelas embalagens</button>');
     }
-    if (T === 'biologico' || T === 'operacao') add('registo', campo(T === 'biologico' ? 'Alvos (pragas a controlar)' : 'Motivo / finalidade', T === 'biologico' ? 'alvos' : 'motivo', a, '', T === 'biologico' ? ' list="dl-inim2"' : '') + (T === 'biologico' ? '<datalist id="dl-inim2">' + inimigos().map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' : ''));
+    if (T === 'biologico' || T === 'operacao' || T === 'tarefa') add('registo', campo(T === 'biologico' ? 'Alvos (pragas a controlar)' : 'Motivo / finalidade', T === 'biologico' ? 'alvos' : 'motivo', a, '', T === 'biologico' ? ' list="dl-inim2"' : '') + (T === 'biologico' ? '<datalist id="dl-inim2">' + inimigos().map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' : ''));
     // zonas homogéneas: escolher as subparcelas de uma zona com um toque
     const chips = body.querySelector('.chips') || paineis.registo.querySelector('.chips');
     if (chips && L('zona').length) chips.insertAdjacentHTML('afterbegin', L('zona').filter((z) => (z.subs || []).length && z.visivel !== 'Não').sort((x, y) => String(x.nome).localeCompare(String(y.nome))).map((z) => '<button type="button" class="chip chip-z" data-act="zona-sel" data-z="' + esc(z.id) + '" title="Zona homogénea">' + esc(z.nome) + '</button>').join(''));
@@ -493,7 +494,7 @@
   const ORDEM = {
     colheita: ['operacao', 'fruta', 'terminar_subs', '|', 'emb_tipo', 'embalagens', 'peso_emb', 'kg', '|', 'desperdicio', 'desperdicio_un', 'lote', 'destino', '|', 'dureza', 'brix', 'temp_fruta'],
     pulverizacao: ['operacao', 'alvo', '|', 'calda', 'calda_ha', '|', 'temp', 'hum', '|', 'vento', 'vento_txt', 'nebulosidade', '|', 'exc_destino', 'exc_q'],
-    operacao: ['operacao', 'motivo'], observacao: ['operacao'], biologico: ['operacao', 'alvos'],
+    operacao: ['operacao', 'motivo'], tarefa: ['operacao', 'motivo'], observacao: ['operacao'], biologico: ['operacao', 'alvos'],
   };
   function ordenarRegisto(P, T) {
     if (!P || P.dataset.ordenado) return; P.dataset.ordenado = '1';

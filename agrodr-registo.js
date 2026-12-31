@@ -96,7 +96,7 @@
     const pode = !AGDR.podeGravar || !ts.length || AGDR.podeGravar('atv', ts[0]);
     const rows = ver.map((g) => {
       const a = AG.ST.data.atv.get(g.id), cs = culturasDe(a), un = (k) => [...new Set(g.linhas.map((x) => x[k]))].filter(Boolean);
-      return '<tr>' + (AG.acReg ? AG.acReg(g.id) : '<td></td>') + '<td class="d">' + esc(dt(g.data)) + (a.hora_ini ? '<br><small class="mut">' + esc(INTL.hora(a.hora_ini)) + '</small>' : '') + '</td><td>' + un('sub').map((s) => '<span class="tag">' + esc(s) + '</span>').join('') + '</td><td>' + esc(un('produto').join(', ')) + '</td><td>'
+      return '<tr>' + (AG.acReg ? AG.acReg(g.id) : '<td></td>') + '<td class="d">' + AG.quando({ ...a, data: a.data || g.data }) + '</td><td>' + un('sub').map((s) => '<span class="tag">' + esc(s) + '</span>').join('') + '</td><td>' + esc(un('produto').join(', ')) + '</td><td>'
         + cs.map((x) => '<label class="ru-b"><small class="mut">' + esc(x.c) + (x.o ? ' · ' + esc(x.o) : '') + '</small><select data-ru="' + esc(g.id) + '" data-c="' + esc(x.c) + '" ' + atrs(x.c) + (pode ? '' : ' disabled') + ' aria-label="Estado BBCH de ' + esc(x.c) + ' a ' + esc(dt(g.data)) + '">' + opcoes(x.c, x.b) + '</select><span class="ru-x">' + esc(porInteiro(x.c, x.b)) + '</span></label>').join('') + '</td><td>'
         + (g.falta.size ? '<span class="pill warn">Falta</span> ' + esc(Object.keys(RU.FALTAS).filter((f) => g.falta.has(f)).map((f) => RU.FALTAS[f]).join(', ')) : '<span class="pill ok">Completo</span>') + '</td></tr>';
     }).join('');
@@ -107,7 +107,7 @@
         + (fora ? '<p class="neg" style="margin:8px 0 0">' + (fora === 1 ? '1 tratamento está marcado para não entrar nos relatórios e não sai' : fora + ' tratamentos estão marcados para não entrar nos relatórios e não saem') + ' no ficheiro.</p>' : '') + '</section>'
         + (fi ? '<section class="card"><h2>O que falta nas fichas</h2><p class="mut" style="margin:0 0 8px">Preenche-se uma vez e vale para todos os tratamentos.</p>' + fi + '</section>' : '')
         + '<section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Tratamentos</h2>' + (inc.length ? '<div class="chips"><button class="chip' + (soFalta ? ' on' : '') + '" data-act="ru-ver" data-v="1">Por completar (' + inc.length + ')</button><button class="chip' + (soFalta ? '' : ' on') + '" data-act="ru-ver" data-v="">Todos (' + gs.length + ')</button></div>' : '') + '</div>'
-        + (rows ? '<div class="scroll"><table class="stack"><thead><tr><th style="width:110px"></th><th>Data</th><th>Subparcelas</th><th>Produtos</th><th>Estado BBCH</th><th>Situação</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="mut">Sem tratamentos com produtos fitofarmacêuticos neste período.</p>') + '</section>' };
+        + (rows ? '<div class="scroll"><table class="stack"><thead><tr><th style="width:110px"></th><th>Início e fim</th><th>Subparcelas</th><th>Produtos</th><th>Estado BBCH</th><th>Situação</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="mut">Sem tratamentos com produtos fitofarmacêuticos neste período.</p>') + '</section>' };
   };
   AG.ACTS['ru-ver'] = (b) => { soFalta = !!b.dataset.v; AG.render(); };
   AG.ACTS['ru-ent'] = (b) => AG.abrirForm('ent', { nome: b.dataset.n, funcoes: 'Fornecedor' });

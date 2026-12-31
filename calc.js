@@ -8,7 +8,7 @@ C.iso = (t) => { const d = new Date(t); return Number.isNaN(d.getTime()) ? '' : 
 C.addDays = (s, n) => C.iso(C.day(s) + n * 864e5);
 C.tipoNome = (t) => (C.TIPOS && C.TIPOS[t]) || t || 'Sem tipo';
 C.CATS = ['Produtos', 'Mão de obra', 'Equipamentos', 'Serviços', 'Infraestrutura', 'Outros', 'Amortizações'];
-C.TIPOS = { observacao: 'Observação', operacao: 'Operação cultural', rega: 'Rega/Fertirrega', tanque: 'Tanque de fertirrega', contador: 'Leitura de contador', fertilizacao: 'Fertilização', plano_fert: 'Plano de fertilização', biologico: 'Controlo biológico', pulverizacao: 'Pulverização', analise: 'Análise', colheita: 'Colheita' };
+C.TIPOS = { observacao: 'Observação', operacao: 'Operação cultural', tarefa: 'Tarefa', rega: 'Rega/Fertirrega', tanque: 'Tanque de fertirrega', contador: 'Leitura de contador', fertilizacao: 'Fertilização', plano_fert: 'Plano de fertilização', biologico: 'Controlo biológico', pulverizacao: 'Pulverização', analise: 'Análise', colheita: 'Colheita' };
 // tipos que se podem criar de novo: a preparação do tanque passou a ser uma operação da Rega/Fertirrega (os registos antigos continuam a abrir)
 C.TIPOS_NOVO = Object.fromEntries(Object.entries(C.TIPOS).filter(([k]) => k !== 'tanque'));
 C.camp = (date, cfg) => { const s = (cfg && cfg.camp_inicio) || '10-01'; const y = +String(date).slice(0, 4); return String(date).slice(5, 10) >= s ? y : y - 1; };

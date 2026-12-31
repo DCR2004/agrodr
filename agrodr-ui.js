@@ -23,6 +23,7 @@
     livro: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h7M8 11h7',
     assistente: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5',
     mapa: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
+    tarefa: 'M6 4h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 2.5h6v3H9zM7.5 11l1.5 1.5L11.5 10M14 11.5h3M7.5 16.5 9 18l2.5-2.5M14 17h3',
     observacao: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21M7 10.5h7M10.5 7v7',
     operacao: 'M3 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0zM15 18a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM6 14V8h6l2 4h5v6M9 17h6M12 8V5h3',
     pulverizacao: 'M9 9h6v12H9zM12 9V6M10 6h4M14 6h3l2-2M17 9l3 2M17 7l4 0M12 13v5M10 15.5h4',
@@ -53,7 +54,7 @@
   // Duas cores: cada parte do desenho pode ser destaque (a, laranja), água (w, azul) ou preenchida (f, verde claro; fa, laranja claro; fw, azul claro).
   // As cores só aparecem nos separadores, cartões e menu de novo registo; o menu lateral fica a cinzento.
   const D = {
-    observacao: { 0: 'f', 2: 'a', 3: 'a' }, operacao: { 0: 'a', 1: 'a', 2: 'f' }, rega: { 1: 'w', 2: 'w', 3: 'w', 4: 'w', 5: 'w', 6: 'w', 7: 'w', 8: 'w', 9: 'w' },
+    tarefa: { 0: 'f', 2: 'a', 4: 'a' }, observacao: { 0: 'f', 2: 'a', 3: 'a' }, operacao: { 0: 'a', 1: 'a', 2: 'f' }, rega: { 1: 'w', 2: 'w', 3: 'w', 4: 'w', 5: 'w', 6: 'w', 7: 'w', 8: 'w', 9: 'w' },
     fertilizacao: { 0: 'a fa', 1: 'a', 2: 'f' }, fitossanidade: { 0: 'f', 1: 'a', 2: 'a' }, atividades: { 0: 'a fa', 1: 'f' }, custos: { 0: 'a', 1: 'a', 2: 'a' },
     maodeobra: { 0: 'a', 2: 'a fa' }, relatorios: { 0: 'f', 2: 'a', 3: 'a', 4: 'a' }, definicoes: { 0: 'a', 1: 'f' }, ficheiros: { 0: 'g' }, mapa: { 0: 'f', 1: 'a' },
     pulverizacao: { 0: 'f', 3: 'w', 4: 'w', 5: 'w', 6: 'a', 7: 'a' }, biologico: { 0: 'a fa' }, analise: { 1: 'f', 2: 'w' }, colheita: { 0: 'f', 1: 'a', 2: 'a', 3: 'a' },
@@ -66,7 +67,7 @@
   const partes = (k) => { const d = P[k] || P.atividades, m = D[k]; if (!m) return '<path d="' + d + '"/>'; return d.split(/(?=M)/).map((x, i) => '<path' + (m[i] ? ' class="' + m[i] + '"' : '') + ' d="' + x + '"/>').join(''); };
   AGDR.ICON = (k, s, cls) => '<svg class="ic ' + (cls || '') + '" width="' + (s || 22) + '" height="' + (s || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + partes(k) + '</svg>';
   AGDR.LOGO = '<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#fff"/><path d="M9 22c0-8 5-13 14-13-0 9-5 14-14 13z" fill="#37a864"/><path d="M9 22l8-8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M7 25h18" stroke="#2b7a4b" stroke-width="2" stroke-linecap="round"/></svg>';
-  AGDR.TIPO_ICON = { observacao: 'observacao', operacao: 'operacao', rega: 'rega', fertilizacao: 'fertilizacao', biologico: 'biologico', pulverizacao: 'pulverizacao', analise: 'analise', colheita: 'colheita', plano_fert: 'plano_fert', tanque: 'tanque', contador: 'contador' };
+  AGDR.TIPO_ICON = { observacao: 'observacao', operacao: 'operacao', tarefa: 'tarefa', rega: 'rega', fertilizacao: 'fertilizacao', biologico: 'biologico', pulverizacao: 'pulverizacao', analise: 'analise', colheita: 'colheita', plano_fert: 'plano_fert', tanque: 'tanque', contador: 'contador' };
 
   // Menu lateral: secções e páginas. Uma página só aparece se existir na aplicação.
   AGDR.MENU = [

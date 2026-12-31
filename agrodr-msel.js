@@ -72,7 +72,7 @@
     const pai = box.closest('.msel') || box;
     const cel = pai.parentElement; // div.full que contém o título e a caixa
     const c1 = document.createElement('div'), c2 = document.createElement('div');
-    c1.innerHTML = '<span class="mut msel-lb">Zonas homogéneas</span>'; c2.innerHTML = '<span class="mut msel-lb">Subparcelas *</span>';
+    c1.innerHTML = '<span class="mut msel-lb">Zonas homogéneas</span>'; c2.innerHTML = '<span class="mut msel-lb">' + (AG.edit && AG.edit.tipo === 'tarefa' ? 'Subparcelas (opcional)' : 'Subparcelas *') + '</span>';
     cel.insertBefore(bloco, pai); c1.appendChild(zbox); bloco.append(c1, c2); c2.appendChild(pai);
     const wz = montar(zbox);
     zbox.addEventListener('change', (e) => {
