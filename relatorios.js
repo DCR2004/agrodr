@@ -10,6 +10,7 @@
   const N = (v) => C.N(v);
   const r2 = (v) => Math.round(N(v) * 100) / 100;
   const r3 = (v) => Math.round(N(v) * 1000) / 1000;
+  const pUn = (v, q) => (typeof v === 'number' && v && N(q) ? Math.round(Math.abs(v / N(q)) * 100) / 100 : ''); // preço de cada L, kg ou unidade
   const vI = (cfg, v, taxa) => (C.ivaOn(cfg) ? C.comIva(v, taxa) : N(v)); // valor com IVA (ou sem, se for essa a escolha em Definições)
   const soma = (rows, i) => rows.reduce((t, r) => t + (typeof r[i] === 'number' ? r[i] : 0), 0);
   // a linha de uma tabela guarda (sem aparecer no PDF/Excel) o registo de onde vem, para o ecrã mostrar ⋮ e «Detalhes»
@@ -229,13 +230,14 @@
     const t = cols0(ci, ri, [9]);
     rp.kpis = [['Produtos', String(ri.length)], ['Valor em armazém', soma(ri, 9), 'eur'], ['Abaixo do mínimo', String(ri.filter((r) => r[7] !== '' && r[6] < r[7]).length)]];
     rp.secoes.push({ titulo: 'Inventário', cols: ci, rows: ri, tot: t });
-    const cm = [T('Data', 'data'), T('Produto'), T('Movimento'), T('Origem / destino'), T('Quantidade', 'n3', { semTotal: 1 }), T('Valor', 'eur', { semTotal: 1 }), T('Lote'), T('Documento')];
+    const cm = [T('Data', 'data'), T('Produto'), T('Movimento'), T('Origem / destino'), T('Quantidade', 'n3', { semTotal: 1 }), T('Preço unitário', 'eur', { semTotal: 1 }), T('Valor', 'eur', { semTotal: 1 }), T('Lote'), T('Documento')];
     const rm = [];
     (S.compra || []).filter((c) => C.inCamp(c.data, y, cfg)).forEach((c) => rm.push([c.data, (ix.prod[c.prod] || {}).nome || '?', 'Entrada (compra)', c.fornecedor || '', r3(c.q), r2(vI(cfg, c.valor, tC(c))), c.lote || '', c.doc || '']));
     (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg)).forEach((a) => (a.prods || []).forEach((l) => rm.push([a.data, (ix.prod[l.p] || {}).nome || '?', 'Saída (' + C.tipoNome(a.tipo).toLowerCase() + ')', nomesSubs(a.subs, ix) || 'Geral', -r3(l.q), st[l.p] || !C.vazio(l.pu) ? -r2(vI(cfg, C.valProd(l, a, st, cfg), C.ivaProdL(l, ix, cfg))) : '', '', ''])));
     // acertos, abastecimentos, transferências e outras saídas registadas em documentos
     const Es = C.embIx(S); (S.doc || []).filter((d) => d.ger && C.inCamp(d.data, y, cfg)).forEach((d) => { const ent = d.mov === 'Entrada', tm = d.tipo_mov || (ent ? 'Compra' : 'Venda'); if (ent && /^(Compra|Nota de crédito)$/.test(tm)) return; const s = ent || tm === 'Nota de crédito' ? 1 : -1; (d.linhas || []).forEach((l) => { if (!ix.prod[l.p] || C.embLinha(l, Es)) return; rm.push([d.data, ix.prod[l.p].nome, (s > 0 ? 'Entrada (' : 'Saída (') + tm.toLowerCase() + ')', d.entidade || '', r3(s * N(l.q_stock != null && l.q_stock !== '' ? l.q_stock : l.quantidade)), N(l.valor) ? r2(s * vI(cfg, l.valor, C.vazio(l.iva) ? tS(ix.prod[l.p]) : l.iva)) : '', l.lote || '', d.codigo || '']); }); });
     rm.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    rm.forEach((r) => r.splice(5, 0, pUn(r[5], r[4])));
     rp.secoes.push({ titulo: 'Movimentos de produtos no período', cols: cm, rows: rm });
     rp.orientacao = 'l';
   };
@@ -452,7 +454,9 @@
     const ent = {}; docs.forEach((d) => { const k = (d.mov || '') + '|' + (d.entidade || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], k.split('|')[0], 0, 0]); g[2]++; g[3] += totD(d) + ivaD(d); });
     cmp.forEach((c) => { const k = 'Entrada|' + (c.fornecedor || '—'); const g = (ent[k] = ent[k] || [k.split('|')[1], 'Entrada', 0, 0]); g[2]++; g[3] += civa(c); });
     const re = Object.values(ent).map((g) => [g[0], g[1], g[2], r2(g[3])]).sort((a, b) => b[3] - a[3]);
-    const pr = {}; docs.forEach((d) => (d.linhas || []).filter((l) => !C.embLinha(l, Eb)).forEach((l) => { const n = pn(l.p) || l.produto || l.desc || '—'; const k = (d.mov || '') + '|' + n; const g = (pr[k] = pr[k] || [n, d.mov || '', 0, l.unidade || l.un || pu(l.p) || '', 0]); g[2] += N(l.quantidade); g[4] += vL(d, l); }));
+    // as linhas compradas à embalagem contam-se na medida do produto (L ou kg)
+    const medida = (l) => (l.p && l.q_stock != null && l.q_stock !== '' ? { q: N(l.q_stock), un: pu(l.p) || l.unidade || '' } : { q: N(l.quantidade), un: l.unidade || l.un || pu(l.p) || '' });
+    const pr = {}; docs.forEach((d) => (d.linhas || []).filter((l) => !C.embLinha(l, Eb)).forEach((l) => { const n = pn(l.p) || l.produto || l.desc || '—'; const k = (d.mov || '') + '|' + n; const m = medida(l), g = (pr[k] = pr[k] || [n, d.mov || '', 0, m.un, 0]); g[2] += m.q; g[4] += vL(d, l); }));
     cmp.forEach((c) => { const n = pn(c.prod) || '—'; const k = 'Entrada|' + n; const g = (pr[k] = pr[k] || [n, 'Entrada', 0, c.unidade || pu(c.prod) || '', 0]); g[2] += N(c.q); g[4] += C.ivaOn(cfg) ? civa(c) : N(c.valor); });
     const rpd = Object.values(pr).map((g) => [g[0], g[1], r3(g[2]), g[3], r2(g[4]), g[2] ? r3(g[4] / g[2]) : '']).sort((a, b) => b[4] - a[4]);
     const ent0 = rd.filter((r) => r[1] === 'Entrada').reduce((t, r) => t + r[9], 0) + cmp.reduce((t, c) => t + civa(c), 0), sai0 = rd.filter((r) => r[1] !== 'Entrada').reduce((t, r) => t + r[9], 0);
@@ -462,7 +466,9 @@
     const cp = [T('Produto'), T('Movimento'), T('Quantidade', 'n3', { semTotal: 1 }), T('Un.'), T('Valor', 'eur'), T('Preço médio', 'n3', { semTotal: 1 })];
     rp.secoes.push({ titulo: 'Por produto', cols: cp, rows: rpd, tot: tot(cp, rpd) });
     rp.secoes.push({ titulo: 'Documentos', cols: cd, rows: rd, tot: tot(cd, rd) });
-    if (cmp.length) { const cc = [T('Data', 'data'), T('Produto'), T('Fornecedor'), T('Quantidade', 'n3'), T('Lote'), T('Valor', 'eur')]; const rc = cmp.map((c) => [c.data, pn(c.prod), c.fornecedor || '', r3(c.q), c.lote || '', r2(C.ivaOn(cfg) ? civa(c) : c.valor)]); rp.secoes.push({ titulo: 'Compras registadas sem documento', cols: cc, rows: rc, tot: tot(cc, rc) }); }
+    const rl = docs.flatMap((d) => (d.linhas || []).filter((l) => !C.embLinha(l, Eb) && (l.p || l.produto)).map((l) => { const m = medida(l), v = r2(vL(d, l)); return [d.data, d.codigo || '', d.entidade || '', pn(l.p) || l.produto || '', d.mov || '', r3(m.q), m.un, pUn(v, m.q), l.lote || '', v]; }));
+    if (rl.length) { const cl = [T('Data', 'data'), T('Documento'), T('Entidade'), T('Produto'), T('Movimento'), T('Quantidade', 'n3', { semTotal: 1 }), T('Un.'), T('Preço unitário', 'eur', { semTotal: 1 }), T('Lote'), T('Valor', 'eur')]; rp.secoes.push({ titulo: 'Produtos de cada documento', cols: cl, rows: rl, tot: tot(cl, rl) }); }
+    if (cmp.length) { const cc = [T('Data', 'data'), T('Produto'), T('Fornecedor'), T('Quantidade', 'n3'), T('Un.'), T('Preço unitário', 'eur', { semTotal: 1 }), T('Lote'), T('Valor', 'eur')]; const rc = cmp.map((c) => { const v = r2(C.ivaOn(cfg) ? civa(c) : c.valor); return [c.data, pn(c.prod), c.fornecedor || '', r3(c.q), pu(c.prod), pUn(v, c.q), c.lote || '', v]; }); rp.secoes.push({ titulo: 'Compras registadas sem documento', cols: cc, rows: rc, tot: tot(cc, rc) }); }
   };
   R.FAZ.parcelas = (rp, { S }) => {
     rp.orientacao = 'l';

@@ -527,7 +527,7 @@
   document.addEventListener('change', (ev) => { const d = ev.target.closest && ev.target.closest('#dlg'); if (d && ev.target.closest('form') && ev.target.id !== 'sw-exp') d.dataset.sujo = '1'; }, true);
   const confirmar = (titulo, texto) => new Promise((ok) => {
     const w = document.createElement('div'); w.className = 'conf-w'; w.innerHTML = '<div class="conf" role="alertdialog" aria-modal="true" aria-labelledby="conf-t"><div class="conf-i">!</div><h3 id="conf-t">' + esc(titulo) + '</h3><p>' + esc(texto) + '</p><div class="row" style="justify-content:center"><button type="button" class="b" data-r="0">Não</button><button type="button" class="b p" data-r="1">Sim</button></div></div>';
-    (document.querySelector('#dlg[open]') || [...document.querySelectorAll('dialog[open]')].pop() || document.body).appendChild(w); w.querySelector('[data-r="0"]').focus();
+    (document.querySelector('#hist[open]') || document.querySelector('#dlg[open]') || [...document.querySelectorAll('dialog[open]')].pop() || document.body).appendChild(w); w.querySelector('[data-r="0"]').focus();
     w.addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return; e.stopPropagation(); w.remove(); ok(b.dataset.r === '1'); });
   });
   AGDR.confirmar = confirmar;

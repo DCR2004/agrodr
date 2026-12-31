@@ -40,7 +40,7 @@ for (const u of T.utilizadores) {
 }
 console.log(n + ' contas criadas (com uma palavra-passe ao acaso).');
 
-const ORDEM = ['perfis', 'exploracoes', 'membros', 'admins', 'registos', 'rega_dispositivos', 'rega_eventos', 'rega_comandos', 'auditoria'];
+const ORDEM = ['perfis', 'exploracoes', 'membros', 'admins', 'registos', 'rega_dispositivos', 'rega_eventos', 'rega_comandos', 'auditoria', 'registo_hist'];
 for (const t of ORDEM) {
   const xs = T[t] || []; let k = 0;
   for (let i = 0; i < xs.length; i += 500) k += await post('/rest/v1/rpc/copia_repor', { p_tabela: t, p_linhas: xs.slice(i, i + 500) });

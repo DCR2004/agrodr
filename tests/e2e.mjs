@@ -11,6 +11,7 @@ import { telemovel } from './telemovel.mjs';
 import { separadores } from './separadores.mjs';
 import { linguas } from './linguas.mjs';
 import { simulacaoDemo, simulacaoServidor } from './simulacao.mjs';
+import { novidades } from './novidades.mjs';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pasta = process.env.RAIZ ? resolve(process.env.RAIZ) : raiz;
@@ -118,12 +119,13 @@ try {
   await page.waitForTimeout(200);
   ok(!(await dlg.locator('#warnbox').innerText()).includes('acima do máximo'), 'o aviso desaparece com a dose certa');
   ok((await dlg.locator('#calcbox').innerText()).includes('IS 14 dias'), 'mostra o intervalo de segurança e a data de colheita');
+  const stIns = () => page.evaluate(() => C.stock(AG.S())['ex-p2'].stock), stIns0 = await stIns();
   await dlg.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page.waitForTimeout(300);
   const ultPulv = await page.evaluate(() => AG.L('atv').filter((a) => a.tipo === 'pulverizacao').sort((x, y) => String(y.atualizado).localeCompare(String(x.atualizado)))[0]);
   ok(ultPulv && ultPulv.servico === 50 && (ultPulv.serv || []).length === 1 && ultPulv.cal_bicos === 10, 'grava as linhas de serviços (custo s/ IVA no custo) e a calibração');
   await ir('#stock');
-  ok(/1[,.]2\s*L/.test(await page.locator('tr', { hasText: 'Inseticida X' }).first().innerText()), 'o stock desceu com a aplicação (1,5 → 1,2 L)');
+  { const st = await stIns(), t = await page.locator('tr', { hasText: 'Inseticida X' }).first().innerText(); ok(Math.abs(stIns0 - st - 0.3) < 1e-6 && new RegExp(String(Math.round(st * 100) / 100).replace('.', '[,.]') + '\\s*L').test(t), 'o stock desceu 0,3 L com a aplicação (' + stIns0 + ' → ' + st + ' L)'); }
 
   await ir('#alertas');
   ok((await page.locator('.al', { hasText: 'Inseticida X' }).count()) >= 1, 'o novo tratamento cria um alerta de intervalo de segurança');
@@ -341,7 +343,7 @@ try {
       const D = AG.ST.data.atv, t = [...AG.ST.data.trab.keys()][0], espera = () => new Promise((r) => setTimeout(r, 150)); for (let i = 0; i < 40; i++) D.set('lz' + i, { id: 'lz' + i, tipo: 'operacao', operacao: 'Teste das páginas', data: '2001-01-0' + (1 + i % 9), subs: [], trab: [{ t, h: 1 }], maq: [], prods: [] });
       AG.render(); await espera(); const linhas = () => [...document.querySelectorAll('table[data-lz="mo-tarefas"] tbody tr:not(.tot)')], ids = () => linhas().map((r) => r.dataset.id), a = ids(), txt = document.querySelector('.pag-nav').innerText;
       document.querySelector('.pag-nav [data-d="1"]').click(); await espera(); const b = ids(), det = linhas()[0].querySelectorAll('.bdet').length;
-      for (let i = 0; i < 40; i++) D.delete('lz' + i); AG.render(); return { a: a.length, b: b.length, outros: b.filter((x) => /^lz/.test(x) && !a.includes(x)).length >= 9, n: Number((txt.match(/de (\d+)/) || [])[1]), det };
+      for (let i = 0; i < 40; i++) D.delete('lz' + i); AG.render(); return { a: a.length, b: b.length, outros: b.every((x) => !a.includes(x)), n: Number((txt.match(/de (\d+)/) || [])[1]), det };
     });
     ok(lz.a === 10 && lz.b === 10 && lz.outros && lz.n >= 40 && lz.det === 1, 'histórico de horas com muitos registos: escreve só as 10 linhas à vista e muda de página (' + JSON.stringify(lz) + ')');
     await ir('#cfgrega'); await page.waitForTimeout(400);
@@ -1311,6 +1313,8 @@ try {
   await separadores(browser, base, ok, erros);
   // ---------- falhas encontradas na simulação completa (30-12-2026): demonstração e servidor de ensaio ----------
   await Promise.all([simulacaoDemo(browser, base, ok, erros), simulacaoServidor(browser, base, ok, erros)]);
+  // ---------- funções juntas a 30-12-2026, no computador e no telemóvel, e a parte do servidor ----------
+  await novidades(browser, base, ok, erros);
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});

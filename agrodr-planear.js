@@ -125,6 +125,7 @@
     AGDR.janela('forcam', 'Orçamento de uma cultura', '<label>Ano *<input type="number" name="ano" min="1900" max="2100" step="1" required value="' + ano + '"></label><label>Cultura *<select name="cultura" required data-lista="orc_cultura" data-lista-txt="Nome da cultura">' + cs.concat(cs.includes(sel) || !sel || sel === C.ORC_GERAL ? [] : [sel]).map((x) => '<option' + (x === sel ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '<option value="' + esc(C.ORC_GERAL) + '"' + (sel === C.ORC_GERAL ? ' selected' : '') + '>' + esc(C.ORC_GERAL) + '</option><option value="__novo__">+ Criar nova cultura…</option></select></label>'
       + '<div class="full or-f" id="or-f"></div><label class="full">Notas<textarea name="notas" maxlength="600"></textarea></label>', 'Guardar', '<button type="button" class="b d" data-or="apagar" hidden>Apagar</button>'); preenche();
   };
+  AGDR.intercetar.orcam = { ...(AGDR.intercetar.orcam || {}), editar: (o) => { V.orc = Math.round(N(o.ano)) || V.orc; AG.ACTS['or-abrir']({ dataset: { c: o.cultura || '' } }); } }; // aberto pela pesquisa ou pelo histórico
   const atualO = (f) => L('orcam').find((o) => Math.round(N(o.ano)) === Math.round(N(f.elements.ano.value)) && chaveC(o.cultura) === chaveC(f.elements.cultura.value)) || null;
   function preenche() {
     const f = document.getElementById('forcam'); if (!f) return; const ano = Math.round(N(f.elements.ano.value)), cu = f.elements.cultura.value, o = atualO(f); if (!(ano >= 1900 && ano <= 2100)) return;

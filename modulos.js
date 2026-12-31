@@ -64,13 +64,13 @@
   const valido = (p, h) => !p.lu || p.lu >= h;
   const unProd = (us) => { const c = {}; us.forEach((u) => { const d = SF.dose(u.dose) || SF.dose(u.concentracao); if (d) { const x = /^m?l$/i.test(d.un) ? 'L' : /^k?g$/i.test(d.un) ? 'kg' : d.un; c[x] = (c[x] || 0) + 1; } }); return Object.entries(c).sort((a, b) => b[1] - a[1]).map((x) => x[0])[0] || 'L'; };
 
-  async function sifAdicionar(k, silencioso) {
+  async function sifAdicionar(k, silencioso, unidade) {
     const p = SIF.idx && SIF.idx.get(k); if (!p) return;
     let U; try { U = await sifUsos(k); } catch (e) { toast('Não consegui ler os usos de ' + p.n + '.'); return; }
     const cs = cultExp().flatMap(SF.compat).map(SF.norm);
     const rel = U.usos.filter((u) => cs.includes(SF.norm(u.cultura))); const base = rel.length ? rel : U.usos;
     const un = unProd(base);
-    const ex = L('prod').find((x) => x.sifito_k === k) || {}, uni = ex.unidade || un, em = SIF.meta ? SIF.meta.atualizado.slice(0, 10) : '';
+    const ex = L('prod').find((x) => x.sifito_k === k) || {}, uni = ex.unidade || unidade || un, em = SIF.meta ? SIF.meta.atualizado.slice(0, 10) : '';
     const lim = SF.fichaLimites(U.usos, window.LIM ? LIM.chaves(L('sub'), nomesCult()) : [], uni, hoje(), em);
     if (p.lu) lim.lu = p.lu;
     const o = { ...ex, nome: ex.nome || p.n, tipo: 'Fitossanitário', unidade: uni, substancia: p.sa, num_aut: p.t + ' ' + p.num, titular: p.tit, formulacao: [p.f, p.teor].filter(Boolean).join(' · '), func: p.func || '', validade_aut: p.lu, is_dias: lim.f.is, dose_max_ha: lim.f.ha, max_apl: lim.f.n, lim, sifito_k: k, sifito_em: em };

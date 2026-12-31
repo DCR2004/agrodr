@@ -19,6 +19,9 @@
     if (m === 'so_com' || Math.abs(N(com) - N(sem)) < 0.005) return f(com) + (m === 'so_com' || Math.abs(N(sem)) < 0.005 ? '' : '<small class="vi-s">sem IVA</small>');
     return f(com) + '<small class="vi-s">' + f(sem) + ' sem IVA</small>';
   };
+  // preço unitário: abaixo de 1 € com 4 casas (0,4567 €/kg), o resto com 2; sem = valor sem IVA, com = valor com IVA, q = quantidade
+  AGDR.eurU = (v) => { v = N(v); const certo = (k) => Math.abs(v * k - Math.round(v * k)) < 1e-6; return Math.abs(v) >= 1 || certo(100) ? AG.eur2(v) : INTL.dinheiro(v, certo(1000) ? 3 : 4); };
+  AGDR.precoU = (sem, com, q, un) => (N(q) ? AGDR.vIva(N(sem) / N(q), com == null || com === '' ? null : N(com) / N(q), (v) => AGDR.eurU(v) + '/' + esc(un || 'un')) : '');
   // só o número que manda (para gráficos e ordenações)
   AGDR.vNum = (sem, com) => (AGDR.ivaOn() ? (com == null ? sem : com) : sem);
   AGDR.ivaTexto = () => ({ com: 'Valores com IVA (o valor sem IVA aparece por baixo)', so_com: 'Valores com IVA', sem: 'Valores sem IVA' }[AGDR.ivaModo()]);
@@ -52,7 +55,7 @@
     if (AG.antesGravarPreco && (await AG.antesGravarPreco('cfg', g)) === false) return;
     await AG.gravar('cfg', g); AG.toast('Definições do IVA guardadas.'); AG.render();
   };
-  const css = '.vi-s{display:block;font-size:11.5px;font-weight:400;color:var(--mut,#6b7a72);line-height:1.2;white-space:nowrap}.kpi .v .vi-s{font-size:12.5px;margin-top:2px}.rc-i b .vi-s{font-size:11px}'
+  const css = '.pu .vi-s{display:inline;font-size:inherit;white-space:nowrap;margin-left:4px}.pu .vi-s::before{content:"("}.pu .vi-s::after{content:")"}td .pu.mut,.dl-i .pu{font-size:12px}.lp-pu{margin:4px 0}.vi-s{display:block;font-size:11.5px;font-weight:400;color:var(--mut,#6b7a72);line-height:1.2;white-space:nowrap}.kpi .v .vi-s{font-size:12.5px;margin-top:2px}.rc-i b .vi-s{font-size:11px}'
     + '.grid3.iva-t{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px}.iva-t label small{font-size:12px}@media(max-width:800px){.grid3.iva-t{grid-template-columns:1fr}}';
   document.head.insertAdjacentHTML('beforeend', '<style>' + css + '</style>');
 

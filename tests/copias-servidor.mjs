@@ -44,7 +44,7 @@ sql(`insert into public.admins (user_id) values ('${ana}');
   insert into public.rega_eventos (dispositivo, exploracao, chave, tipo, dados, quando) values ('33333333-3333-4333-8333-333333333333', '11111111-1111-4111-8111-111111111111', 'e1', 'rega', '{"m3":12.5}', now());
   insert into public.auditoria (quem, acao) values ('${ana}', 'teste');`);
 for (let i = 0; i < 23; i++) await fetch(API_URL + '/storage/v1/object/anexos/11111111-1111-4111-8111-111111111111/' + encodeURIComponent((i % 3 ? 'fatura ' + i : 'fatura (' + i + ') & recibo + 50? = 1') + '.pdf'), { method: 'POST', headers: { ...S, 'Content-Type': 'application/pdf' }, body: Buffer.from('%PDF ' + 'x'.repeat(i * 100)) });
-const TABS = ['perfis', 'admins', 'exploracoes', 'membros', 'registos', 'rega_dispositivos', 'rega_eventos', 'rega_comandos'];
+const TABS = ['perfis', 'admins', 'exploracoes', 'membros', 'registos', 'rega_dispositivos', 'rega_eventos', 'rega_comandos', 'registo_hist'];
 const retrato = () => Object.fromEntries(TABS.map((t) => [t, sql(`select coalesce(md5(string_agg(l, chr(10) order by l)), '') || ' ' || count(*) from (select (to_jsonb(x) - 'servidor_em' - 'atualizado_em')::text l from public.${t} x) z`)]));
 const antes = retrato();
 

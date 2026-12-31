@@ -57,6 +57,12 @@
     outro: [['Nome', linhaNome], ['Ref.', (p) => esc(p.ref || '')], ['Tipo', (p) => esc(p.tipo === 'Outro' ? '' : p.tipo || '')], ['Subtipo', (p) => esc(p.subtipo || '')], ['Stock', null, 1], ['Preço ref.', (p) => (N(p.preco_ref) ? AGDR.vIva(N(p.preco_ref), C.comIva(p.preco_ref, C.taxaProd(p, AG.cfg()))) + '/' + esc(p.unidade || 'un') : ''), 1], ['Catálogos', tags]],
   };
   const COLS_G = [['Nome', linhaNome], ['Ref.', (p) => esc(p.ref || '')], ['Subtipo', (p) => esc(p.subtipo || '')], ['Espécie / alvo', (p) => esc([p.especie, p.variedade, p.alvo].filter(Boolean).join(' · '))], ['Stock', null, 1], ['Catálogos', tags]];
+  // preço da última compra (ou o de referência), por baixo do stock
+  let PC = null; const precoCat = (p) => {
+    if (!PC) { const u = new Map(); L('compra').forEach((c) => { if (!N(c.q) || !(N(c.valor) > 0)) return; const x = u.get(c.prod); if (!x || String(c.data) > String(x.data)) u.set(c.prod, c); }); PC = { u, tC: C.taxasCompra(AG.S(), AG.cfg()) }; setTimeout(() => { PC = null; }, 0); }
+    const c = PC.u.get(p.id), h = c ? AGDR.precoU(c.valor, C.comIva(c.valor, PC.tC(c)), c.q, p.unidade) : N(p.preco_ref) ? AGDR.precoU(p.preco_ref, C.comIva(p.preco_ref, C.taxaProd(p, AG.cfg())), 1, p.unidade) : '';
+    return h ? '<div class="pu mut">' + h + '</div>' : '';
+  };
   const filtrar = (xs) => { const q = AGDR.FATURA_NORM(CT.q); return xs.filter((p) => (!CT.cat || (p.catalogos || []).includes(CT.cat)) && (!q || AGDR.FATURA_NORM([p.nome, p.titular, p.substancia, p.ref, p.subtipo, p.func, p.num_aut, ...(p.nomes_fat || [])].join(' ')).includes(q))); };
   AGDR.FATURA_NORM = (s) => (window.FATURA ? window.FATURA.norm(s) : String(s || '').toLowerCase());
 
@@ -90,7 +96,7 @@
         return '<tr><td><b>' + esc(x.nome) + '</b>' + (p ? ' <span class="pill ok">meu</span>' : '') + (sp && sp.br ? ' <span class="tag">baixo risco</span>' : '') + '<br><span class="mut" style="font-size:12px">' + esc((p && p.titular) || (sp && sp.tit) || '') + '</span></td>'
           + '<td>' + esc((p && p.num_aut) || (sp ? sp.t + ' ' + sp.num : '')) + '<br>' + lim(x) + estHtml(x) + '</td><td>' + esc((p && p.func) || (sp && sp.func) || '') + '</td>'
           + '<td>' + esc((p && p.formulacao) || (sp ? [sp.f, sp.teor].filter(Boolean).join(' · ') : '')) + '<br><span class="mut" style="font-size:12px">' + esc((p && p.substancia) || (sp && sp.sa) || '') + '</span></td>'
-          + '<td class="n">' + esc((p && p.is_dias) || '') + '</td><td class="n">' + (p ? stk(st, p) : '<span class="mut">0</span>') + '</td>'
+          + '<td class="n">' + esc((p && p.is_dias) || '') + '</td><td class="n">' + (p ? stk(st, p) + precoCat(p) : '<span class="mut">0</span>') + '</td>'
           + '<td class="n">' + (p ? editar(p) : '<button class="b s" data-act="cat-sif-abrir" data-k="' + esc(sp.k) + '">Abrir ficha</button>') + (sp ? ' <button class="b s" data-act="cat-sif-usos" data-k="' + esc(sp.k) + '">Usos</button>' : '') + '</td></tr>'; }).join('')
       + '</tbody></table></div>' + (xs.length > pag ? '<div class="row" style="justify-content:center;margin-top:10px"><button class="b s" data-act="cat-pag" data-d="-1"' + (de ? '' : ' disabled') + '>Anteriores</button><span class="mut">' + (de + 1) + '–' + Math.min(xs.length, de + pag) + ' de ' + xs.length + '</span><button class="b s" data-act="cat-pag" data-d="1"' + (de + pag >= xs.length ? ' disabled' : '') + '>Seguintes</button></div>' : '')
       : AG.vazio('Nenhum produto com estes filtros', 'Mude a procura, a situação ou a data.');
@@ -192,8 +198,18 @@
     const cs = L('compra').filter((c) => c.prod === p.id).sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 6);
     if (!cs.length) return '';
     const tC = C.taxasCompra(AG.S(), AG.cfg());
-    return '<div class="full"><span class="mut" style="font-size:13px">Últimas compras</span><table class="lp-t stack"><thead><tr><th>Data</th><th>Fornecedor</th><th>Documento</th><th class="n">Qtd.</th><th class="n">Valor</th><th class="n">€/' + esc(p.unidade || 'un') + '</th></tr></thead><tbody>' + cs.map((c) => '<tr><td>' + esc(INTL.data(String(c.data || ''))) + '</td><td>' + esc(c.fornecedor || '') + '</td><td>' + esc(c.doc || '') + '</td><td class="n">' + nf(c.q) + '</td><td class="n">' + AGDR.vIva(N(c.valor), C.comIva(c.valor, tC(c))) + '</td><td class="n">' + (N(c.q) ? AGDR.vIva(N(c.valor) / N(c.q), C.comIva(c.valor, tC(c)) / N(c.q)) : '') + '</td></tr>').join('') + '</tbody></table></div>';
+    return '<div class="full"><span class="mut" style="font-size:13px">Últimas compras</span><table class="lp-t stack"><thead><tr><th>Data</th><th>Fornecedor</th><th>Documento</th><th class="n">Qtd.</th><th class="n">Valor</th><th class="n">Preço unitário</th></tr></thead><tbody>' + cs.map((c) => '<tr><td>' + esc(INTL.data(String(c.data || ''))) + '</td><td>' + esc(c.fornecedor || '') + '</td><td>' + esc(c.doc || '') + '</td><td class="n">' + nf(c.q) + '</td><td class="n">' + AGDR.vIva(N(c.valor), C.comIva(c.valor, tC(c))) + '</td><td class="n">' + (N(c.q) ? AGDR.precoU(c.valor, C.comIva(c.valor, tC(c)), c.q, p.unidade) : '') + '</td></tr>').join('') + '</tbody></table></div>';
   }
+  // compra e venda registadas à mão: o preço de cada L, kg ou unidade vê-se enquanto se preenche
+  const QTD = { compra: 'q', venda: 'kg' };
+  const puForm = (col, o) => {
+    const q = N(o[QTD[col]]), v = N(o.valor), P = col === 'compra' && ST.data.prod.get(o.prod), un = col === 'venda' ? 'kg' : (P && P.unidade) || 'un'; if (!q || !v) return '';
+    return 'Preço unitário: <b>' + (C.vazio(o.iva) ? AGDR.eurU(v / q) + '/' + esc(un) + '</b> sem IVA' : AGDR.precoU(v, C.comIva(v, o.iva), q, un) + '</b>');
+  };
+  const exC = AG.extraForm;
+  AG.extraForm = (col, o) => (QTD[col] ? '<p class="full pu" id="pu-form" data-col="' + col + '" style="margin:0">' + puForm(col, o) + '</p>' : '') + (exC ? exC(col, o) : '');
+  const puMuda = (e) => { const x = e.closest && e.closest('#fgen') && $('#pu-form'); if (x) { const o = {}; ['q', 'kg', 'valor', 'iva', 'prod'].forEach((k) => { const c = $('#fgen [name="' + k + '"]'); if (c) o[k] = c.value; }); x.innerHTML = puForm(x.dataset.col, o); } return false; };
+  AG.ON.input.push(puMuda); AG.ON.change.push(puMuda);
   const lerProd = (f) => {
     const o = { ...atual };
     f.querySelectorAll('[name]').forEach((e) => { const k = e.name; if (e.type === 'checkbox') o[k] = e.checked ? 'Sim' : ''; else if (e.type === 'number') o[k] = e.value === '' ? '' : Number(e.value); else o[k] = e.value.trim(); });

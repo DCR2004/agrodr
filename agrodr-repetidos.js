@@ -21,7 +21,7 @@
     const tx = col === 'compra' ? (C.vazio(o.iva) ? C.taxaProd(K.ix.prod[o.prod], K.c) : N(o.iva)) : col === 'venda' ? C.ivaVenda(o, K.c) : col === 'receita' ? C.ivaReceita(o, K.c) : col === 'inv' ? C.ivaInv(o, K.c) : C.ivaCusto(o, K.c);
     return C.comIva(o.valor, tx);
   };
-  const comparar = (col, rs, K) => RP.comparar(col, rs, K.ix, { valor: (c, o) => { const v = valorIva(c, o, K); return v ? AG.eur2(v) : ''; } });
+  const comparar = (col, rs, K) => RP.comparar(col, rs, K.ix, { valor: (c, o) => { const v = valorIva(c, o, K); return v ? AG.eur2(v) : ''; }, preco: (o, un) => AGDR.eurU(valorIva('compra', o, K) / N(o.q)) + '/' + (un || 'un') });
   const tabela = (linhas, cabs, pe) => '<div class="scroll"><table class="rep-t"><thead><tr><th></th>' + cabs.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>'
     + linhas.map((x) => '<tr' + (x.dif ? ' class="rep-dif"' : '') + '><th scope="row">' + esc(x.l) + '</th>' + x.v.map((v) => '<td>' + (v ? esc(v) : '<span class="mut">—</span>') + '</td>').join('') + '</tr>').join('') + '</tbody>' + (pe ? '<tfoot><tr><th></th>' + pe.map((b) => '<td>' + b + '</td>').join('') + '</tr></tfoot>' : '') + '</table></div>';
 

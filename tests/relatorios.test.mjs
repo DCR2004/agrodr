@@ -158,7 +158,7 @@ test('stock e compras com IVA: a taxa da compra, a da linha do documento ou a do
   assert.deepEqual(S2.prod.map(ts), [6, 13]);
   const rp = R.gerar('stock', S2, {}, C.periodo('tudo', '2026-12-27'), '2026-12-27', {});
   assert.deepEqual(rp.secoes[0].rows.map((x) => [x[0], x[8], x[9]]), [['Adubo', 10.6, 106], ['Calda', 56.5, 56.5]]);
-  assert.deepEqual(rp.secoes[1].rows.map((x) => x[5]), [106, 56.5]);
+  assert.deepEqual(rp.secoes[1].rows.map((x) => [x[5], x[6]]), [[10.6, 106], [56.5, 56.5]]); // preço unitário e valor
 });
 
 test('o custo das máquinas no relatório é o das linhas dos registos', () => {

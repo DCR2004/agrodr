@@ -123,7 +123,11 @@
     });
     // emitente: a primeira linha de texto «com nome» no topo da primeira página
     const lixo = /^(original|duplicado|triplicado|segunda via|fatura|factura|recibo|pág|pag\.|page|data|nif|contribuinte|cliente|exmo|v\/?\s?ref|documento|n\.?º|tel|fax|email|e-mail|www|http|morada|iban|capital social)/i;
-    for (const r of rows.slice(0, 12)) { const t = r.cells[0] ? r.cells[0].t : r.txt; if (/[A-Za-zÀ-ú]{3,}/.test(t) && !lixo.test(t.trim()) && !RX_DATA.test(t) && t.length < 70) { o.emitente = t.replace(/\s{2,}.*/, '').trim(); break; } }
+    // a firma completa («…, Lda», «…, S.A.») vale mais do que uma palavra solta do logótipo
+    const firma = rows.slice(0, 14).map((r) => r.txt.replace(/\s+/g, ' ').trim()).find((t) => t.length < 90 && /[A-Za-zÀ-ú]{3,}/.test(t) && !lixo.test(t) && /(?:[,\s])(?:lda|l\.da|limitada|s\.?\s?a\.?|unipessoal(?:,?\s*lda)?|crl|c\.r\.l\.?|coop(?:erativa)?)\.?$/i.test(t));
+    if (firma) o.emitente = firma.replace(/\s+,/g, ',');
+    o.aut_venda = rows.slice(0, 30).concat(rows.slice(-12)).map((r) => F.autVenda(r.txt)).find(Boolean) || '';
+    if (!firma) for (const r of rows.slice(0, 12)) { const t = r.cells[0] ? r.cells[0].t : r.txt; if (/[A-Za-zÀ-ú]{3,}/.test(t) && !lixo.test(t.trim()) && !RX_DATA.test(t) && t.length < 70) { o.emitente = t.replace(/\s{2,}.*/, '').trim(); break; } }
     return o;
   };
 
@@ -133,7 +137,42 @@
   const HDR = { desc: /descri|designa|artigo|produto|^item$|servi[cç]o|^ref/i, q: /^q(td|ua?nt|t)|quant|^qtd/i, un: /^un(id)?\.?$|^u\.?m\.?$|^ud\.?$/i, p: /pre[cç]o|p\.?\s*unit|^pvp|unit[aá]rio|valor\s*unit|^p\.?u\.?$/i, d: /^(desc\.?|dto\.?|%\s*desc\.?|desconto|desc\.?\s*%)$/i, iva: /iva|taxa|^tx/i, t: /total|import[aâ]ncia|^valor$|^montante|liquido|líquido/i, lote: /^lote/i };
   const FIM = /^(total|sub-?total|resumo|quadro\s*resumo|base\s*(de\s*)?incid|incid[eê]ncia|motivo\s*(de\s*)?isen|taxa\s*iva|iva\s*\d|observa|condi[cç][oõ]es|forma\s*de\s*pagamento|meios?\s*de\s*pagamento|processado\s*por|documento\s*processado|este\s*documento|os\s*bens|transporte|valor\s*a\s*pagar|iban|banco)/i;
   const TAXAS_IVA = [23, 22, 16, 13, 12, 9, 6, 5, 4, 0];
-  F.embalagem = (desc) => { const m = /(\d+(?:[.,]\d+)?)\s*(kg|kgs|g|gr|l|lt|lts|ml)\b(?!\s*\/)/i.exec(desc || ''); if (!m) return null; const v = F.num(m[1]), u = F.unidade(m[2]); if (!v) return null; return u === 'g' ? { q: v / 1000, un: 'kg' } : u === 'mL' ? { q: v / 1000, un: 'L' } : { q: v, un: u }; };
+  // tamanho da embalagem escrito na descrição: «5 LT», «20 KG», «12x1L» (caixa de 12). As concentrações («250 G/L») não contam
+  const RX_TAM = /(?:(\d{1,3})\s*[x×*]\s*)?(\d+(?:[.,]\d+)?)\s*(kgs?|gr?s?|litros?|lts?|l|ml)(?![a-z0-9])(?!\s*\/)/gi;
+  F.embalagem = (desc) => {
+    const xs = [...String(desc || '').matchAll(RX_TAM)].map((m) => { const v = F.num(m[2]), u = F.unidade(m[3]), n = Number(m[1]) || 0; return v > 0 && u ? { q: u === 'g' || u === 'mL' ? v / 1000 : v, un: u === 'g' ? 'kg' : u === 'mL' ? 'L' : u, ...(n > 1 ? { n } : {}), grande: u === 'kg' || u === 'L' } : null; }).filter(Boolean);
+    if (!xs.length) return null;
+    const { grande, ...e } = xs.find((x) => x.grande) || xs[xs.length - 1]; return e; // «SCORE 250 G 5 LT»: a embalagem é a de 5 L
+  };
+  // número de autorização de venda do produto, escrito na fatura: «(AV.0904)», «APV n.º 3245», «ACP 0242»
+  F.autProduto = (txt) => { const m = /(?:^|[^A-Za-zÀ-ú])(AV|APV|ACP)\s*\.?\s*(?:n\.?\s*[º°o]?\s*\.?\s*)?[:.-]?\s*([0-9O]{3,5})(?![0-9A-Za-z])/i.exec(String(txt || '')); if (!m) return null; const num = m[2].replace(/O/gi, '0').padStart(4, '0'), t = m[1].toUpperCase(); return { k: t + num, t, num }; };
+  // autorização do estabelecimento de venda (Lei n.º 26/2013): «Autorização N. 123-DV-R»
+  F.autVenda = (txt) => { const m = /(?:autoriza[cç][aã]o|aut\.)[^\d\n]{0,40}?(\d{1,5})\s*[-–/]\s*(D\s?V?|V)(?:\s*[-–/]\s*([A-Z]{1,3}))?(?![A-Za-z0-9])/i.exec(String(txt || '')); return m ? [m[1], m[2].replace(/\s/g, ''), m[3]].filter(Boolean).join('-').toUpperCase() : ''; };
+  // o que os fornecedores acrescentam à descrição e não faz parte do nome (transporte de mercadorias perigosas)
+  const RX_ADR = /\s*\(?\s*(?:isento\s+(?:de\s+|do\s+)?ADR|ADR\s+(?:isento|\d)|qt\.?\s*lim)[\s\S]*$/i;
+  F.nomeProduto = (desc) => { const t = String(desc || '').replace(RX_ADR, '').replace(/\(?\s*(?:AV|APV|ACP)\s*\.?\s*(?:n\.?\s*[º°o]?\s*\.?\s*)?[:.-]?\s*[0-9O]{3,5}\s*\)?/i, ' '), limpo = t.replace(RX_TAM, (m) => (/[x×*]/.test(m) || /^\s*[\d.,]+\s*(kgs?|litros?|lts?|l|gr?s?|ml)\s*$/i.test(m) ? ' ' : m)).replace(/\s+/g, ' ').trim().replace(/(?:[\s\-–·,(]+(?:sacos?|bid[ãa]o|garrafas?|jerrican|emb(?:alagem)?|lata|balde|cx|caixas?)\.?)?[\s\-–·,(]*$/i, ''); return /[A-Za-zÀ-ú]{3,}/.test(limpo) ? limpo : t.replace(/\s+/g, ' ').trim(); };
+  // Quantidade de uma linha na medida do produto. A fatura diz «1 UN de SCORE 5 LT a 188,00 €»: são 5 L a 37,60 €/L.
+  // l: {quantidade, unidade, preco, valor, desc}; pu: unidade do produto (L, kg, g, mL); o: {ficha: tamanho da embalagem na ficha, ref: último preço por L ou kg}
+  // Devolve {modo: 'emb', …} quando a quantidade da fatura conta embalagens, {modo: 'med', …} quando já vem em L ou kg, ou null quando não se sabe.
+  const PARA = { 'kg>g': 1000, 'L>mL': 1000, 'g>kg': 0.001, 'mL>L': 0.001, 'ton>kg': 1000, 'kg>ton': 0.001 };
+  F.converte = (q, de, para) => (de === para ? q : PARA[de + '>' + para] ? q * PARA[de + '>' + para] : null);
+  F.porMedida = (l, pu, o) => {
+    o = o || {}; const q = Number(l.quantidade); if (!(q > 0) || !/^(L|kg|g|mL|ton)$/.test(pu || '')) return null;
+    const e = F.embalagem(l.desc), tam = (e && F.converte(e.q, e.un, pu)) || Number(o.ficha) || 0; if (!(tam > 0)) return null;
+    const un = l.unidade || 'un', conta = /^(un|emb|cx|palote)$/.test(un), med = conta ? q : F.converte(q, un, pu); if (med == null) return null;
+    const val = Math.abs(Number(l.valor)) || 0, ref = Number(o.ref) || 0, longe = (t) => (ref > 0 && val > 0 ? Math.abs(Math.log(val / t / ref)) : null), inteiro = Math.abs(q - Math.round(q)) < 1e-6;
+    // «12x1L»: a linha é a caixa, a não ser que a quantidade já conte as garrafas (12, 24…) ou que o preço habitual diga o contrário
+    let cx = conta && e && e.n ? (un === 'cx' || q % e.n ? e.n : 1) : 1;
+    if (conta && e && e.n && ref > 0 && val > 0) { const a = longe(q * tam * e.n), b = longe(q * tam); cx = a <= b ? e.n : 1; }
+    const total = q * tam * cx, r = (v, k) => Math.round(v * k) / k;
+    const emb = { modo: 'emb', quantidade: r(total, 1000), unidade: pu, preco: l.preco == null || l.preco === '' ? '' : r(Number(l.preco) / (tam * cx), 1e6), emb_n: q, emb_q: tam, emb_cx: cx > 1 ? cx : '', emb_preco: l.preco };
+    const medida = { modo: 'med', quantidade: r(med, 1000), unidade: pu, preco: l.preco == null || l.preco === '' ? '' : r(Number(l.preco) * q / med, 1e6), emb_n: r(med / tam, 1000), emb_q: tam };
+    const claro = (x, y) => { const a = longe(x), b = longe(y); return a != null && a < 0.4 && b > 0.7; };
+    if (conta) return q >= tam && claro(med, total) ? { ...medida, outra: emb } : { ...emb, outra: q >= tam ? medida : null };
+    const certas = Math.abs(med / tam - Math.round(med / tam)) < 1e-6 && med >= tam; // 10 L em garrafas de 5 L
+    const parecem = inteiro && q <= 50 && tam > 1 && !certas; // «1 L» de uma garrafa de 5 L: o 1 conta garrafas
+    return (parecem && !claro(med, total)) || (inteiro && q <= 50 && tam > 1 && claro(total, med)) ? { ...emb, outra: medida } : { ...medida, outra: inteiro && q <= 50 ? emb : null };
+  };
   // Distribui os números de uma linha: quantidade, preço, desconto, IVA e total que batem certo.
   const resolver = (nums, pcts) => {
     const n = nums.length; let melhor = null;
@@ -214,13 +253,15 @@
         if (ant && i - ultimo <= 2 && temLetras) {
           const lt = lerLote(r.txt), vl = lerVal(r.txt);
           if (lt && !ant.lote) ant.lote = lt; if (vl && !ant.validade) ant.validade = vl;
-          if (!lt && !vl && r.txt.length < 60 && !/^(nif|contrib|iban|tel|data|pag|v\/|n\/)/i.test(r.txt)) ant._extra = ((ant._extra || '') + ' ' + r.txt).trim();
+          if (!lt && !vl && r.txt.length < 60 && !RX_ADR.test(' ' + r.txt) && !/^(nif|contrib|iban|tel|data|pag|v\/|n\/)/i.test(r.txt)) ant._extra = ((ant._extra || '') + ' ' + r.txt).trim();
         }
         continue;
       }
       if (!temLetras) continue;
       const rv = resolver(nums, pcts); if (!rv) continue;
       const pos = (n) => nIdx[n];
+      // «ZIDORA AG 20 KG | 20,000 KG | 11,00»: o mesmo número na descrição e na coluna da quantidade; vale o da coluna
+      { const x = tk[pos(rv.i)], naDesc = (y) => tk.some((z) => z.ci === y.ci && z.v == null && !z.u && /[A-Za-zÀ-ú]{3,}/.test(z.s)); if (naDesc(x)) { const n = nIdx.findIndex((k, n) => n > rv.i && n < rv.j && tk[k].v === x.v && tk[k].ci !== x.ci && !naDesc(tk[k])); if (n >= 0) rv.i = n; } }
       const usados = new Set([pos(rv.i), pos(rv.j), pos(rv.iT)]);
       const prim = Math.min(...usados);
       // descrição: o que vem antes do primeiro número usado (inclui «25 kg» da embalagem)
@@ -243,7 +284,7 @@
       out.push({ desc, codigo, quantidade: r2q(rv.q), unidade: un || 'un', preco: r4(rv.p), desconto: rv.d || 0, iva, valor: r2(base), valor_iva: iva != null ? r2(base * (1 + iva / 100)) : null, lote: lerLote(r.txt), validade: lerVal(r.txt) });
       ultimo = i;
     }
-    out.forEach((l) => { if (l._extra && l.desc.length < 30) l.desc = (l.desc + ' ' + l._extra).trim(); delete l._extra; });
+    out.forEach((l) => { l.desc = l.desc.replace(RX_ADR, '').trim() || l.desc; if (l._extra && l.desc.length < 30) l.desc = (l.desc + ' ' + l._extra).trim(); delete l._extra; });
     return out;
   };
   const r4 = (v) => Math.round(v * 10000) / 10000;

@@ -231,7 +231,8 @@
     const stock = st ? st.stock : 0, un = P.unidade || '';
     const lu = (sp && sp.lu) || P.validade_aut || '';
     const luCls = lu && lu < cx.data ? 'lp-exp' : lu && lu <= C.addDays(cx.data, 90) ? 'lp-quase' : '';
-    let h = '';
+    const pu = st ? C.puProd({ p: P.id }, { data: cx.data }, C.stock(AG.S()), AG.cfg()) : 0;
+    let h = pu > 0 && AGDR.precoU ? '<p class="mut lp-pu">Preço unitário: <b>' + AGDR.precoU(pu, C.comIva(pu, C.ivaProdL({ p: P.id }, C.index(AG.S()), AG.cfg())), 1, un) + '</b></p>' : '';
     const fert = P.tipo === 'Fertilizante' || N(P.n) || N(P.p2o5) || N(P.k2o);
     if (sp || P.tipo === 'Fitossanitário' || !fert) {
       h += '<div class="scroll"><table class="lp-t stack"><thead><tr><th>Em stock</th><th>Titular</th><th>AV/APV</th><th>Data limite para utilização</th><th>Substâncias ativas</th><th>Formulação</th><th>Agric. biológica</th><th>Catálogo</th></tr></thead><tbody><tr>'
