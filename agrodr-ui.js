@@ -139,6 +139,26 @@
     if (k === 'farm') { const m = document.getElementById('menufarm'); if (m) m.hidden = !m.hidden; }
     if (k === 'recolher') { document.body.classList.toggle('recolhido'); try { localStorage.setItem('ag:recolhido', document.body.classList.contains('recolhido') ? '1' : ''); } catch (e) {} }
   });
+  // ---------- listas e menus abertos por cima da página: fecham-se ao clicar ou tocar fora, com Esc ou ao passar para outro campo ----------
+  // Cada um diz o que está aberto, o que lhe pertence (a caixa e o botão que a abre) e como se fecha. Os outros ficheiros juntam os seus.
+  const todos = (s) => [...document.querySelectorAll(s)], perto = (t, s) => !!(t && t.closest && t.closest(s));
+  const SOBRE = (AGDR.sobrepostos = AGDR.sobrepostos || []);
+  SOBRE.push(
+    { abertos: () => todos('.dropmenu:not([hidden])'), dentro: (t, m) => { const p = m.closest('.kebab,.novo'); return p ? p.contains(t) : perto(t, '[data-act="nova-rec"],[data-ui="farm"]'); }, fecha: (m) => { m.hidden = true; } },
+    { abertos: () => todos('details.dl-subs[open]'), fecha: (d) => { d.open = false; } },
+    { abertos: () => todos('#navfarm:not([hidden])'), dentro: (t) => perto(t, '[data-ui="navfarm"]'), fecha: (m) => { m.hidden = true; const b = document.querySelector('[data-ui="navfarm"]'); if (b) b.setAttribute('aria-expanded', 'false'); } },
+    { abertos: () => todos('.relpop'), dentro: (t) => perto(t, '.relw'), fecha: (m) => m.remove() });
+  let fechou = 0; AGDR.sobreFechou = () => Date.now() - fechou < 500; // este toque serviu para fechar uma lista: não fecha também a janela
+  const fecharFora = (alvo) => { let n = 0; if (perto(alvo, '.dp-pop,.cb-pop')) return 0; /* calendário ou lista de um campo que pode estar dentro de outra caixa */ SOBRE.forEach((x) => x.abertos().forEach((e) => { if (alvo && (e.contains(alvo) || (x.dentro && x.dentro(alvo, e)))) return; x.fecha(e); n++; })); if (n) fechou = Date.now(); return n; };
+  let cru = null, toque = null; // com o dedo só conta se não estiver a deslizar a página
+  document.addEventListener('pointerdown', (e) => { toque = null; if (e.pointerType === 'mouse' || !e.pointerType) fecharFora(e.target); else { const r = document.elementFromPoint(e.clientX, e.clientY); toque = { x: e.clientX, y: e.clientY, t: r && !e.target.contains(r) && !e.target.closest('button,a,input,select,textarea,label,summary') ? r : e.target }; } }, true);
+  document.addEventListener('pointerup', (e) => { const k = toque; toque = null; cru = null; if (k && Math.hypot(e.clientX - k.x, e.clientY - k.y) < 12 && fecharFora(k.t)) cru = k.t; }, true);
+  // no telemóvel o navegador aproxima o toque do campo mais perto: um toque no vazio que serviu para fechar não pode abrir o campo do lado
+  ['mousedown', 'click'].forEach((n) => document.addEventListener(n, (e) => { if (cru && AGDR.sobreFechou() && e.isTrusted && e.target !== cru && !e.target.contains(cru)) { e.preventDefault(); e.stopImmediatePropagation(); } if (n === 'click') cru = null; }, true));
+  document.addEventListener('pointercancel', () => { toque = null; }, true);
+  document.addEventListener('click', (e) => { if (e.detail === 0) fecharFora(e.target); }, true); // feito pelo teclado
+  document.addEventListener('focusin', (e) => { if (e.target !== document.body && !toque) fecharFora(e.target); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fecharFora(null)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   try { if (localStorage.getItem('ag:recolhido')) document.body.classList.add('recolhido'); } catch (e) {}
   // os menus ⋮ abertos por cima da página fecham-se quando a página ou a caixa se desloca
   const fecharFixos = (e) => { if (e && e.target && e.target.closest && e.target.closest('.dm-fixo')) return; document.querySelectorAll('.dropmenu.dm-fixo:not([hidden])').forEach((m) => { m.hidden = true; }); };

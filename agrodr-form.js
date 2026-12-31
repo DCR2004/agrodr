@@ -534,6 +534,15 @@
   const fecharSeguro = async () => { const d = $('#dlg'); if (!d) return; if (d.dataset.sujo === '1' && d.querySelector('form') && !(await confirmar('Tem a certeza?', 'Todas as alterações não guardadas serão perdidas!'))) return; delete d.dataset.sujo; d.close(); };
   AG.ACTS.fechar = () => fecharSeguro();
   AG.ACTS['del-atv'] = async () => { const e = AG.edit; if (!e || !e.id) return; if (!(await confirmar('Apagar este registo?', 'O registo sai do caderno de campo e dos relatórios.'))) return; const d = $('#dlg'); delete d.dataset.sujo; d.close(); await AG.apagar('atv', e.id); AG.render(); };
+  // clicar no fundo, fora da janela, é o mesmo que o ×: fecha, ou pergunta se houver alterações por guardar
+  { let fundo = null; const naBorda = (d, e) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+    document.addEventListener('pointerdown', (e) => { const d = e.target; fundo = d && d.tagName === 'DIALOG' && /^(dlg|dlg-fh|dlg-wcx)$/.test(d.id) && naBorda(d, e) ? d : null; }, true);
+    document.addEventListener('click', (e) => { const d = fundo; fundo = null; if (!d || e.target !== d || !d.open || !naBorda(d, e) || (AGDR.sobreFechou && AGDR.sobreFechou()) || document.querySelector('.conf-w')) return; if (d.id === 'dlg') fecharSeguro(); else d.close(); }); }
+  // Esc: responde «Não» à pergunta aberta; com alterações por guardar, pergunta sempre (o navegador só deixa travar o Esc uma vez por cada toque)
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return; const q = [...document.querySelectorAll('.conf-w [data-r="0"]')].pop(); if (q) { e.preventDefault(); q.click(); return; }
+    const d = $('#dlg'), ab = [...document.querySelectorAll('dialog[open]')]; if (d && d.open && d.dataset.sujo === '1' && ab.length === 1) { e.preventDefault(); fecharSeguro(); }
+  });
   document.addEventListener('cancel', (ev) => { const d = $('#dlg'); if (ev.target === d && d.dataset.sujo === '1' && !ev.defaultPrevented) { ev.preventDefault(); fecharSeguro(); } });
   new MutationObserver(() => { const d = $('#dlg'); if (d && !d.open) delete d.dataset.sujo; }).observe(document.getElementById('dlg') || document.body, { attributes: true, attributeFilter: ['open'] });
   AG.ON.change.push((e) => {

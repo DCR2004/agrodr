@@ -714,6 +714,8 @@
       + '<h3 class="aut-h">Custos e vendas</h3><div class="grid2" style="gap:12px">' + campo(c, 'custo_hora', 'Custo por hora da mão de obra, quando o trabalhador não tem o seu (€)', 'number') + campo(c, 'janela_dias', 'Dias entre colheita e venda para valorizar a fruta', 'number') + '</div>'
       + '<h3 class="aut-h">Ecrãs</h3><div class="grid2" style="gap:12px"><label class="lbl">Datas mostradas ao abrir (pode mudar em cada ecrã)<select name="periodo_padrao">' + C.PERIODOS.filter(([k]) => k !== 'datas').map(([k, t]) => '<option value="' + k + '"' + ((c.periodo_padrao || 'tudo') === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label></div>'
       + '<div style="margin-top:14px"><button class="b p" type="submit">Guardar valores</button></div></form></section>' });
+  // a caixa das datas fica por cima da página: um clique fora fecha-a (os outros filtros, que estão na página, ficam como estavam)
+  if (window.AGDR) (AGDR.sobrepostos = AGDR.sobrepostos || []).push({ abertos: () => document.querySelectorAll('.per-p'), dentro: (t) => !!(t.closest && t.closest('.per')), fecha: (x) => { PERAB = false; try { sessionStorage.setItem('ag:perab', '0'); } catch (e) {} const b = x.parentElement && x.parentElement.querySelector('.fil'); if (b) { b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); } x.remove(); } });
   // ---------- eventos ----------
   document.addEventListener('click', async (ev) => {
     const b = ev.target.closest('[data-act]'); if (!b) return;

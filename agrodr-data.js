@@ -194,6 +194,7 @@
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && POP) { e.preventDefault(); e.stopPropagation(); const i = ALVO; fechar(); if (i) i.focus(); } }, true);
   document.addEventListener('focusin', (e) => { if (POP && !POP.contains(e.target) && e.target !== ALVO) fechar(); });
+  (AGDR.sobrepostos = AGDR.sobrepostos || []).push({ abertos: () => (POP ? [POP] : []), dentro: (t) => t === ALVO, fecha: () => { const i = ALVO, f = POP.contains(document.activeElement); fechar(); if (f && i) i.focus(); } });
   addEventListener('resize', posicionar);
   document.addEventListener('scroll', (e) => { if (POP && !POP.contains(e.target)) posicionar(); }, true);
 

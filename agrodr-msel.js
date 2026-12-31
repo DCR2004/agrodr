@@ -49,8 +49,7 @@
     w.querySelector('.msel-ok').addEventListener('click', fechar);
     todas.addEventListener('change', () => { const marcar = todas.checked; labs().filter((l) => !l.hidden).forEach((l) => { const i = l.querySelector('input'); if (i.checked !== marcar) { i.checked = marcar; avisa(i); } }); desenhar(); });
     box.addEventListener('change', desenhar);
-    const fora = (e) => { if (!w.isConnected) { document.removeEventListener('click', fora, true); return; } if (!pop.hidden && !w.contains(e.target)) fechar(); }; // a lista que já saiu da página deixa de ouvir
-    document.addEventListener('click', fora, true);
+    w._fechar = fechar; // tocar fora, Esc ou passar para outro campo: ver «sobrepostos» em agrodr-ui.js
     w._desenhar = desenhar;
     desenhar();
     return w;
@@ -105,4 +104,5 @@
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   window.AGDR = window.AGDR || {}; window.AGDR.msel = { montar, tratar };
+  (AGDR.sobrepostos = AGDR.sobrepostos || []).push({ abertos: () => document.querySelectorAll('.msel.aberto'), fecha: (w) => { const f = w.contains(document.activeElement); w._fechar(); if (f) w.querySelector('.msel-campo').focus({ preventScroll: true }); } });
 })();

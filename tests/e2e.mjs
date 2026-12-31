@@ -12,6 +12,7 @@ import { separadores } from './separadores.mjs';
 import { linguas } from './linguas.mjs';
 import { simulacaoDemo, simulacaoServidor } from './simulacao.mjs';
 import { novidades } from './novidades.mjs';
+import { listas } from './listas.mjs';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pasta = process.env.RAIZ ? resolve(process.env.RAIZ) : raiz;
@@ -1315,6 +1316,7 @@ try {
   await Promise.all([simulacaoDemo(browser, base, ok, erros), simulacaoServidor(browser, base, ok, erros)]);
   // ---------- funções juntas a 30-12-2026, no computador e no telemóvel, e a parte do servidor ----------
   await novidades(browser, base, ok, erros);
+  await listas(browser, base, ok, erros);
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});

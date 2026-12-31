@@ -127,6 +127,7 @@
     if (location.hash !== '#conta') location.hash = '#conta';
     setTimeout(() => { const t = document.querySelector('[data-act="conta-aba"][data-v="' + v + '"]'); if (t) t.click(); }, 60);
   };
+  (AGDR.sobrepostos = AGDR.sobrepostos || []).push({ abertos: () => document.querySelectorAll('#eu-menu:not([hidden])'), dentro: (t) => !!(t.closest && t.closest('#avatar')), fecha: fechar });
   document.addEventListener('click', (e) => {
     const av = e.target.closest && e.target.closest('#avatar');
     if (av) {

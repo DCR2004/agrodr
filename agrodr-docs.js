@@ -440,7 +440,8 @@
   AG.ACTS['fat-qr-x'] = () => pararCam();
   AG.ACTS['doc-qr'] = () => { abrirDoc(novoDoc('Entrada')); lerQRCamara(); };
   document.addEventListener('close', (e) => { if (e.target && e.target.id === 'dlg') pararCam(); }, true);
-  function aplicar(r, nome) {
+  function aplicar(r, nome) { { const f = $('#dlg'); if (f) f.dataset.sujo = '1'; } // a leitura já é trabalho por guardar
+   
     const q = r.qr, c = r.cab, campos = new Set();
     const meu = String(AG.cfg().nif || '').replace(/\D/g, '');
     const put = (k, v) => { if (v == null || v === '') return; if (D[k] && D[k] !== v && campos.has(k)) return; D[k] = v; campos.add(k); };

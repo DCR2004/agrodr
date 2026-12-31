@@ -94,6 +94,7 @@
     else if (e.key === 'Tab') fechar();
   }, true);
   document.addEventListener('focusout', (e) => { if (e.target === alvo) setTimeout(() => { if (alvo && document.activeElement !== alvo) fechar(); }, 150); });
+  (AGDR.sobrepostos = AGDR.sobrepostos || []).push({ abertos: () => (pop ? [pop] : []), dentro: (t) => t === alvo, fecha: fechar });
   window.addEventListener('resize', posicionar);
   document.addEventListener('scroll', (e) => { if (pop && !(e.target.closest && e.target.closest('.cb-pop'))) posicionar(); }, true);
   const css = '.cb-pop{position:fixed;z-index:80;max-height:320px;overflow:auto;background:var(--bg,#fff);border:1px solid var(--line,#dfe5e1);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:6px;font-size:14px}'
