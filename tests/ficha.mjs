@@ -1,0 +1,59 @@
+// O relatório de um só registo tem de trazer tudo o que se preencheu: enche-se cada campo de cada separador, grava-se e procura-se cada valor no PDF.
+// Corre dentro do e2e.mjs ou sozinho: node tests/ficha.mjs [url]
+const TIPOS = process.env.TIPO ? process.env.TIPO.split(",") : ['operacao', 'tarefa', 'pulverizacao', 'fertilizacao', 'biologico', 'plano_fert', 'observacao', 'analise', 'colheita', 'rega', 'tanque', 'contador'];
+export async function ficha(browser, base, ok, erros, guarda) {
+  const c = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-PT', timezoneId: 'Europe/Lisbon', serviceWorkers: 'block', acceptDownloads: true }); await c.route((u) => u.origin !== new URL(base).origin, (r) => r.abort());
+  const nova = async () => { const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => erros.push('erro na página (relatório do registo): ' + e.message)); await p.goto(base + 'index.html?demo=1#atividades', { timeout: 30000 }); await p.waitForFunction(() => window.AG && AG.L && AG.L('sub').length >= 4 && document.querySelector('#navlinks a'), null, { timeout: 30000 });
+    await p.evaluate(async () => { await AG.gravar('ent', { id: 'ent-f', nome: 'Serviços do Vale', funcoes: ['Prestador de serviços'], tipo: 'Prestador de serviços' }); await AG.gravar('maq', { id: 'maq-alf', nome: 'Alfaia Lda-7', tipo: 'Alfaia' }); await AG.gravar('zona', { id: 'zona-f', nome: 'Zona da encosta', subs: ['ex-s1'] }); }); return p; };
+  // corre na página: abre o registo, enche tudo e devolve o que se espera ver
+  const encher = async (tipo) => {
+    const esp = [], q = (s, r) => [...(r || document).querySelectorAll(s)], espera = (t) => new Promise((r) => setTimeout(r, t)), dis = (e) => { e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+    let n = 3; const num = (e) => { n += 1; const mx = e.max !== '' && e.max != null ? Number(e.max) : Infinity, v = Math.min(n + (e.step === 'any' ? 0.25 : 0), mx); return v; };
+    AG.abrirAtv({ tipo, data: AG.hoje(), subs: ['ex-s1'] }); await espera(350); const fm = document.querySelector('#fatv');
+    const poe = (e, nome) => { // escreve um valor próprio em cada campo e diz como ele se lê
+      if (e.tagName === 'SELECT') { const os = [...e.options].filter((o) => o.value && o.value !== '__novo__' && !o.disabled); if (!os.length) return; const o = os[os.length > 1 ? 1 : 0]; e.value = o.value; dis(e); esp.push([nome, o.textContent.trim().replace(/ \(.*\)$/, '')]); return; }
+      if (e.type === 'date' || e.dataset.dp === 'date') { e.value = '2026-11-' + String(10 + (n++ % 18)).padStart(2, '0'); dis(e); esp.push([nome, INTL.data(e.value)]); return; }
+      if (e.type === 'time') return; if (e.readOnly) return;
+      if (e.type === 'number' || e.dataset.num) { const v = num(e); e.value = v; dis(e); esp.push([nome, INTL.loc(v, 0, 4)]); return; }
+      const t = 'txt ' + nome.replace(/_/g, ' ') + ' ' + (n++); e.value = t; dis(e); esp.push([nome, t]);
+    };
+    const visto = new Set(['data', 'data_fim', 'hora_ini', 'hora_fim', 'exportavel', 'operacao', 'ct_nome', 'ct_codigo', 'contador_id', 'geo_ref', 'setor']);
+    const semVer = (e) => { let x = e; while (x && x !== fm) { if (x.hidden && !x.classList.contains('aba-p')) return true; if (x.style && x.style.display === 'none' && !x.classList.contains('aba-p')) return true; x = x.parentElement; } return false; };
+    fm.querySelector('[name="data"]').value = '2026-11-03'; dis(fm.querySelector('[name="data"]')); const df = fm.querySelector('[name="data_fim"]'); if (df && tipo !== 'contador') { df.value = '2026-11-05'; dis(df); esp.push(['data_fim', INTL.data('2026-11-05')]); } esp.push(['data', INTL.data('2026-11-03')]);
+    const hi = fm.querySelector('[name="hora_ini"]'), hf = fm.querySelector('[name="hora_fim"]'); hi.value = '07:35'; dis(hi); esp.push(['hora_ini', INTL.hora('07:35')]); if (hf && tipo !== 'contador') { hf.value = '18:25'; dis(hf); esp.push(['hora_fim', INTL.hora('18:25')]); }
+    const op = fm.querySelector('select[name="operacao"]'); if (op && !semVer(op)) { const o = [...op.options].filter((x) => x.value && x.value !== '__novo__' && !/tanque|solução/i.test(x.value))[1] || op.options[0]; op.value = o.value; dis(op); esp.push(['operacao', o.textContent.trim()]); }
+    const cid = fm.querySelector('[name="contador_id"]'); if (cid) { cid.value = 'ex-ct1'; dis(cid); esp.push(['contador', 'Contador']); }
+    const st = fm.querySelector('[name="setor"]'); if (st) { st.value = 'ex-r-s1'; dis(st); esp.push(['setor', 'Setor 1']); }
+    await espera(60); const ta = fm.querySelector('[name="tipo_analise"]'); if (ta) { ta.value = 'Solo'; dis(ta); visto.add('tipo_analise'); esp.push(['tipo_analise', 'Solo']); await espera(60); }
+    for (const e of q('[name]', fm)) { if (visto.has(e.name) || e.type === 'hidden' || e.type === 'radio' || e.type === 'checkbox' || /_json$|^ltch-/.test(e.name) || semVer(e)) continue; visto.add(e.name); poe(e, e.name); }
+    // listas: uma linha em cada uma, com todas as colunas
+    for (const le of q('.le', fm)) { le.querySelector('[data-act="le-add"]').click(); await espera(20); const r = le.querySelector('.le-l:last-child'); for (const e of q('[data-c]', r)) { if (e.readOnly || (le.dataset.le === 'serv' && e.dataset.c === 'custo')) continue; poe(e, le.dataset.le + '.' + e.dataset.c); } }
+    // produtos, mão de obra e equipamentos
+    const aba = async (k) => { const b = fm.querySelector('.abas [data-aba="' + k + '"]'); if (!b) return false; b.click(); await espera(40); const m = fm.querySelector('.aba-p[data-aba="' + k + '"] [data-act="add-ln"]'); if (m) { m.click(); await espera(60); } return !!m; };
+    if (await aba('produtos')) { const r = fm.querySelector('#lprods .lp'), p = AG.L('prod').find((x) => x.num_aut && x.nome) || AG.L('prod')[0], s = r.querySelector('.lp-p'); if (![...s.options].some((o) => o.value === p.id)) s.insertAdjacentHTML('beforeend', '<option value="' + p.id + '"></option>'); s.value = p.id; dis(s); await espera(60); const qn = r.querySelector('.lp-q'); qn.value = '2.75'; dis(qn); const mt = r.querySelector('.lp-mot'); mt.value = 'motivo próprio'; dis(mt); esp.push(['produto', p.nome], ['produto.q', INTL.loc(2.75)], ['produto.mot', 'motivo próprio']); if (p.num_aut) esp.push(['produto.num_aut', p.num_aut]); }
+    if (await aba('mao')) { const r = fm.querySelector('#ltrab .lt'), i = r.querySelector('.lt-trab input'), w = AG.ST.data.trab.get(i.value); i.click(); const v = { '.lt-dias': 2, '.lt-hd': 7.5, '.lt-pausa': 1.25 }; Object.entries(v).forEach(([k, x]) => { const e = r.querySelector(k); e.value = x; dis(e); }); const f = r.querySelector('.lt-ferr'); f.value = 'tesoura elétrica'; dis(f); esp.push(['trabalhador', w.nome], ['mão de obra: horas', INTL.loc(12.5)], ['mão de obra: pausa', INTL.loc(1.25)], ['mão de obra: ferramentas', 'tesoura elétrica'], ['mão de obra: horas por dia', INTL.loc(7.5)]); }
+    if (await aba('equip')) { const r = fm.querySelector('.lm'), m = AG.L('maq').find((x) => !AGDR.eAlfaia(x)), s = r.querySelector('.le-m'), t = r.querySelector('.le-t'), al = r.querySelector('.le-a'); s.value = m.id; dis(s); t.value = AG.L('trab')[1].id; dis(t); al.value = 'maq-alf'; dis(al); const h = r.querySelector('.le-h'); h.value = 6.75; dis(h); esp.push(['equipamento', m.nome], ['equipamento: trabalhador', AG.L('trab')[1].nome], ['equipamento: alfaia', 'Alfaia Lda-7'], ['equipamento: horas', INTL.loc(6.75)]); }
+    const lo = fm.querySelector('.abas [data-aba="local"]'); if (lo) { lo.click(); await espera(120); esp.push(['localização', AG.ST.data.sub.get('ex-s1').nome]); }
+    esp.push(['subparcela', AG.ST.data.sub.get('ex-s1').nome]);
+    // o que o próprio formulário recalculou depois de escrito vale como está no fim
+    const fin = {}; esp.forEach((x) => { const e = fm.querySelector('[name="' + x[0] + '"]'); if (e && (e.type === 'number' || e.dataset.num) && e.value !== '') fin[x[0]] = INTL.loc(Number(e.value), 0, 4); });
+    esp.forEach((x) => { if (fin[x[0]]) x[1] = fin[x[0]]; });
+    const antes = new Set(AG.L('atv').map((x) => x.id)); [...fm.querySelectorAll('footer button')].find((b) => b.textContent.trim() === 'Guardar').click(); await espera(500);
+    for (let v = 0; v < 4 && AG.L('atv').every((x) => antes.has(x.id)); v++) { const b = [...document.querySelectorAll('button')].filter((x) => x.offsetWidth && !fm.contains(x)).find((x) => /^(Sim|É diferente.*)$/.test(x.textContent.trim())); if (b) b.click(); await espera(350); } // horas do trabalhador noutro registo do mesmo dia
+    const a = AG.L('atv').find((x) => !antes.has(x.id)); return { id: a && a.id, esp, aviso: a ? '' : [...fm.elements].filter((e) => e.willValidate && !e.checkValidity()).map((e) => (e.name || e.className) + ': ' + e.value + ' ' + e.validationMessage).join('; ') + [...document.querySelectorAll('.toast, #toast, #warnbox, dialog[open] h2, dialog[open] footer')].map((x) => x.innerText).join(' | ') };
+  };
+  const limpo = (s) => String(s).replace(/[\s\u00a0\u202f]+/g, '').replace(/₂/g, '2').replace(/₃/g, '3').replace(/₅/g, '5').replace(/³/g, '3').replace(/−/g, '-').toLowerCase();
+  const um = async (p, tipo) => {
+    const r = await p.evaluate(encher, tipo); if (!r.id) { ok(false, 'relatório do registo, ' + tipo + ': o registo não ficou gravado (' + r.aviso + ')'); return; }
+    if (tipo === 'operacao') await p.evaluate(async (id) => { const k = document.createElement('canvas'); k.width = 640; k.height = 420; const g = k.getContext('2d'); g.fillStyle = '#3a7'; g.fillRect(0, 0, 640, 420); const b = await new Promise((s) => k.toBlob(s, 'image/png')); await AGDR.ANX.guardar({ nome: 'poda-antes.png', mime: 'image/png', col: 'atv', rid: id, desc: 'fila da ponta', data: AG.hoje() }, b); }, r.id);
+    const [d, txt] = await Promise.all([p.waitForEvent('download', { timeout: 6000 }), p.evaluate(async (id) => { await REL_PRONTO(); const o = REL.pdf; let s = ''; REL.pdf = function (rp, J, at) { s = JSON.stringify([rp.titulo, rp.subtitulo, rp.kpis.map((k) => [k[0], REL.kpiTxt(k)]), rp.secoes.map((x) => [x.titulo, x.cols && x.cols.map((c) => c.h), x.rows && x.rows.map((l) => l.map((v, i) => REL.fmt(v, x.cols[i].f))), x.tot && x.tot.map((v, i) => REL.fmt(v, x.cols[i].f)), (x.itens || []).map((i) => [i.nome, i.w, i.dados.length > 200])])]); return o.apply(this, arguments); }; await AG.gerarRegisto(AG.ST.data.atv.get(id)); REL.pdf = o; return s; }, r.id).catch((e) => 'ERRO ' + e.message)]);
+    if (guarda) await d.saveAs(guarda + '/' + tipo + '.pdf');
+    const T = limpo(txt), falta = r.esp.filter(([k, v]) => !T.includes(limpo(v)));
+    ok(!falta.length && /^Registo .*2026-11-03\.pdf$/.test(d.suggestedFilename()), 'relatório do registo, ' + tipo + ': ' + (r.esp.length - falta.length) + ' de ' + r.esp.length + ' campos preenchidos (' + d.suggestedFilename() + ')' + (falta.length ? '; FALTAM: ' + falta.map((x) => x.join(' = ')).join(' | ') : ''));
+    if (tipo === 'operacao') ok(/poda-antes\.png/.test(txt) && /"poda-antes\.png",640,true/.test(txt) && /fila da ponta/.test(txt), 'relatório do registo: a fotografia anexada vai no PDF, com a descrição');
+    if (tipo !== 'contador') ok(/Custo do registo/.test(txt) && /Valor com IVA/.test(txt) || /plano_fert|observacao|analise|tanque/.test(tipo), 'relatório do registo, ' + tipo + ': custo com IVA');
+  };
+  await Promise.all([0, 1, 2].map(async (i) => { const p = await nova(); await p.evaluate(() => { window.REL_PRONTO = async () => {}; }); for (const t of TIPOS.filter((x, j) => j % 3 === i)) await um(p, t).catch((e) => ok(false, 'relatório do registo, ' + t + ': parou: ' + e.message.split('\n').slice(0, 2).join(' '))); }));
+  await c.close();
+}
+if (process.argv[1] && process.argv[1].endsWith('ficha.mjs')) { const { sozinho } = await import('./apoio/sozinho.mjs'); await sozinho((b, u, ok, e) => ficha(b, u, ok, e, process.env.PDF)); }

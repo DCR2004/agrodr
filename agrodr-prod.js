@@ -113,8 +113,8 @@
     const { p, q, mot, dose, conc, base, uso, ...resto } = l; row.dataset.orig = JSON.stringify(resto);
     row.innerHTML = '<select class="lp-p" hidden aria-hidden="true"><option value=""></option>' + (p ? '<option value="' + esc(p) + '" selected></option>' : '') + '</select>'
       + '<div class="lp-g">'
-      + '<label class="lp-w3">Produto<input class="lp-busca" list="lp-dl" autocomplete="off" placeholder="Nome ou n.º AV/APV (os seus produtos e o catálogo SIFITO)" value="' + esc(p ? textoDe(p) : '') + '"></label>'
-      + '<label class="lp-w3">Motivo<input class="lp-mot" list="lp-al-' + row.dataset.n + '" autocomplete="off" placeholder="Praga, doença ou carência" value="' + esc(mot || '') + '"><datalist id="lp-al-' + row.dataset.n + '"></datalist></label>'
+      + '<label class="lp-w3">Produto<input class="lp-busca" list="lp-dl" autocomplete="off" placeholder="Nome ou n.º AV/APV" title="Os seus produtos e o catálogo SIFITO" value="' + esc(p ? textoDe(p) : '') + '"></label>'
+      + '<label class="lp-w3">Motivo<input class="lp-mot" list="lp-al-' + row.dataset.n + '" autocomplete="off" placeholder="' + (/^(operacao|tarefa)$/.test((AG.edit || {}).tipo || '') ? 'Para que foi usado' : 'Praga, doença ou carência') + '" value="' + esc(mot || '') + '"><datalist id="lp-al-' + row.dataset.n + '"></datalist></label>'
       + '<label class="lp-w2">Quantidade<span class="lp-u"><input class="lp-q" type="number" step="any" min="0" inputmode="decimal" value="' + esc(q == null ? '' : q) + '"><i class="lp-un"></i></span></label>'
       + '<label class="lp-w2">Dosagem<span class="lp-u"><input class="lp-dose" type="number" step="any" min="0" inputmode="decimal" value="' + esc(dose == null ? '' : dose) + '"><i class="lp-unha"></i></span></label>'
       + '<label class="lp-w2">Concentração<span class="lp-u"><input class="lp-conc" type="number" step="any" min="0" inputmode="decimal" value="' + esc(conc == null ? '' : conc) + '"><i class="lp-unhl"></i></span></label>'

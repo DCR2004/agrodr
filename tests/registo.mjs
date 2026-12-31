@@ -44,6 +44,28 @@ export async function registo(browser, base, ok, erros) {
     const t = await p.evaluate(() => [AG.L('tarefa').filter((x) => x.titulo === 'Arrumar o armazém').map((x) => x.estado).sort().join(), AG.L('atv').filter((x) => x.operacao === 'Arrumar o armazém').length]); v(t[0] === 'aberta,feita' && t[1] === 1, '«Registar» grava no caderno, marca a tarefa feita e marca a seguinte: ' + t.join(' / '));
     const id = await p.evaluate(async () => { const a = AG.L('atv').find((x) => x.operacao === 'Arrumar o armazém'); AG.abrirAtv(a); await new Promise((r) => setTimeout(r, 300)); [...document.querySelectorAll('#fatv footer button')].find((b) => b.textContent.trim() === 'Guardar').click(); await new Promise((r) => setTimeout(r, 500)); return [AG.ST.data.atv.get(a.id).tarefa_id, a.tarefa_id, AG.L('tarefa').filter((x) => x.titulo === 'Arrumar o armazém').length]; }); v(id[0] && id[0] === id[1] && id[2] === 2, 'editar o registo não perde a ligação nem repete a tarefa: ' + id.join());
   };
-  await Promise.all([parte('horas da mão de obra nos equipamentos', 1366, horas), parte('horas da mão de obra nos equipamentos', 390, horas), parte('tarefa no caderno de campo', 1366, tarefa), parte('tarefa no caderno de campo', 390, tarefa)]);
+  // ---------- cada campo de cada separador mostra o texto todo, também nas linhas que se acrescentam ----------
+  const inteiros = async (p, v) => {
+    const r = await p.evaluate(async () => {
+      const out = new Set(), cv = document.createElement('canvas').getContext('2d'), E = (t) => new Promise((r) => setTimeout(r, t)); let n = 0;
+      for (const t of ['observacao', 'operacao', 'tarefa', 'rega', 'tanque', 'fertilizacao', 'plano_fert', 'biologico', 'pulverizacao', 'analise', 'colheita']) {
+        AG.abrirAtv({ tipo: t, data: AG.hoje(), subs: ['ex-s1'] }); await E(200); const fm = document.querySelector('#fatv'), bd = fm.querySelector('.body');
+        for (const a of fm.querySelectorAll('.abas [data-aba]')) {
+          a.click(); await E(20); const P = '.aba-p:not([hidden]) '; fm.querySelectorAll(P + '[data-act="add-ln"],' + P + '[data-act="le-add"]').forEach((x) => x.click()); await E(40);
+          fm.querySelectorAll(P + 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]),' + P + 'select').forEach((e) => { if (!e.offsetWidth) return; n++; const s = getComputedStyle(e), sel = e.tagName === 'SELECT', x = (sel ? (e.selectedOptions[0] || {}).textContent || '' : e.value || e.placeholder).trim(); if (!x) return; cv.font = (e.value ? s.fontStyle : 'italic') + ' ' + s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; if (cv.measureText(x).width > e.offsetWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - (sel && s.appearance !== 'none' ? 18 : 0) + 1) out.add(t + '/' + a.dataset.aba + ' «' + x + '»'); });
+          if (bd.scrollWidth > bd.clientWidth + 1) out.add(t + '/' + a.dataset.aba + ' passa a largura');
+          if (fm.querySelector(P + '> p.full.mut') && /Nada a registar aqui/.test(fm.querySelector(P + '> p.full.mut').textContent)) out.add(t + '/' + a.dataset.aba + ' está vazio');
+        }
+        document.querySelectorAll('dialog[open]').forEach((d) => { delete d.dataset.sujo; d.close(); });
+      }
+      return { n, out: [...out] };
+    });
+    v(r.n > 300 && !r.out.length, r.n + ' campos medidos; cortados: ' + r.out.join('; '));
+    // serviço: o resumo do custo usa a taxa de IVA escrita na linha
+    await p.evaluate(() => AG.abrirAtv({ tipo: 'operacao', operacao: 'Poda', data: AG.hoje(), subs: ['ex-s1'] })); await p.waitForTimeout(250); await aba(p, 'serv'); await p.locator('[data-act="le-add"][data-le="serv"]').click();
+    for (const [c, x] of [['nome', 'Trabalho temporário'], ['trab', 6], ['horas', 8], ['preco_h', 9.5], ['iva', 6]]) await p.locator('.le[data-le="serv"] [data-c="' + c + '"]').fill(String(x)); await p.waitForTimeout(400);
+    const t = (await p.locator('#calcbox').innerText()).replace(/\s+/g, ' '); v(/Serviços 483,36 € 456,00 € sem IVA/.test(t), 'serviço de 6 × 8 h × 9,50 € com IVA a 6 %: ' + t);
+  };
+  await Promise.all([parte('horas da mão de obra nos equipamentos', 1366, horas), parte('horas da mão de obra nos equipamentos', 390, horas), parte('tarefa no caderno de campo', 1366, tarefa), parte('tarefa no caderno de campo', 390, tarefa), parte('campos do registo inteiros', 1366, inteiros), parte('campos do registo inteiros', 820, inteiros), parte('campos do registo inteiros', 390, inteiros)]);
 }
 if (process.argv[1] && process.argv[1].endsWith('registo.mjs')) { const { sozinho } = await import('./apoio/sozinho.mjs'); await sozinho(registo); }

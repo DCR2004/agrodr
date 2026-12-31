@@ -368,7 +368,7 @@
       const lotes = [...new Set(L('atv').filter((x) => x.tipo === 'colheita' && x.lote).sort((x, y) => String(y.data).localeCompare(String(x.data))).map((x) => x.lote))];
       const li = paineis.registo.querySelector('input[name="lote"]');
       if (li) {
-        li.setAttribute('list', 'dl-lotes'); li.placeholder = 'escolher um lote ou escrever um novo';
+        li.setAttribute('list', 'dl-lotes'); li.placeholder = 'Usado ou novo';
         li.insertAdjacentHTML('afterend', '<datalist id="dl-lotes">' + lotes.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist><button type="button" class="b s" data-act="lote-novo" style="margin-top:4px;align-self:flex-start">+ Novo lote</button>');
       }
       const kg = paineis.registo.querySelector('input[name="kg"]');
@@ -501,6 +501,7 @@
     const porNome = {}; [...P.children].forEach((c) => { if (c.tagName === 'LABEL') { const i = c.querySelector('[name]'); if (i && !porNome[i.name]) porNome[i.name] = c; } });
     const sep = () => Object.assign(document.createElement('div'), { className: 'full sep' });
     const tira = (n) => { const el = porNome[n]; delete porNome[n]; return el; };
+    if (T === 'tanque' && porNome.operacao) porNome.operacao.classList.add('dois'); // nome comprido
     const blocos = [...P.children].filter((c) => c.tagName !== 'LABEL' && (c.querySelector && (c.querySelector('#subsel') || c.querySelector('.chips'))));
     const seq = [];
     blocos.forEach((b) => seq.push(b));

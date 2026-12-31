@@ -291,7 +291,7 @@
   const b64 = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error('não carregou ' + u); return r.blob(); }).then((b) => new Promise((ok, mal) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1]); f.onerror = mal; f.readAsDataURL(b); }));
   async function libsPdf(rp) { REL.FONTE = null; if (rp && REL.outraLetra(rp)) { try { const [n, b] = await Promise.all([b64('vendor/DejaVuSansCondensed.ttf'), b64('vendor/DejaVuSansCondensed-Bold.ttf')]); REL.FONTE = { n, b }; } catch (e) { console.warn('letra do PDF', e); } }
     if (!window.jspdf) await carregarScript('vendor/jspdf.umd.min.js'); if (!window.autoTable && !(window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable)) await carregarScript('vendor/jspdf.plugin.autotable.min.js'); return [window.jspdf.jsPDF, window.autoTable || null]; }
-  const relAtual = (id, puro, y0) => { const c = cfg(), o = REL_ST.opc; const pf = (window.AGDR && AGDR.contaPerfil && AGDR.contaPerfil()) || {}; const base = { nomeExploracao: c.nome_exploracao || '', responsavel: c.responsavel || '', utilizador: [pf.nome, pf.apelido].filter(Boolean).join(' ') || pf.email || '' }; const yy = y0 || AG.campanhaAtual();
+  const relAtual = (id, puro, y0) => { const c = cfg(), o = REL_ST.opc; const base = { nomeExploracao: c.nome_exploracao || '', responsavel: c.responsavel || '', utilizador: autorRel() }; const yy = y0 || AG.campanhaAtual();
     if (puro) return REL.gerar(id, S(), c, yy, hoje(), base);
     const temLoc = Object.values(o.loc || {}).some((x) => x && x.length), rf = regFiltro(id);
     return REL.gerar(id, S(), { ...c, loc_gerais: o.locGerais === 'nao' ? 'nao' : c.loc_gerais }, yy, hoje(), { ...base, loc: temLoc ? o.loc : null, locTxt: temLoc ? locTxt(o.loc) : '', atvFiltro: rf ? rf.f : null, regTxt: rf ? rf.txt : '', trab: (REG_DIMS[id] || []).includes('trab') && ((o.reg || {}).trab || []).length ? o.reg.trab : null, semSecoes: (o.sem || {})[id] || [], semGraficos: o.semGraficos, semKpis: o.semKpis, semTotais: o.semTotais, orientacao: o.orientacao || '' }); };
@@ -314,13 +314,16 @@
     REL_ST.gerando = ''; render(); return false;
   }
   AG.gerarFicheiro = gerarFicheiro;
-  // Relatório de um só registo (menu da linha no caderno de campo).
+  // fotografia de um anexo, reduzida para caber no PDF
+  const fotoPdf = async (x) => { const im = await createImageBitmap(await AGDR.ANX.blob(x)), e = Math.min(1, 1500 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * e)); c.height = Math.max(1, Math.round(im.height * e)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); if (im.close) im.close(); return { nome: x.nome || 'Fotografia', dados: c.toDataURL('image/jpeg', 0.82), w: c.width, h: c.height }; };
+  const autorRel = () => { const pf = (window.AGDR && AGDR.contaPerfil && AGDR.contaPerfil()) || {}; return [pf.nome, pf.apelido].filter(Boolean).join(' ') || pf.email || ''; };
+  // Relatório de um só registo (menu da linha no caderno de campo): tudo o que foi preenchido, com os anexos (ficha.js).
   AG.gerarRegisto = async (a) => {
     try {
       const c = cfg(), y = C.periodo('datas', hoje(), a.data, a.data);
-      const tipoRel = (a.prods || []).length && /pulverizacao|biologico/.test(a.tipo) ? 'caderno' : a.tipo === 'observacao' ? 'observacoes' : 'atividades';
-      const rp = REL.gerar(tipoRel, S(), c, y, hoje(), { nomeExploracao: c.nome_exploracao || '', atvFiltro: (x) => x.id === a.id, incluirNaoExp: true, regTxt: (C.TIPOS[a.tipo] || a.tipo) + ' de ' + INTL.data(a.data) });
-      rp.titulo = 'Registo · ' + (C.TIPOS[a.tipo] || a.tipo);
+      const anexos = window.AGDR && AGDR.ANX ? AGDR.ANX.de('atv', a.id) : [], imagens = [];
+      for (const x of anexos.filter((x) => /^image\//.test(x.mime || '') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(x.nome || '')).slice(0, 24)) { try { imagens.push(await fotoPdf(x)); } catch (e) { /* o nome do ficheiro fica na lista de anexos */ } }
+      const rp = REL.gerar('registo', S(), c, y, hoje(), { nomeExploracao: c.nome_exploracao || '', atvFiltro: (x) => x.id === a.id, incluirNaoExp: true, anexos, imagens, an: window.AGDR && AGDR.AN, prodVirtual: AG.prodVirtual, utilizador: autorRel() });
       const [J, at] = await libsPdf(rp); const doc = REL.pdf(rp, J, at);
       await descarregar(REL.nomeFicheiro(rp, 'pdf'), doc.output('blob'));
     } catch (e) { toast('Não foi possível gerar o relatório do registo: ' + (e.message || e)); }

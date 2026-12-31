@@ -90,7 +90,7 @@ nav.side .subm a{padding:7px 16px 7px 54px;color:#777;text-decoration:none;font-
 nav.side .subm a:hover{color:var(--g)}
 nav.side .subm a.on{color:var(--g);font-weight:600}
 nav.side .recolher{margin:12px 16px;border:1px solid #ddd;background:#fff;border-radius:4px;width:30px;height:30px;cursor:pointer;color:#888}
-@media(min-width:901px){body.recolhido{--side:64px}body.recolhido nav.side .top-l span,body.recolhido nav.side .chev,body.recolhido nav.side .subm,body.recolhido .secname span,body.recolhido .brand span{display:none}}
+@media(min-width:901px){.secname{font-size:17px;line-height:1.15}.secname svg{flex:none}body.recolhido{--side:64px}body.recolhido nav.side .top-l span,body.recolhido nav.side .chev,body.recolhido nav.side .subm,body.recolhido .secname span,body.recolhido .brand span{display:none}}
 main{padding:18px max(2vw,14px) 64px;width:100%;max-width:1400px}
 .tools{display:flex;gap:18px;margin:0 0 10px 4px;flex-wrap:wrap}
 .tools a,.tools button{display:flex;flex-direction:column;align-items:center;gap:2px;color:#777;text-decoration:none;font-size:11.5px;background:none;border:0;cursor:pointer;padding:0}
@@ -499,6 +499,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--g)}
 main:focus{outline:none}
 @media(min-width:701px){.itabs wbr{display:none}}
 .cel{display:contents}
+/* serviços do registo: nove campos não cabem numa linha da janela; ficam em cartão, com o nome de cada campo por cima */
+@media(min-width:901px){.le[data-le="serv"] .le-cab{display:none}.le[data-le="serv"] .le-l{grid-template-columns:repeat(6,minmax(0,1fr))!important;padding:10px 12px;border:1px solid #dfe5e1;border-radius:8px;margin-bottom:8px;gap:8px 12px;align-items:end}.le[data-le="serv"] .cel{display:flex;flex-direction:column;gap:2px;min-width:0}.le[data-le="serv"] .cel::before{content:attr(data-l);font-size:12px;color:#5b6b62}.le[data-le="serv"] .cel:nth-child(-n+2){grid-column:span 3}.le[data-le="serv"] .cel:nth-child(9){grid-column:span 5}.le[data-le="serv"] .le-l>button::after{content:'Retirar'}.le[data-le="serv"] .le-l>button{justify-content:center;gap:4px}.le[data-le="serv"] .le-ex{grid-column:1/-1}label.dois{grid-column:span 2}}
 @media(max-width:900px){
 .menu-fundo{position:fixed;inset:98px 0 0;z-index:39;background:rgba(20,30,25,.45)}body.menu-aberto .menu-fundo{display:block}
 html:has(body.menu-aberto){overflow:hidden}
@@ -596,6 +598,7 @@ dialog:not(.sat-w){max-height:100vh!important}dialog form{display:block;overflow
 <script src="exemplo.js"></script>
 <script src="copias.js"></script>
 <script src="relatorios.js"></script>
+<script src="ficha.js"></script>
 <script src="db-supabase.js"></script>
 <script src="agrodr-wc.js"></script>
 <script src="agrodr-wc2.js"></script>

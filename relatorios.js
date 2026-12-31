@@ -160,12 +160,13 @@
   };
 
   R.FAZ.atividades = (rp, { cfg, ix, st, atvs }) => {
-    const cols = [T('Data', 'data'), T('Tipo'), T('Operação'), T('Subparcelas'), T('Área (ha)', 'n3'), T('Produtos'), T('Horas MO', 'n1'), T('Horas máq.', 'n1'), T('Custo', 'eur'), T('Notas')];
-    const rows = atvs.map((a) => [a.data, C.tipoNome(a.tipo), a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r3(C.areaSubs(a.subs, ix)), (a.prods || []).map((l) => ((ix.prod[l.p] || {}).nome || '?') + ' ' + INTL.dec(r3(l.q)) + ' ' + ((ix.prod[l.p] || {}).unidade || '')).join('; '), r2((a.trab || []).reduce((t, l) => t + N(l.h), 0)), r2((a.maq || []).reduce((t, l) => t + N(l.h), 0)), r2(C.custoAtv(a, ix, st, cfg)[C.ivaOn(cfg) ? 'total_iva' : 'total']), [a.alvo, a.estado, a.praga, a.nivel, a.kg ? a.kg + ' kg' : '', a.lote, a.notas].filter(Boolean).join(' · ')]);
+    const cols = [T('Início', 'data'), T('Hora de início'), T('Fim', 'data'), T('Hora de fim'), T('Tipo'), T('Operação'), T('Subparcelas'), T('Área (ha)', 'n3'), T('Produtos'), T('Trabalhadores'), T('Horas MO', 'n1'), T('Equipamentos'), T('Horas máq.', 'n1'), T('Custo', 'eur'), T('Notas')];
+    const hs = (xs) => r2((xs || []).reduce((t, l) => t + N(l.h), 0)), quem = (xs, m, k) => { const g = new Map(); (xs || []).forEach((l) => { const n = (m[l[k]] || {}).nome || '?'; g.set(n, N(g.get(n)) + N(l.h)); }); return [...g].map(([n, h]) => n + (h ? ' ' + INTL.dec(r2(h)) + ' h' : '')).join('; '); };
+    const rows = atvs.map((a) => [a.data, a.hora_ini ? INTL.hora(a.hora_ini) : '', a.tipo === 'contador' ? '' : a.data_fim && a.data_fim > a.data ? a.data_fim : a.data, a.tipo !== 'contador' && a.hora_fim ? INTL.hora(a.hora_fim) : '', C.tipoNome(a.tipo), a.operacao || '', nomesSubs(a.subs, ix) || 'Geral', r3(C.areaAtv(a, ix)), (a.prods || []).map((l) => ((ix.prod[l.p] || {}).nome || '?') + ' ' + INTL.dec(r3(l.q)) + ' ' + ((ix.prod[l.p] || {}).unidade || '')).join('; '), quem(a.trab, ix.trab, 't'), hs(a.trab), quem(a.maq, ix.maq, 'm'), hs(a.maq), r2(C.custoAtv(a, ix, st, cfg)[C.ivaOn(cfg) ? 'total_iva' : 'total']), [a.alvo, a.alvos, a.motivo, a.estado, a.praga, a.nivel, a.kg ? a.kg + ' kg' : '', a.lote, a.rec_num, a.responsavel, a.notas].filter(Boolean).join(' · ')]);
     rows.forEach((r, i) => comId(r, atvs[i]));
-    const t = tot(cols, rows); t[4] = '';
+    const t = tot(cols, rows); t[7] = '';
     const porTipo = {}; atvs.forEach((a) => { const k = a.tipo || ''; porTipo[k] = (porTipo[k] || 0) + 1; });
-    rp.kpis = [['Atividades', String(atvs.length)], ['Custo calculado', soma(rows, 8), 'eur'], ['Horas de mão de obra', soma(rows, 6), 'n1']];
+    rp.kpis = [['Atividades', String(atvs.length)], ['Custo calculado', soma(rows, 13), 'eur'], ['Horas de mão de obra', soma(rows, 10), 'n1']];
     rp.secoes.push({ titulo: 'Atividades por tipo', cols: [T('Tipo'), T('Registos', 'n0')], rows: Object.entries(porTipo).map(([k, n]) => [C.tipoNome(k), n]) });
     rp.secoes.push({ titulo: 'Registo de atividades', cols, rows, tot: t });
     rp.orientacao = 'l';
@@ -518,7 +519,7 @@
   // valor de um gráfico com a unidade; o símbolo da moeda fica no sítio em que o país o escreve
   R.un = (v, un) => { const s = INTL.simb(); return un.startsWith(s) ? INTL.dinheiro(v, 0) + un.slice(s.length) : F0.format(v) + ' ' + un; };
   R.kpiTxt = (k) => (k[2] ? R.fmt(k[1], k[2] === 'kg' || k[2] === 'ha' || k[2] === 'm3' || k[2] === 'eur' || k[2] === 'pct' ? k[2] : k[2]) : String(k[1]));
-  const nomeFich = (rp, ext) => (INTL.t(rp.titulo).replace(/\(.*?\)/g, '').trim() + ' ' + (rp.subtitulo.match(/\d{4}\/\d{4}/) || [''])[0].replace('/', '-')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ._-]/g, '').replace(/\s+/g, ' ').trim() + '.' + ext;
+  const nomeFich = (rp, ext) => (rp.ficheiro ? INTL.t(rp.ficheiro) : INTL.t(rp.titulo).replace(/\(.*?\)/g, '').trim() + ' ' + (rp.subtitulo.match(/\d{4}\/\d{4}/) || [''])[0].replace('/', '-')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ._-]/g, '').replace(/\s+/g, ' ').trim() + '.' + ext;
   R.nomeFicheiro = nomeFich;
 
   // CSV (em Portugal: separador ;, vírgula decimal), todas as secções em sequência.
@@ -626,10 +627,31 @@
         y += it.length * lh + 6;
         return;
       }
+      if (s.tipo === 'imagens') { // fotografias do registo, duas por linha, com o nome por baixo
+        const lg = (W - 2 * M - 6) / 2, mx = Math.min(78, H - 2 * M - 30); let x = M, alt = 0;
+        s.itens.forEach((im, i) => {
+          const e = Math.min(lg / im.w, mx / im.h), w = im.w * e, h = im.h * e;
+          if (i % 2 === 0) { const h2 = s.itens[i + 1] ? s.itens[i + 1].h * Math.min(lg / s.itens[i + 1].w, mx / s.itens[i + 1].h) : 0; alt = Math.max(h, h2); if (!i) { if (y + alt + 18 > H - M) { doc.addPage(); y = M + 6; } tituloSec(s.titulo); } else if (y + alt + 8 > H - M) { doc.addPage(); y = M + 6; } x = M; }
+          try { doc.addImage(im.dados, 'JPEG', x, y, w, h); } catch (err) { /* imagem que o PDF não aceita: fica o nome */ }
+          doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa(im.nome).slice(0, 70), x, y + h + 3.4); x += lg + 6;
+          if (i % 2 === 1 || i === s.itens.length - 1) y += alt + 8;
+        });
+        return;
+      }
       if (s.folha && y > M + 8 && rp.secoes[0] !== s) { doc.addPage(); y = M + 6; } // uma folha por trabalhador
+      // no relatório de um registo, um quadro pequeno não se parte entre duas páginas
+      if (rp.id === 'registo' && !s.texto) { const alt = 14 + (s.nota ? 5 : 0) + 6.4 * (s.pares ? Math.ceil(s.rows.length / (land ? 3 : 2)) : s.rows.length + 1 + (s.tot ? 1 : 0)); if (alt < (H - 2 * M) * 0.7 && y + alt > H - M) { doc.addPage(); y = M + 6; } }
       tituloSec(s.titulo, s.nota);
       if (!s.rows.length) { doc.setFontSize(9); doc.setTextColor(...CINZA); doc.text(limpa('Sem registos.'), M, y + 3); y += 9; return; }
-      const colStyles = {}; s.cols.forEach((c, i) => { if (c.f && c.f !== 'txt') colStyles[i] = { halign: c.f === 'data' ? 'left' : 'right', cellWidth: c.f === 'data' ? 18 : 'auto' }; if (c.w) colStyles[i] = { ...(colStyles[i] || {}), cellWidth: c.w }; if (c.centro) colStyles[i] = { ...(colStyles[i] || {}), halign: 'center' }; });
+      if (s.texto) { doc.setFontSize(9); const ln = doc.splitTextToSize(limpa(s.texto), W - 2 * M); ln.forEach((t) => { if (y + 5 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(30, 30, 30); doc.text(t, M, y + 3); y += 4.2; }); y += 4; return; }
+      if (s.pares) { // campo e valor lado a lado, vários por linha; um valor comprido fica com a linha toda
+        const n = land ? 3 : 2, body = []; let l = []; const fecha = () => { if (l.length) { while (l.length < n * 2) l.push(''); body.push(l); l = []; } }, rot = (t) => ({ content: limpa(t), styles: { textColor: CINZA } }), v = (t) => ({ content: limpa(t), styles: { fontStyle: 'bold' } });
+        s.rows.forEach((r) => { if (String(r[1]).length > (land ? 52 : 44)) { fecha(); body.push([rot(r[0]), { ...v(r[1]), colSpan: n * 2 - 1 }]); return; } l.push(rot(r[0]), v(r[1])); if (l.length === n * 2) fecha(); }); fecha();
+        const lr = land ? 36 : 38, lv = (W - 2 * M) / n - lr, st = {}; for (let i = 0; i < n; i++) { st[i * 2] = { cellWidth: lr }; st[i * 2 + 1] = { cellWidth: lv }; }
+        at({ startY: y, margin: { left: M, right: M, top: M + 6, bottom: M + 4 }, theme: 'plain', body, columnStyles: st, styles: { font: FT, fontSize: 8.5, cellPadding: { top: 1.1, bottom: 1.1, left: 1.4, right: 1.4 }, overflow: 'linebreak', textColor: [30, 30, 30], lineColor: [225, 232, 226], lineWidth: { bottom: 0.15 } }, rowPageBreak: 'avoid' });
+        y = doc.lastAutoTable.finalY + 6; return;
+      }
+      const colStyles = {}; s.cols.forEach((c, i) => { if (c.f && c.f !== 'txt') colStyles[i] = { halign: c.f === 'data' ? 'left' : 'right', cellWidth: c.f === 'data' ? 18 : 'auto' }; if (c.w) colStyles[i] = { ...(colStyles[i] || {}), cellWidth: c.w }; if (c.dir) colStyles[i] = { ...(colStyles[i] || {}), halign: 'right' }; if (c.centro) colStyles[i] = { ...(colStyles[i] || {}), halign: 'center' }; });
       at({
         startY: y, margin: { left: M, right: M, top: M + 6, bottom: M + 4 }, theme: s.grelha ? 'grid' : 'striped',
         head: [s.cols.map((c) => limpa(c.h))],
@@ -641,12 +663,12 @@
         footStyles: { fillColor: [232, 240, 233], textColor: [20, 20, 20], fontStyle: 'bold' },
         alternateRowStyles: { fillColor: [247, 249, 247] },
         columnStyles: colStyles,
-        didParseCell: (d) => { const cc = s.cols[d.column.index]; if (cc && cc.f && cc.f !== 'txt') d.cell.styles.halign = cc.f === 'data' ? 'left' : 'right'; if (cc && cc.centro) { d.cell.styles.halign = 'center'; d.cell.styles.cellPadding = 0.6; } if ((d.section === 'body' || d.section === 'foot') && s.cols[d.column.index] && s.cols[d.column.index].f === 'eur' && /^-/.test(d.cell.raw)) d.cell.styles.textColor = VERM; if (s.sombra && d.section !== 'foot' && s.sombra.includes(d.column.index)) d.cell.styles.fillColor = d.section === 'head' ? [90, 140, 105] : [236, 240, 237]; },
+        didParseCell: (d) => { const cc = s.cols[d.column.index]; if (cc && cc.f && cc.f !== 'txt') d.cell.styles.halign = cc.f === 'data' ? 'left' : 'right'; if (cc && cc.dir) d.cell.styles.halign = 'right'; if (cc && cc.centro) { d.cell.styles.halign = 'center'; d.cell.styles.cellPadding = 0.6; } if ((d.section === 'body' || d.section === 'foot') && s.cols[d.column.index] && s.cols[d.column.index].f === 'eur' && /^-/.test(d.cell.raw)) d.cell.styles.textColor = VERM; if (s.sombra && d.section !== 'foot' && s.sombra.includes(d.column.index)) d.cell.styles.fillColor = d.section === 'head' ? [90, 140, 105] : [236, 240, 237]; },
       });
       y = doc.lastAutoTable.finalY + 7;
       if (s.visto) { if (y + 18 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(8.5); doc.setTextColor(50, 50, 50); doc.setDrawColor(120); const lg = (W - 2 * M - 10) / s.visto.length; s.visto.forEach((v, i) => { const x0 = M + i * (lg + 10); doc.line(x0, y + 9, x0 + lg, y + 9); doc.text(limpa(v), x0, y + 13); doc.text(limpa('Data: ____ / ____ / ______'), x0 + lg, y + 13, { align: 'right' }); }); y += 18; }
     });
-    if (rp.assinatura !== undefined && (rp.id === 'caderno' || rp.id === 'folha_horas' || rp.id === 'recomendacao')) { if (y + 22 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text(limpa('Responsável:') + ' ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text(limpa('Assinatura:') + ' ______________________________', M + (W - 2 * M) / 2, y + 8); }
+    if (rp.assinatura !== undefined && (rp.id === 'caderno' || rp.id === 'folha_horas' || rp.id === 'recomendacao' || rp.id === 'registo')) { if (y + 22 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text(limpa('Responsável:') + ' ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text(limpa('Assinatura:') + ' ______________________________', M + (W - 2 * M) / 2, y + 8); }
     const n = doc.internal.getNumberOfPages();
     // rodapé (todas as páginas): filete, relatório e data em que foi gerado (e por quem), número da página
     for (let i = 1; i <= n; i++) { doc.setPage(i); cabecalho(); doc.setDrawColor(200, 215, 204); doc.setLineWidth(0.2); doc.line(M, H - 10, W - M, H - 10); doc.setFont(FT, 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(limpa(rp.titulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data') + ' às ' + R.hora(rp.gerado) + (cab.utilizador ? ' por ' + cab.utilizador : '') + (cab.exploracao ? ' · ' + cab.exploracao : '') + (cab.certs && cab.certs.length ? ' · ' + cab.certs.join(', ') : '') + ' · AgroDR').slice(0, 190), M, H - 6); doc.text(limpa('Página ' + i + ' de ' + n), W - M, H - 6, { align: 'right' }); }
