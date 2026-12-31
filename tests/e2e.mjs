@@ -341,7 +341,7 @@ try {
     // com muitos registos só se escrevem as linhas da página aberta: a lista abre depressa e as outras aparecem ao mudar de página
     const lz = await page.evaluate(async () => {
       const D = AG.ST.data.atv, t = [...AG.ST.data.trab.keys()][0], espera = () => new Promise((r) => setTimeout(r, 150)); for (let i = 0; i < 40; i++) D.set('lz' + i, { id: 'lz' + i, tipo: 'operacao', operacao: 'Teste das páginas', data: '2001-01-0' + (1 + i % 9), subs: [], trab: [{ t, h: 1 }], maq: [], prods: [] });
-      AG.render(); await espera(); const linhas = () => [...document.querySelectorAll('table[data-lz="mo-tarefas"] tbody tr:not(.tot)')], ids = () => linhas().map((r) => r.dataset.id), a = ids(), txt = document.querySelector('.pag-nav').innerText;
+      AG.render(); await espera(); const linhas = () => [...document.querySelectorAll('table[data-lz="mo-tarefas"] tbody tr:not(.tot)')], ids = () => linhas().map((r) => r.dataset.id + '|' + r.innerText), a = ids(), txt = document.querySelector('.pag-nav').innerText;
       document.querySelector('.pag-nav [data-d="1"]').click(); await espera(); const b = ids(), det = linhas()[0].querySelectorAll('.bdet').length;
       for (let i = 0; i < 40; i++) D.delete('lz' + i); AG.render(); return { a: a.length, b: b.length, outros: b.every((x) => !a.includes(x)), n: Number((txt.match(/de (\d+)/) || [])[1]), det };
     });
