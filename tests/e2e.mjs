@@ -15,7 +15,7 @@ import { novidades } from './novidades.mjs';
 import { listas } from './listas.mjs';
 import { datas } from './datas.mjs';
 import { registo } from './registo.mjs';
-import { ficha } from './ficha.mjs';
+import { ficha as relatorioRegisto } from './ficha.mjs';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pasta = process.env.RAIZ ? resolve(process.env.RAIZ) : raiz;
@@ -1322,7 +1322,7 @@ try {
   await listas(browser, base, ok, erros);
   await datas(browser, base, ok, erros);
   await registo(browser, base, ok, erros);
-  await ficha(browser, base, ok, erros);
+  await relatorioRegisto(browser, base, ok, erros);
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});
