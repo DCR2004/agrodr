@@ -22,14 +22,15 @@
   const FRACAS = new Set('com para por que não sem dos das nos nas uma uns umas mais este esta esse essa pelo pela aos entre até como ou seu sua são foi ser ter tem'.split(' '));
   const PAL = /[A-Za-zÀ-ÿ]{2,}/g, limpo = (s) => s.replace(/[\s\u00a0]+/g, ' ').trim(), reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const NUMERO = '([^A-Za-zÀ-ÿ:;]*\\d[^A-Za-zÀ-ÿ:;]*(?:\\s?[A-Za-zÀ-ÿ]{0,3}[$£€¥]?(?:/[A-Za-z³]{1,4})?)?|[A-Za-z]{0,3}[$£€¥][^A-Za-zÀ-ÿ:;]*\\d[^A-Za-zÀ-ÿ:;]*)';
+  const HORA = '(\\d{1,2}[:.h]\\d{2}(?:\\s?[AP]M)?)'; // {h}: uma hora, «08:00» ou «8:00 AM»
   let EX = new Map(), BALDE = new Map(), MEMO = new Map(), pronto = false;
   function carregar(d) {
     EX = new Map(); BALDE = new Map(); MEMO = new Map();
     for (const k of Object.keys(d)) {
-      const v = d[k]; if (!/\{#?\}/.test(k)) { EX.set(k, v); continue; }
-      const num = k.includes('{#}'), lit = k.split(/\{#?\}/), tipos = k.match(/\{#?\}/g), ps = lit.join(' ').match(PAL) || [], forte = ps.filter((p) => num || (p.length >= 4 && !FRACAS.has(p.toLowerCase()))).sort((a, b) => b.length - a.length)[0];
+      const v = d[k]; if (!/\{[#h]?\}/.test(k)) { EX.set(k, v); continue; }
+      const num = /\{[#h]\}/.test(k), lit = k.split(/\{[#h]?\}/), tipos = k.match(/\{[#h]?\}/g), ps = lit.join(' ').match(PAL) || [], forte = ps.filter((p) => num || (p.length >= 4 && !FRACAS.has(p.toLowerCase()))).sort((a, b) => b.length - a.length)[0];
       if (!forte) continue; // um molde só com palavras curtas apanharia nomes escritos pelo utilizador
-      const m = { n: lit.join('').length, re: new RegExp('^' + lit.map((x, i) => reEsc(x) + (i < tipos.length ? (tipos[i] === '{#}' ? NUMERO : '([\\s\\S]*?)') : '')).join('') + '$'), v };
+      const m = { n: lit.join('').length, re: new RegExp('^' + lit.map((x, i) => reEsc(x) + (i < tipos.length ? (tipos[i] === '{#}' ? NUMERO : tipos[i] === '{h}' ? HORA : '([\\s\\S]*?)') : '')).join('') + '$'), v };
       if (!BALDE.has(forte)) BALDE.set(forte, []); BALDE.get(forte).push(m);
     }
     BALDE.forEach((xs) => xs.sort((a, b) => b.n - a.n)); pronto = true;

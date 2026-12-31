@@ -50,7 +50,7 @@ test('as três línguas têm exatamente os mesmos textos, todos preenchidos', ()
 });
 // um espaço colado a uma palavra («repetid{}», «filtro{}») é só a terminação portuguesa do género ou do plural: a tradução pode não o usar
 test('cada tradução usa os mesmos espaços para nomes e números, sem perder nenhum', () => {
-  const n = (s) => (s.match(/\{#?\}/g) || []).length, m = (s) => n(s.replace(/[a-zà-ÿ-]\{\}/gi, ''));
+  const n = (s) => (s.match(/\{[#h]?\}/g) || []).length, m = (s) => n(s.replace(/[a-zà-ÿ-]\{\}/gi, ''));
   for (const l in D) assert.deepEqual(Object.entries(D[l]).filter(([k, v]) => { const q = n(k), num = [...v.matchAll(/\{(\d+)\}/g)].map((m) => Number(m[1])); return num.length ? num.some((x) => x < 1 || x > q) || new Set(num).size < m(k) && !n(v) : n(v) > q || n(v) < m(k); }).map(([k]) => k), [], l);
 });
 test('os textos nunca falam do sistema anterior nem de guardar no dispositivo', () => {

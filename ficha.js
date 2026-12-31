@@ -72,7 +72,7 @@
       ps.map((l) => { const p = prod(l.p), u = p.unidade || '', is = N(C.isSubs(p, a.subs, ix)), pu = C.puProd(l, a, st, cfg); return [p.nome || '?', p.num_aut || '', p.substancia || '', l.mot || '', nr(l.q) + ' ' + u, area > 0 ? nr(N(l.q) / area) + ' ' + u + '/ha' : cheio(l.dose) ? nr(l.dose) + ' ' + u + '/ha' : '', N(l.conc) ? nr(l.conc) + ' ' + u + '/100 L' : '', is || '', is ? C.addDays(a.data, is) : '', pu ? (comI ? C.comIva(pu, C.ivaProdL(l, ix, cfg)) : pu) : '']; }), ps.map((l) => val(C.valProd(l, a, st, cfg), C.ivaProdL(l, ix, cfg))));
 
     // ---- mão de obra ----
-    const ts = a.trab || [], k = C.custoAtv(a, ix, st, cfg), mo0 = ts.reduce((t, l) => t + C.valTrab(l, a, ix, cfg), 0), extra = mo0 ? k.mo / mo0 : 1, dia = (l) => (l.dia ? maisDia(l.dia) + (l.dia_fim && l.dia_fim !== l.dia ? ' a ' + maisDia(l.dia_fim) : '') : l.dia_fim ? 'até ' + maisDia(l.dia_fim) : ''), hor = (l) => (l.ini ? INTL.hora(l.ini) : '') + (l.fim ? ' a ' + INTL.hora(l.fim) : '');
+    const ts = a.trab || [], k = C.custoAtv(a, ix, st, cfg), mo0 = ts.reduce((t, l) => t + C.valTrab(l, a, ix, cfg), 0), extra = mo0 ? k.mo / mo0 : 1, dia = (l) => (l.dia ? maisDia(l.dia) + (l.dia_fim && l.dia_fim !== l.dia ? ' – ' + maisDia(l.dia_fim) : '') : l.dia_fim ? 'até ' + maisDia(l.dia_fim) : ''), hor = (l) => (l.ini ? INTL.hora(l.ini) : '') + (l.fim ? ' – ' + INTL.hora(l.fim) : '');
     parte('Mão de obra', [T('Trabalhador', 'txt', { fixa: 1 }), T('Função'), T('N.º de aplicador'), T('Equipa'), T('Dia'), T('Horário'), T('Dias', 'n1', { semTotal: 1 }), T('Horas por dia', 'n2'), T('Pausa por dia (h)', 'n2'), T('Motivo da pausa'), T('Horas', 'n2'), T('Custo por hora', 'eur'), T('Ferramentas'), T('Só em'), T('Área (ha)', 'n3')],
       ts.map((l) => { const w = ix.trab[l.t] || {}; return [w.nome || '?', w.funcao || '', w.num_aplicador || '', l.grupo || '', dia(l), hor(l), N(l.dias) || '', N(l.dias) ? N(l.hd) : '', N(l.pausa) || '', l.pausa_mot || '', r2(l.h), N(l.h) ? C.chTrab(l, a, ix, cfg) * extra : '', l.ferr || '', nomes(l.subs), N(l.area) ? r3(l.area) : '']; }), ts.map((l) => val(C.valTrab(l, a, ix, cfg) * extra, C.ivaTrabL(l, cfg))), ['Horas']);
 
@@ -136,8 +136,8 @@
     const { cfg, ix, st, atvs, o } = c, a = atvs[0]; if (!a) throw new Error('registo não encontrado');
     const k = C.custoAtv(a, ix, st, cfg), comI = C.ivaOn(cfg), area = C.areaAtv(a, ix), [ini, fim] = F.inicioFim(a), hs = (xs) => r2((xs || []).reduce((t, l) => t + N(l.h), 0)), RU = RUm();
     rp.titulo = 'Registo · ' + C.tipoNome(a.tipo);
-    rp.subtitulo = [o.nomeExploracao || (rp.cab || {}).exploracao, a.operacao && a.operacao !== C.tipoNome(a.tipo) ? a.operacao : '', ini + (fim ? ' a ' + fim : '')].filter(Boolean).join(' · ');
-    rp.ficheiro = ['Registo', a.operacao || C.tipoNome(a.tipo), String(a.data || '')].filter(Boolean).join(' ');
+    rp.subtitulo = [o.nomeExploracao || (rp.cab || {}).exploracao, a.operacao && a.operacao !== C.tipoNome(a.tipo) ? a.operacao : '', ini + (fim ? ' – ' + fim : '')].filter(Boolean).join(' · ');
+    rp.ficheiro = ['Registo', a.operacao || C.tipoNome(a.tipo), String(a.data || '')].filter(Boolean).map((x) => INTL.t(x)).join(' ');
     rp.kpis = [area ? ['Área trabalhada', area, 'ha'] : null, N(a.kg) ? ['Quilos colhidos', N(a.kg), 'kg'] : null, (a.trab || []).length ? ['Horas de mão de obra', hs(a.trab), 'n2'] : null, (a.maq || []).length ? ['Horas de equipamentos', hs((a.maq || []).filter((l) => !l.de)), 'n2'] : null, k.total || k.iva ? [comI ? 'Custo com IVA' : 'Custo sem IVA', comI ? k.total_iva : k.total, 'eur'] : null].filter(Boolean);
     rp.secoes = F.secoes(a, c); rp.orientacao = 'l';
     if (RU && RU.ehTrat(a, ix)) rp.assinatura = a.responsavel || '';
