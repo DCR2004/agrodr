@@ -499,6 +499,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--g)}
 main:focus{outline:none}
 @media(min-width:701px){.itabs wbr{display:none}}
 .cel{display:contents}
+table.rel-reg td.n{white-space:nowrap}@media(min-width:901px){table.rel-reg td,table.rel-reg th{padding-left:7px;padding-right:7px}}
+.nq{white-space:nowrap}
+@media(min-width:1181px) and (max-width:1500px){table.rel-largo{font-size:13px}table.rel-largo td,table.rel-largo th{padding-left:5px;padding-right:5px}}
+@media(min-width:601px) and (max-width:1180px){.rel-largo thead{display:none}.rel-largo tr{display:grid;grid-template-columns:1fr 1fr;column-gap:20px;padding-block:10px;border-bottom:1px solid #f0f3f1}table.rel-largo td,table.rel-largo td.n{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:left;white-space:normal}.rel-largo td::before{content:attr(data-l);float:left;margin-inline-start:-8em;width:7.5em;color:var(--mut);font-size:12px}table.rel-largo td.ac{grid-column:1/-1;width:auto;padding:0 0 6px}.rel-largo td.ac::before,.rel-largo td[data-l=""]::before{display:none}}
+small.sob{display:block;font-size:12px;font-weight:400;white-space:nowrap}
 /* serviços do registo: nove campos não cabem numa linha da janela; ficam em cartão, com o nome de cada campo por cima */
 @media(min-width:901px){.le[data-le="serv"] .le-cab{display:none}.le[data-le="serv"] .le-l{grid-template-columns:repeat(6,minmax(0,1fr))!important;padding:10px 12px;border:1px solid #dfe5e1;border-radius:8px;margin-bottom:8px;gap:8px 12px;align-items:end}.le[data-le="serv"] .cel{display:flex;flex-direction:column;gap:2px;min-width:0}.le[data-le="serv"] .cel::before{content:attr(data-l);font-size:12px;color:#5b6b62}.le[data-le="serv"] .cel:nth-child(-n+2){grid-column:span 3}.le[data-le="serv"] .cel:nth-child(9){grid-column:span 5}.le[data-le="serv"] .le-l>button::after{content:'Retirar'}.le[data-le="serv"] .le-l>button{justify-content:center;gap:4px}.le[data-le="serv"] .le-ex{grid-column:1/-1}label.dois{grid-column:span 2}}
 @media(max-width:900px){

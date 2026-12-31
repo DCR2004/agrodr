@@ -66,6 +66,12 @@ export async function registo(browser, base, ok, erros) {
     for (const [c, x] of [['nome', 'Trabalho temporário'], ['trab', 6], ['horas', 8], ['preco_h', 9.5], ['iva', 6]]) await p.locator('.le[data-le="serv"] [data-c="' + c + '"]').fill(String(x)); await p.waitForTimeout(400);
     const t = (await p.locator('#calcbox').innerText()).replace(/\s+/g, ' '); v(/Serviços 483,36 € 456,00 € sem IVA/.test(t), 'serviço de 6 × 8 h × 9,50 € com IVA a 6 %: ' + t);
   };
-  await Promise.all([parte('horas da mão de obra nos equipamentos', 1366, horas), parte('horas da mão de obra nos equipamentos', 390, horas), parte('tarefa no caderno de campo', 1366, tarefa), parte('tarefa no caderno de campo', 390, tarefa), parte('campos do registo inteiros', 1366, inteiros), parte('campos do registo inteiros', 820, inteiros), parte('campos do registo inteiros', 390, inteiros)]);
+  // ---------- relatório «Atividades de campo»: tudo à vista, sem andar para o lado ----------
+  const relatorio = async (p, v) => {
+    await p.evaluate(() => [...document.querySelectorAll('#view [data-act]')].find((x) => x.dataset.id === 'atividades').click()); await p.waitForTimeout(500);
+    const r = await p.evaluate(() => { const t = document.querySelector('#view table.rel-largo'); return t && { cabe: t.scrollWidth <= t.parentElement.clientWidth, larg: t.scrollWidth + '/' + t.parentElement.clientWidth, cab: [...t.querySelectorAll('th')].map((x) => x.textContent).join('|'), txt: t.innerText.replace(/\s+/g, ' '), bt: [...t.querySelectorAll('td.ac')].filter((x) => { const y = [...x.querySelectorAll('button')].filter((b) => b.offsetWidth).map((b) => b.getBoundingClientRect().top); return Math.max(...y) - Math.min(...y) > 12; }).length }; });
+    v(!!r, 'não há tabela'); if (!r) return; v(r.cabe, 'a tabela não cabe: ' + r.larg); v(/Início\|Fim\|Tipo/.test(r.cab), 'colunas: ' + r.cab); v(/12\/03\/2024 08:15/.test(r.txt) && /Trator 4RM 3 h/.test(r.txt) && /Horas MO: 3,0/.test(r.txt), 'faltam horas ou equipamentos'); v(!r.bt, 'botões partidos em duas linhas');
+  };
+  await Promise.all([...[1366, 1024, 820, 390].map((w) => parte('relatório das atividades inteiro no ecrã', w, relatorio, 'relatorios')), parte('horas da mão de obra nos equipamentos', 1366, horas), parte('horas da mão de obra nos equipamentos', 390, horas), parte('tarefa no caderno de campo', 1366, tarefa), parte('tarefa no caderno de campo', 390, tarefa), parte('campos do registo inteiros', 1366, inteiros), parte('campos do registo inteiros', 820, inteiros), parte('campos do registo inteiros', 390, inteiros)]);
 }
 if (process.argv[1] && process.argv[1].endsWith('registo.mjs')) { const { sozinho } = await import('./apoio/sozinho.mjs'); await sozinho(registo); }

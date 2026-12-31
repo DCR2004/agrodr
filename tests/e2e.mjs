@@ -481,7 +481,7 @@ try {
   const fd = page.locator('#fdoc');
   await fd.locator('#fat-file').setInputFiles(join(raiz, 'tests', 'fixtures', 'fatura-exemplo.pdf'));
   await page.waitForFunction(() => document.querySelectorAll('#fdoc .dl-l.lida').length >= 3, null, { timeout: 30000 });
-  const vv = async (k) => fd.locator('[name="' + k + '"]').inputValue();
+  const vv = async (k) => fd.locator('[name="' + k + '"]').evaluate((e) => e.value);
   ok((await vv('codigo')) === 'FT A2026/77' && (await vv('nif')) === '501964843' && (await vv('data')) === '2026-12-05' && (await vv('atcud')) === 'ABCD1234-77', 'lê o código QR: número, NIF, data e ATCUD');
   ok(/AGRO EXEMPLO/.test(await vv('entidade')) && (await vv('data_venc')) === '2027-01-04', 'lê o fornecedor e o vencimento do texto');
   const prodsLidos = await fd.locator('.dl-l[data-t="linhas"] [data-k="produto"]').evaluateAll((xs) => xs.map((x) => x.value));
