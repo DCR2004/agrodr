@@ -37,11 +37,12 @@
     const fm = box.closest('form'); if (!fm) return 1;
     const a = (fm.querySelector('[name="data"]') || {}).value, b = (fm.querySelector('[name="data_fim"]') || {}).value;
     if (!a || !b || b < a) return 1;
-    return Math.round((new Date(b) - new Date(a)) / 864e5) + 1;
+    const h = (n) => (fm.querySelector('[name="' + n + '"]') || {}).value || '', noite = b > a && h('hora_ini') && h('hora_fim') && h('hora_fim') < h('hora_ini'); // das 22:00 às 06:00 do dia seguinte é uma noite, não são dois dias
+    return Math.round((new Date(b) - new Date(a)) / 864e5) + (noite ? 0 : 1);
   };
   // Horas por dia de uma linha nova: as do horário do registo (um trabalho só de manhã não leva o dia inteiro), até às horas de um dia de trabalho.
   const durDe = (i, f) => { const m = (x) => { const r = /^(\d{1,2}):(\d{2})/.exec(x || ''); return r ? +r[1] + +r[2] / 60 : null; }, a = m(i), b = m(f); return a != null && b != null && b > a ? Math.round((b - a) * 100) / 100 : 0; };
-  const horasDoForm = (box) => { const fm = box && box.closest('form'), v = (n) => ((fm && fm.querySelector('[name="' + n + '"]')) || {}).value || '', d = durDe(v('hora_ini'), v('hora_fim')), meio = d > 0 && d < horasDia(); return { dur: d, hd: meio ? d : horasDia(), pausa: meio ? 0 : pausaDia() }; };
+  const horasDoForm = (box) => { const fm = box && box.closest('form'), v = (n) => ((fm && fm.querySelector('[name="' + n + '"]')) || {}).value || '', hi = v('hora_ini'), hf = v('hora_fim'), noite = hf && hf < hi && v('data_fim') > v('data'), d = noite ? Math.round((24 - durDe(hf, hi)) * 100) / 100 : durDe(hi, hf), meio = d > 0 && d < horasDia(); return { dur: d, hd: meio ? d : horasDia(), pausa: meio ? 0 : pausaDia() }; };
   function linhaHtml(g, l) {
     const trs = L('trab').filter((t) => visivel(t) || (l.ts || []).includes(t.id)).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
     const sel = new Set(l.ts || []);
@@ -153,13 +154,16 @@
   AGDR.lerTrab = lerTrab;
   // mudar as datas do registo atualiza os dias das linhas que ainda não foram mexidas
   document.addEventListener('change', (e) => {
-    if (!e.target.closest || !e.target.closest('#fatv') || !/^(data|data_fim)$/.test(e.target.name)) return;
+    if (!e.target.closest || !e.target.closest('#fatv') || !/^(data|data_fim|hora_ini|hora_fim)$/.test(e.target.name)) return;
     const box = document.getElementById('ltrab'); if (!box) return;
-    const d = diasDoForm(box); box.querySelectorAll('.lt').forEach((r) => { const i = r.querySelector('.lt-dias'); if (!i.dataset.mexido) { i.value = d; resumo(r); } });
+    const d = diasDoForm(box); box.querySelectorAll('.lt').forEach((r) => { const i = r.querySelector('.lt-dias'); if (!i.dataset.mexido && N(i.value) !== d) { if (/^hora/.test(e.target.name) && N(i.value) !== N(box._dias)) return; i.value = d; resumo(r); } }); box._dias = d;
   });
   document.addEventListener('input', (e) => { if (e.target.classList && e.target.classList.contains('lt-dias')) e.target.dataset.mexido = '1'; });
   // mudar a hora de início ou de fim atualiza as horas por dia das linhas que tinham as do horário anterior
   document.addEventListener('focusin', (e) => { const t = e.target; if (t.closest && t.closest('#fatv') && /^hora_(ini|fim)$/.test(t.name || '')) { const b = document.getElementById('ltrab'); if (b && !b._hor) b._hor = horasDoForm(b); } });
+  (AGDR.guardaHorario = AGDR.guardaHorario || []).push(() => { const b = document.getElementById('ltrab'); if (b) { if (!b._hor) b._hor = horasDoForm(b); b._dias = diasDoForm(b); } });
+  // horas de cada trabalhador no separador «Mão de obra» (o separador «Equipamentos» usa-as quando se escolhe quem conduz)
+  AGDR.horasMao = (t) => { const b = document.getElementById('ltrab'); if (!b || !t) return null; const xs = [...b.querySelectorAll('.lt')].flatMap(lerTrab).filter((l) => l.t === t); return xs.length ? Math.round(xs.reduce((s, l) => s + N(l.h), 0) * 100) / 100 : null; };
   const aoMudarHora = (e) => {
     const t = e.target; if (!t.closest || !t.closest('#fatv') || !/^hora_(ini|fim)$/.test(t.name || '')) return; const box = document.getElementById('ltrab'); if (!box) return;
     const a = box._hor, d = horasDoForm(box); box._hor = d; if (!a || (a.hd === d.hd && a.dur === d.dur)) return;

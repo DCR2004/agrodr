@@ -14,9 +14,9 @@
     const fm = box.closest('form'); if (!fm) return 8;
     const v = (n) => (fm.querySelector('[name="' + n + '"]') || {}).value || '';
     const a = v('data'), b = v('data_fim') || a, hi = v('hora_ini'), hf = v('hora_fim');
-    const dias = a && b && b >= a ? Math.round((new Date(b) - new Date(a)) / 864e5) + 1 : 1;
+    const noite = b > a && hi && hf && hf < hi, dias = a && b && b >= a ? Math.round((new Date(b) - new Date(a)) / 864e5) + (noite ? 0 : 1) : 1;
     const m = (t) => { const x = String(t).match(/^(\d{1,2}):(\d{2})/); return x ? +x[1] + +x[2] / 60 : null; };
-    const hd = m(hi) != null && m(hf) != null && m(hf) > m(hi) ? m(hf) - m(hi) : 8;
+    const hd = m(hi) != null && m(hf) != null && m(hf) > m(hi) ? m(hf) - m(hi) : noite ? 24 + m(hf) - m(hi) : 8;
     return Math.round(dias * hd * 100) / 100;
   };
   const opts = (xs, v, vazio) => '<option value="">' + (vazio || '') + '</option>' + xs.map((o) => '<option value="' + esc(o.id) + '"' + (v === o.id ? ' selected' : '') + '>' + esc(o.nome) + '</option>').join('');
@@ -56,12 +56,36 @@
     const t = e.target; if (!t.closest || !t.closest('#fatv') || !/^(hora_ini|hora_fim|data|data_fim)$/.test(t.name || '')) return;
     document.querySelectorAll('#fatv .lm').forEach((r) => { const i = r.querySelector('.le-h'), d = horasDoForm(r), a = r._hor; r._hor = d; if (a == null || a === d || Math.abs(N(i.value) - a) > 0.005) return; i.value = d; resumo(r); });
   });
+  (AGDR.guardaHorario = AGDR.guardaHorario || []).push(() => document.querySelectorAll('#fatv .lm').forEach((r) => { if (r._hor == null) r._hor = horasDoForm(r); }));
+
+  // ---------- as horas de quem conduz vêm do separador «Mão de obra» ----------
+  // Ao escolher o trabalhador, a linha fica com as horas dele; se as horas mudarem em «Mão de obra», a linha acompanha enquanto as tiver.
+  const nomeT = (t) => (AG.ST.data.trab.get(t) || {}).nome || '';
+  const igual = (a, b) => a != null && b != null && Math.abs(N(a) - N(b)) < 0.005;
+  // horas do trabalhador que ainda não estão noutro equipamento deste registo (se já estiverem todas, valem as horas dele)
+  const horasPara = (row, t, mantem) => { const tot = AGDR.horasMao ? AGDR.horasMao(t) : null; if (!tot) return null; const fora = [...document.querySelectorAll('#fatv .lm')].filter((r) => r !== row && r.querySelector('.le-t').value === t).reduce((s, r) => s + N(r.querySelector('.le-h').value), 0), resto = Math.round((tot - fora) * 100) / 100; if (row._todas === undefined || !mantem) row._todas = !fora || resto < 0.005; return row._todas || resto < 0.005 ? tot : resto; };
+  const nota = (row, txt) => { let p = row.querySelector('.le-mo'); if (!p) { p = Object.assign(document.createElement('small'), { className: 'le-mo mut' }); row.querySelector('.le-h').after(p); } p.textContent = txt || ''; };
+  const daMao = (row) => { const t = row.querySelector('.le-t').value, i = row.querySelector('.le-h'), h = t ? horasPara(row, t, true) : null; row._mao = h; nota(row, h == null ? '' : igual(i.value, h) ? 'horas da mão de obra' : 'na mão de obra: ' + INTL.dec(h) + ' h'); return h; };
+  document.addEventListener('change', (e) => {
+    const t = e.target; if (!t.closest || !t.closest('#fatv')) return;
+    if (t.classList.contains('le-t')) { const r = t.closest('.lm'), h = t.value ? horasPara(r, t.value) : null; if (h != null) { r.querySelector('.le-h').value = h; r._hor = null; } daMao(r); resumo(r); return; }
+    if (t.classList.contains('le-h')) { daMao(t.closest('.lm')); return; }
+    if (t.closest('#ltrab') || /^(hora_ini|hora_fim|data|data_fim)$/.test(t.name || '')) setTimeout(acompanha);
+  });
+  document.addEventListener('input', (e) => { if (e.target.closest && e.target.closest('#ltrab')) acompanha(); });
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#ltrab [data-act="rm-ln"]')) setTimeout(acompanha); });
+  function acompanha() { document.querySelectorAll('#fatv .lm').forEach((r) => { const t = r.querySelector('.le-t').value; if (!t) return; const i = r.querySelector('.le-h'), antes = r._mao, h = horasPara(r, t, true); if (h != null && (igual(i.value, antes) || r._auto === i.value) && !igual(i.value, h)) { i.value = h; resumo(r); } daMao(r); }); }
+  AGDR.acompanhaMao = acompanha;
+
   function nova(box, l) {
     const eg = (l && l.eg) || 'e' + Date.now().toString(36) + (seq++);
     const row = document.createElement('div'); row.className = 'ln lt lm'; row.dataset.k = 'maq'; row.dataset.eg = eg;
     row.innerHTML = linhaHtml(eg, l || { h: horasDoForm(box) });
     box.appendChild(row);
     row.addEventListener('change', () => resumo(row)); row.addEventListener('input', () => resumo(row));
+    if (!l) row._auto = row.querySelector('.le-h').value; // horas postas pelo horário do registo, que ninguém escreveu
+    row.addEventListener('input', (e) => { if (e.target.classList.contains('le-h')) row._auto = null; });
+    if (l && l.t) setTimeout(() => { if (row.isConnected) { row._mao = horasPara(row, l.t); daMao(row); } });
     resumo(row);
     return row;
   }

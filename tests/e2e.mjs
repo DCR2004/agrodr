@@ -502,7 +502,7 @@ try {
   await page.locator('#topctl [data-act="per-abrir"], [data-act="per-abrir"]').first().click(); await page.waitForTimeout(300);
   ok((await page.locator('.per-p .seg button', { hasText: 'Último ano' }).count()) === 1, 'o ícone de filtros abre as datas rápidas (Hoje, Ontem, Última semana, Último mês, Último ano, Sempre)');
   await page.locator('#per-de').fill('2001-01-01'); await page.locator('#per-ate').fill('2001-12-31'); await page.locator('#per-ate').dispatchEvent('change'); await page.waitForTimeout(300);
-  ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 0 && /De 2001-01-01 a 2001-12-31/.test(await page.locator('.per-l').first().textContent()), 'datas escolhidas à mão filtram a lista');
+  ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 0 && /De 01\/01\/2001 a 31\/12\/2001/.test(await page.locator('.per-l').first().textContent()), 'datas escolhidas à mão filtram a lista');
   await page.locator('.per-p .seg button', { hasText: 'Sempre' }).click(); await page.waitForTimeout(300);
   ok((await page.locator('#view tr', { hasText: 'FT A2026/77' }).count()) === 1, '«Sempre» mostra todos os registos');
   await page.screenshot({ path: join(out, '7-documentos.png') });
@@ -909,9 +909,9 @@ try {
   const dp = await page.evaluate(() => { const p = document.querySelector('.dp-pop'); return p ? { mes: p.querySelector('.dp-m').selectedOptions[0].textContent, ano: p.querySelector('.dp-a').value, dias: p.querySelectorAll('.dp-d').length, dom: p.querySelector('.dp-g b').textContent, hora: !!p.querySelector('.dp-hh') } : null; });
   ok(dp && dp.mes === 'março' && dp.ano === '2026' && dp.dias === 42 && dp.dom === 'Do' && dp.hora, 'o campo de data abre um calendário (mês, ano, semana a começar ao domingo) com a hora');
   await page.locator('.dp-pop [data-dp-d="2026-03-12"]').click(); await page.selectOption('.dp-pop .dp-hh', '07'); await page.selectOption('.dp-pop .dp-mm', '30'); await page.locator('.dp-pop [data-dp-x="ok"]').click(); await page.waitForTimeout(200);
-  ok((await page.inputValue('#fatv [name="data"]')) === '2026-03-12' && (await page.inputValue('#fatv [name="hora_ini"]')) === '07:30' && (await page.locator('.dp-pop').count()) === 0, 'escolher o dia e a hora no calendário preenche a data e a hora de início');
+  ok((await page.locator('#fatv [name="data"]').evaluate((i) => i.value)) === '2026-03-12' && (await page.locator('#fatv [name="hora_ini"]').evaluate((i) => i.value)) === '07:30' && (await page.locator('.dp-pop').count()) === 0, 'escolher o dia e a hora no calendário preenche a data e a hora de início');
   await page.fill('#fatv [name="data_fim"]', '13/03/2026'); await page.locator('#fatv [name="data_fim"]').blur();
-  ok((await page.inputValue('#fatv [name="data_fim"]')) === '2026-03-13' && (await page.locator('#fatv [name="hora_fim"]').count()) === 1, 'a data também se escreve à mão (dd/mm/aaaa passa a aaaa-mm-dd) e há hora de fim');
+  ok((await page.locator('#fatv [name="data_fim"]').evaluate((i) => i.value)) === '2026-03-13' && (await page.locator('#fatv [name="hora_fim"]').count()) === 1, 'a data também se escreve à mão (dd/mm/aaaa) e há hora de fim');
   await page.locator('#dlg [data-act="fechar"]').first().click(); await page.waitForTimeout(200);
   if (await page.locator('.conf-w').count()) await descartar();
   // Desenhar uma subparcela no mapa e a área ser calculada logo.

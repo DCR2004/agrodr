@@ -191,7 +191,7 @@
   // à escolha e os filtros da lista da página (subparcelas, zonas, culturas, pessoas, máquinas…).
   let PERAB = sessionStorage.getItem('ag:perab') === '1';
   const PER_RAP = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', 'Última semana'], ['30d', 'Último mês'], ['3m', 'Últimos 3 meses'], ['mes', 'Este mês'], ['ano', 'Este ano'], ['12m', 'Último ano'], ['ano_ant', 'Ano passado'], ['tudo', 'Sempre']];
-  const perTexto = (p) => { if (p.tipo === 'datas') return p.de && p.ate ? 'De ' + p.de + ' a ' + p.ate : p.de ? 'Desde ' + p.de : p.ate ? 'Até ' + p.ate : 'Sempre'; const r = PER_RAP.find((x) => x[0] === p.tipo); return r ? r[1] : (C.PERIODOS.find((x) => x[0] === p.tipo) || [0, 'Sempre'])[1]; };
+  const perTexto = (p) => { if (p.tipo === 'datas') { const d = (x) => INTL.data(x); return p.de && p.ate ? 'De ' + d(p.de) + ' a ' + d(p.ate) : p.de ? 'Desde ' + d(p.de) : p.ate ? 'Até ' + d(p.ate) : 'Sempre'; } const r = PER_RAP.find((x) => x[0] === p.tipo); return r ? r[1] : (C.PERIODOS.find((x) => x[0] === p.tipo) || [0, 'Sempre'])[1]; };
   function campSelect() {
     const p = campanhaAtual();
     const ic = window.AGDR && AGDR.ICON ? AGDR.ICON('funil', 22) : '⛉';

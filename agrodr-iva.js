@@ -44,7 +44,7 @@
       : 'O AgroDR não traz as taxas do país da unidade: indique aqui as que se aplicam.';
     const op = (v, t) => '<option value="' + v + '"' + (m === v ? ' selected' : '') + '>' + t + '</option>';
     return { t: 'Custos e IVA', s: 'Como os valores aparecem em todo o site e as taxas de IVA do caderno de campo',
-      h: '<form id="fiva" class="card"><h2>Como mostrar os valores</h2><div class="grid2"><label>Valores<select name="iva_modo">' + op('com', 'Com IVA em destaque e sem IVA ao lado') + op('so_com', 'Só com IVA') + op('sem', 'Só sem IVA') + '</select></label></div>'
+      h: '<form id="fiva" class="card"><h2>Como mostrar os valores</h2><div class="grid2"><label>Valores<select name="iva_modo">' + op('com', 'Com IVA e, ao lado, sem IVA') + op('so_com', 'Só com IVA') + op('sem', 'Só sem IVA') + '</select></label></div>'
         + '<h2 style="margin-top:18px">Taxas de IVA por omissão (%)</h2><p class="mut" style="margin-top:0">Em cada compra, venda, custo, receita ou serviço, o IVA abre em branco e é quem regista que o indica. Estas taxas servem para o que não tem campo de IVA (horas de trabalho e de máquinas, produtos aplicados sem compra registada) e, só como estimativa, para os registos antigos com «IVA por indicar». ' + fonte + '</p>'
         + '<div class="grid3 iva-t">' + TAXAS.map(([k, t, s]) => '<label>' + esc(t) + '<span class="cc-u"><input type="number" name="' + k + '" min="0" max="100" step="any" value="' + esc(C.taxaIva(k, g)) + '"><i>%</i></span>' + (pt ? '<small class="mut">' + esc(s) + '</small>' : '') + '</label>').join('') + '</div>'
         + '<div class="row" style="margin-top:14px"><button type="submit" class="b p">Guardar</button></div></form>' };

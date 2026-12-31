@@ -30,6 +30,8 @@
   // ---------- estado BBCH ----------
   const semAtual = (cult, b) => { const ch = 'bbch_' + RU.escala(cult), xs = AGDR.listaValores(ch, RU.opcoes(cult)); return b ? xs.find((x) => RU.codigo(x) === b) || RU.rotulo(cult, b) : ''; };
   const opcoes = (cult, b) => AGDR.optsLista('bbch_' + RU.escala(cult), RU.opcoes(cult), semAtual(cult, b), '+ Criar novo estado…');
+  // o estado escolhido por extenso, por baixo da lista, quando não cabe na caixa
+  const porInteiro = (cult, b) => { const m = /<option[^>]* selected[^>]*>([^<]*)</.exec(opcoes(cult, b)), t = document.createElement('i'); t.innerHTML = m ? m[1] : ''; return t.textContent.length > 22 ? t.textContent : ''; };
   const atrs = (cult) => 'data-lista="bbch_' + RU.escala(cult) + '" data-lista-txt="Código e descrição (ex.: 66 – 60 % das flores abertas)"';
   const culturasDe = (a) => { const m = new Map(); (a.subs || []).forEach((id) => { const s = AG.ST.data.sub.get(id); if (!s) return; const f = RU.fitDe(a, s); if (!f.c) return; const g = m.get(f.c) || { c: f.c, o: f.o, b: '', subs: [] }; if (f.b) g.b = f.b; g.subs.push(s.nome); m.set(f.c, g); }); return [...m.values()]; };
   // último estado registado nessa cultura nos 60 dias anteriores (só como ajuda; não preenche sozinho)
@@ -95,7 +97,7 @@
     const rows = ver.map((g) => {
       const a = AG.ST.data.atv.get(g.id), cs = culturasDe(a), un = (k) => [...new Set(g.linhas.map((x) => x[k]))].filter(Boolean);
       return '<tr>' + (AG.acReg ? AG.acReg(g.id) : '<td></td>') + '<td class="d">' + esc(dt(g.data)) + (a.hora_ini ? '<br><small class="mut">' + esc(INTL.hora(a.hora_ini)) + '</small>' : '') + '</td><td>' + un('sub').map((s) => '<span class="tag">' + esc(s) + '</span>').join('') + '</td><td>' + esc(un('produto').join(', ')) + '</td><td>'
-        + cs.map((x) => '<label class="ru-b"><small class="mut">' + esc(x.c) + (x.o ? ' · ' + esc(x.o) : '') + '</small><select data-ru="' + esc(g.id) + '" data-c="' + esc(x.c) + '" ' + atrs(x.c) + (pode ? '' : ' disabled') + ' aria-label="Estado BBCH de ' + esc(x.c) + ' a ' + esc(dt(g.data)) + '">' + opcoes(x.c, x.b) + '</select></label>').join('') + '</td><td>'
+        + cs.map((x) => '<label class="ru-b"><small class="mut">' + esc(x.c) + (x.o ? ' · ' + esc(x.o) : '') + '</small><select data-ru="' + esc(g.id) + '" data-c="' + esc(x.c) + '" ' + atrs(x.c) + (pode ? '' : ' disabled') + ' aria-label="Estado BBCH de ' + esc(x.c) + ' a ' + esc(dt(g.data)) + '">' + opcoes(x.c, x.b) + '</select><span class="ru-x">' + esc(porInteiro(x.c, x.b)) + '</span></label>').join('') + '</td><td>'
         + (g.falta.size ? '<span class="pill warn">Falta</span> ' + esc(Object.keys(RU.FALTAS).filter((f) => g.falta.has(f)).map((f) => RU.FALTAS[f]).join(', ')) : '<span class="pill ok">Completo</span>') + '</td></tr>';
     }).join('');
     const fi = fichas(linhas, ix, Sx), fora = ts.filter((a) => a.exportavel === 'Não' || a.exportavel === false).length;

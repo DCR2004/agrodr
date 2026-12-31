@@ -11,7 +11,7 @@
   const podeEditar = () => !AGDR.podeGravar || AGDR.podeGravar('acerto', {});
   const PILL = { Certo: 'ok', Fechado: 'ok', 'Por vender': 'av', 'Vendido a mais': 'bad' };
   const ABERTO = new Map(); // anos que o utilizador abriu ou fechou nesta página
-  (AG.ctlExtra = AG.ctlExtra || {}).acsentido = (k, lbl, v) => '<label>' + esc(lbl) + '<select name="' + esc(k) + '">' + [['Saída', 'Fruta que saiu sem venda registada'], ['Entrada', 'Fruta vendida sem colheita registada']].map(([x, t]) => '<option value="' + x + '"' + ((v || 'Saída') === x ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>';
+  (AG.ctlExtra = AG.ctlExtra || {}).acsentido = (k, lbl, v) => '<label class="full">' + esc(lbl) + '<select name="' + esc(k) + '">' + [['Saída', 'Fruta que saiu sem venda registada'], ['Entrada', 'Fruta vendida sem colheita registada']].map(([x, t]) => '<option value="' + x + '"' + ((v || 'Saída') === x ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>';
 
   // ---------- pistas ----------
   const ver = (id, txt) => '<button type="button" class="lk" data-act="edit" data-col="venda" data-id="' + esc(id) + '">' + txt + '</button>';

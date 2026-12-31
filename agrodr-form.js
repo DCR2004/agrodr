@@ -141,9 +141,9 @@
     AG.L('zona').filter((z) => (z.subs || []).some((x) => ss.some((s) => s.id === x))).forEach((z) => { const g = z.geo || ((z.subs || []).map((x) => AG.ST.data.sub.get(x)).find((s) => s && s.geo) || {}).geo; out.push({ v: 'zona:' + z.id, t: 'Zona homogénea', nome: z.nome, geo: g, aprox: !z.geo }); });
     return out;
   }
-  const optsGeo = (fm, v) => { const xs = alvosGeo(fm); return '<option value="ponto"' + (!v || v === 'ponto' ? ' selected' : '') + '>Ponto marcado no mapa ou dado pelo GPS</option>' + xs.map((x) => '<option value="' + esc(x.v) + '"' + (x.v === v ? ' selected' : '') + (centro(x.geo) ? '' : ' data-semgeo="1"') + '>' + esc(x.t + ': ' + x.nome) + (centro(x.geo) ? '' : ' (sem contorno no mapa)') + '</option>').join('') + (v && v !== 'ponto' && !xs.some((x) => x.v === v) ? '<option value="' + esc(v) + '" selected>' + esc(v) + '</option>' : ''); };
+  const optsGeo = (fm, v) => { const xs = alvosGeo(fm); return '<option value="ponto"' + (!v || v === 'ponto' ? ' selected' : '') + '>Ponto marcado no mapa ou pelo GPS</option>' + xs.map((x) => '<option value="' + esc(x.v) + '"' + (x.v === v ? ' selected' : '') + (centro(x.geo) ? '' : ' data-semgeo="1"') + '>' + esc(x.t + ': ' + x.nome) + (centro(x.geo) ? '' : ' (sem contorno no mapa)') + '</option>').join('') + (v && v !== 'ponto' && !xs.some((x) => x.v === v) ? '<option value="' + esc(v) + '" selected>' + esc(v) + '</option>' : ''); };
   function abaLocal(a) {
-    return '<label class="full">Localização do registo<select name="geo_ref" id="geo-ref">' + '<option value="ponto">Ponto marcado no mapa ou dado pelo GPS</option>' + (a.geo_ref && a.geo_ref !== 'ponto' ? '<option value="' + esc(a.geo_ref) + '" selected>' + esc(a.geo_ref) + '</option>' : '') + '</select></label>'
+    return '<label class="full">Localização do registo<select name="geo_ref" id="geo-ref">' + '<option value="ponto">Ponto marcado no mapa ou pelo GPS</option>' + (a.geo_ref && a.geo_ref !== 'ponto' ? '<option value="' + esc(a.geo_ref) + '" selected>' + esc(a.geo_ref) + '</option>' : '') + '</select></label>'
       + '<div class="full mut" id="geo-ref-msg" style="font-size:13px;margin-top:-4px">Escolha a subparcela, a parcela ou a zona homogénea do registo: o ponto fica no centro do contorno desenhado em Parcelas.</div>'
       + campo('Latitude', 'geo_lat', a, 'number') + campo('Longitude', 'geo_lon', a, 'number')
       + '<div class="full row" style="gap:8px"><button type="button" class="b s" data-act="geo-aqui">' + I('mapa', 16) + ' Usar a localização atual</button><button type="button" class="b s" data-act="geo-limpar">Limpar</button><span class="mut" style="font-size:13px">ou toque no mapa</span></div><div class="full map" id="geo-mapa" style="height:280px"></div>';
@@ -303,7 +303,7 @@
     reg.insertBefore(bl, reg.firstChild);
     // data e hora da leitura ao lado do contador, como no registo de referência
     const dt = bl.querySelector('.ct-dt'); ['data', 'hora_ini'].forEach((n) => { const e = reg.querySelector('[name="' + n + '"]'); const lb = e && e.closest('label'); if (lb) dt.appendChild(lb); });
-    reg.querySelectorAll('.dt-par').forEach((w) => { if (![...w.children].some((c) => !c.hidden)) w.hidden = true; });
+    reg.querySelectorAll('.dt-par,.dt-bl').forEach((w) => { if (![...w.children].some((c) => !c.hidden)) w.hidden = true; });
     { const e = dt.querySelector('[name="data"]'), lb = e && e.closest('label'); if (lb) { const w = document.createTreeWalker(lb, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() ? 1 : 2) }); const t = w.nextNode(); if (t) t.textContent = 'Data'; } }
     const calc = () => {
       const sel = fm.querySelector('[name="contador_id"]'), id = sel.value, u = fm.querySelector('[name="leitura_un"]').value;
@@ -503,23 +503,26 @@
     const blocos = [...P.children].filter((c) => c.tagName !== 'LABEL' && (c.querySelector && (c.querySelector('#subsel') || c.querySelector('.chips'))));
     const seq = [];
     blocos.forEach((b) => seq.push(b));
-    seq.push(sep()); { const el = tira('area_trab'); if (el) seq.push(el); }
-    // data e hora lado a lado, como «Data de início» e «Data de fim» com hora
+    seq.push(sep()); // início e fim, cada um com a sua hora, com atalhos e resumo (agrodr-quando.js)
+    const bl = Object.assign(document.createElement('div'), { className: 'full dt-bl' });
     [['data', 'hora_ini', 'Data de início'], ['data_fim', 'hora_fim', 'Data de fim']].forEach(([d, h, rot]) => {
       const ld = tira(d), lh = tira(h); if (!ld) return;
       if (!lh) { seq.push(ld); return; }
       const w = Object.assign(document.createElement('div'), { className: 'dt-par' });
       const t = [...ld.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); if (t && d === 'data') t.textContent = rot;
       const th = [...lh.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); if (th) th.textContent = 'Hora';
-      w.append(ld, lh); seq.push(w);
+      w.append(ld, lh); bl.appendChild(w);
     });
-    seq.push(sep()); (ORDEM[T] || ['operacao']).forEach((n) => { if (n === '|') seq.push(sep()); else { const el = tira(n); if (el) seq.push(el); } });
+    if (bl.children.length) seq.push(bl);
+    seq.push(sep()); { const el = tira('area_trab'); if (el) seq.push(el); }
+    (ORDEM[T] || ['operacao']).forEach((n) => { if (n === '|') seq.push(sep()); else { const el = tira(n); if (el) seq.push(el); } });
     const fim = ['rec_num', 'responsavel', 'exportavel', 'notas'].map(tira).filter(Boolean);
     const resto = [...P.children].filter((c) => !seq.includes(c) && !fim.includes(c) && !blocos.includes(c));
     const frag = document.createDocumentFragment();
     seq.concat(resto.length ? [sep()].concat(resto) : []).concat([sep()], fim).forEach((el) => frag.appendChild(el));
     P.innerHTML = ''; P.appendChild(frag);
     P.querySelectorAll('.sep + .sep').forEach((x) => x.remove());
+    if (AGDR.quando && T !== 'contador' && bl.isConnected) AGDR.quando(bl, T, !(AG.edit && AG.edit.id));
     const nt = P.querySelector('textarea[name="notas"]'); if (nt) { const lb = nt.closest('label'); if (lb) lb.classList.add('full'); }
   }
   // Fechar um registo com alterações por guardar pede confirmação.
