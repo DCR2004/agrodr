@@ -38,11 +38,12 @@
     alfaia: { t: 'Alfaias', de: (o, ix) => uniq((o.maq || []).map((l) => l.m).filter((m) => !/trator|veículo|veiculo|máquina|maquina|carrinha/i.test((ix.maq[m] || {}).tipo || ''))), nome: nomeDe('maq') },
     origem: { t: 'Mostrar', de: (o) => (o.tipo ? [o.rec || o.rec_num ? 'Recomendações aplicadas' : 'Registos'] : []) },
     prod: { t: 'Produto', de: (o) => uniq((o.prods || []).map((l) => l.p).concat(o.prod ? [o.prod] : []).concat((o.linhas || []).map((l) => l.prod || l.produto))), nome: nomeDe('prod') },
-    sa: { t: 'Substância ativa', de: (o, ix) => uniq((o.prods || []).concat(o.prod ? [{ p: o.prod }] : []).flatMap((l) => String((ix.prod[l.p] || {}).sa || '').split(/[,;+]/).map((x) => x.trim()))) },
+    sa: { t: 'Substância ativa', de: (o, ix) => uniq((o.prods || []).concat(o.prod ? [{ p: o.prod }] : []).flatMap((l) => String((ix.prod[l.p] || {}).substancia || '').split(/[,;+]/).map((x) => x.trim()))) },
     tipoProd: { t: 'Tipo de produto', de: (o, ix) => uniq([(o.p || ix.prod[o.prod] || o).tipo]) },
     estado: { t: 'Estado', de: (o) => uniq([o.estado || (o.tipo ? 'Feito' : '')]) },
     resp: { t: 'Responsável', de: (o) => uniq([o.responsavel || o.resp]) },
     entidade: { t: 'Fornecedor ou cliente', de: (o) => uniq([o.fornecedor, o.cliente, o.entidade, o.prestador]) },
+    funcao: { t: 'Função', de: (o) => uniq(window.AGDR && AGDR.funcoesDe ? AGDR.funcoesDe(o) : [o.tipo]) },
     cat: { t: 'Categoria', de: (o) => uniq([o.cat]) },
     fruta: { t: 'Fruta', de: (o) => uniq([o.fruta]) },
     pago: { t: 'Pagamento', de: (o) => (o.pago == null && o.valor == null ? [] : [o.pago === 'Sim' ? 'Pago' : o.pago === 'Não' ? 'Por pagar' : 'Sem indicação']) },
@@ -54,8 +55,8 @@
   };
   // Procura de texto: junta os campos de texto e os nomes ligados (subparcelas, produtos, pessoas, máquinas).
   const texto = (o, ix) => norm([o.desc, o.operacao, o.notas, o.titulo, o.nome, o.fruta, o.lote, o.doc, o.codigo, o.cliente, o.fornecedor, o.entidade, o.nif, o.praga, o.cultura, o.variedade, o.parcela, o.cat, o.tipo && (C.TIPOS || {})[o.tipo],
-    ...subsDe(o).map((s) => (ix.sub[s] || {}).nome), ...(o.prods || []).map((l) => (ix.prod[l.p] || {}).nome), o.prod && (ix.prod[o.prod] || {}).nome, ...(o.trab || []).map((l) => (ix.trab[l.t] || {}).nome), ...(o.maq || []).map((l) => (ix.maq[l.m] || {}).nome),
-    ...(o.linhas || []).map((l) => l.produto || l.desc), C.embTxt(o.embs), o.empresa, o.p && o.p.nome, o.p && o.p.sa].filter(Boolean).join(' · '));
+    ...subsDe(o).map((s) => (ix.sub[s] || {}).nome), ...(o.prods || []).flatMap((l) => [(ix.prod[l.p] || {}).nome, (ix.prod[l.p] || {}).substancia]), o.prod && (ix.prod[o.prod] || {}).nome, ...(o.trab || []).map((l) => (ix.trab[l.t] || {}).nome), ...(o.maq || []).map((l) => (ix.maq[l.m] || {}).nome),
+    ...(o.linhas || []).map((l) => l.produto || l.desc), C.embTxt(o.embs), o.empresa, o.p && o.p.nome, o.p && o.p.substancia].filter(Boolean).join(' · '));
   // Aplica o texto e os filtros escolhidos. extra(o) devolve texto adicional para procurar.
   F.aplicar = (ch, rows, dims, extra) => {
     const e = ler(ch), ix = indice(), q = norm(e.txt).trim();

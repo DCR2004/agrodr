@@ -310,6 +310,8 @@ C.rentab = (S, y0, cfg) => {
   const modo = (cfg && cfg.reparticao) || 'nao';
   const prodSubs = (S.sub || []).filter((s) => C.N(s.area_ha) > 0);
   const base = prodSubs.reduce((t, s) => t + (modo === 'plantas' ? C.plantas(s) : C.N(s.area_ha)), 0);
+  // a produção prevista na ficha é a de um ano: em datas com várias colheitas conta uma vez por cada ano com colheita
+  const prev_anos = Math.max(1, new Set((S.atv || []).filter((x) => x.tipo === 'colheita' && /^\d{4}-/.test(x.data || '') && C.inCamp(x.data, y0, cfg)).map((x) => String(x.data).slice(0, 4))).size);
   const rows = (S.sub || []).map((s) => {
     const c = cs[s.id], r = R.rec[s.id] || { kg: 0, rec: 0 }, a = C.N(s.area_ha);
     const rep = modo !== 'nao' && base > 0 && a > 0 ? geralTot * (modo === 'plantas' ? C.plantas(s) : a) / base : 0;
@@ -319,7 +321,7 @@ C.rentab = (S, y0, cfg) => {
     const resultado = r.rec + ro - despesa;
     const repI = geralTot > 0 ? rep * geral.iva / geralTot : 0;
     const despesa_i = despesa + c.iva + repI, receita_i = (r.rec_i != null ? r.rec_i : r.rec) + (outras_i[s.id] || 0);
-    const prev_kg = C.N(s.prev_kg_ha) * a, prev_rec = prev_kg * C.N(s.prev_preco), prev_rec_i = C.comIva(prev_rec, C.taxaIva('iva_venda', cfg));
+    const prev_kg = C.N(s.prev_kg_ha) * a * prev_anos, prev_rec = prev_kg * C.N(s.prev_preco), prev_rec_i = C.comIva(prev_rec, C.taxaIva('iva_venda', cfg));
     return { id: s.id, nome: s.nome, cultura: s.cultura || '—', grupo: s.grupo || '', area: a, plantas: C.plantas(s), kg: r.kg, receita: r.rec, outras: ro, outras_i: outras_i[s.id] || 0, ...c, rep, rep_v: repI, direta, despesa, resultado, despesa_i, receita_i, resultado_i: receita_i - despesa_i,
       res_ha: a > 0 ? resultado / a : 0, kg_ha: a > 0 ? r.kg / a : 0, custo_kg: r.kg > 0 ? despesa / r.kg : 0, rec_kg: r.kg > 0 ? r.rec / r.kg : 0, prev_kg, prev_rec, prev_rec_i };
   });
@@ -332,7 +334,7 @@ C.rentab = (S, y0, cfg) => {
   const resultado = receitaTotal - despesaTotal;
   const despesaTotal_i = despesaTotal + rows.reduce((t, r) => t + r.iva, 0) + geral.iva, receitaTotal_i = R.total_i + outrasTotal_i;
   return { despesaTotal_i, receitaTotal_i, resultado_i: receitaTotal_i - despesaTotal_i, geralTot_i: geralTot + geral.iva, rows, culturas, geral, geralTot, modo, receitaVendas: R.total, receitaVendas_i: R.total_i, outrasTotal, outrasTotal_i, outrasGeral, outrasGeral_i, receitaTotal, semColheita: R.semColheita, semColheita_i: R.semColheita_i, semVenda: R.semVenda, despesaTotal, resultado, area, res_ha: area > 0 ? resultado / area : 0, margem: receitaTotal > 0 ? resultado / receitaTotal : 0, parts: R.parts,
-    prev_rec: rows.reduce((t, r) => t + r.prev_rec, 0), prev_rec_i: rows.reduce((t, r) => t + r.prev_rec_i, 0), prev_kg: rows.reduce((t, r) => t + r.prev_kg, 0) };
+    prev_anos, prev_rec: rows.reduce((t, r) => t + r.prev_rec, 0), prev_rec_i: rows.reduce((t, r) => t + r.prev_rec_i, 0), prev_kg: rows.reduce((t, r) => t + r.prev_kg, 0) };
 };
 // A mesma rentabilidade com todos os valores já com IVA (receitas, cada categoria de despesa, resultados e valores por hectare e por quilo).
 C.rentabCom = (r) => {

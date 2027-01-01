@@ -493,7 +493,7 @@
   }
   // Menu Rega: estado e comandos (operação). Definições › Rega: ligar, setores, autorizações e importação (configuração).
   function cartao(cfgM) {
-    let h = '<div class="box"><div class="bh">' + (cfgM ? 'Ligação ao RegaDR' : 'RegaDR') + '</div><div class="bb">';
+    let h = '<div class="box"><div class="bh"><h2>' + (cfgM ? 'Ligação ao RegaDR' : 'RegaDR') + '</h2></div><div class="bb">';
     if (!ligado()) return cfgM ? h + '<p style="margin-top:0">Para ligar o RegaDR ao AgroDR, entre na sua conta e escolha a unidade de exploração em <a href="#unidades">Unidades de exploração</a>.</p></div></div>' : '';
     outraUnidade();
     if (!ST.disp && !ST.erro) { carregar(true); return h + '<p class="mut" style="margin-top:0">A carregar…</p></div></div>'; }

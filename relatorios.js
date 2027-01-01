@@ -31,7 +31,7 @@
     ['vendas', 'Vendas e receitas', 'Vendas por fruta e por cliente, outras receitas e valores por receber.'],
     ['embalagens', 'Embalagens de quem compra a fruta', 'Palotes, caixas e outras embalagens recebidas com guia, entregues com a fruta e por devolver a cada empresa.'],
     ['stock', 'Inventário e movimentos', 'Stock atual, valor em armazém e movimentos de entrada e saída de produtos.'],
-    ['fertilizacao', 'Nutrientes aplicados', 'Unidades de N, P2O5 e K2O por hectare em cada subparcela (fertilização e fertirrega).'],
+    ['fertilizacao', 'Nutrientes aplicados', 'Unidades de N, P₂O₅ e K₂O por hectare em cada subparcela (fertilização e fertirrega).'],
     ['fitossanidade', 'Fitossanidade', 'Substâncias ativas aplicadas, número de aplicações e intervalos de segurança em curso.'],
     ['registoue', 'Registo eletrónico dos tratamentos', 'Registo legal das aplicações com o código OEPP da cultura e o estado BBCH (Regulamento de Execução (UE) 2023/564 e Lei n.º 26/2013). O Excel segue o modelo da DGAV e pode ser lido por outros programas.'],
     ['conformidade', 'Conformidade dos tratamentos', 'Cada tratamento comparado com os limites da cultura: dose por hectare, número de aplicações e intervalo de segurança até à colheita.'],
@@ -248,9 +248,9 @@
   R.nutrientes = (S, cfg, y, ix) => { if (!C.nutrientes && typeof require !== 'undefined') require('./planear.js'); return C.nutrientes(S, cfg, y, ix); };
   R.FAZ.fertilizacao = (rp, { S, cfg, y, ix, atvs }) => {
     const m = R.nutrientes(S, cfg, y, ix);
-    const cols = [T('Subparcela'), T('Cultura'), T('Área (ha)', 'n3'), T('N (kg)', 'n1'), T('P2O5 (kg)', 'n1'), T('K2O (kg)', 'n1'), T('N/ha', 'n1', { semTotal: 1 }), T('P2O5/ha', 'n1', { semTotal: 1 }), T('K2O/ha', 'n1', { semTotal: 1 }), T('Aplicações', 'n0')];
+    const cols = [T('Subparcela'), T('Cultura'), T('Área (ha)', 'n3'), T('N (kg)', 'n1'), T('P₂O₅ (kg)', 'n1'), T('K₂O (kg)', 'n1'), T('N/ha', 'n1', { semTotal: 1 }), T('P₂O₅/ha', 'n1', { semTotal: 1 }), T('K₂O/ha', 'n1', { semTotal: 1 }), T('Aplicações', 'n0')];
     const rows = Object.entries(m).map(([s, g]) => { const x = ix.sub[s] || {}, a = N(x.area_ha); return [x.nome || '?', x.cultura || '', r3(a), r2(g.n), r2(g.p), r2(g.k), a ? r2(g.n / a) : '', a ? r2(g.p / a) : '', a ? r2(g.k / a) : '', g.apl]; }).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-    rp.kpis = [['N aplicado', soma(rows, 3), 'kg'], ['P2O5 aplicado', soma(rows, 4), 'kg'], ['K2O aplicado', soma(rows, 5), 'kg']];
+    rp.kpis = [['N aplicado', soma(rows, 3), 'kg'], ['P₂O₅ aplicado', soma(rows, 4), 'kg'], ['K₂O aplicado', soma(rows, 5), 'kg']];
     rp.secoes.push({ tipo: 'grafico', titulo: 'Azoto (N) por hectare', itens: rows.map((r) => [r[0], N(r[6])]), un: 'kg N/ha' });
     rp.secoes.push({ titulo: 'Unidades fertilizantes por subparcela', cols, rows, tot: tot(cols, rows), nota: 'Calculado com a riqueza (%) de cada produto. Produtos em litros contam como quilos.' });
     const cf = [T('Data', 'data'), T('Tipo'), T('Subparcelas'), T('Produto'), T('Quantidade', 'n3', { semTotal: 1 }), T('Un.'), T('N-P-K (%)')];
@@ -262,16 +262,20 @@
 
   R.FAZ.fitossanidade = (rp, { S, cfg, y, ix, atvs, hoje }) => {
     const SF = SFm();
-    const m = {};
+    const m = {}, fito = (a, p) => p && (p.tipo === 'Fitossanitário' || a.tipo === 'pulverizacao');
     atvs.filter((a) => (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => {
-      const p = ix.prod[l.p]; if (!p || (p.tipo !== 'Fitossanitário' && a.tipo !== 'pulverizacao')) return;
-      (a.subs || []).forEach((s) => { const k = s + '|' + (p.substancia || p.nome); const g = (m[k] = m[k] || { s, sa: p.substancia || '(sem substância)', prods: new Set(), n: 0, ult: '', isAte: '', max: 0 }); g.prods.add(p.nome); g.n++; if (a.data > g.ult) g.ult = a.data; const isD = C.limDe(p, ix.sub[s], 'is'), fim = isD ? C.addDays(a.data, isD) : ''; if (fim > g.isAte) g.isAte = fim; g.max = Math.max(g.max, C.limDe(p, ix.sub[s], 'n')); });
+      const p = ix.prod[l.p]; if (!fito(a, p)) return;
+      (a.subs || []).forEach((s) => { const k = s + '|' + l.p; const g = (m[k] = m[k] || { s, sa: p.substancia || '(sem substância)', prod: p.nome, dias: new Set(), ult: '', isAte: '', max: C.limDe(p, ix.sub[s], 'n'), ciclos: {} }); g.dias.add(a.data); if (a.data > g.ult) g.ult = a.data; const isD = C.limDe(p, ix.sub[s], 'is'), fim = isD ? C.addDays(a.data, isD) : ''; if (fim > g.isAte) g.isAte = fim; });
     }));
-    const cols = [T('Subparcela'), T('Substância ativa'), T('Produtos'), T('Aplicações', 'n0'), T('Máx. por ciclo cultural', 'n0', { semTotal: 1 }), T('Última', 'data'), T('IS termina', 'data'), T('Situação')];
-    const rows = Object.values(m).sort((a, b) => ((ix.sub[a.s] || {}).nome || '').localeCompare((ix.sub[b.s] || {}).nome || '') || String(a.sa || '').localeCompare(String(b.sa || ''))).map((g) => [(ix.sub[g.s] || {}).nome || '?', g.sa, [...g.prods].join(', '), g.n, g.max || '', g.ult, g.isAte, (g.max && g.n > g.max ? 'Acima do máximo · ' : '') + (g.isAte && g.isAte > hoje ? 'Em intervalo de segurança' : 'Pode colher')]);
-    const em = rows.filter((r) => r[6] && r[6] > hoje);
-    rp.kpis = [['Substâncias ativas', String(new Set(rows.map((r) => r[1])).size)], ['Subparcelas em IS hoje', String(new Set(em.map((r) => r[0])).size)], ['Acima do máximo', String(rows.filter((r) => /Acima/.test(r[7])).length)]];
-    rp.secoes.push({ titulo: 'Substâncias ativas por subparcela', cols, rows });
+    // o máximo é por ciclo cultural: conta os dias de aplicação de cada ciclo que as datas apanham, mesmo os que ficam fora das datas escolhidas
+    const ciclos = new Set(atvs.map((a) => C.camp(a.data, cfg)));
+    (S.atv || []).filter((a) => a.data && (a.prods || []).length && ciclos.has(C.camp(a.data, cfg))).forEach((a) => (a.prods || []).forEach((l) => { if (!fito(a, ix.prod[l.p])) return; (a.subs || []).forEach((s) => { const g = m[s + '|' + l.p], y1 = C.camp(a.data, cfg); if (g) (g.ciclos[y1] = g.ciclos[y1] || new Set()).add(a.data); }); }));
+    Object.values(m).forEach((g) => { g.n = g.dias.size; g.pior = Math.max(0, ...Object.values(g.ciclos).map((x) => x.size)); });
+    const cols = [T('Subparcela'), T('Substância ativa'), T('Produto', 'txt', { sob: 1 }), T('Aplicações', 'n0'), T('Mais num ciclo cultural', 'n0', { semTotal: 1 }), T('Máx. por ciclo cultural', 'n0', { semTotal: 1 }), T('Última', 'data'), T('IS termina', 'data'), T('Situação')];
+    const rows = Object.values(m).sort((a, b) => ((ix.sub[a.s] || {}).nome || '').localeCompare((ix.sub[b.s] || {}).nome || '') || String(a.sa || '').localeCompare(String(b.sa || '')) || String(a.prod || '').localeCompare(String(b.prod || ''))).map((g) => [(ix.sub[g.s] || {}).nome || '?', g.sa, g.prod, g.n, g.pior, g.max || '', g.ult, g.isAte, (g.max && g.pior > g.max ? 'Acima do máximo · ' : '') + (g.isAte && g.isAte > hoje ? 'Em intervalo de segurança' : 'Pode colher')]);
+    const em = rows.filter((r) => r[7] && r[7] > hoje);
+    rp.kpis = [['Substâncias ativas', String(new Set(rows.map((r) => r[1])).size)], ['Subparcelas em IS hoje', String(new Set(em.map((r) => r[0])).size)], ['Acima do máximo', String(rows.filter((r) => /Acima/.test(r[8])).length)]];
+    rp.secoes.push({ titulo: 'Substâncias ativas por subparcela', cols, rows, nota: '«Mais num ciclo cultural» são os dias de aplicação no ciclo em que o produto foi aplicado mais vezes: é esse número que se compara com o máximo do rótulo.' });
     const obs = atvs.filter((a) => a.tipo === 'observacao' && (a.praga || a.nivel || a.capturas));
     rp.secoes.push({ titulo: 'Observações de pragas e doenças', cols: [T('Data', 'data'), T('Subparcelas'), T('Praga ou doença'), T('Nível'), T('Capturas', 'n0'), T('Estado fenológico')], rows: obs.map((a) => comId([a.data, nomesSubs(a.subs, ix), a.praga || '', a.nivel || '', N(a.capturas) || '', a.estado || ''], a)) });
     if (SF) rp.nota = 'O número máximo de aplicações e o IS vêm da ficha do produto (catálogo SIFITO quando disponível).';

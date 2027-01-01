@@ -16,6 +16,7 @@ import { listas } from './listas.mjs';
 import { datas } from './datas.mjs';
 import { registo } from './registo.mjs';
 import { ficha as relatorioRegisto } from './ficha.mjs';
+import { revisao } from './revisao.mjs';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pasta = process.env.RAIZ ? resolve(process.env.RAIZ) : raiz;
@@ -1216,7 +1217,9 @@ try {
   await dq.locator('.le-l [data-c="iva"]').last().fill('23');
   await dq.locator('.abas [data-aba="anexos"]').click();
   await dq.locator('input[type=file][data-pend]').setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('teste') }); await page.waitForTimeout(300);
-  await dq.locator('footer button[type="submit"]').click(); await page.waitForTimeout(900);
+  await dq.locator('footer button[type="submit"]').click(); await page.waitForTimeout(400);
+  ok(/Guardar sem produtos\?/.test(await page.locator('.conf-w').innerText()) && (await page.evaluate(() => !AG.L('atv').some((x) => (x.serv || []).some((s) => s.nome === 'Pulverização contratada')))), 'um tratamento sem produto pergunta antes de guardar');
+  await page.locator('.conf-w [data-r="1"]').click(); await page.waitForTimeout(900);
   const rq = await page.evaluate(() => { const a = AG.L('atv').find((x) => (x.serv || []).some((s) => s.nome === 'Pulverização contratada')); const e = AG.L('ent').find((x) => x.nome === 'Prestador de teste'); return a && { maq: a.maq, ent: e && e.funcoes, servEnt: a.serv[0].ent === (e && e.id), anx: AG.L('anexo').filter((n) => n.rid === a.id).length }; });
   ok(rq && rq.maq.length === 2 && rq.maq[0].t === 'ex-t1' && rq.maq[1].de === 'ex-m1' && rq.maq[1].h === 2, 'equipamento grava a máquina com o trabalhador e a alfaia ligada à máquina');
   ok(rq && rq.servEnt && /Prestador de serviços/.test(rq.ent || ''), 'a entidade criada no serviço fica com a função de prestador de serviços');
@@ -1323,6 +1326,9 @@ try {
   await datas(browser, base, ok, erros);
   await registo(browser, base, ok, erros);
   await relatorioRegisto(browser, base, ok, erros);
+
+  // ---------- revisão completa de 01-01-2027 ----------
+  await revisao(browser, base, ok, erros);
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});

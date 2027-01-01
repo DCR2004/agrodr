@@ -142,7 +142,7 @@
   I.moedas = () => [...new Set(Object.values(P).map((p) => p[0]))].map((m) => [m, I.nomeMoeda(m)]).sort((a, b) => a[1].localeCompare(b[1], LOC[I.lingua]));
   I.fusosDe = (c) => (P[c] ? [P[c][1]].concat(P[c][4] || []) : []);
   I.fusos = () => { try { return Intl.supportedValuesOf('timeZone'); } catch (e) { return [...new Set(Object.values(P).flatMap((p) => [p[1]].concat(p[4] || [])))].sort(); } };
-  I.nomeFuso = (f) => { let d = ''; try { d = new Intl.DateTimeFormat('en', { timeZone: f, timeZoneName: 'shortOffset' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName').value.replace('GMT', 'UTC'); } catch (e) { /* sem nome */ } return f.split('/').slice(1).join(' / ').replace(/_/g, ' ') + (d ? ' (' + d + ')' : ''); };
+  I.nomeFuso = (f) => { let d = ''; try { d = new Intl.DateTimeFormat('en', { timeZone: f, timeZoneName: 'shortOffset' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName').value.replace('GMT', 'UTC'); } catch (e) { /* sem nome */ } return (f === 'Europe/Lisbon' ? ({ pt: 'Lisboa', es: 'Lisboa', fr: 'Lisbonne' })[I.lingua] || 'Lisbon' : f.split('/').slice(1).join(' / ').replace(/_/g, ' ')) + (d ? ' (' + d + ')' : ''); };
 
   // país mais provável de quem abre o site: pelo fuso horário do computador e, se não chegar, pela língua do navegador
   I.adivinhar = () => { try { const f = new Intl.DateTimeFormat().resolvedOptions().timeZone, c = Object.keys(P).find((k) => P[k][1] === f) || Object.keys(P).find((k) => (P[k][4] || []).includes(f)); if (c) return c; const r = new Intl.Locale(raiz.navigator.language).region; return P[r] ? r : 'PT'; } catch (e) { return 'PT'; } };

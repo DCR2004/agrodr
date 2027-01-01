@@ -143,6 +143,7 @@
   RENDER.admin = () => {
     const c = k();
     const t = 'Administração do site', s = 'Utilizadores, acessos, auditoria e todos os dados do sistema';
+    if (AG.DEMO) return { t, s, h: box('Sem administração na demonstração', '', '<p>A demonstração não tem contas nem utilizadores. Esta página só funciona com sessão iniciada numa conta de administrador.</p>') };
     if (!c) return { t, s, h: AG.cardBD ? AG.cardBD() : box('Base de dados por ligar', '', '<p>Indique o endereço e a chave do projeto Supabase.</p>') };
     if (!c.sessao) return { t, s, h: box('Entre na sua conta', '', '<p>A administração só está disponível depois de <a href="apresentacao.html#entrar">entrar na sua conta</a>.</p>') };
     if (!A.estado) carregar();

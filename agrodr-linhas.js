@@ -285,7 +285,7 @@
   const irPara = (lat, lon, bb) => { if (!DES.m) return; if (bb) DES.m.fitBounds([[+bb[0], +bb[2]], [+bb[1], +bb[3]]], { maxZoom: 18 }); else DES.m.setView([lat, lon], 17); if (DES.alvo) DES.alvo.remove(); DES.alvo = window.L.circleMarker([lat, lon], { radius: 7, color: '#f5b400', weight: 3, fillOpacity: 0 }).addTo(DES.m); };
   let ultPesq = 0;
   async function procurarLocal() {
-    const q = ($('#des-q') || {}).value ? $('#des-q').value.trim() : '', box = $('#des-res'); if (!q || !box) return;
+    const q = ($('#des-q') || {}).value ? $('#des-q').value.trim() : '', box = $('#des-res'); if (!box) return; if (!q) { AG.toast('Escreva uma localidade, uma morada ou coordenadas.'); const i = $('#des-q'); if (i) i.focus(); return; }
     const c = q.match(/^\s*(-?\d{1,2}(?:[.,]\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*$/);
     if (c) { const la = +c[1].replace(',', '.'), lo = +c[2].replace(',', '.'); if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) { irPara(la, lo); box.hidden = true; return; } }
     if (Date.now() - ultPesq < 1100) return; ultPesq = Date.now();

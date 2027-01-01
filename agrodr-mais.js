@@ -26,15 +26,17 @@
   // ---------- gráficos simples (SVG) ----------
   // series: [{nome, cor, v: [números], tipo: 'barra'|'linha'}], rot: rótulos do eixo x
   function grafico(rot, series, o) {
-    o = o || {}; const W = 720, H = o.h || 180, ml = 38, mb = 22, mt = 8, n = rot.length; if (!n) return '';
-    const vals = series.flatMap((s) => s.v.filter((x) => x != null)); const max = Math.max(o.max || 0, ...vals, 1), min = Math.min(0, ...vals);
-    const y = (v) => mt + (H - mt - mb) * (1 - (v - min) / (max - min || 1)), bw = (W - ml) / n;
+    o = o || {}; const W = 720, H = o.h || 180, ml = 38, mr = 14, mb = 22, mt = 8, n = rot.length; if (!n) return '';
+    // «soma»: as barras do mesmo ponto ficam umas em cima das outras (contagens por tipo), com o eixo em números inteiros
+    const vals = o.soma ? rot.map((_, i) => series.reduce((t, s) => t + (s.v[i] || 0), 0)) : series.flatMap((s) => s.v.filter((x) => x != null)); const m0 = Math.max(o.max || 0, ...vals, 1), max = o.soma ? Math.ceil(m0 / 2) * 2 : m0, min = Math.min(0, ...vals);
+    const y = (v) => mt + (H - mt - mb) * (1 - (v - min) / (max - min || 1)), bw = (W - ml - mr) / n;
     const x = (i) => ml + bw * i + bw / 2;
     let g = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="graf" role="img" aria-label="' + esc(o.titulo || 'gráfico') + '">';
-    [0, 0.5, 1].forEach((f) => { const v = min + (max - min) * f; g += '<line x1="' + ml + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#e3e9e5"/><text x="' + (ml - 4) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="10" fill="#6b7a70">' + nf(v, max - min < 10 ? 1 : 0) + '</text>'; });
+    [0, 0.5, 1].forEach((f) => { const v = min + (max - min) * f; g += '<line x1="' + ml + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#e3e9e5"/><text x="' + (ml - 4) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="10" fill="#6b7a70">' + nf(v, max - min < 10 && !o.soma ? 1 : 0) + '</text>'; });
     if (o.linha != null) g += '<line x1="' + ml + '" x2="' + W + '" y1="' + y(o.linha) + '" y2="' + y(o.linha) + '" stroke="#e8590c" stroke-dasharray="4 3"/>';
     const barras = series.filter((s) => (s.tipo || 'barra') === 'barra'), nb = barras.length || 1;
-    barras.forEach((s, k) => s.v.forEach((v, i) => { if (v == null || !v) return; const w = Math.max(1, bw * 0.8 / nb); const xx = ml + bw * i + bw * 0.1 + w * k; g += '<rect x="' + xx + '" y="' + Math.min(y(v), y(0)) + '" width="' + w + '" height="' + Math.abs(y(v) - y(0)) + '" fill="' + s.cor + '"><title>' + esc(rot[i] + ' · ' + s.nome + ': ' + nf(v)) + '</title></rect>'; }));
+    if (o.soma) { const ja = rot.map(() => 0), w = Math.min(56, bw * 0.7); barras.forEach((s) => s.v.forEach((v, i) => { if (!v) return; const a = ja[i], b = (ja[i] += v); g += '<rect x="' + (x(i) - w / 2) + '" y="' + y(b) + '" width="' + w + '" height="' + Math.max(0.5, y(a) - y(b) - 0.6) + '" fill="' + s.cor + '"><title>' + esc(rot[i] + ' · ' + s.nome + ': ' + nf(v, 0)) + '</title></rect>'; })); }
+    else barras.forEach((s, k) => s.v.forEach((v, i) => { if (v == null || !v) return; const w = Math.max(1, bw * 0.8 / nb); const xx = ml + bw * i + bw * 0.1 + w * k; g += '<rect x="' + xx + '" y="' + Math.min(y(v), y(0)) + '" width="' + w + '" height="' + Math.abs(y(v) - y(0)) + '" fill="' + s.cor + '"><title>' + esc(rot[i] + ' · ' + s.nome + ': ' + nf(v)) + '</title></rect>'; }));
     series.filter((s) => s.tipo === 'linha').forEach((s) => { const pts = s.v.map((v, i) => (v == null ? null : x(i) + ',' + y(v))).filter(Boolean); g += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + s.cor + '" stroke-width="2"/>'; });
     const passo = Math.ceil(n / 12); rot.forEach((r, i) => { if (i % passo === 0) g += '<text x="' + x(i) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10" fill="#6b7a70">' + esc(r) + '</text>'; });
     g += '</svg><div class="graf-leg">' + series.map((s) => '<span><i style="background:' + s.cor + '"></i>' + esc(s.nome) + '</span>').join('') + '</div>';
@@ -51,7 +53,8 @@
     if (!lat || !lon) { MT.erro = 'Indique as coordenadas da exploração em Definições › Unidade de produção.'; return null; }
     const g = ls.get('meteo_bio');
     if (!forcar && g && g.lat === lat && g.lon === lon && Date.now() - Date.parse(g.at) < 15 * 60e3) return g;
-    if (MT.a) return g; MT.a = true;
+    if (MT.a || (!forcar && MT.falhou && Date.now() - MT.falhou < 5 * 60e3)) return g; // sem rede: não repete o pedido a cada vez que o ecrã é desenhado
+    MT.a = true; if (forcar) render();
     try {
       const vars = 'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,vapour_pressure_deficit,et0_fao_evapotranspiration,leaf_wetness_probability';
       const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&hourly=' + vars + '&daily=temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,et0_fao_evapotranspiration,wind_speed_10m_max&past_days=92&forecast_days=7&timezone=' + encodeURIComponent(INTL.atual().fuso));
@@ -72,11 +75,12 @@
       }
       o.horas = o.horas.filter((h) => h.temp != null); o.dias = o.dias.filter((d) => d.tmax != null);
       try { ls.set('meteo_bio', o); } catch (e) {}
-      MT.a = false; MT.erro = ''; render(); return o;
-    } catch (e) { MT.a = false; MT.erro = 'Não foi possível obter os dados do tempo: ' + e.message; render(); return g; }
+      MT.a = false; MT.erro = ''; MT.falhou = 0; render(); return o;
+    } catch (e) { console.warn('dados do tempo', e); MT.a = false; MT.falhou = Date.now(); MT.erro = 'Não foi possível obter os dados do tempo. Verifique a ligação à Internet e tente outra vez.'; render(); return g; }
   }
   const dadosTempo = () => { const g = ls.get('meteo_bio'); if (!g || Date.now() - Date.parse(g.at) > 3 * 3600e3) meteo(); return g; };
   AG.ACTS['bio-atualizar'] = () => meteo(true);
+  const semTempo = (txt) => { const er = MT.erro && !MT.a; return box(er ? 'Sem dados do tempo' : 'A obter os dados do tempo…', '', '<p class="' + (er ? 'neg' : 'mut') + '">' + esc(er ? MT.erro : txt) + '</p>' + (er && MT.falhou ? '<button class="b p" data-act="bio-atualizar">Tentar outra vez</button>' : '')); };
 
   // ---------- Clima › Bioclimáticos e riscos ----------
   const BIO = { aba: 'monit', periodo: 30, base: 10, teto: 0, gdDesde: '', biofix: ls.get('biofix') || '' };
@@ -84,7 +88,7 @@
     const c = AG.cfg(), h = hoje(), g = dadosTempo();
     const t = 'Bioclimáticos e riscos', s = 'Monitorização do tempo, frio, graus-dia e modelos de risco de doenças e pragas';
     const ctl = '<button class="b" data-act="bio-atualizar">' + (MT.a ? 'A atualizar…' : 'Atualizar') + '</button>';
-    if (!g) return { t, s, ctl, h: box(MT.erro ? 'Sem dados do tempo' : 'A obter os dados do tempo…', '', '<p class="' + (MT.erro ? 'neg' : 'mut') + '">' + esc(MT.erro || 'Open-Meteo: últimos meses e próximos 7 dias para as coordenadas da exploração.') + '</p>') };
+    if (!g) return { t, s, ctl, h: semTempo('Open-Meteo: últimos meses e próximos 7 dias para as coordenadas da exploração.') };
     const abas = [['monit', 'Monitorização'], ['frio', 'Frio e graus-dia'], ['riscos', 'Riscos de doenças e pragas'], ['avisos', 'Geada e calor']];
     let corpo = '';
     const passados = g.dias.filter((d) => d.data <= h), futuros = g.dias.filter((d) => d.data > h);
@@ -157,7 +161,7 @@
     const h = hoje(), g = dadosTempo(), subs = L('sub').filter((x) => !C.arquivado(x) && N(x.area_ha) > 0).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt'));
     const t = 'Balanço hídrico', s = 'Necessidade de água de cada subparcela pelo método FAO-56 (ETc = Kc × ET0) com a chuva e a rega registadas';
     const ctl = '<button class="b" data-act="bio-atualizar">' + (MT.a ? 'A atualizar…' : 'Atualizar') + '</button>';
-    if (!g) return { t, s, ctl, h: box(MT.erro ? 'Sem dados do tempo' : 'A obter os dados do tempo…', '', '<p class="' + (MT.erro ? 'neg' : 'mut') + '">' + esc(MT.erro || '') + '</p>') };
+    if (!g) return { t, s, ctl, h: semTempo('') };
     if (!subs.length) return { t, s, ctl, h: AG.vazio('Sem subparcelas', 'Crie as subparcelas com a área e a cultura.') };
     const sub = subs.find((x) => x.id === BAL.sub) || subs[0];
     const ds = g.dias.filter((d) => d.data >= addD(h, -30));
@@ -293,8 +297,8 @@
       const porTipo = {}; atvs.forEach((a) => { const p = (porTipo[a.tipo || ''] = porTipo[a.tipo || ''] || { n: 0, h: 0 }); p.n++; p.h += (a.trab || []).reduce((u, l) => u + N(l.h), 0); });
       const porOp = {}; atvs.forEach((a) => { const k = a.operacao || C.tipoNome(a.tipo); porOp[k] = (porOp[k] || 0) + 1; });
       h = '<div class="kpis">' + AG.kpi('Atividades', String(atvs.length), C.label(y)) + AG.kpi('Horas de trabalho', nf(horas, 0), 'registadas nas atividades') + AG.kpi('Tipos', String(Object.keys(porTipo).length)) + AG.kpi('Última atividade', atvs.length ? dt(atvs.map((a) => a.data).sort().pop()) : '—') + '</div>'
-        + '<h3>Atividades por mês</h3>' + grafico(meses.map((m) => m.slice(5) + '/' + m.slice(2, 4)), Object.keys(porTipo).map((t2) => ({ nome: C.tipoNome(t2), cor: CORT[t2] || '#5b4636', v: meses.map((m) => atvs.filter((a) => (a.tipo || '') === t2 && String(a.data).slice(0, 7) === m).length || null) })))
-        + '<div class="grid2"><div><h3>Por tipo</h3><table class="stack"><tbody>' + Object.entries(porTipo).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => '<tr><td><i class="pt" style="background:' + (CORT[k] || '#5b4636') + '"></i> ' + esc(C.tipoNome(k)) + '</td><td class="n">' + v.n + '</td><td class="n">' + nf(v.h, 0) + ' h</td></tr>').join('') + '</tbody></table></div><div><h3>Operações mais frequentes</h3><table class="stack"><tbody>' + Object.entries(porOp).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => '<tr><td>' + esc(k) + '</td><td class="n">' + v + '</td></tr>').join('') + '</tbody></table></div></div>';
+        + '<h3>Atividades por mês</h3>' + grafico(meses.map((m) => m.slice(5) + '/' + m.slice(2, 4)), Object.keys(porTipo).map((t2) => ({ nome: C.tipoNome(t2), cor: CORT[t2] || '#5b4636', v: meses.map((m) => atvs.filter((a) => (a.tipo || '') === t2 && String(a.data).slice(0, 7) === m).length || null) })), { soma: 1, titulo: 'Atividades por mês' })
+        + '<div class="grid2"><div><h3>Por tipo</h3><table><tbody>' + Object.entries(porTipo).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => '<tr><td><i class="pt" style="background:' + (CORT[k] || '#5b4636') + '"></i> ' + esc(C.tipoNome(k)) + '</td><td class="n">' + v.n + '</td><td class="n">' + nf(v.h, 0) + ' h</td></tr>').join('') + '</tbody></table></div><div><h3>Operações mais frequentes</h3><table><tbody>' + Object.entries(porOp).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => '<tr><td>' + esc(k) + '</td><td class="n">' + v + '</td></tr>').join('') + '</tbody></table></div></div>';
     } else if (AP.aba === 'mapa') {
       h = '<div id="ap-mapa" class="ap-mapa"></div><p class="mut" style="font-size:13px">Cor de cada parcela: dias desde a última atividade ' + (AP.tipo ? 'deste tipo ' : '') + 'nas suas subparcelas até ' + (y.ate && y.ate < hoje() ? dt(y.ate) : 'hoje') + ' (verde: até 7 dias; amarelo: até 30; vermelho: mais de 30; cinzento: nenhuma no período).</p>';
       const ref = y.ate && y.ate < hoje() ? y.ate : hoje();
@@ -366,12 +370,12 @@
     // compras por fornecedor, para o separador Entidade
     const tC = C.taxasCompra(S, c), compras = DC.aba === 'entidade' ? Object.entries(L('compra').filter((x) => C.inCamp(x.data, y, c)).reduce((g, x) => { const k = x.fornecedor || 'Sem fornecedor'; g[k] = (g[k] || 0) + (C.ivaOn(c) ? C.comIva(x.valor, tC(x)) : N(x.valor)); return g; }, {})).sort((a, b) => b[1] - a[1]) : [];
     const rows = agrupa(F[DC.aba]).filter((r) => Math.abs(r.v) >= 0.005 || r.h), soma = rows.reduce((t2, r) => t2 + r.v, 0);
-    const temH = rows.some((r) => r.h);
+    const temH = rows.some((r) => r.h), am = (S.inv || []).reduce((t2, i) => { const v = C.amortizacao(i, y, c); return t2 + (C.ivaOn(c) ? C.comIva(v, C.ivaInv(i, c)) : v); }, 0);
     return { t: 'Distribuição de custos', s: 'Custos aplicados ' + C.label(y) + (C.ivaOn(c) ? ', com IVA' : ', sem IVA') + ', por subparcela, entidade, trabalhador, equipamento, produto e operação', ctl: AG.campSelect(),
-      h: '<div class="kpis">' + AG.kpi('Custos aplicados', eur(total), C.nq(ls2.length, 'parcela', 'parcelas') + ' de custo') + ['Produtos', 'Mão de obra', 'Equipamentos', 'Serviços'].map((k) => AG.kpi(k, eur(ls2.filter((x) => x.cat === k).reduce((t2, x) => t2 + x.valor, 0)))).join('') + '</div>'
+      h: '<div class="kpis">' + AG.kpi('Custos aplicados', eur(total), C.nq(ls2.length, 'linha de custo', 'linhas de custo')) + ['Produtos', 'Mão de obra', 'Equipamentos', 'Serviços'].map((k) => AG.kpi(k, eur(ls2.filter((x) => x.cat === k).reduce((t2, x) => t2 + x.valor, 0)))).join('') + '</div>' + (am > 0.5 ? '<p class="mut">Não entra aqui a amortização dos investimentos (' + eur(am) + '), que conta em <a href="#rentabilidade">Custos e rentabilidade</a>.</p>' : '')
         + '<div class="card"><div class="chips" style="margin-bottom:12px">' + abas.map(([v, tt]) => '<button class="chip ' + (DC.aba === v ? 'on' : '') + '" data-act="dc-aba" data-v="' + v + '">' + tt + '</button>').join('') + '</div>'
         + (rows.length ? AG.barrasDiv(rows.slice(0, 15), (r) => r.v, (v) => eur(v), (r) => r.k) + '<div class="scroll"><table class="stack"><thead><tr><th>' + esc(abas.find((a) => a[0] === DC.aba)[1]) + '</th>' + (temH ? '<th class="n">Horas</th>' : '') + '<th class="n">Custo</th><th class="n">%</th></tr></thead><tbody>' + rows.map((r) => '<tr><td>' + esc(r.k) + '</td>' + (temH ? '<td class="n">' + nf(r.h, 1) + '</td>' : '') + '<td class="n">' + eur(r.v) + '</td><td class="n">' + nf(soma ? (r.v / soma) * 100 : 0, 1) + ' %</td></tr>').join('') + '</tbody></table></div>' : '<p class="mut">Sem custos neste separador.</p>')
-        + (compras.length ? '<h3>Compras por fornecedor (entram no stock e no preço médio)</h3><table class="stack"><tbody>' + compras.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td class="n">' + eur(v) + '</td></tr>').join('') + '</tbody></table>' : '') + '</div>' };
+        + (compras.length ? '<h3>Compras por fornecedor (entram no stock e no preço médio)</h3><table><tbody>' + compras.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td class="n">' + eur(v) + '</td></tr>').join('') + '</tbody></table>' : '') + '</div>' };
   };
   AG.ACTS['dc-aba'] = (b) => { DC.aba = b.dataset.v; render(); };
 
@@ -388,8 +392,8 @@
       const porT = {};
       col.forEach((a) => { const hs = (a.trab || []).reduce((t2, l) => t2 + N(l.h), 0); (a.trab || []).forEach((l) => { const nm = (tr[l.t] || {}).nome || '?'; const o = (porT[nm] = porT[nm] || { h: 0, kg: 0, dias: new Set() }); o.h += N(l.h); o.kg += hs ? N(a.kg) * (N(l.h) / hs) : 0; o.dias.add(a.data); }); });
       const rows = Object.entries(porT).map(([k, o]) => ({ k, ...o, kgh: o.h ? o.kg / o.h : 0 })).sort((a, b) => b.kgh - a.kgh);
-      const hTot = rows.reduce((t2, r) => t2 + r.h, 0);
-      h = '<div class="kpis">' + AG.kpi('Fruta colhida', nf(kg / 1000, 1) + ' t', C.nq(col.length, 'colheita', 'colheitas')) + AG.kpi('Horas de colheita', nf(hTot, 0), C.nq(rows.length, 'pessoa', 'pessoas')) + AG.kpi('Rendimento médio', nf(hTot ? kg / hTot : 0, 0) + ' kg/h', 'por pessoa') + '</div>'
+      const hTot = rows.reduce((t2, r) => t2 + r.h, 0), semH = col.filter((a) => !(a.trab || []).some((l) => N(l.h) > 0)).length; // uma colheita sem horas não pode entrar nos quilos por hora
+      h = '<div class="kpis">' + AG.kpi('Fruta colhida', nf(kg / 1000, 1) + ' t', C.nq(col.length, 'colheita', 'colheitas')) + AG.kpi('Horas de colheita', nf(hTot, 0), C.nq(rows.length, 'pessoa', 'pessoas')) + AG.kpi('Rendimento médio', nf(hTot ? rows.reduce((t2, r) => t2 + r.kg, 0) / hTot : 0, 0) + ' kg/h', 'por pessoa' + (semH ? '<br><span>' + (semH === 1 ? '1 colheita sem horas não conta' : semH + ' colheitas sem horas não contam') + '</span>' : '')) + '</div>'
         + (rows.length ? AG.barrasDiv(rows.slice(0, 20), (r) => r.kgh, (v) => nf(v, 0) + ' kg/h', (r) => r.k) + '<div class="scroll"><table class="stack"><thead><tr><th>Trabalhador</th><th class="n">Dias</th><th class="n">Horas</th><th class="n">kg (repartidos pelas horas)</th><th class="n">kg/h</th></tr></thead><tbody>' + rows.map((r) => '<tr><td>' + esc(r.k) + '</td><td class="n">' + r.dias.size + '</td><td class="n">' + nf(r.h, 1) + '</td><td class="n">' + nf(r.kg, 0) + '</td><td class="n"><b>' + nf(r.kgh, 0) + '</b></td></tr>').join('') + '</tbody></table></div><p class="mut" style="font-size:13px">Os kg de cada colheita repartem-se pelas pessoas na proporção das horas registadas.</p>' : '<p class="mut">Registe as pessoas e as horas nas colheitas para ver o rendimento.</p>');
     } else if (PF.aba === 'trab') {
       // área trabalhada por hora em cada operação: a área das subparcelas da atividade repartida pelas horas de cada pessoa

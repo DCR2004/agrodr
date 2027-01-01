@@ -11,8 +11,10 @@
   'use strict';
   const C = Cg || (typeof require !== 'undefined' ? require('./calc.js') : null);
   const RP = {}, N = (v) => C.N(v), vazio = (v) => v == null || v === '';
-  const norm = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const cod = (s) => norm(s).replace(/[^a-z0-9]/g, '');
+  // os mesmos textos (nomes, números de documento) comparam-se milhares de vezes em cada página: cada um só se prepara uma vez
+  const lembra = (f) => { const m = new Map(); return (s) => { const k = String(s == null ? '' : s); let v = m.get(k); if (v === undefined) { if (m.size > 20000) m.clear(); v = f(k); m.set(k, v); } return v; }; };
+  const norm = lembra((s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim());
+  const cod = lembra((s) => norm(s).replace(/[^a-z0-9]/g, ''));
   const igualN = (a, b) => Math.abs(N(a) - N(b)) < 0.005;
   const comum = (a, b) => (a || []).some((x) => (b || []).includes(x));
   const semSubs = (a, b) => !(a.subs || []).length && !(b.subs || []).length;
