@@ -1,4 +1,4 @@
--- AgroDR · reforço do servidor (análise de 01-01-2027). Pode correr mais de uma vez. Não toca em nenhum registo.
+-- AgroDR · reforço do servidor (análise de 01-01-2027). Instalado a 01-01-2027. Pode correr mais de uma vez. Não toca em nenhum registo.
 -- Segue as recomendações do verificador do Supabase: https://supabase.com/docs/guides/database/database-linter
 begin;
 
