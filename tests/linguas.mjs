@@ -10,7 +10,7 @@ export async function linguas(browser, base, ok, erros) {
   const abrir = async (locale, url, antes) => {
     const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale, timezoneId: 'Europe/Lisbon', serviceWorkers: 'block', acceptDownloads: true }); if (antes) await c.addInitScript(antes);
     const p = await c.newPage(); p.setDefaultTimeout(15000); p.on('pageerror', (e) => erros.push('erro na página (' + locale + '): ' + e.message)); p.on('dialog', (d) => d.accept());
-    await p.goto(base + url); await pronto(p); await p.waitForTimeout(300); return { c, p };
+    await p.goto(base + url, { waitUntil: 'domcontentloaded' }); await pronto(p); await p.waitForTimeout(300); return { c, p };
   };
   // ---------- que língua aparece na primeira vez ----------
   const primeira = async () => {

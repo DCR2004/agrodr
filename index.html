@@ -12,7 +12,8 @@
 <link rel="icon" href="icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+<!-- a letra chega depois: se o serviço de letras não responder, a página abre na mesma -->
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <style>
 :root{color-scheme:light;--g:#37a864;--g2:#2c8f53;--g3:#e7f5ec;--blue:#4f9fe8;--bg:#ffffff;--fundo:#eeeeee;--panel:#f6f7f6;--line:#e3e6e3;--ink:#444;--mut:#8a8f8b;--leaf:#37a864;--leaf2:#5cbf86;--pear:#f5b400;--ok:#2e9b57;--bad:#e0473a;--warn:#f39c12;--side:220px}

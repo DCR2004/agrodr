@@ -37,7 +37,7 @@ export async function telemovel(browser, base, ok, erros, lg = 'pt') {
   const abrir = async (w, h) => {
     const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, userAgent: devices['Pixel 7'].userAgent, locale: 'pt-PT', timezoneId: 'Europe/Lisbon', serviceWorkers: 'block' });
     const p = await c.newPage(); p.setDefaultTimeout(15000); p.on('pageerror', (e) => erros.push('erro na página (telemóvel): ' + e.message));
-    await p.goto(base + 'index.html?demo=1&lingua=' + lg + '#painel'); await p.waitForFunction(() => window.AG && AG.L && AG.L('sub').length >= 4 && document.querySelector('#navlinks a')); await p.waitForTimeout(500); return { c, p };
+    await p.goto(base + 'index.html?demo=1&lingua=' + lg + '#painel', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => window.AG && AG.L && AG.L('sub').length >= 4 && document.querySelector('#navlinks a')); await p.waitForTimeout(500); return { c, p };
   };
   const lados = async (w, h, nome, completo) => {
     const { c, p } = await abrir(w, h);
