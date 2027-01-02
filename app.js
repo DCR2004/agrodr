@@ -295,10 +295,11 @@
     $('#vtitle').textContent = out.t;
     $('#vsub').textContent = out.s || '';
     $('#topctl').innerHTML = (out.ctl || '') + (!portao && AG.relBotao ? AG.relBotao(v) : '');
-    const rsc = rascunhos();
+    const rsc = rascunhos(), foc = emEscrita();
     $('#view').innerHTML = out.h;
     repor(rsc);
     if (out.after) out.after();
+    continuarAEscrever(foc);
     // as listas compridas ficam por páginas antes de o ecrã se desenhar: as linhas escondidas não custam tempo
     if (window.AGDR && AGDR.paginar) { AGDR.detEsquerda(); AGDR.paginar(); }
   }
@@ -821,6 +822,10 @@
   document.addEventListener('change', (ev) => { const f = ev.target && ev.target.closest && ev.target.closest('#view form[id]'); if (f) f.dataset.sujo = '1'; }, true);
   const rascunhos = () => { const r = {}; document.querySelectorAll('#view form[id][data-sujo="1"]').forEach((f) => { const v = {}; f.querySelectorAll('[name]').forEach((e) => { if (e.type !== 'file' && e.type !== 'submit' && e.type !== 'button') v[e.name] = e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value; }); r[f.id] = v; }); return r; };
   const repor = (r) => Object.entries(r).forEach(([id, v]) => { const f = document.getElementById(id); if (!f || !f.closest('#view')) return; f.querySelectorAll('[name]').forEach((e) => { if (!(e.name in v)) return; if (e.type === 'checkbox' || e.type === 'radio') e.checked = v[e.name]; else if (e.type !== 'file') e.value = v[e.name]; }); f.dataset.sujo = '1'; });
+  // e o cursor volta ao campo e à posição em que estava: quem está a escrever continua sem dar por nada (no telemóvel o teclado não se fecha)
+  const mesmoNome = (f, n) => [...f.querySelectorAll('[name]')].filter((x) => x.name === n);
+  const emEscrita = () => { const e = document.activeElement, f = e && e.name && /^(INPUT|TEXTAREA)$/.test(e.tagName) && !/^(checkbox|radio|file|submit|button|range|color)$/.test(e.type) && !e.classList.contains('cb-in') && e.closest('#view form[id]'); if (!f) return null; let s = null; try { s = [e.selectionStart, e.selectionEnd]; } catch (x) { /* números e datas não têm cursor */ } return { f: f.id, n: e.name, i: mesmoNome(f, e.name).indexOf(e), s }; };
+  const continuarAEscrever = (r) => { if (!r || (document.activeElement && document.activeElement !== document.body)) return; const f = document.getElementById(r.f), e = f && f.closest('#view') && mesmoNome(f, r.n)[r.i]; if (!e || e.disabled) return; e.focus({ preventScroll: true }); if (r.s && r.s[0] != null) try { e.setSelectionRange(r.s[0], r.s[1]); } catch (x) { /* idem */ } };
   document.addEventListener('submit', async (ev) => {
     const f = ev.target; ev.preventDefault();
     if (AG.ON.submit[f.id]) { await AG.ON.submit[f.id](f, ev); return; }
