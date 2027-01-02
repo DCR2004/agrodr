@@ -29,7 +29,7 @@
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   AGDR.tipoDaFolha = (nome) => { const n = norm(nome); const m = MODELOS.find(([, t]) => norm(t) === n || norm(INTL.t(t)) === n); return m ? m[0] : ''; };
   AGDR.FOLHAS_AJUDA = ['instrucoes', 'nomes da unidade', 'instructions', 'farm names', 'instrucciones', 'nombres de la explotacion', 'noms de l’exploitation'];
-  const nomes = (col, f) => L(col).filter((x) => !C.arquivado(x) && x.ativo !== 'Não' && x.visivel !== 'Não' && (!f || f(x))).map((x) => x.nome).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
+  const nomes = (col, f) => AG.usaveis(col).filter((x) => !f || f(x)).map((x) => x.nome).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
   function livro(tipos) {
     const ms = MODELOS.filter(([k]) => !tipos || tipos.includes(k));
     const folhas = ms.map(([, t, cs]) => ({ nome: t, cols: cs.map(([h, o]) => ({ h, f: (o && o.f) || 'txt' })), rows: [] }));

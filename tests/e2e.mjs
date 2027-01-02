@@ -16,6 +16,9 @@ import { listas } from './listas.mjs';
 import { datas } from './datas.mjs';
 import { registo } from './registo.mjs';
 import { ficha as relatorioRegisto } from './ficha.mjs';
+import { entrada } from './entrada.mjs';
+import { arquivo } from './arquivo.mjs';
+import { agrupar } from './agrupar.mjs';
 import { revisao } from './revisao.mjs';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1329,6 +1332,9 @@ try {
 
   // ---------- revisão completa de 01-01-2027 ----------
   await revisao(browser, base, ok, erros);
+  // ---------- entrada do site, menu da unidade, fichas arquivadas e registos com vários produtos ----------
+  await Promise.all([entrada(browser, base, ok, erros), agrupar(browser, base, ok, erros)]);
+  await arquivo(browser, base, ok, erros);
 } catch (e) {
   falhas++; console.log('  ✗ o teste parou: ' + e.message);
   await page.screenshot({ path: join(out, 'erro.png'), fullPage: true }).catch(() => {});

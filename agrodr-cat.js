@@ -45,7 +45,7 @@
   const CT = { tab: ls.get('cat_tab') || 'fito', q: '', cat: '', ver: '', estF: '', dataEst: '', pag: 0 };
   const catalogos = () => [...new Set(L('prod').flatMap((p) => p.catalogos || []))].sort();
   const stocks = () => C.stock(AG.S());
-  const linhaNome = (p) => '<b>' + esc(p.nome) + '</b>' + (p.titular ? '<br><span class="mut" style="font-size:12px">' + esc(p.titular) + '</span>' : '');
+  const linhaNome = (p) => '<b>' + esc(p.nome) + '</b>' + (AGDR.usoPill ? AGDR.usoPill('prod', p) : '') + (p.titular ? '<br><span class="mut" style="font-size:12px">' + esc(p.titular) + '</span>' : '');
   const tags = (p) => (p.catalogos || []).map((c) => '<span class="pill ok" style="margin:1px">' + esc(c) + '</span>').join(' ');
   const stk = (st, p) => { const r = st[p.id]; if (!r) return ''; const v = r.stock; return '<span class="' + (N(p.stock_min) && v < N(p.stock_min) ? 'neg' : '') + '">' + nf(v) + ' ' + esc(p.unidade || '') + '</span>'; };
   const editar = (p) => '<button class="b s" data-act="cat-edit" data-id="' + esc(p.id) + '">Editar</button>';
@@ -190,7 +190,7 @@
       + '<nav class="abas" role="tablist">' + abas.map((a, i) => '<button type="button" role="tab" data-act="aba" data-aba="' + a + '" class="' + (i ? '' : 'on') + '">' + I(ICN[a], 22) + '<span>' + esc(NOME[a]) + '</span><i class="aba-n"></i></button>').join('') + '</nav>'
       + '<div class="body">' + abas.map((a, i) => '<div class="aba-p" data-aba="' + a + '"' + (i ? ' hidden' : '') + '>' + painel[a] + '</div>').join('') + '</div>'
       + dl('cat-dl-sub', k === 'fito' ? [...subs, ...L('prod').map((x) => x.func)] : [...subs, ...L('prod').filter((x) => catDe(x) === k).map((x) => x.subtipo)]) + dl('cat-dl-fab', fabricantes) + dl('cat-dl-cats', ['Principal', ...catalogos()]) + dl('cat-dl-form', FORM_FITO) + dl('cat-dl-forma', FORMAS)
-      + '<footer>' + (p.id ? '<button type="button" class="b d" data-act="cat-del">Apagar</button>' : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button>' + (p.id ? '<button type="button" class="b" data-act="cat-dup">Duplicar</button>' : '') + '<button type="submit" class="b p">Guardar</button></footer></form>';
+      + '<footer>' + (p.id ? '<button type="button" class="b d" data-act="cat-del">Apagar</button>' : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button>' + (p.id ? '<button type="button" class="b" data-act="cat-dup">Duplicar</button>' + (AGDR.usoBotao ? AGDR.usoBotao('prod', p, true) : '') : '') + '<button type="submit" class="b p">Guardar</button></footer></form>';
     $('#dlg').showModal();
   }
   function ultimasCompras(p) {

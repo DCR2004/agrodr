@@ -96,7 +96,7 @@
   }, true);
 
   // ---------- página ----------
-  const NOS = new WeakMap(), ATRS = new WeakMap(), ATR = ['placeholder', 'title', 'aria-label', 'data-l', 'alt', 'label'];
+  const NOS = new WeakMap(), ATRS = new WeakMap(), ATR = ['placeholder', 'title', 'aria-label', 'data-l', 'data-r', 'alt', 'label'];
   const fora = (n) => { const e = n.nodeType === 1 ? n : n.parentElement; return !e || !!e.closest('script,style,textarea,[translate="no"],[contenteditable="true"]'); };
   const no = (n) => {
     const g = NOS.get(n), v = n.data; if (g && g.out === v) return; if (!/[A-Za-zÀ-ÿ€]/.test(v) || fora(n)) return;

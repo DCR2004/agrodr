@@ -106,7 +106,7 @@
     const cult = fm.querySelector('[name="cultura"]'), varBox = fm.querySelector('.var-box'), parc = fm.querySelector('[name="parcela"]');
     // listas: parcelas e culturas do SIFITO
     if (parc && !document.getElementById('dl-parcelas')) document.body.insertAdjacentHTML('beforeend', '<datalist id="dl-parcelas"></datalist>');
-    const dlp = document.getElementById('dl-parcelas'); if (dlp) dlp.innerHTML = L('parc').map((p) => p.nome).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt')).map((n) => '<option value="' + esc(n) + '">').join('');
+    const dlp = document.getElementById('dl-parcelas'); if (dlp) dlp.innerHTML = AG.usaveis('parc').map((p) => p.nome).filter(Boolean).map((n) => '<option value="' + esc(n) + '">').join('');
     if (cult) {
       let dlc = document.getElementById('dl-culturas'); if (!dlc) { document.body.insertAdjacentHTML('beforeend', '<datalist id="dl-culturas"></datalist>'); dlc = document.getElementById('dl-culturas'); }
       const usadas = L('sub').map((s) => s.cultura).filter(Boolean);
@@ -148,7 +148,7 @@
   // o tipo «variedades» do formulário genérico: caixa própria (o valor continua em «variedade», separado por vírgulas)
   AG.ctlExtra = AG.ctlExtra || {};
   // viveiro de onde vieram as plantas: subparcelas da unidade marcadas como viveiro (atuais ou já removidas)
-  AG.ctlExtra.viveiros = (k, lbl, v, o) => { const xs = L('sub').filter((s) => s.viveiro === 'Sim' && s.id !== o.id).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt')); return '<label>' + esc(lbl) + '<select name="' + esc(k) + '"><option value="">' + (xs.length ? '' : 'Sem viveiros') + '</option>' + xs.map((s) => '<option value="' + esc(s.id) + '"' + (v === s.id ? ' selected' : '') + '>' + esc(s.nome) + (s.data_remocao || s.arquivado === 'Sim' ? ' (removido)' : '') + '</option>').join('') + '</select></label>'; };
+  AG.ctlExtra.viveiros = (k, lbl, v, o) => { const xs = L('sub').filter((s) => s.viveiro === 'Sim' && s.id !== o.id).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt')); return '<label>' + esc(lbl) + '<select name="' + esc(k) + '"><option value="">' + (xs.length ? '' : 'Sem viveiros') + '</option>' + xs.map((s) => '<option value="' + esc(s.id) + '"' + (v === s.id ? ' selected' : '') + '>' + esc(s.nome) + (s.data_remocao || !AG.emUso('sub', s) ? ' (removido)' : '') + '</option>').join('') + '</select></label>'; };
   AG.ctlExtra.variedades = (k, lbl, v) => '<div class="full var-box"><span class="lbl2">' + esc(lbl) + '</span><div class="var-chips"></div><input class="var-q" list="dl-var" autocomplete="off" aria-label="Juntar variedade"><datalist id="dl-var"></datalist><input type="hidden" name="' + esc(k) + '" value="' + esc(v || '') + '"><span class="mut" style="font-size:12px">Lista do Registo Nacional de Variedades de Fruteiras (DGAV) e as variedades já usadas na unidade. Outras variedades registadas na União Europeia: <a href="https://ec.europa.eu/food/plant-variety-portal/" target="_blank" rel="noopener">Portal Europeu de Variedades Vegetais</a>.</span></div>';
   new MutationObserver(() => {
     const fm = document.getElementById('fgen'); if (!fm || fm.dataset.parcF) return;

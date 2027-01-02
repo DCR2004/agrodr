@@ -48,8 +48,9 @@
     return soAut ? null : F.casar(txt, X.produtos.map((x) => ({ id: x.k, nome: x.n })));
   };
   const frutas = () => [...new Set([...L('sub').map((s) => s.cultura), ...L('venda').map((v) => v.fruta)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
-  const entPorNif = (nif) => { const n = String(nif || '').replace(/\D/g, ''); return n ? L('ent').find((e) => String(e.nif || '').replace(/\D/g, '') === n) : null; };
-  const entPorNome = (nm) => { const n = F.norm(nm); return n ? L('ent').find((e) => F.norm(e.nome) === n) : null; };
+  const entPorNif = (nif) => { const n = String(nif || '').replace(/\D/g, ''); return n ? emUso1(L('ent').filter((e) => String(e.nif || '').replace(/\D/g, '') === n)) : null; };
+  const entPorNome = (nm) => { const n = F.norm(nm); return n ? emUso1(L('ent').filter((e) => F.norm(e.nome) === n)) : null; };
+  const emUso1 = (xs) => xs.find((e) => AG.emUso('ent', e)) || xs[0]; // entre fichas iguais, conta a que está em uso
   // quantidade da linha na unidade do produto (kg↔g↔ton, L↔mL, embalagens pela quantidade por embalagem)
   // o tamanho escrito na fatura manda; depois o da ficha e, por fim, o que está no nome do produto
   const embDe = (P, desc, un) => {
@@ -185,7 +186,7 @@
       + '<nav class="abas" role="tablist">' + abas.map(([k, t, ic, n]) => '<button type="button" role="tab" data-act="aba" data-aba="' + k + '" class="' + (k === ABA ? 'on' : '') + '">' + I(ic, 22) + '<span>' + esc(t) + '</span><i class="aba-n">' + n + '</i></button>').join('') + '</nav>'
       + '<div class="body">' + '<div class="aba-p" data-aba="doc"' + (ABA === 'doc' ? '' : ' hidden') + '>' + cab + '</div>' + (se ? '' : '<div class="aba-p" data-aba="prod"' + (ABA === 'prod' ? '' : ' hidden') + '>' + linhasP + '</div><div class="aba-p" data-aba="serv"' + (ABA === 'serv' ? '' : ' hidden') + '>' + linhasS + '</div>') + '<div class="aba-p" data-aba="anx"' + (ABA === 'anx' ? '' : ' hidden') + '>' + anexos + '</div></div>'
       + (se ? '' : '<div class="doc-tot" id="doc-tot">' + totaisHTML() + '</div>')
-      + '<datalist id="doc-dl-prod">' + (ent ? [] : frutas().map((f) => '<option value="' + esc(f) + '" label="Fruta">')).join('') + L('prod').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt')).map((p) => '<option value="' + esc(p.nome) + '" label="' + esc([p.tipo, p.unidade].filter(Boolean).join(' · ')) + '">').join('') + '</datalist>'
+      + '<datalist id="doc-dl-prod">' + (ent ? [] : frutas().map((f) => '<option value="' + esc(f) + '" label="Fruta">')).join('') + AG.usaveis('prod').map((p) => '<option value="' + esc(p.nome) + '" label="' + esc([p.tipo, p.unidade].filter(Boolean).join(' · ')) + '">').join('') + '</datalist>'
       + '<footer>' + (D.id ? '<button type="button" class="b d" data-act="doc-del">Apagar</button>' : '') + (AG.swExp ? AG.swExp(D) : '') + '<button type="button" class="b" data-act="fechar">Cancelar</button><button type="submit" class="b" data-novo="1">Guardar e novo</button><button type="submit" class="b p">Guardar</button></footer></form>';
   }
   const histB = () => (D.id && AGDR.histBotao ? AGDR.histBotao('doc', D.id) : '');
@@ -234,7 +235,7 @@
   const cel = (n, h) => '<span class="cel" data-l="' + n + '">' + h + '</span>';
   function linhaP(l, i, ent) {
     const P = l.p && ST.data.prod.get(l.p);
-    const sub = L('sub').sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt'));
+    const sub = AG.usaveis('sub', l.sub);
     return '<div class="dl-l' + (l._lida ? ' lida' : '') + '" data-t="linhas" data-i="' + i + '">'
       + '<input data-k="produto" list="doc-dl-prod" value="' + esc(l.produto || (P && P.nome) || '') + '" placeholder="' + (ent ? 'Produto' : 'Fruta ou produto') + '" autocomplete="off">'
       + cel('Quantidade', '<input data-k="quantidade" type="number" step="any" value="' + esc(l.quantidade) + '">')
@@ -295,7 +296,7 @@
       + cel('Valor sem IVA', '<input data-k="valor" type="number" step="any" value="' + esc(s.valor) + '">')
       + cel('IVA (%)', '<input data-k="iva" type="number" step="any" min="0" max="100" list="dl-taxas" placeholder="%" aria-label="IVA (%)" value="' + esc(s.iva) + '">')
       + cel('Valor com IVA', '<input data-k="valor_iva" type="number" step="any" value="' + esc(s.valor_iva) + '">')
-      + cel('Subparcelas', '<details class="dl-subs"><summary>' + (sel.size ? C.nq(sel.size, 'subparcela', 'subparcelas') : 'Geral') + '</summary><div>' + L('sub').sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt')).map((x) => '<label><input type="checkbox" data-sub="' + esc(x.id) + '"' + (sel.has(x.id) ? ' checked' : '') + '>' + esc(x.nome) + '</label>').join('') + '</div></details>')
+      + cel('Subparcelas', '<details class="dl-subs"><summary>' + (sel.size ? C.nq(sel.size, 'subparcela', 'subparcelas') : 'Geral') + '</summary><div>' + AG.usaveis('sub', [...sel]).map((x) => '<label><input type="checkbox" data-sub="' + esc(x.id) + '"' + (sel.has(x.id) ? ' checked' : '') + '>' + esc(x.nome) + '</label>').join('') + '</div></details>')
       + cel('Início', '<input data-k="data_ini" type="date" value="' + esc(s.data_ini || '') + '">')
       + cel('Fim', '<input data-k="data_fim" type="date" value="' + esc(s.data_fim || '') + '">')
       + '<button type="button" class="b s d" data-act="doc-rm" data-t="servicos" data-i="' + i + '" title="Retirar">×</button></div>';
@@ -511,6 +512,14 @@
     ABA = D.linhas.some(pedeIva) ? 'prod' : 'serv'; const t = ABA === 'prod' ? 'linhas' : 'servicos', i = D[t].findIndex(pedeIva); desenhar(); const x = document.querySelector('#fdoc .dl-l[data-t="' + t + '"][data-i="' + i + '"] [data-k="iva"]'); if (x) x.focus();
     toast('Indique a taxa de IVA ' + (semT.length === 1 ? 'da linha que falta' : 'das ' + semT.length + ' linhas que faltam') + ' (0 se não tiver IVA).'); return true;
   }
+  // produtos, subparcelas ou entidade arquivados: avisa antes de criar seja o que for (o documento que já os tinha guarda-os)
+  function forade() {
+    const E = entPorNif(D.nif) || entPorNome(D.entidade), so = (l) => { const p = l.p && ST.data.prod.get(l.p), m = p && (!l.produto || F.norm(p.nome) === F.norm(l.produto)) ? p : l.produto ? porNome(l.produto) : null; return { ...l, p: m ? m.id : '' }; };
+    const arr = (d, ent) => ({ ...d, entidade: ent, linhas: (d.linhas || []).map(so) }), velho = D.id && ST.data.doc.get(D.id);
+    return AG.recusaFora('doc', arr(D, E ? E.nome : D.entidade), velho ? arr(velho, velho.entidade) : null);
+  }
+  // com dois produtos do mesmo nome, conta o que está em uso
+  const porNome = (nome) => { const xs = L('prod').filter((p) => F.norm(p.nome) === F.norm(nome)); return xs.find((p) => AG.emUso('prod', p)) || xs[0] || null; };
   async function guardarDoc() {
     lerDOM();
     if (D.tipo_mov !== 'Revenda') D = C.embArruma(D, EIX());
@@ -531,7 +540,7 @@
       if (!String(l.produto || '').trim() && !N(l.valor) && !N(l.quantidade)) continue;
       let P = l.p && ST.data.prod.get(l.p);
       if (P && F.norm(P.nome) !== F.norm(l.produto) && l.produto) P = null;
-      if (!P && l.produto) { const ex = L('prod').find((p) => F.norm(p.nome) === F.norm(l.produto)); if (ex) P = ex; }
+      if (!P && l.produto) P = porNome(l.produto);
       const fruta = !ent && !P;
       if (!P && ent && l.produto) { const pid = await criarProduto(l); P = ST.data.prod.get(pid); }
       if (P) {
@@ -550,7 +559,7 @@
     if (LIDA) doc.lido = { ficheiro: LIDA.ficheiro, fonte: LIDA.fonte, total_fatura: LIDA.total, em: new Date().toISOString() };
     delete doc._col;
     emCurso.add(id);
-    try { await gravar('doc', doc); await sincronizar(doc); } finally { emCurso.delete(id); }
+    try { await gravar('doc', doc, { repor: 1 }); await sincronizar(doc); } finally { emCurso.delete(id); }
     for (const f of PEND) { try { await AGDR.ANX.adicionar(f, 'doc', id, 'Custos'); } catch (e) { toast('Não consegui anexar ' + f.name + '.'); } }
     PEND = [];
     return doc;
@@ -563,7 +572,7 @@
     if (soEmb(D) && !embCheias(D).length) { toast('Indique quantas embalagens.'); return; }
     if (soEmb(D) && !String(D.entidade || '').trim()) { toast('Indique a empresa: a conta das embalagens faz-se por empresa.'); return; }
     if (!D.id && !String(D.codigo || '').trim() && !String(D.entidade || '').trim() && !String(D.nif || '').trim() && !embCheias(D).length && !PEND.length && !D.linhas.some(cheia) && !D.servicos.some(cheia)) { toast('O documento está vazio: indique o número, a entidade, uma linha ou um anexo.'); return; }
-    if (faltaIva()) return;
+    if (faltaIva() || forade()) return;
     const novo = ev && ev.submitter && ev.submitter.dataset.novo;
     if (AG.antesRepetido && !(await AG.antesRepetido('doc', D))) return;
     const doc = await guardarDoc();
@@ -632,7 +641,7 @@
     const quer = apagado ? [] : ligados(doc);
     const ids = new Set(quer.map(([c, o]) => c + '|' + o.id));
     for (const [col, o] of ligadosExistentes(doc.id)) if (!ids.has(col + '|' + o.id)) await AG.apagar(col, o.id, true);
-    for (const [col, o] of quer) { const ex = ST.data[col].get(o.id); if (ex && igual(ex, o)) continue; await gravar(col, { ...(ex || {}), ...o }); }
+    for (const [col, o] of quer) { const ex = ST.data[col].get(o.id); if (ex && igual(ex, o)) continue; await gravar(col, { ...(ex || {}), ...o }, { repor: 1 }); } // o documento já foi conferido ao guardar
   }
   AGDR.docLigados = ligados;
   // a linha do documento de onde nasceu uma venda

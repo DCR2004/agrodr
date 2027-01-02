@@ -22,9 +22,9 @@
   const opts = (xs, v, vazio) => '<option value="">' + (vazio || '') + '</option>' + xs.map((o) => '<option value="' + esc(o.id) + '"' + (v === o.id ? ' selected' : '') + '>' + esc(o.nome) + '</option>').join('');
   const nomeCmp = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt');
   function linhaHtml(eg, l) {
-    const maqs = L('maq').filter((m) => (vis(m) && !eAlfaia(m)) || m.id === l.m).sort(nomeCmp);
-    const alfs = L('maq').filter((m) => (vis(m) && eAlfaia(m)) || (l.alf || []).includes(m.id)).sort(nomeCmp);
-    const trs = L('trab').filter((t) => vis(t) || t.id === l.t).sort(nomeCmp);
+    const maqs = L('maq').filter((m) => (AG.emUso('maq', m) && !eAlfaia(m)) || m.id === l.m).sort(nomeCmp);
+    const alfs = L('maq').filter((m) => (AG.emUso('maq', m) && eAlfaia(m)) || (l.alf || []).includes(m.id)).sort(nomeCmp);
+    const trs = AG.usaveis('trab', l.t);
     const unico = l.ch != null && l.ch !== '';
     return '<div class="lt-cab"><b>Equipamento</b><span class="le-res mut"></span><button type="button" class="b s" data-act="rm-ln" aria-label="Remover linha">Remover</button></div>'
       + '<div class="lt-grid">'

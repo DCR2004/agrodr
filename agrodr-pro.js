@@ -25,10 +25,10 @@
   const local = () => new Promise((ok) => { if (!navigator.geolocation) return ok(null); navigator.geolocation.getCurrentPosition((p) => ok({ lat: Math.round(p.coords.latitude * 1e6) / 1e6, lon: Math.round(p.coords.longitude * 1e6) / 1e6, prec: Math.round(p.coords.accuracy) }), () => ok(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }); });
   const quem = () => { const p = AGDR.contaPerfil && AGDR.contaPerfil(); return p && (p.nome || p.apelido) ? [p.nome, p.apelido].filter(Boolean).join(' ') : ''; };
   const ESTADO = { planeada: ['Planeada', ''], em_curso: ['Em curso', 'ok'], pausa: ['Em pausa', 'warn'], terminada: ['Terminada', 'pos'] };
-  const subsBox = (sel) => '<div class="subsel" data-ot="subs">' + L('sub').filter((s) => !C.arquivado(s)).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt')).map((s) => '<label><input type="checkbox" value="' + esc(s.id) + '"' + (sel.includes(s.id) ? ' checked' : '') + '> ' + esc(s.nome) + '</label>').join('') + '</div>';
-  const lstBox = (col, k) => '<div class="subsel" data-ot="' + k + '">' + L(col).filter((x) => !C.arquivado(x) && x.ativo !== false).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt')).map((x) => '<label><input type="checkbox" value="' + esc(x.id) + '"> ' + esc(x.nome) + '</label>').join('') + '</div>';
+  const subsBox = (sel) => '<div class="subsel" data-ot="subs">' + AG.usaveis('sub', sel).map((s) => '<label><input type="checkbox" value="' + esc(s.id) + '"' + (sel.includes(s.id) ? ' checked' : '') + '> ' + esc(s.nome) + '</label>').join('') + '</div>';
+  const lstBox = (col, k) => '<div class="subsel" data-ot="' + k + '">' + AG.usaveis(col).map((x) => '<label><input type="checkbox" value="' + esc(x.id) + '"> ' + esc(x.nome) + '</label>').join('') + '</div>';
   const formNova = () => '<div class="card ot-novo"><h2>Nova ordem de trabalho</h2><div class="ot-g">'
-    + '<label class="lbl">Operação *<input id="ot-op" list="ot-ops" placeholder="ex.: Poda, Monda, Colheita"><datalist id="ot-ops">' + [...new Set(L('oper').map((x) => x.nome).concat(L('atv').map((a) => a.operacao)).filter(Boolean))].sort().map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist></label>'
+    + '<label class="lbl">Operação *<input id="ot-op" list="ot-ops" placeholder="ex.: Poda, Monda, Colheita"><datalist id="ot-ops">' + [...new Set(AG.usaveis('oper').map((x) => x.nome).concat(L('atv').map((a) => a.operacao)).filter(Boolean))].sort().map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist></label>'
     + '<label class="lbl">Tipo de registo<select id="ot-tipo">' + Object.entries((typeof C !== 'undefined' && C.TIPOS) || { operacao: 'Operação cultural' }).filter(([k]) => !/contador|tanque|analise|plano_fert/.test(k)).map(([k, t]) => '<option value="' + k + '"' + (k === 'operacao' ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label>'
     + '<label class="lbl">Data<input id="ot-data" type="date" value="' + hoje() + '"></label>'
     + '<label class="lbl">Subparcelas' + subsBox([]) + '</label><label class="lbl">Equipa' + lstBox('trab', 'trab') + '</label><label class="lbl">Máquinas e alfaias' + lstBox('maq', 'maq') + '</label>'
@@ -80,7 +80,7 @@
       await AG.gravar('ordem', { operacao: v('ot-op').trim(), tipo: v('ot-tipo') || 'operacao', data: v('ot-data') || hoje(), subs: marc('subs'), trab: marc('trab'), maq: marc('maq'), notas: v('ot-notas'), estado: 'planeada', eventos: [] });
       OT.novo = false; OT.filtro = 'ativas'; toast('Ordem de trabalho criada.'); render();
     },
-    'ot-inicio': async (b) => { await evento(b.dataset.id, 'inicio', 'em_curso'); render(); },
+    'ot-inicio': async (b) => { const o = ST.data.ordem.get(b.dataset.id); if (o && AG.recusaFora('ordem', { ...o, id: undefined })) return; await evento(b.dataset.id, 'inicio', 'em_curso'); render(); },
     'ot-pausa': async (b) => { await evento(b.dataset.id, 'pausa', 'pausa'); render(); },
     'ot-retoma': async (b) => { await evento(b.dataset.id, 'retoma', 'em_curso'); render(); },
     'ot-fim': async (b) => {
@@ -88,7 +88,8 @@
       const o = await evento(b.dataset.id, 'fim', 'terminada'); if (!o) return;
       const t = tempos(o), h = Math.round(t.trab * 100) / 100, pos = (o.eventos || []).find((e) => e.lat);
       const atv = { tipo: o.tipo || 'operacao', operacao: o.operacao, data: (o.inicio_em || o.fim_em || '').slice(0, 10) || o.data, hora_ini: hora(o.inicio_em), subs: o.subs || [], trab: (o.trab || []).map((x) => ({ t: x, h })), maq: (o.maq || []).map((x) => ({ m: x, h })), prods: [], notas: [o.notas, 'Ordem de trabalho: ' + hm(t.trab) + ' de trabalho e ' + hm(t.pausa) + ' de pausas.'].filter(Boolean).join('\n'), ordem: o.id, ...(pos ? { geo_lat: pos.lat, geo_lon: pos.lon } : {}) };
-      const idA = await AG.gravar('atv', atv); await AG.gravar('ordem', { ...ST.data.ordem.get(o.id), atv_id: idA });
+      const idA = await AG.gravar('atv', atv, { repor: 1 }); // o trabalho começou antes de arquivar
+      await AG.gravar('ordem', { ...ST.data.ordem.get(o.id), atv_id: idA });
       toast('Ordem terminada: ' + hm(t.trab) + ' registadas na atividade.'); render();
     },
     'ot-apagar': async (b) => { if (AGDR.confirmar && !(await AGDR.confirmar('Apagar a ordem?', 'Os registos de início e pausa desta ordem perdem-se.'))) return; await AG.apagar('ordem', b.dataset.id); render(); },

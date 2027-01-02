@@ -9,25 +9,27 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 
-const INTL = createRequire(import.meta.url)('../intl.js');
+const require = createRequire(import.meta.url), INTL = require('../intl.js'), CALC = require('../calc.js');
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const codigo = readFileSync(join(raiz, 'agrodr-rega.js'), 'utf8');
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function carregarModulo(eventos, sts, atvs) {
+function carregarModulo(eventos, sts, atvs, fichas) {
   const gravados = [], setores = sts || [{ id: 's1', nome: 'Setor 1', subs: ['sub1'] }];
   const ls = new Map();
+  const F = { sub: [], parc: [], prod: [], ...(fichas || {}) };
   const AG = {
-    L: (c) => (c === 'setor' ? setores.slice() : c === 'atv' ? (atvs || []).slice() : []), esc, N: (v) => (Number.isFinite(+v) ? +v : 0), hoje: () => '2026-12-18', toast: () => {},
+    usaveis: (c, sel) => CALC.usaveis({ [c]: AG.L(c), parc: F.parc }, c, sel), emUso: (c, o) => CALC.emUso({ parc: F.parc }, c, o), nomeUso: (c, o) => esc(o.nome),
+    L: (c) => (F[c] ? F[c].slice() : c === 'setor' ? setores.slice() : c === 'atv' ? (atvs || []).slice() : []), esc, N: (v) => (Number.isFinite(+v) ? +v : 0), hoje: () => '2026-12-18', toast: () => {},
     ls: { get: (k) => ls.get(k), set: (k, v) => ls.set(k, v) }, RENDER: { rega: () => ({ h: '<p>rega base</p>' }) }, VIEWS: [], SCH: { setor: { f: [['nome', 'Nome']] } },
-    IDB: { get: async () => null }, ST: { data: { atv: new Map(), setor: new Map() }, meta: { exp: 'e1', desde: '2026-12-18T00:00:00Z' } }, ACTS: {}, ON: { submit: {}, change: [], click: [], input: [] }, render: () => {},
+    IDB: { get: async () => null }, ST: { data: { atv: new Map(), setor: new Map(), sub: new Map(F.sub.map((s) => [s.id, s])) }, meta: { exp: 'e1', desde: '2026-12-18T00:00:00Z' } }, ACTS: {}, ON: { submit: {}, change: [], click: [], input: [] }, render: () => {},
     gravar: async (col, o) => { gravados.push(o); return o.id || 'novo'; }, eAdmin: () => false, regaSetores: () => '', tabelaGen: () => '',
     bdCli: () => ({ sessao: { user: { id: 'u1' } }, rest: async (q) => (q.startsWith('membros') ? [{ papel: 'dono' }] : q.startsWith('rega_eventos') ? (q.includes('tipo=eq.rega&') && q.includes('id=gt.0') ? eventos : []) : []), rpc: async () => ({}) }),
     bdConf: () => ({ exp: 'e1', url: 'https://exemplo', chave: 'anon' }),
   };
   const window = { AG, AGDR: {} };
-  const ctx = { window, INTL, C: { nq: (n, um, v) => n + ' ' + (n === 1 ? um : v), ePrepTanque: (a) => !!a && (a.tipo === 'tanque' || (a.tipo === 'rega' && a.operacao === 'Preparação do tanque de fertirrega')) }, document: { getElementById: () => null, hidden: true }, location: { hash: '' }, navigator: { userAgent: 'teste' },
+  const ctx = { window, INTL, C: { emUso: CALC.emUso, foraDesde: CALC.foraDesde, usavaSe: CALC.usavaSe, nq: (n, um, v) => n + ' ' + (n === 1 ? um : v), ePrepTanque: (a) => !!a && (a.tipo === 'tanque' || (a.tipo === 'rega' && a.operacao === 'Preparação do tanque de fertirrega')) }, document: { getElementById: () => null, hidden: true }, location: { hash: '' }, navigator: { userAgent: 'teste' },
     setInterval: () => 0, setTimeout: () => 0, crypto: globalThis.crypto, btoa, atob, TextEncoder, confirm: () => false, console };
   vm.runInNewContext(codigo, ctx);
   return { AG, R: window.AGDR.rega, AGDR: window.AGDR, gravados };
@@ -82,6 +84,16 @@ test('cada rega do RegaDR entra no caderno de campo com o volume', async () => {
   assert.equal(a.horas_rega, 0.17);
   assert.equal(b.m3, undefined, 'sem contador não inventa volume');
   assert.doesNotMatch(b.notas, /m³/);
+});
+
+test('regas do RegaDR: um setor ou uma subparcela arquivados não recebem regas novas; as de antes de arquivar ainda entram', async () => {
+  const ev = (n, dia, setor) => ({ id: n, dispositivo: 'd1', chave: 'x|' + n, quando: dia + 'T06:00:00+00:00', dados: { setor, inicio: dia + 'T06:00:00+00:00', fim: dia + 'T06:10:00+00:00', minutos: 10 } });
+  const sts = [{ id: 's1', nome: 'Setor 1', subs: ['a', 'b'] }, { id: 's2', nome: 'Setor 2', subs: ['b'] }, { id: 's3', nome: 'Setor 3', subs: ['a'], visivel: 'Não', arquivado_em: '2026-12-10' }];
+  const fichas = { sub: [{ id: 'a', nome: 'A', parcela: 'Norte' }, { id: 'b', nome: 'B', parcela: 'Sul' }], parc: [{ id: 'p2', nome: 'Sul', arquivado: 'Sim', arquivado_em: '2026-12-15' }] };
+  const { AG, R, gravados } = carregarModulo([ev(1, '2026-12-18', 'Setor 1'), ev(2, '2026-12-18', 'Setor 2'), ev(3, '2026-12-14', 'Setor 2'), ev(4, '2026-12-18', 'Setor 3'), ev(5, '2026-12-09', 'Setor 3')], sts, [], fichas);
+  await R.carregar(true);
+  assert.deepEqual(gravados.map((g) => [g.data, g.setor, [...g.subs]]), [['2026-12-18', 's1', ['a']], ['2026-12-14', 's2', ['b']], ['2026-12-09', 's3', ['a']]]);
+  assert.match(AG.RENDER.rega({}).h, /setores arquivados: Setor 2, Setor 3/);
 });
 
 test('regas do RegaDR: as apagadas não voltam, quem só pode ver não as regista e, antes de receber os registos da conta, espera', async () => {

@@ -70,9 +70,9 @@ test('relatório de conformidade e alertas juntos por produto', () => {
   assert.equal(t.length, 1); assert.match(t[0], /2 aplicações acima da dose máxima nos últimos 12 meses \(a maior, 3,00 kg\/ha em 2026-05-01, para um máximo de 2\)/);
   const n = C.alertas(S, { auto: {}, camp_inicio: '01-01' }, '2026-12-26').filter((x) => /não consta dos usos/.test(x.t)); assert.equal(n.length, 1); assert.match(n[0].t, /aplicado a 2026-06-01 em Videira/);
   const rp = R.gerar('conformidade', S, { camp_inicio: '01-01' }, 2026, '2026-12-26', {});
-  const res = rp.secoes[1].rows.map((r) => [r[0], r[1], r[8], r[13]]);
+  const res = rp.secoes[1].rows.map((r) => [r[1], r[4], r[9], r[14]]);
   assert.deepEqual(res, [
-    ['2026-06-01', 'Pera A', 2, 'Colhido dentro do IS'], ['2026-06-01', 'Vinha C', 1, 'Cultura sem uso autorizado no SIFITO'], ['2026-06-01', 'Pera A', 2, 'Dose acima da máxima · Colhido dentro do IS'], ['2026-05-01', 'Pera A', 1, 'Dose acima da máxima'],
+    ['2026-06-01', 'Pera A', 2, 'Colhido dentro do IS'], ['2026-06-01', 'Pera A', 2, 'Dose acima da máxima · Colhido dentro do IS'], ['2026-06-01', 'Vinha C', 1, 'Cultura sem uso autorizado no SIFITO'], ['2026-05-01', 'Pera A', 1, 'Dose acima da máxima'],
   ]);
 });
 

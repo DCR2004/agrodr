@@ -83,6 +83,54 @@ C.precoEm = (r, data) => {
 };
 // Uma ficha está arquivada quando o campo diz «Sim» (formulário) ou verdadeiro (importação); «Não» é texto e não pode contar como sim.
 C.arquivado = (o) => !!o && (o.arquivado === true || o.arquivado === 'Sim');
+// ---------- fichas fora de uso ----------
+// Uma ficha deixa de se usar quando está arquivada, inativa ou escondida, quando o setor ou o contador já foi removido e,
+// numa subparcela, quando a parcela dela está arquivada. Os registos antigos continuam com ela; os novos não a podem usar.
+C.emUso = (S, col, o, dia) => {
+  if (!o || C.arquivado(o) || o.visivel === 'Não' || o.ativo === 'Não' || o.ativo === false) return false;
+  if ((col === 'setor' || col === 'contador') && /^\d{4}-/.test(o.data_remocao || '') && o.data_remocao <= (dia || new Date().toISOString().slice(0, 10))) return false;
+  if (col === 'sub' && o.parcela) { const n = String(o.parcela).trim().toLowerCase(); return !((S && S.parc) || []).some((p) => C.arquivado(p) && String(p.nome || '').trim().toLowerCase() === n); }
+  return true;
+};
+// Desde quando está fora de uso: '' se está em uso, a data, ou '?' quando não se sabe (arquivada antes de o sistema guardar a data).
+C.foraDesde = (S, col, o) => {
+  if (C.emUso(S, col, o)) return '';
+  if (!C.emUso(null, '', o)) return o.arquivado_em || '?';
+  if (o.data_remocao && col !== 'sub') return String(o.data_remocao).slice(0, 10);
+  const n = String(o.parcela || '').trim().toLowerCase(), p = ((S && S.parc) || []).find((x) => C.arquivado(x) && String(x.nome || '').trim().toLowerCase() === n); return (p && p.arquivado_em) || '?';
+};
+// Num certo dia ainda estava em uso? (regas que chegam do RegaDR com atraso, custos gerais repartidos pelas subparcelas)
+C.usavaSe = (S, col, o, dia) => { const d = C.foraDesde(S, col, o); return d === '' || (d !== '?' && !!dia && String(dia).slice(0, 10) < d); };
+// Fichas que se podem arquivar e o campo onde cada uma o guarda
+C.FICHAS_USO = { sub: 'arquivado', parc: 'arquivado', prod: 'arquivado', ent: 'arquivado', zona: 'visivel', setor: 'visivel', contador: 'visivel', maq: 'visivel', oper: 'visivel', justif: 'visivel', embal: 'visivel', trab: 'ativo' };
+// Para as listas de escolha: as fichas em uso e as que este registo já tinha («sel»), por ordem do nome.
+C.usaveis = (S, col, sel, dia) => { const s = new Set([].concat(sel || [])); return ((S && S[col]) || []).filter((o) => s.has(o.id) || C.emUso(S, col, o, dia)).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt', { numeric: true })); };
+// Percorre as fichas que um registo usa; as que «fica(coleção, id)» recusar saem da cópia devolvida.
+C.fichasDe = (col, o, fica) => {
+  const n = { ...o }, txt = (v) => typeof v === 'string' && v !== '';
+  const um = (k, c) => { if (txt(n[k]) && !fica(c, n[k])) n[k] = ''; };
+  const varios = (k, c, id) => { if (Array.isArray(n[k])) n[k] = n[k].filter((x) => { const v = x && typeof x === 'object' ? x[id] : x; return !txt(v) || fica(c, v); }); else if (!id || k === 'trab' || k === 'maq') um(k, c); };
+  varios('subs', 'sub'); if (col !== 'sub') um('sub', 'sub'); varios('trab', 'trab', 't'); varios('maq', 'maq', 'm'); varios('prods', 'prod', 'p'); um('prod', 'prod'); um('setor', 'setor'); varios('setores', 'setor'); um('contador_id', 'contador'); varios('zonas', 'zona'); varios('atribuidos', 'trab');
+  ['entidade', 'fornecedor', 'cliente', 'lab'].forEach((k) => um(k, 'ent')); // as entidades e as parcelas ligam-se pelo nome
+  if (Array.isArray(n.maq)) n.maq = n.maq.map((l) => (l && txt(l.t) && !fica('trab', l.t) ? { ...l, t: '' } : l));
+  if (col === 'sub' && txt(n.parcela)) fica('parc', n.parcela);
+  ['linhas', 'servicos'].forEach((k) => { if (Array.isArray(n[k])) n[k] = n[k].map((l) => { if (!l || typeof l !== 'object') return l; const m = { ...l }; if (Array.isArray(m.subs)) m.subs = m.subs.filter((x) => !txt(x) || fica('sub', x)); if (txt(m.sub) && !fica('sub', m.sub)) m.sub = ''; if (txt(m.p)) fica('prod', m.p); return m; }); });
+  if (n.dados && typeof n.dados === 'object' && !Array.isArray(n.dados)) n.dados = C.fichasDe('', n.dados, fica);
+  return n;
+};
+// (se houver duas com o mesmo nome e uma estiver em uso, conta essa)
+const acharF = (S) => { const ix = {}; return (c, id) => { if (!ix[c]) { const m = (ix[c] = new Map()), nome = c === 'parc' || c === 'ent'; ((S && S[c]) || []).forEach((x) => { const k = nome ? x.nome : x.id; if (!nome || !m.has(k) || C.emUso(S, c, x)) m.set(k, x); }); } return ix[c].get(id); }; };
+// Fichas fora de uso que o registo quer usar e que não estavam na versão já gravada.
+C.foraNovas = (S, col, novo, velho) => {
+  if (!novo || ['cfg', 'wcx', 'anexo', 'valdia', 'parc'].includes(col)) return [];
+  const acha = acharF(S), ja = new Set(), fora = new Map(); if (velho) C.fichasDe(col, velho, (c, id) => { ja.add(c + '|' + id); return true; });
+  C.fichasDe(col, novo, (c, id) => { const o = acha(c, id); if (o && !ja.has(c + '|' + id) && !C.emUso(S, c, o)) fora.set(c + '|' + id, { col: c, o }); return true; }); return [...fora.values()];
+};
+// Cópia de um registo antigo, recomendação, tarefa ou modelo para um registo novo: sem o que já não se usa. Devolve também os nomes do que saiu.
+C.semFora = (S, col, o) => { const acha = acharF(S), nomes = new Set(); const n = C.fichasDe(col, o, (c, id) => { const x = acha(c, id); if (!x || C.emUso(S, c, x)) return true; nomes.add(x.nome || '?'); return false; }); return { o: n, nomes: [...nomes] }; };
+// Um trabalho por fazer que só diz respeito a subparcelas arquivadas já não tem onde se fazer: não dá alertas.
+C.soFora = (S, o) => { const ids = (o && o.subs) || []; if (!ids.length) return false; const acha = acharF(S), xs = ids.map((i) => acha('sub', i)).filter(Boolean); return xs.length > 0 && xs.every((x) => !C.emUso(S, 'sub', x)); };
+C.foraTxt = (nomes) => 'Arquivado, já não aceita registos novos: ' + nomes.join(', ') + '.';
 // N.º de plantas da subparcela: a ficha pode trazer o total ou as plantas por hectare («Contagem das plantas»).
 C.plantas = (s) => { const n = C.N(s && s.plantas); return s && s.plantas_un === 'Plantas/ha' ? Math.round(n * C.N(s.area_ha)) : n; };
 C.areaSubs = (ids, ix) => (ids || []).reduce((t, s) => t + (ix.sub[s] ? C.N(ix.sub[s].area_ha) : 0), 0);
@@ -308,20 +356,22 @@ C.rentab = (S, y0, cfg) => {
   (S.receita || []).filter((x) => C.inCamp(x.data, y0, cfg)).forEach((x) => { const v = C.N(x.valor), vi = v * (1 + C.ivaReceita(x, cfg) / 100); outrasTotal += v; outrasTotal_i += vi; const ps = C.pesos(x.subs, ix); if (!ps.length) { outrasGeral += v; outrasGeral_i += vi; return; } ps.forEach(([s, w]) => { outras[s] = (outras[s] || 0) + v * w; outras_i[s] = (outras_i[s] || 0) + vi * w; }); });
   const geralTot = K.reduce((t, k) => t + geral[k], 0);
   const modo = (cfg && cfg.reparticao) || 'nao';
-  const prodSubs = (S.sub || []).filter((s) => C.N(s.area_ha) > 0);
+  // uma subparcela arquivada antes do início do período já não leva parte dos custos gerais
+  const ini0 = C.ePer(y0) ? String(y0.de || '') : C.range(y0, cfg)[0], parteG = new Set((S.sub || []).filter((s) => { const d = ini0 ? C.foraDesde(S, 'sub', s) : ''; return !d || d === '?' || d >= ini0; }).map((s) => s.id));
+  const prodSubs = (S.sub || []).filter((s) => C.N(s.area_ha) > 0 && parteG.has(s.id));
   const base = prodSubs.reduce((t, s) => t + (modo === 'plantas' ? C.plantas(s) : C.N(s.area_ha)), 0);
   // a produção prevista na ficha é a de um ano: em datas com várias colheitas conta uma vez por cada ano com colheita
   const prev_anos = Math.max(1, new Set((S.atv || []).filter((x) => x.tipo === 'colheita' && /^\d{4}-/.test(x.data || '') && C.inCamp(x.data, y0, cfg)).map((x) => String(x.data).slice(0, 4))).size);
   const rows = (S.sub || []).map((s) => {
     const c = cs[s.id], r = R.rec[s.id] || { kg: 0, rec: 0 }, a = C.N(s.area_ha);
-    const rep = modo !== 'nao' && base > 0 && a > 0 ? geralTot * (modo === 'plantas' ? C.plantas(s) : a) / base : 0;
+    const rep = modo !== 'nao' && base > 0 && a > 0 && parteG.has(s.id) ? geralTot * (modo === 'plantas' ? C.plantas(s) : a) / base : 0;
     const direta = K.reduce((t, k) => t + c[k], 0);
     const despesa = direta + rep;
     const ro = outras[s.id] || 0;
     const resultado = r.rec + ro - despesa;
     const repI = geralTot > 0 ? rep * geral.iva / geralTot : 0;
     const despesa_i = despesa + c.iva + repI, receita_i = (r.rec_i != null ? r.rec_i : r.rec) + (outras_i[s.id] || 0);
-    const prev_kg = C.N(s.prev_kg_ha) * a * prev_anos, prev_rec = prev_kg * C.N(s.prev_preco), prev_rec_i = C.comIva(prev_rec, C.taxaIva('iva_venda', cfg));
+    const prev_kg = r.kg > 0 || C.emUso(S, 'sub', s) ? C.N(s.prev_kg_ha) * a * prev_anos : 0, prev_rec = prev_kg * C.N(s.prev_preco), prev_rec_i = C.comIva(prev_rec, C.taxaIva('iva_venda', cfg));
     return { id: s.id, nome: s.nome, cultura: s.cultura || '—', grupo: s.grupo || '', area: a, plantas: C.plantas(s), kg: r.kg, receita: r.rec, outras: ro, outras_i: outras_i[s.id] || 0, ...c, rep, rep_v: repI, direta, despesa, resultado, despesa_i, receita_i, resultado_i: receita_i - despesa_i,
       res_ha: a > 0 ? resultado / a : 0, kg_ha: a > 0 ? r.kg / a : 0, custo_kg: r.kg > 0 ? despesa / r.kg : 0, rec_kg: r.kg > 0 ? r.rec / r.kg : 0, prev_kg, prev_rec, prev_rec_i };
   });
@@ -389,7 +439,7 @@ C.kcFase = (cultura, data, kcProprio) => {
 C.rega = (S, meteo, hoje) => {
   const dias = (meteo && Array.isArray(meteo.dias) ? meteo.dias : []).filter((d) => d.data >= hoje);
   const et0 = dias.reduce((t, d) => t + C.N(d.et0), 0), chuva = dias.reduce((t, d) => t + C.N(d.chuva_mm), 0);
-  return (S.sub || []).filter((s) => C.N(s.area_ha) > 0).map((s) => {
+  return (S.sub || []).filter((s) => C.N(s.area_ha) > 0 && C.emUso(S, 'sub', s)).map((s) => {
     const kf = C.kcFase(s.cultura, hoje, s.kc), kc = kf.kc;
     const mm = Math.max(0, et0 * kc - 0.8 * chuva);
     return { id: s.id, nome: s.nome, cultura: s.cultura || '', kc, fase: kf.fase, et0, chuva, mm, m3: mm * C.N(s.area_ha) * 10 };
@@ -491,7 +541,8 @@ C.alertas = (S, cfg, hoje, meteo) => {
       const g = {}; (a.subs || []).forEach((s) => { const d = C.limDe(p, ix.sub[s], 'is'); if (d) (g[d] = g[d] || []).push(s); });
       Object.entries(g).forEach(([d, subs]) => {
         const fim = C.addDays(a.data, C.N(d));
-        if (fim >= hoje && a.data <= hoje) out.push({ n: 'aviso', a: 'Fitossanidade', t: 'Intervalo de segurança de ' + nP(p) + ': não colher em ' + nome(subs) + ' antes de ' + fim + '.', d: fim });
+        const uso = subs.filter((s) => !ix.sub[s] || C.emUso(S, 'sub', ix.sub[s]));
+        if (fim >= hoje && a.data <= hoje && uso.length) out.push({ n: 'aviso', a: 'Fitossanidade', t: 'Intervalo de segurança de ' + nP(p) + ': não colher em ' + nome(uso) + ' antes de ' + fim + '.', d: fim });
         colh.filter((c) => c.data >= ha1 && c.data > a.data && c.data < fim && (c.subs || []).some((s) => subs.includes(s))).forEach((c) => junta(dentro, p.id, { p, d: c.data, t: 'Colheita de ' + c.data + ' em ' + nome(c.subs.filter((s) => subs.includes(s))) + ' feita dentro do intervalo de segurança de ' + nP(p) + ' (aplicado a ' + a.data + ', só a partir de ' + fim + ').' }));
       });
     }));
@@ -516,17 +567,18 @@ C.alertas = (S, cfg, hoje, meteo) => {
   }
   if (on('stock')) Object.values(st).forEach((r) => {
     if (r.p.tipo === 'Embalagem' && !(r.compras || []).length) return; // as embalagens de quem compra a fruta têm conta própria (C.embAlertas)
+    if (!C.emUso(S, 'prod', r.p)) return; // de um produto arquivado já não se compra nem se aplica
     if (r.stock < -0.0001) out.push({ n: 'erro', a: 'Stock', t: nP(r.p) + ': stock negativo (' + r.stock.toFixed(2) + ' ' + (r.p.unidade || '') + '). Falta registar compras.' });
     else if (C.N(r.p.stock_min) && r.stock < C.N(r.p.stock_min)) out.push({ n: 'aviso', a: 'Stock', t: nP(r.p) + ': restam ' + r.stock.toFixed(2) + ' ' + (r.p.unidade || '') + ', abaixo do mínimo de ' + r.p.stock_min + '.', tarefa: 'Comprar ' + nP(r.p) });
   });
   if (on('validade')) (S.compra || []).forEach((c) => { if (!c.validade) return; const p = ix.prod[c.prod]; const dias = (C.day(c.validade) - C.day(hoje)) / 864e5; if (dias <= (C.N(cfg && cfg.validade_dias) || 30) && st[c.prod] && st[c.prod].stock > 0) out.push({ n: dias < 0 ? 'erro' : 'aviso', a: 'Stock', t: (p ? nP(p) : 'Produto') + (c.lote ? ' (lote ' + c.lote + ')' : '') + (dias < 0 ? ' fora de validade desde ' : ' perde a validade a ') + c.validade + '.' }); });
-  if (on('manut')) (S.maq || []).forEach((m) => {
+  if (on('manut')) (S.maq || []).filter((m) => C.emUso(S, 'maq', m)).forEach((m) => {
     const usadas = C.N(m.horas_base) + (S.atv || []).reduce((t, a) => t + (a.maq || []).filter((l) => l.m === m.id).reduce((u, l) => u + C.N(l.h), 0), 0);
     const cada = C.N(m.manut_cada_h); if (!cada) return;
     const prox = C.N(m.ultima_manut_h) + cada;
     if (usadas >= prox - (C.N(cfg && cfg.manut_aviso_h) || 10)) out.push({ n: usadas >= prox ? 'erro' : 'aviso', a: 'Máquinas', t: nP(m) + ': ' + usadas.toFixed(0) + ' h de trabalho, manutenção prevista às ' + prox.toFixed(0) + ' h.', tarefa: 'Manutenção de ' + nP(m) });
   });
-  if (on('tarefas')) (S.tarefa || []).filter((t) => t.estado !== 'feita' && t.data && t.data < hoje).forEach((t) => out.push({ n: 'aviso', a: 'Tarefas', t: 'Tarefa em atraso desde ' + t.data + ': ' + (t.titulo || 'sem título') + '.' }));
+  if (on('tarefas')) (S.tarefa || []).filter((t) => t.estado !== 'feita' && t.data && t.data < hoje && !C.soFora(S, t)).forEach((t) => out.push({ n: 'aviso', a: 'Tarefas', t: 'Tarefa em atraso desde ' + t.data + ': ' + (t.titulo || 'sem título') + '.' }));
   if (on('meteo') && meteo && Array.isArray(meteo.dias)) meteo.dias.forEach((d) => {
     if (d.data >= hoje && d.tmin != null && C.N(d.tmin) <= (cfg && cfg.geada != null && cfg.geada !== '' ? C.N(cfg.geada) : 1)) out.push({ n: 'aviso', a: 'Clima', t: 'Risco de geada a ' + d.data + ': mínima prevista de ' + d.tmin + ' °C.', d: d.data });
   });

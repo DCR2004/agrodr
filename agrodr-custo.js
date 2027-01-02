@@ -52,8 +52,7 @@
   }
   const opt = (xs, v) => xs.map((x) => '<option' + (String(v) === String(x) ? ' selected' : '') + '>' + esc(x) + '</option>').join('');
   function bloco(it, i) {
-    const subs = L('sub').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
-    const zonas = L('zona').filter((z) => z.visivel !== 'Não').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
+    const subs = AG.usaveis('sub', it.subs), zonas = AG.usaveis('zona', it.zonas);
     const sel = new Set(it.subs || []), zs = new Set(it.zonas || []);
     const tipos0 = TIPOS[it.cat] || ['Outros'], kT = 'custo_tipo:' + (it.cat || ''), tipos = AGDR.listaValores ? AGDR.listaValores(kT, tipos0) : tipos0;
     const req = (t) => '<span class="lbl">' + t + '<span class="req"> *</span></span>';

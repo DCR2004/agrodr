@@ -43,22 +43,22 @@
     + '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF2F6B48"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF666666"/><name val="Calibri"/></font></fonts>'
     + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDCEBDD"/><bgColor indexed="64"/></patternFill></fill></fills>'
     + '<borders count="3"><border/><border><top style="thin"><color rgb="FF2F6B48"/></top></border><border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="thin"><color rgb="FF999999"/></top><bottom style="thin"><color rgb="FF999999"/></bottom></border></borders>'
-    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="21">'
+    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="22">'
     + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
     + '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment wrapText="1" vertical="center"/></xf>'
     + '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
     + '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
-    + '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
-    + '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
-    + '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
-    + '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
-    + '<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    + '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf>'
+    + '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf>'
+    + '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf>'
+    + '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf>'
+    + '<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf>'
     + '<xf numFmtId="164" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>'
     + '<xf numFmtId="3" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>'
     + '<xf numFmtId="4" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>'
     + '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>'
-    + '<xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
-    + '<xf numFmtId="168" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    + '<xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf>'
+    + '<xf numFmtId="168" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf>'
     + '<xf numFmtId="165" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>'
     + '<xf numFmtId="167" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>'
     // grelha com limites: texto, 3 casas, inteiro e cabeçalho
@@ -66,19 +66,22 @@
     + '<xf numFmtId="165" fontId="0" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment vertical="center"/></xf>'
     + '<xf numFmtId="3" fontId="0" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment vertical="center"/></xf>'
     + '<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+    // texto encostado ao cimo da célula, para as tabelas com células juntas
+    + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top"/></xf>'
     + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const serial = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 864e5 : null; };
   const estiloNum = { eur: EST.eur, n0: EST.n0, n1: EST.n1, n2: EST.n2, n3: EST.n3, pct: EST.pct, data: EST.data };
   const estiloTot = { eur: EST.tot_eur, n0: EST.tot_n0, n1: EST.tot_n1, n2: EST.tot_n2, n3: EST.tot_n3 };
-  const celula = (ref, v, f, tot, cru) => {
+  const celula = (ref, v, f, tot, cru, cima) => {
     if (v && typeof v === 'object' && 'v' in v) { f = v.f || f; v = v.v; }
     if (v == null || v === '') return tot ? '<c r="' + ref + '" s="' + EST.neg + '"/>' : '';
     if (f === 'data') { const s = serial(v); if (s != null) return '<c r="' + ref + '" s="' + EST.data + '"><v>' + s + '</v></c>'; }
     if (typeof v === 'number' && Number.isFinite(v) && f && f !== 'txt' && f !== 'data') return '<c r="' + ref + '" s="' + ((tot ? estiloTot[f] : estiloNum[f]) || EST.n2) + '"><v>' + v + '</v></c>';
     if (typeof v === 'number' && Number.isFinite(v)) return '<c r="' + ref + '"' + (tot ? ' s="' + EST.neg + '"' : '') + '><v>' + v + '</v></c>';
-    return '<c r="' + ref + '" t="inlineStr"' + (tot ? ' s="' + EST.neg + '"' : '') + '><is><t xml:space="preserve">' + (cru ? esc(v) : tx(v)) + '</t></is></c>';
+    return '<c r="' + ref + '" t="inlineStr"' + (tot ? ' s="' + EST.neg + '"' : cima ? ' s="21"' : '') + '><is><t xml:space="preserve">' + (cru ? esc(v) : tx(v)) + '</t></is></c>';
   };
-  // folha: { nome, titulo, subtitulo, nota, cols: [{h, f}], rows: [[...]], tot: [...], cru: 1 quando as linhas são nomes escritos pelo utilizador }
+  // folha: { nome, titulo, subtitulo, nota, cols: [{h, f}], rows: [[...]], tot: [...], cru: 1 quando as linhas são nomes escritos pelo utilizador,
+  //   unir: [[coluna, primeira linha, quantas]] para juntar células iguais seguidas (a tabela fica sem filtro, que o Excel não deixa usar com células juntas) }
   const folhaXml = (fo) => {
     const linhas = []; let r = 0;
     const lin = (cels, extra) => { r++; linhas.push('<row r="' + r + '"' + (extra || '') + '>' + cels.join('') + '</row>'); };
@@ -88,7 +91,8 @@
     if (r) r++;
     const cab = r + 1;
     lin(fo.cols.map((c, i) => '<c r="' + col(i) + cab + '" t="inlineStr" s="' + EST.cab + '"><is><t xml:space="preserve">' + tx(c.h) + '</t></is></c>'));
-    fo.rows.forEach((row) => { const n = r + 1; lin(row.map((v, i) => celula(col(i) + n, v, fo.cols[i] && fo.cols[i].f, false, fo.cru)).filter(Boolean)); });
+    const cobertas = new Set(); (fo.unir || []).forEach(([c, a, n]) => { for (let k = 1; k < n; k++) cobertas.add(c + '|' + (a + k)); });
+    fo.rows.forEach((row, k) => { const n = r + 1; lin(row.map((v, i) => celula(col(i) + n, cobertas.has(i + '|' + k) ? '' : v, fo.cols[i] && fo.cols[i].f, false, fo.cru, !!fo.unir)).filter(Boolean)); });
     const ult = r;
     if (fo.tot) { const n = r + 1; lin(fo.tot.map((v, i) => celula(col(i) + n, v, fo.cols[i] && fo.cols[i].f, true))); }
     const larg = fo.cols.map((c, i) => Math.min(60, Math.max(8, String(c.h).length * (c.f && c.f !== 'txt' ? 1 : 1.1) + 2, ...fo.rows.slice(0, 500).map((row) => { let v = row[i]; if (v && typeof v === 'object' && 'v' in v) v = v.v; return (v == null ? 0 : typeof v === 'number' ? 12 : String(v).length) + 2; }))));
@@ -96,7 +100,7 @@
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
       + congela + '<cols>' + larg.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w.toFixed(1) + '" customWidth="1"/>').join('') + '</cols>'
       + '<sheetData>' + linhas.join('') + '</sheetData>'
-      + (fo.rows.length && fo.cols.length ? '<autoFilter ref="A' + cab + ':' + col(fo.cols.length - 1) + Math.max(cab, ult) + '"/>' : '')
+      + ((fo.unir || []).length ? '<mergeCells count="' + fo.unir.length + '">' + fo.unir.map(([c, a, n]) => '<mergeCell ref="' + col(c) + (cab + 1 + a) + ':' + col(c) + (cab + a + n) + '"/>').join('') + '</mergeCells>' : fo.rows.length && fo.cols.length ? '<autoFilter ref="A' + cab + ':' + col(fo.cols.length - 1) + Math.max(cab, ult) + '"/>' : '')
       + '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="' + (fo.cols.length > 7 ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="0"/></worksheet>';
   };
   // folha de modelo oficial: { nome, grelha: [[valor | { v, s: 'cab'|'neg'|'nota', f: 'n3'|'n0' }]], juntar: ['A1:M1'], larg: [], alt: { linha: altura }, fixar }

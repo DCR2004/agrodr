@@ -16,18 +16,18 @@
   C.fixoDatas = (f, de, ate) => { const i = dia(f.inicio), m = (C.CADA[f.cada] || C.CADA.mes)[1], fim = f.fim && dia(f.fim) < ate ? dia(f.fim) : ate, out = []; if (!/^\d{4}-\d{2}-\d{2}$/.test(i)) return out; for (let n = 0; n < 600; n++) { const d = mais(i, n * m); if (d > fim) break; if (d >= de) out.push(d); } return out; };
   C.fixoAtivo = (f) => f.ativo !== 'Não';
   const feitos = (S) => { const m = {}; (S.custo || []).forEach((c) => { if (c.fixo) (m[c.fixo] = m[c.fixo] || new Set()).add(dia(c.fixo_d || c.data)); }); return m; };
-  C.fixosPorConfirmar = (S, hoje) => { const F = feitos(S); return (S.fixo || []).filter(C.fixoAtivo).flatMap((f) => C.fixoDatas(f, '0000-01-01', hoje).filter((d) => !(F[f.id] && F[f.id].has(d)) && !(f.saltos || []).includes(d)).map((d) => ({ f, d }))).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)); };
-  C.fixosProximos = (S, hoje, n) => { const F = feitos(S); return (S.fixo || []).filter(C.fixoAtivo).flatMap((f) => C.fixoDatas(f, C.addDays(hoje, 1), C.addDays(hoje, n)).filter((d) => !(F[f.id] && F[f.id].has(d)) && !(f.saltos || []).includes(d)).map((d) => ({ f, d }))).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)); };
+  C.fixosPorConfirmar = (S, hoje) => { const F = feitos(S); return (S.fixo || []).filter((f) => C.fixoAtivo(f) && !C.soFora(S, f)).flatMap((f) => C.fixoDatas(f, '0000-01-01', hoje).filter((d) => !(F[f.id] && F[f.id].has(d)) && !(f.saltos || []).includes(d)).map((d) => ({ f, d }))).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)); };
+  C.fixosProximos = (S, hoje, n) => { const F = feitos(S); return (S.fixo || []).filter((f) => C.fixoAtivo(f) && !C.soFora(S, f)).flatMap((f) => C.fixoDatas(f, C.addDays(hoje, 1), C.addDays(hoje, n)).filter((d) => !(F[f.id] && F[f.id].has(d)) && !(f.saltos || []).includes(d)).map((d) => ({ f, d }))).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)); };
   C.fixoAno = (f) => N(f.valor) * 12 / (C.CADA[f.cada] || C.CADA.mes)[1];
 
   // ---------- lista de compras ----------
   // tam(p): quantidade de cada embalagem (0 = não se sabe). Só conta o que se compra: um stock negativo é uma compra por registar.
   C.comprasFalta = (S, cfg, tam) => {
     const st = C.stock(S), rec = {}, E = C.taxasCompra ? C.taxasCompra(S, cfg) : null;
-    (S.rec || []).filter((r) => !/^(Aplicada|Rejeitada)$/.test(r.estado || '')).forEach((r) => ((r.dados && r.dados.prods) || []).forEach((l) => { if (!l.p || !(N(l.q) > 0)) return; const x = (rec[l.p] = rec[l.p] || { q: 0, rs: [] }); x.q += N(l.q); if (!x.rs.includes(r)) x.rs.push(r); }));
+    (S.rec || []).filter((r) => !/^(Aplicada|Rejeitada)$/.test(r.estado || '') && !C.soFora(S, r)).forEach((r) => ((r.dados && r.dados.prods) || []).forEach((l) => { if (!l.p || !(N(l.q) > 0)) return; const x = (rec[l.p] = rec[l.p] || { q: 0, rs: [] }); x.q += N(l.q); if (!x.rs.includes(r)) x.rs.push(r); }));
     const out = [], neg = [];
     Object.values(st).forEach((x) => {
-      const p = x.p; if (C.arquivado(p) || p.tipo === 'Embalagem') return; const min = N(p.stock_min), rc = rec[p.id] || { q: 0, rs: [] };
+      const p = x.p; if (!C.emUso(S, 'prod', p) || p.tipo === 'Embalagem') return; const min = N(p.stock_min), rc = rec[p.id] || { q: 0, rs: [] };
       if (x.stock < -0.0001) neg.push({ p, stock: x.stock });
       const tem = Math.max(0, x.stock), falta = r3(rc.q + min - tem); if (falta <= 0.0001 || !(min || rc.q)) return;
       const t = tam ? N(tam(p)) : N(p.emb_q), n = t > 0 ? Math.ceil(falta / t - 1e-9) : 0, q = n ? r3(n * t) : falta;
@@ -88,11 +88,11 @@
   C.azotoRef = (s) => { const t = k((s.cultura || '') + (/mesa/i.test(s.variedade || '') ? ' mesa' : '')); return C.AZOTO.find((x) => x.re.test(t)) || null; };
   // unidades fertilizantes de cada subparcela: kg × % / 100. Um produto em litros passa a quilos pela densidade da ficha (sem ela, 1 L conta 1 kg)
   C.nutrientes = (S, cfg, y, ix) => {
-    const m = {}; ix = ix || C.index(S);
-    (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg) && (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => {
+    const m = {}, conta = new Set(); ix = ix || C.index(S);
+    (S.atv || []).filter((a) => C.inCamp(a.data, y, cfg) && (a.prods || []).length).forEach((a, i) => (a.prods || []).forEach((l) => {
       const p = ix.prod[l.p]; if (!p || !(N(p.n) || N(p.p2o5) || N(p.k2o))) return;
       let q = N(l.q); const u = String(p.unidade || '').toLowerCase(); if (u === 'g' || u === 'ml') q /= 1000; if (u === 'l' || u === 'ml') q *= N(p.densidade) || 1;
-      C.pesos(a.subs, ix).forEach(([s, w]) => { const g = (m[s] = m[s] || { n: 0, p: 0, k: 0, apl: 0 }); g.n += q * w * N(p.n) / 100; g.p += q * w * N(p.p2o5) / 100; g.k += q * w * N(p.k2o) / 100; g.apl++; });
+      C.pesos(a.subs, ix).forEach(([s, w]) => { const g = (m[s] = m[s] || { n: 0, p: 0, k: 0, apl: 0 }); g.n += q * w * N(p.n) / 100; g.p += q * w * N(p.p2o5) / 100; g.k += q * w * N(p.k2o) / 100; if (!conta.has(i + '|' + s)) { conta.add(i + '|' + s); g.apl++; } }); // dois adubos na mesma aplicação são uma aplicação
     }));
     return m;
   };
@@ -110,7 +110,7 @@
     const an = (S.atv || []).filter((a) => a.tipo === 'analise' && a.data && dia(a.data) <= y.ate).sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const agua = {}; (S.atv || []).filter((a) => a.tipo === 'rega' && C.inCamp(a.data, y, cfg)).forEach((a) => { const v = C.m3Rega(a, set); C.pesos(a.subs, ix).forEach(([s, w]) => { agua[s] = (agua[s] || 0) + v * w; }); });
     const solo4 = C.addDays(y.ate, -4 * 365.25), nit = an.find((a) => (a.tipo_analise === 'Água' || /água/i.test(a.operacao || '')) && a.an_nitrates !== '' && a.an_nitrates != null);
-    const rows = (S.sub || []).filter((s) => N(s.area_ha) > 0).map((s) => {
+    const rows = (S.sub || []).filter((s) => N(s.area_ha) > 0 && (nut[s.id] || C.emUso(S, 'sub', s))).map((s) => {
       const a = N(s.area_ha), ref = C.azotoRef(s), apl = nut[s.id] ? nut[s.id].n / a : 0, prod = N(s.prev_kg_ha) > 0 ? N(s.prev_kg_ha) / 1000 : ref ? ref.prod : 0;
       const nec = ref ? Math.min(ref.max, Math.max(0, ref.n + (prod - ref.prod) * ref.por)) : null;
       const so = an.find((x) => (x.tipo_analise === 'Solo' || /solo/i.test(x.operacao || '')) && (x.subs || []).includes(s.id) && N(x.an_organic_matter) > 0 && dia(x.data) >= solo4) || null, tx = so ? textura(so) : null;

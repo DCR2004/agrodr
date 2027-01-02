@@ -370,7 +370,8 @@
         });
       });
     });
-    return out.sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora) || String(a.sub || '').localeCompare(String(b.sub || '')));
+    // os produtos do mesmo tratamento ficam sempre seguidos
+    return out.sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora) || String(a.a || '').localeCompare(String(b.a || '')) || String(a.sub || '').localeCompare(String(b.sub || '')));
   };
   // resumo por tratamento: { id → { a, data, falta: Set } }, com as faltas de todas as suas linhas
   RU.porTrat = (linhas) => { const m = new Map(); linhas.forEach((x) => { const g = m.get(x.a) || { id: x.a, data: x.data, falta: new Set(), linhas: [] }; x.falta.forEach((f) => g.falta.add(f)); g.linhas.push(x); m.set(x.a, g); }); return [...m.values()]; };

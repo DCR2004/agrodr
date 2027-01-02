@@ -58,9 +58,10 @@
   // Zonas homogéneas por cima das subparcelas do registo (como no programa de referência): escolher uma zona marca as suas subparcelas.
   function zonas(box) {
     const AG = window.AG; if (!AG || !AG.L || box.id !== 'subsel' || box.dataset.zonas) return;
-    const zs = AG.L('zona').filter((z) => (z.subs || []).length).map((z) => ({ id: z.id, nome: z.nome, subs: z.subs }));
+    const ha = new Set([...box.querySelectorAll('input[type=checkbox]')].map((e) => e.value)); // só as subparcelas que se podem escolher
+    const zs = AG.usaveis('zona').map((z) => ({ id: z.id, nome: z.nome, subs: (z.subs || []).filter((s) => ha.has(s)) })).filter((z) => z.subs.length);
     // subparcelas com "Grupo (zona homogénea)" preenchido contam também como zona
-    const grp = {}; AG.L('sub').forEach((s) => { if (s.grupo) (grp[s.grupo] = grp[s.grupo] || []).push(s.id); });
+    const grp = {}; AG.L('sub').forEach((s) => { if (s.grupo && ha.has(s.id)) (grp[s.grupo] = grp[s.grupo] || []).push(s.id); });
     Object.keys(grp).forEach((g) => { if (!zs.some((z) => z.nome === g)) zs.push({ id: 'grupo:' + g, nome: g, subs: grp[g] }); });
     zs.sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
     box.dataset.zonas = '1';

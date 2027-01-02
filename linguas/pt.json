@@ -8,6 +8,7 @@
 "Atenção: o NIF {} não passa a verificação do dígito de controlo.",
 "Avisa quando falta um dado obrigatório num tratamento (estado BBCH, código OEPP, parcelário, n.º de autorização…) e conta os 30 dias para o completar. Obrigatório a partir de 01/01/2027.",
 "Base s/ IVA",
+"Cada tratamento aparece uma vez, com as subparcelas e os produtos aplicados. * Localização: n.º de parcelário (iSIP) ou, quando não existe, latitude; longitude. Conservar pelo menos 3 anos (Lei n.º 26/2013, artigo 17.º).",
 "Com IVA e, ao lado, sem IVA",
 "Com IVA em destaque e sem IVA ao lado",
 "Comissão Europeia, taxas de IVA (13/07/2026)",

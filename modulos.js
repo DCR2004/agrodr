@@ -349,14 +349,30 @@
   };
   // colunas marcadas «sob»: no ecrã ficam por baixo da anterior, em letra pequena, para a tabela caber; no PDF e no Excel têm coluna própria
   const comSob = (s, r, i, f, tot) => { let t = tot ? '<b>' + fmtCel(r[i], s.cols[i].f) + '</b>' : f(r[i], s.cols[i], r); for (let j = i + 1; j < s.cols.length && s.cols[j].sob; j++) { const c = s.cols[j], v = r[j]; if (v !== '' && v != null && v !== 0) t += '<small class="mut sob">' + (c.f === 'txt' ? '' : esc(c.h) + ': ') + fmtCel(v, c.f) + '</small>'; } return t; };
+  // Linhas do mesmo registo (uma aplicação com vários produtos, uma venda com várias frutas): uma só linha da tabela, com os produtos uns por baixo dos outros.
+  const relGrupos = (s) => {
+    const cs = s.cols, gs = REL.grupos(s), comR = s.rows.some((r) => r.id), ini = cs.findIndex((c) => c.l), vis = cs.map((c, i) => i).filter((i) => !cs[i].fich && !cs[i].sob && !cs[i].cola), ls = vis.filter((i) => cs[i].l), fora = vis.filter((i) => !cs[i].l);
+    const num = (c) => c.f !== 'txt' && c.f !== 'data', pg = ' style="--pg:' + ls.map((i) => 'minmax(0,' + cs[i].l + 'fr)').join(' ') + '"', larg = Math.round(ls.reduce((t, i) => t + cs[i].l, 0) * 66);
+    const cel = (r, i, tot) => { const un = cs[i + 1] && cs[i + 1].cola && r[i + 1] ? ' ' + esc(r[i + 1]) : ''; let t = tot ? '<b>' + fmtCel(r[i], cs[i].f) + '</b>' : celReg(r[i], cs[i], r) + (r[i] !== '' ? un : ''); for (let j = i + 1; j < cs.length && (cs[j].sob || cs[j].cola); j++) { const c = cs[j], v = r[j]; if (c.sob && v !== '' && v != null && v !== 0) t += '<small class="mut sob">' + (c.f === 'txt' && !c.rot ? '' : esc(c.h) + ': ') + fmtCel(v, c.f) + '</small>'; } return t; };
+    // valor do registo; se as linhas não disserem todas o mesmo, mostra os vários
+    const um = (g) => { const r = cs.map((c, i) => (c.l || REL.trocos(g, i).length < 2 ? g[0][i] : [...new Set(g.map((x) => x[i]).filter((v) => v !== '' && v != null))].map((v) => REL.fmt(v, c.f)).join(', '))); if (g[0].id) Object.defineProperty(r, 'id', { value: g[0].id, enumerable: false }); return r; };
+    const td = (r, tot) => (i) => '<td class="' + (cs[i].f === 'data' ? 'd' : num(cs[i]) ? 'n' : '') + '">' + cel(r, i, tot) + '</td>', antes = fora.filter((i) => i < ini), depois = fora.filter((i) => i > ini);
+    const bloco = (g, tot) => '<td class="pg-c" data-l="" style="--pgw:' + larg + 'px">' + g.map((r) => '<div class="pg"' + pg + '>' + ls.map((i, k) => '<span class="' + (num(cs[i]) ? 'n' : '') + (k ? '' : ' p1') + '"' + (k && r[i] !== '' && r[i] != null ? ' data-r="' + esc(cs[i].h) + '"' : '') + '>' + (tot && !k ? '' : cel(r, i, tot)) + '</span>').join('') + '</div>').join('') + '</td>';
+    const th = (i) => '<th' + (num(cs[i]) ? ' class="n"' : '') + '>' + esc(cs[i].h) + '</th>';
+    return '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + (s.nota ? '<p class="mut" style="margin-top:0">' + esc(s.nota) + '</p>' : '') + (gs.length ? '<div class="scroll"><table class="stack rel-gr' + (comR ? ' rel-reg' : '') + (vis.length > 8 ? ' rel-largo' : '') + '"><thead><tr>' + (comR ? '<th style="width:1%"></th>' : '') + antes.map(th).join('') + '<th class="pg-c"><div class="pg"' + pg + '>' + ls.map((i) => '<span class="' + (num(cs[i]) ? 'n' : '') + '">' + esc(cs[i].h) + '</span>').join('') + '</div></th>' + depois.map(th).join('') + '</tr></thead><tbody>'
+      + gs.slice(0, 500).map((g) => { const r = um(g); return '<tr' + (r.id ? ' class="reg-l" data-id="' + esc(r.id) + '"' : '') + '>' + (comR ? acReg(r.id) : '') + antes.map(td(r)).join('') + bloco(g) + depois.map(td(r)).join('') + '</tr>'; }).join('')
+      + (s.tot ? '<tr class="tot">' + (comR ? '<td></td>' : '') + antes.map(td(s.tot, true)).join('') + bloco([s.tot], true) + depois.map(td(s.tot, true)).join('') + '</tr>' : '') + '</tbody></table></div>' + (gs.length > 500 ? '<p class="mut">Mostro 500 de ' + gs.length + ' registos; o ficheiro tem todos.</p>' : '') : '<p class="mut">Sem registos.</p>') + '</section>';
+  };
   const relHtml = (rp) => (rp.kpis.length ? '<div class="kpis">' + rp.kpis.map((k) => kpi(esc(k[0]), esc(REL.kpiTxt(k)), '', typeof k[1] === 'number' && k[2] === 'eur' ? (k[1] < -0.5 ? 'neg' : '') : '')).join('') + '</div>' : '')
     + (rp.avisos || []).map((a) => '<div class="warnbox" style="margin-bottom:12px">' + esc(a) + '</div>').join('')
     + rp.secoes.map((s) => {
       if (s.tipo === 'grafico') return s.itens.length ? '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + AG.barrasDiv(s.itens.filter((x) => Number.isFinite(x[1])), (x) => x[1], (v) => (v > 0.5 && s.un.startsWith(INTL.simb()) ? '+' : '') + REL.un(v, s.un), (x) => x[0]) + '</section>' : '';
+      if (REL.juntas(s.tela || s)) return relGrupos(s.tela ? { ...s, ...s.tela, tot: null } : s);
       return '<section class="card"><h2>' + esc(s.titulo) + '</h2>' + (s.nota ? '<p class="mut" style="margin-top:0">' + esc(s.nota) + '</p>' : '') + (s.rows.length ? '<div class="scroll"><table class="stack' + (s.rows.some((r) => r.id) ? ' rel-reg' + (s.cols.filter((c) => !c.sob).length > 8 ? ' rel-largo' : '') : '') + '"><thead><tr>' + (s.rows.some((r) => r.id) ? '<th style="width:1%"></th>' : '') + s.cols.map((c) => (c.sob ? '' : '<th' + (c.f !== 'txt' && c.f !== 'data' ? ' class="n"' : '') + '>' + esc(c.h) + '</th>')).join('') + '</tr></thead><tbody>' + s.rows.slice(0, 500).map((r) => '<tr' + (r.id ? ' class="reg-l" data-id="' + esc(r.id) + '"' : '') + '>' + (s.rows.some((x) => x.id) ? acReg(r.id) : '') + r.map((v, i) => (s.cols[i].sob ? '' : '<td class="' + (s.cols[i].f === 'data' ? 'd' : s.cols[i].f !== 'txt' ? 'n' : '') + '">' + comSob(s, r, i, celReg) + '</td>')).join('') + '</tr>').join('') + (s.tot ? '<tr class="tot">' + (s.rows.some((r) => r.id) ? '<td></td>' : '') + s.tot.map((v, i) => (s.cols[i].sob ? '' : '<td class="' + (s.cols[i].f !== 'txt' && s.cols[i].f !== 'data' ? 'n' : '') + '">' + comSob(s, s.tot, i, null, true) + '</td>')).join('') + '</tr>' : '') + '</tbody></table></div>' + (s.rows.length > 500 ? '<p class="mut">Mostro 500 de ' + s.rows.length + ' linhas; o ficheiro tem todas.</p>' : '') : '<p class="mut">Sem registos.</p>') + '</section>';
     }).join('');
   // nas páginas, as listas de registos começam no mais recente (no PDF e no Excel ficam por ordem de data)
-  const recentes = (rp) => ({ ...rp, secoes: rp.secoes.map((s) => (s.rows && s.cols && s.cols[0].f === 'data' && s.rows.some((r) => r.id) ? { ...s, rows: s.rows.slice().sort((a, b) => String(b[0]).localeCompare(String(a[0]))) } : s)) });
+  const maisNovo = (s) => { const d = s.cols ? s.cols.findIndex((c) => c.f === 'data') : -1; return s.rows && (d === 0 || (d === 1 && s.cols[0].fich)) && s.rows.some((r) => r.id) ? { ...s, rows: s.rows.slice().sort((a, b) => String(b[d]).localeCompare(String(a[d]))) } : s; };
+  const recentes = (rp) => ({ ...rp, secoes: rp.secoes.map((s) => (s.tela ? { ...s, tela: maisNovo(s.tela) } : maisNovo(s))) });
   AG.relHtml = (rp) => relHtml(recentes(rp));
   AG.relGerar = (id) => relAtual(id, true);
   const botoes = (id) => ['pdf', 'xlsx', 'csv'].map((f) => '<button class="b s' + (f === 'pdf' ? ' p' : '') + '" data-act="rel-fich" data-id="' + id + '" data-f="' + f + '"' + (REL_ST.gerando === id + f ? ' disabled' : '') + '>' + (REL_ST.gerando === id + f ? 'A gerar…' : { pdf: 'PDF', xlsx: 'Excel', csv: 'CSV' }[f]) + '</button>').join('') + (navigator.canShare ? '<button class="b s" data-act="rel-part" data-id="' + id + '">Partilhar PDF</button>' : '');
@@ -514,15 +530,15 @@
     const ix = C.index(S());
     const emIS = {};
     L('atv').filter((a) => (a.prods || []).length).forEach((a) => (a.prods || []).forEach((l) => { const p = ix.prod[l.p]; if (!p || a.data > h) return; (a.subs || []).forEach((s) => { const d = C.limDe(p, ix.sub[s], 'is'), fim = d ? C.addDays(a.data, d) : ''; if (fim > h && (!emIS[s] || emIS[s].fim < fim)) emIS[s] = { fim, p: p.nome, d: a.data }; }); }));
-    const subs = L('sub').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
-    // lista dos tratamentos registados (uma linha por produto aplicado), com ⋮ e «Detalhes»
+    const subs = AG.usaveis('sub');
+    // lista dos tratamentos registados (uma linha por aplicação, com todos os produtos dela), com ⋮ e «Detalhes»
     try {
       const rc = REL.gerar('caderno', S(), c, y, h, { incluirNaoExp: true });
       const sc = rc.secoes.find((x) => /aplicações de produtos/i.test(x.titulo || ''));
       if (sc && sc.rows.length) {
-        const quer = ['Data', 'Subparcela(s)', 'Produto comercial', 'Substância ativa', 'Quantidade', 'Un.', 'Dose/ha', 'Alvo'];
+        const quer = ['Data', 'Subparcela(s)', 'Alvo', 'Produto comercial', 'Substância ativa', 'Quantidade', 'Un.', 'Dose/ha'];
         const ii = quer.map((q) => sc.cols.findIndex((x) => x.h === q)).filter((i) => i >= 0);
-        const rows = sc.rows.map((r) => { const n = ii.map((i) => r[i]); if (r.id) Object.defineProperty(n, 'id', { value: r.id, enumerable: false }); return n; }).sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+        const rows = sc.rows.map((r) => { const n = REL.doGrupo(ii.map((i) => r[i]), r.gr); if (r.id) Object.defineProperty(n, 'id', { value: r.id, enumerable: false }); return n; }).sort((a, b) => String(b[0]).localeCompare(String(a[0])));
         rp.secoes.unshift({ titulo: 'Tratamentos registados', cols: ii.map((i) => sc.cols[i]), rows });
       }
     } catch (e) { console.warn('tratamentos', e); }
@@ -539,7 +555,7 @@
     const c = cfg(), h = hoje(), y = AG.campanhaAtual(), Sx = S();
     const setores = L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
     const sug = C.rega(Sx, AG.meteo(), h);
-    const porSetor = setores.map((st) => { const ss = sug.filter((x) => (st.subs || []).includes(x.id)); const m3 = ss.reduce((t, x) => t + x.m3, 0); const q = caudal(st); return { st, m3, horas: q ? m3 / q : 0, mm: ss.length ? ss.reduce((t, x) => t + x.mm, 0) / ss.length : 0 }; });
+    const porSetor = AG.usaveis('setor').map((st) => { const ss = sug.filter((x) => (st.subs || []).includes(x.id)); const m3 = ss.reduce((t, x) => t + x.m3, 0); const q = caudal(st); return { st, m3, horas: q ? m3 / q : 0, mm: ss.length ? ss.reduce((t, x) => t + x.mm, 0) / ss.length : 0 }; });
     const rp = REL.gerar('rega', Sx, c, y, h, {});
     const m = AG.meteo();
     return { t: 'Rega', s: 'Plano de rega pela evapotranspiração, sistemas ligados e registos · ' + C.label(y), ctl: AG.campSelect() + ' <button class="b p" data-act="new-atv" data-tipo="rega">+ Rega ou fertirrega</button>',
@@ -575,11 +591,11 @@
   function cardExploracao(c) {
     const f = (k, l, t, x) => '<label>' + l + '<input name="' + k + '" type="' + (t || 'text') + '" value="' + esc(c[k] == null ? '' : c[k]) + '"' + (x || '') + '></label>';
     const sel = (k, l, xs) => '<label>' + l + '<select name="' + k + '"><option value=""></option>' + xs.map((v) => '<option' + (v === c[k] ? ' selected' : '') + '>' + esc(v) + '</option>').join('') + (c[k] && !xs.includes(c[k]) ? '<option selected>' + esc(c[k]) + '</option>' : '') + '</select></label>';
-    const area = L('sub').reduce((t, s) => t + (Number(s.area_ha) || 0), 0);
+    const area = AG.usaveis('sub').reduce((t, s) => t + (Number(s.area_ha) || 0), 0);
     const certs = Array.isArray(c.certificacoes) ? c.certificacoes : [];
     const tit = (t) => '<h3 class="full sec-t">' + t + '</h3>';
     return '<section class="card"><h2>Dados da unidade de produção</h2><p class="mut" style="margin-top:0">O nome, o logótipo e as certificações aparecem no cabeçalho e no rodapé dos relatórios. A localização serve para a previsão do tempo.</p><form id="fexp" class="grid2" style="gap:12px">'
-      + tit('Unidade de produção') + f('nome_exploracao', 'Nome da unidade de produção *', 'text', ' required') + f('titular', 'Administrador / titular') + '<label>Área (ha)<input value="' + esc(INTL.loc(area, 0, 3)) + '" disabled title="Soma das áreas das subparcelas"></label>' + f('responsavel', 'Assistente técnico / aplicador') + f('codigo_interno', 'Código interno')
+      + tit('Unidade de produção') + f('nome_exploracao', 'Nome da unidade de produção *', 'text', ' required') + f('titular', 'Administrador / titular') + '<label>Área (ha)<input value="' + esc(INTL.loc(area, 0, 3)) + '" disabled title="Soma das áreas das subparcelas em uso"></label>' + f('responsavel', 'Assistente técnico / aplicador') + f('codigo_interno', 'Código interno')
       + tit('Logótipo') + '<div class="full up-logo">' + (c.logo ? '<img src="' + esc(c.logo) + '" alt="Logótipo da unidade">' : '<span class="mut">Sem logótipo.</span>') + '<label class="b">Escolher imagem<input type="file" id="up-logo-f" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden></label>' + (c.logo ? '<button type="button" class="b" data-act="up-logo-tirar">Tirar</button>' : '') + '<input type="hidden" name="logo" value="' + esc(c.logo || '') + '"><input type="hidden" name="logo_r" value="' + esc(c.logo_r || '') + '"></div>'
       + tit('Certificações') + '<div class="full up-certs">' + certs.map(linhaCert).join('') + '<button type="button" class="b s" data-act="up-cert-mais">+ Adicionar certificação</button><input type="hidden" name="certificacoes" value="' + esc(JSON.stringify(certs)) + '"></div>'
       + tit('Empresa') + f('empresa', 'Nome da empresa (se for diferente)') + f('nif', 'NIF') + (INTL.eDe('PT') || c.nifap ? f('nifap', 'NIFAP') : '') + f('telefone', 'Telefone', 'tel') + f('email', 'E-mail', 'email')

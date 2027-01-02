@@ -35,8 +35,8 @@
     const st = C.stock(AG.S());
     const mapa = new Map(), html = [];
     const juntar = (txt, id, label) => { let t = txt, i = 2; while (mapa.has(t)) t = txt + ' (' + i++ + ')'; mapa.set(t, id); html.push('<option value="' + esc(t) + '" label="' + esc(label) + '"></option>'); };
-    const meus = L('prod').filter((p) => !naoAplicaveis.includes(p.tipo)).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
-    const ligados = new Set(meus.map((p) => p.sifito_k).filter(Boolean));
+    const todos = L('prod').filter((p) => !naoAplicaveis.includes(p.tipo)), ja = ((AG.edit || {}).prods || []).map((l) => l.p), meus = todos.filter((p) => AG.emUso('prod', p) || ja.includes(p.id)).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
+    const ligados = new Set(todos.map((p) => p.sifito_k).filter(Boolean)); // um produto arquivado não aparece outra vez como novo
     meus.forEach((p) => juntar(p.nome + (p.num_aut ? ' — ' + p.num_aut : ''), p.id, 'Os meus produtos · stock ' + nf(st[p.id] ? st[p.id].stock : 0) + ' ' + (p.unidade || '')));
     if (COM_SIFITO.includes(tipo) && SIF().estado === 'pronto') {
       const h = hoje();

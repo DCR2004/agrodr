@@ -297,7 +297,7 @@
   const subsDe = (txt) => {
     const n = norm(txt); if (ST.mapSub && ST.mapSub[n]) return ST.mapSub[n] === '-' ? [] : ST.mapSub[n].split(',');
     if (!n || /^(todas|geral|toda a exploracao|exploracao)$/.test(n)) return [];
-    const subs = L('sub'); const partes = String(txt).split(/\s*[,;+·]\s*|\s+e\s+/).map(norm).filter(Boolean);
+    const subs = LU('sub'); const partes = String(txt).split(/\s*[,;+·]\s*|\s+e\s+/).map(norm).filter(Boolean);
     const ids = new Set();
     partes.forEach((q) => {
       const s = subs.filter((x) => norm(x.nome) === q || norm(x.codigo) === q); if (s.length) { s.forEach((x) => ids.add(x.id)); return; }
@@ -306,9 +306,13 @@
     });
     return [...ids];
   };
-  const prodDe = (nome) => { const n = norm(nome); return n ? L('prod').find((p) => norm(p.nome) === n) || L('prod').find((p) => n.length > 4 && norm(p.nome).startsWith(n)) : null; };
-  const trabDe = (nome) => { const n = norm(nome); return n ? L('trab').find((t) => norm(t.nome) === n) || L('trab').find((t) => n.length > 3 && norm(t.nome).split(' ')[0] === n.split(' ')[0]) : null; };
-  const maqDe = (nome) => { const n = norm(nome); return n ? L('maq').find((m) => norm(m.nome) === n) || L('maq').find((m) => n.length > 3 && norm(m.nome).includes(n)) : null; };
+  const LU = (col) => { const xs = L(col), us = xs.filter((x) => AG.emUso(col, x)); return us.length === xs.length ? xs : us.concat(xs.filter((x) => !us.includes(x))); }; // entre nomes iguais, primeiro as fichas em uso
+  const prodDe = (nome) => { const n = norm(nome); return n ? LU('prod').find((p) => norm(p.nome) === n) || LU('prod').find((p) => n.length > 4 && norm(p.nome).startsWith(n)) : null; };
+  const trabDe = (nome) => { const n = norm(nome); return n ? LU('trab').find((t) => norm(t.nome) === n) || LU('trab').find((t) => n.length > 3 && norm(t.nome).split(' ')[0] === n.split(' ')[0]) : null; };
+  const maqDe = (nome) => { const n = norm(nome); return n ? LU('maq').find((m) => norm(m.nome) === n) || LU('maq').find((m) => n.length > 3 && norm(m.nome).includes(n)) : null; };
+  // fichas arquivadas que uma linha quer usar: não entram em registos novos
+  const foraDe = (p, Sx) => { const at = !['compra', 'venda', 'custo'].includes(p.tipo), ps = at && !['pulverizacao', 'fertilizacao'].includes(p.tipo) || ['venda', 'custo'].includes(p.tipo) ? [] : [{ produto: p.produto || (p.tipo === 'compra' ? p.desc : '') }].concat(p.extra || []);
+    return C.foraNovas(Sx, 'atv', { subs: p.tipo === 'compra' || p.tipo === 'venda' ? [] : subsDe(p.sub), prods: ps.map((x) => ({ p: (prodDe(x.produto) || {}).id || '' })), trab: at && p.trab ? p.trab.split(/\s*[,;·]\s*|\s+e\s+/).filter(Boolean).map((t) => ({ t: (trabDe(t) || {}).id || '' })) : [], maq: at && p.maq ? [{ m: (maqDe(p.maq) || {}).id || '' }] : [], fornecedor: at ? '' : p.entidade || '' }).map((x) => x.o.nome); };
   const CTX = { subs: (t) => (ST.mapSub[norm(t)] === '-' ? ['-'] : subsDe(t)), prod: prodDe };
 
   async function lerFicheiro(file) {
@@ -391,6 +395,7 @@
     const semTx = xs.filter(I.faltaIva).length; if (semTx) { toast('Falta indicar a taxa de IVA em ' + semTx + (semTx === 1 ? ' linha' : ' linhas') + '. Escreva-a em cada linha ou escolha uma para todas.'); return; }
     const semDt = xs.filter((p) => !p.data).length; if (semDt) { toast('Falta a data em ' + C.nq(semDt, 'linha', 'linhas') + '. Escreva-a ou desmarque a linha.'); return; }
     const neg = xs.filter(I.negativo).length; if (neg) { toast('Há números negativos em ' + C.nq(neg, 'linha', 'linhas') + '. Corrija-os ou desmarque a linha.'); return; }
+    { const Sx = AG.S(), fs = xs.map((p) => foraDe(p, Sx)).filter((x) => x.length); if (fs.length) { toast(C.foraTxt([...new Set(fs.flat())]) + ' Desmarque ' + C.nq(fs.length, 'linha', 'linhas') + ' ou volte a pôr a ficha em uso.'); return; } }
     b.disabled = true; const lote = 'imp' + Date.now().toString(36); const imp = (p) => ({ lote, ficheiro: ST.fich, linha: p.linha });
     let n = 0; const novosProd = {}, novosTrab = {};
     const prodId = async (nome, un, tipo) => { const P = prodDe(nome); if (P) return P.id; const k = norm(nome); if (novosProd[k]) return novosProd[k]; const id = await gravar('prod', { nome: String(nome).trim(), tipo: tipo === 'fertilizacao' ? 'Fertilizante' : tipo === 'pulverizacao' ? 'Fitossanitário' : 'Outro', unidade: /kg/i.test(un) ? 'kg' : /^g$/i.test(un) ? 'g' : /ml/i.test(un) ? 'mL' : 'L', fonte: 'Importação', imp: { lote, ficheiro: ST.fich } }); novosProd[k] = id; return id; };
@@ -435,7 +440,7 @@
     const ps = ST.props; if (!ps.length) return '<p class="mut">Não encontrei linhas com dados nesta tabela. Experimente outra folha ou corrija as colunas acima.</p>';
     const inp = (i, k, v, t, w) => '<input data-imp-r="' + i + '" data-k="' + k + '" value="' + esc(v == null ? '' : v) + '"' + (t ? ' type="' + t + '"' : '') + ' style="min-width:' + (w || 90) + 'px">';
     const Sx = AG.S(), linhas = ps.map((p, i) => {
-      const av = I.avisos(p, CTX).concat(jaExiste(p, Sx).length ? ['já existe um registo igual'] : []); const ns = nomesSubs(p.sub);
+      const av = I.avisos(p, CTX).concat(jaExiste(p, Sx).length ? ['já existe um registo igual'] : [], foraDe(p, Sx).map((n) => 'arquivado: ' + n)); const ns = nomesSubs(p.sub);
       const o = ['compra', 'venda', 'custo'].includes(p.tipo);
       return '<tr class="' + (p.on ? '' : 'imp-off') + '"><td><input type="checkbox" data-imp-r="' + i + '" data-k="on"' + (p.on ? ' checked' : '') + ' aria-label="Importar esta linha"></td>'
         + '<td><select data-imp-r="' + i + '" data-k="tipo">' + I.TIPOS.map(([k, l]) => '<option value="' + k + '"' + (k === p.tipo ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></td>'
@@ -446,7 +451,7 @@
         + '<td>' + (['venda', 'colheita'].includes(p.tipo) ? inp(i, 'kg', p.kg, '', 80) + ' kg' + (p.tipo === 'venda' && p.emb_n > 0 ? '<small class="mut">em ' + esc(C.embTxt([{ tipo: C.embNome(p.emb_tipo || 'Palote', null), n: p.emb_n }])) + '</small>' : '') : p.tipo === 'rega' && !(p.q != null && /^m(3|³)$/i.test(p.unidade || '')) ? inp(i, 'm3', p.m3, '', 70) + ' m³' : inp(i, 'q', p.q != null ? p.q : p.dose, '', 70) + ' ' + esc(p.unidade || '')) + '</td>'
         + '<td>' + (['compra', 'venda', 'custo'].includes(p.tipo) ? inp(i, 'valor', p.valor, '', 80) + (p.valor == null && p.valor_iva != null ? '<small class="mut">' + esc(AG.eur2(p.valor_iva)) + ' com IVA</small>' : '') : p.horas != null || p.trab ? inp(i, 'horas', p.horas, '', 60) + ' h' + (p.trab ? '<small class="mut">' + esc(p.trab) + '</small>' : '') : '') + '</td>'
         + '<td>' + (o ? inp(i, 'iva', p.iva, '', 54) + (p.valor != null && p.iva != null ? '<small class="mut">' + esc(AG.eur2(C.comIva(p.valor, p.iva))) + ' com IVA</small>' : '') : '') + '</td>'
-        + '<td>' + (av.length ? '<small class="' + (av.some((x) => /sem |não encontrada|já existe|só embalagens/.test(x)) ? 'neg' : 'mut') + '">' + av.map(esc).join('<br>') + '</small>' : '<small class="pos">pronto</small>') + '</td>'
+        + '<td>' + (av.length ? '<small class="' + (av.some((x) => /sem |não encontrada|já existe|só embalagens|arquivado: /.test(x)) ? 'neg' : 'mut') + '">' + av.map(esc).join('<br>') + '</small>' : '<small class="pos">pronto</small>') + '</td>'
         + '<td><button type="button" class="b s x" data-act="imp-rm" data-i="' + i + '" aria-label="Apagar esta linha">×</button></td></tr>';
     }).join('');
     return '<div class="scroll"><table class="imp-t"><thead><tr><th></th><th>Tipo</th><th>Data</th><th>Subparcela / entidade</th><th>Operação / fruta</th><th>Produto</th><th>Quantidade</th><th>Valor sem IVA / horas</th><th>IVA (%)</th><th>Verificação</th><th></th></tr></thead><tbody>' + linhas + '</tbody></table></div>';
@@ -468,7 +473,7 @@
       const locais = [...new Set(ST.props.filter((p) => p.sub && !['compra', 'venda'].includes(p.tipo)).map((p) => p.sub))];
       const semPar = locais.filter((t) => { const n = norm(t); return ST.mapSub[n] || !subsDe(t).length; });
       if (semPar.length) {
-        const subs = L('sub').slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt')); const pars = [...new Set(subs.map((s) => s.parcela).filter(Boolean))];
+        const subs = AG.usaveis('sub'); const pars = [...new Set(subs.map((s) => s.parcela).filter(Boolean))];
         const op = (n) => '<option value="">(escolher)</option><option value="-"' + (ST.mapSub[n] === '-' ? ' selected' : '') + '>Geral (sem subparcela)</option>' + pars.map((pa) => { const v = subs.filter((s) => s.parcela === pa).map((s) => s.id).join(','); return '<option value="' + esc(v) + '"' + (ST.mapSub[n] === v ? ' selected' : '') + '>Parcela ' + esc(pa) + ' (todas as subparcelas)</option>'; }).join('') + subs.map((s) => '<option value="' + esc(s.id) + '"' + (ST.mapSub[n] === s.id ? ' selected' : '') + '>' + esc(s.nome) + '</option>').join('');
         h += '<div class="card"><h2>Locais do ficheiro</h2><p class="mut" style="font-size:13px">Estes nomes não correspondem a subparcelas da unidade. Escolha a subparcela ou parcela de cada um (os que ficarem por escolher entram como nota no registo).</p><div class="imp-cols">' + semPar.map((t) => '<label><span>' + esc(t) + '</span><select data-imp-sub="' + esc(norm(t)) + '">' + op(norm(t)) + '</select></label>').join('') + '</div></div>';
       }

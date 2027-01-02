@@ -89,7 +89,7 @@
   const ocultoDemo = (k) => !!(window.AG && AG.DEMO) && ['conta', 'admin', 'importados', 'dados'].includes(k);
   AGDR.NOMES = { painel: 'Painel', clima: 'Previsão e tratamentos', rega: 'Rega', fertilizacao: 'Nutrientes e análises', fitossanidade: 'Tratamentos', recomendacoes: 'Recomendações', registoue: 'Registo eletrónico', sifito: 'Catálogo SIFITO (DGAV)', catalogos: 'Produtos e catálogos', conta: 'A minha conta', atividades: 'Registos', tarefas: 'Tarefas', rastreio: 'Rastreabilidade', repetidos: 'Registos repetidos', rentabilidade: 'Rentabilidade', custos: 'Outros custos', vendas: 'Vendas', stock: 'Inventário de produtos', documentos: 'Faturas e documentos', maodeobra: 'Trabalho e horas', recursos: 'Mão de obra e máquinas', cfgrega: 'Rega', relatorios: 'Relatórios PDF e Excel', ficheiros: 'Anexos', exploracao: 'Unidade de produção', entidades: 'Entidades', importar: 'Importar registos antigos', alertascfg: 'Alertas', definicoes: 'Automatismos', importados: 'Dados importados', dados: 'Importar e cópias', assistente: 'Assistente', alertas: 'Notificações', admin: 'Administração' };
   // Só o menu aberto mostra os seus submenus; abrir outro fecha o anterior. FECH guarda o menu ativo que o utilizador fechou.
-  let FECH = '';
+  let FECH = '', VANT = '';
   AGDR.navs = (VIEWS, v, nAl) => {
     const existe = new Set(VIEWS.map((x) => x[0]));
     const nome = (k) => AGDR.NOMES[k] || (VIEWS.find((x) => x[0] === k) || [k, k])[1];
@@ -105,7 +105,7 @@
     const se = document.getElementById('secname'); if (se) se.innerHTML = AGDR.ICON(sec ? sec[0] : 'inicio', 20) + '<span>' + (sec ? sec[1] : 'Início') + '</span>';
     const b = document.getElementById('bellcnt'); if (b) { b.textContent = nAl ? String(nAl) : ''; b.hidden = !nAl; }
     const mob = document.getElementById('mobnav'); if (mob) mob.innerHTML = '';
-    menuTel(false);
+    if (v !== VANT) menuTel(false); VANT = v; // um redesenho da mesma página (dados que chegam) não fecha o menu que está a ser usado
     if (AGDR.after) { try { AGDR.after(v); } catch (e) { console.error(e); } }
   };
   // No telemóvel o menu abre por cima da página: tocar num menu mostra os seus submenus e o menu só se fecha
@@ -124,7 +124,7 @@
       if (abrir) sec.scrollIntoView({ block: 'nearest' });
       return;
     }
-    if (document.body.classList.contains('menu-aberto') && (ev.target.closest('.menu-fundo') || ev.target.closest('nav.side a[href]') || ev.target.closest('.topbar a[href]') || ev.target.closest('#acts'))) menuTel(false);
+    if (document.body.classList.contains('menu-aberto') && (ev.target.closest('.menu-fundo') || ev.target.closest('nav.side a[href]') || ev.target.closest('.topbar a[href]') || ev.target.closest('#acts') || ev.target.closest('#navfarm [data-act]'))) menuTel(false);
     if (a) {
       const s = a.dataset.sec, sec = a.parentElement, sub = sec.querySelector('.subm');
       if (sub && sec.classList.contains('on')) { ev.preventDefault(); const abrir = sub.hidden; sub.hidden = !abrir; FECH = abrir ? '' : s; a.querySelector('.chev').classList.toggle('rot', abrir); }

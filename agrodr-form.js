@@ -291,7 +291,7 @@
     const ss = reg.querySelector('#subsel'); if (ss) { let b = ss; while (b.parentElement && b.parentElement !== reg) b = b.parentElement; b.hidden = true; }
     [...reg.querySelectorAll('.sep')].forEach((x, i) => { if (i < 2) x.hidden = true; });
     const hl = reg.querySelector('[name="hora_ini"]'); if (hl) { const t = [...hl.closest('label').childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); if (t) t.textContent = 'Hora'; }
-    const cts = L('contador').filter((c) => c.visivel !== 'Não' || c.id === a.contador_id).sort((x, y) => String(x.nome).localeCompare(String(y.nome), 'pt', { numeric: true }));
+    const cts = AG.usaveis('contador', a.contador_id);
     const un = a.leitura_un || ((cts.find((c) => c.id === a.contador_id) || {}).unidade) || 'm³';
     const bl = document.createElement('div'); bl.className = 'full ct';
     bl.innerHTML = '<label><span class="lbl">Contador de rega<span class="req"> *</span></span><select name="contador_id" required><option value=""></option>' + cts.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === a.contador_id ? ' selected' : '') + '>' + esc(c.nome) + (c.codigo ? ' (' + esc(c.codigo) + ')' : '') + '</option>').join('') + '<option value="__novo">+ Adicionar novo contador</option></select></label>'
@@ -377,7 +377,7 @@
     if (T === 'biologico' || T === 'operacao' || T === 'tarefa') add('registo', campo(T === 'biologico' ? 'Alvos (pragas a controlar)' : 'Motivo / finalidade', T === 'biologico' ? 'alvos' : 'motivo', a, '', T === 'biologico' ? ' list="dl-inim2"' : '') + (T === 'biologico' ? '<datalist id="dl-inim2">' + inimigos().map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' : ''));
     // zonas homogéneas: escolher as subparcelas de uma zona com um toque
     const chips = body.querySelector('.chips') || paineis.registo.querySelector('.chips');
-    if (chips && L('zona').length) chips.insertAdjacentHTML('afterbegin', L('zona').filter((z) => (z.subs || []).length && z.visivel !== 'Não').sort((x, y) => String(x.nome).localeCompare(String(y.nome))).map((z) => '<button type="button" class="chip chip-z" data-act="zona-sel" data-z="' + esc(z.id) + '" title="Zona homogénea">' + esc(z.nome) + '</button>').join(''));
+    if (chips && L('zona').length) chips.insertAdjacentHTML('afterbegin', AG.usaveis('zona').filter((z) => (z.subs || []).some((s) => AG.emUso('sub', AG.ST.data.sub.get(s)))).map((z) => '<button type="button" class="chip chip-z" data-act="zona-sel" data-z="' + esc(z.id) + '" title="Zona homogénea">' + esc(z.nome) + '</button>').join(''));
     // barra de separadores
     const barra = document.createElement('div'); barra.className = 'abas'; barra.setAttribute('role', 'tablist');
     barra.innerHTML = abas.map((k) => '<button type="button" role="tab" data-act="aba" data-aba="' + k + '" class="' + (k === 'registo' ? 'on' : '') + '">' + I(k === 'registo' ? T : ICONE[k], 22) + '<span>' + esc(k === 'registo' ? C.TIPOS[T] : NOME[k]) + '</span><i class="aba-n"></i></button>').join('');
@@ -400,7 +400,7 @@
     const reqs = fm.querySelectorAll('[required]'); reqs.forEach((i) => { const lb = i.closest('label'); if (lb && !lb.querySelector('.req')) { const t = [...lb.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); if (t) { const w = document.createElement('span'); w.className = 'lbl'; w.textContent = t.textContent; w.insertAdjacentHTML('beforeend', '<span class="req"> *</span>'); t.replaceWith(w); } } });
     if (!paineis.registo.querySelector('.req-nota')) paineis.registo.insertAdjacentHTML('beforeend', '<p class="full req-nota mut">Campos obrigatórios <span class="req">*</span></p>');
     const resp = fm.querySelector('input[name="responsavel"]');
-    if (resp && !resp.getAttribute('list') && !resp.dataset.dl) { const nomes = [...new Set(L('trab').map((t) => t.nome).concat(L('atv').map((x) => x.responsavel)).filter(Boolean))].sort(); resp.setAttribute('list', 'dl-resp'); resp.insertAdjacentHTML('afterend', '<datalist id="dl-resp">' + nomes.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>'); if (!resp.value && !a.id) { const p0 = AGDR.contaPerfil && AGDR.contaPerfil(); if (p0 && p0.nome) resp.value = [p0.nome, p0.apelido].filter(Boolean).join(' '); } }
+    if (resp && !resp.getAttribute('list') && !resp.dataset.dl) { const nomes = [...new Set(AG.usaveis('trab').map((t) => t.nome).concat(L('atv').map((x) => x.responsavel).filter((n) => !L('trab').some((t) => t.nome === n && !AG.emUso('trab', t)))).filter(Boolean))].sort(); resp.setAttribute('list', 'dl-resp'); resp.insertAdjacentHTML('afterend', '<datalist id="dl-resp">' + nomes.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>'); if (!resp.value && !a.id) { const p0 = AGDR.contaPerfil && AGDR.contaPerfil(); if (p0 && p0.nome) resp.value = [p0.nome, p0.apelido].filter(Boolean).join(' '); } }
     const at = fm.querySelector('input[name="area_trab"]'); if (at && !at.placeholder) at.placeholder = 'área das subparcelas';
     // área trabalhada: começa com a área das subparcelas escolhidas; em ha ou em % (10, 50, 100 %) dessa área
     if (at && !at.dataset.pct) {

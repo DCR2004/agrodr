@@ -111,7 +111,7 @@
         + '<h3>Frio acumulado por semana</h3>' + (() => { const sem = []; for (let d = novembro; d <= h; d = addD(d, 7)) sem.push(d); return grafico(sem.map((d) => rotDia(d)), [{ nome: 'Horas de frio', cor: '#1c7ed6', tipo: 'linha', v: sem.map((d) => M.horasFrio(g.horas, novembro, addD(d, 6))) }, { nome: 'Unidades de Utah', cor: '#2f6b48', tipo: 'linha', v: sem.map((d) => M.unidadesFrio(g.horas, outubro, addD(d, 6))) }]); })()
         + '<p class="mut" style="font-size:13px">Horas de frio: horas a 7,2 °C ou menos desde 1 de novembro. Unidades de Utah (Richardson et al., 1974): cada hora vale de −1 a 1 conforme a temperatura e contam a partir do dia em que o saldo negativo do outono foi máximo, como no ' + fonte('modelo descrito pela NC State', 'https://products.climate.ncsu.edu/ag/chill-models') + '. Em clima mediterrânico o modelo de Utah tende a subestimar o frio; compare com as necessidades da variedade.</p>';
     } else if (BIO.aba === 'riscos') {
-      const culturas = [...new Set(L('sub').map((x) => M.grupoKc(x.cultura)))];
+      const culturas = [...new Set(AG.usaveis('sub').map((x) => M.grupoKc(x.cultura)))];
       const per = M.periodosMolhamento(g.horas.filter((x) => x.t.slice(0, 10) >= addD(h, -30)));
       const ped = per.map((p) => ({ ...p, r: M.pedrado(p) })).filter((p) => p.r.nivel > 0 || p.horas >= 6).reverse();
       const mild = M.mildio310(g.dias.filter((d) => d.data >= addD(h, -30))).filter((x) => x.favoravel).reverse();
@@ -158,7 +158,7 @@
     return out;
   };
   AG.RENDER.balanco = () => {
-    const h = hoje(), g = dadosTempo(), subs = L('sub').filter((x) => !C.arquivado(x) && N(x.area_ha) > 0).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt'));
+    const h = hoje(), g = dadosTempo(), subs = AG.usaveis('sub').filter((x) => N(x.area_ha) > 0);
     const t = 'Balanço hídrico', s = 'Necessidade de água de cada subparcela pelo método FAO-56 (ETc = Kc × ET0) com a chuva e a rega registadas';
     const ctl = '<button class="b" data-act="bio-atualizar">' + (MT.a ? 'A atualizar…' : 'Atualizar') + '</button>';
     if (!g) return { t, s, ctl, h: semTempo('') };
@@ -189,8 +189,8 @@
   const centro = (geo) => { const r = AGDR.coords && AGDR.coords(geo); if (!r || !r[0] || !r[0].length) return null; const p = r[0]; return [p.reduce((t2, x) => t2 + x[0], 0) / p.length, p.reduce((t2, x) => t2 + x[1], 0) / p.length]; };
   const copernicus = (lat, lon) => 'https://browser.dataspace.copernicus.eu/?zoom=16&lat=' + lat.toFixed(5) + '&lng=' + lon.toFixed(5) + '&themeId=DEFAULT-THEME&datasetId=S2_L2A_CDAS&layerId=3_NDVI';
   AG.RENDER.ndvi = () => {
-    const c = AG.cfg(), todas = L('parc').slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
-    const subsDe = (nome) => L('sub').filter((x) => x.parcela === nome && !C.arquivado(x));
+    const c = AG.cfg(), todas = AG.usaveis('parc');
+    const subsDe = (nome) => L('sub').filter((x) => x.parcela === nome && AG.emUso('sub', x));
     const cExp = N(c.lat) && N(c.lon) ? [N(c.lat), N(c.lon)] : null;
     const geral = cExp ? '<a class="b p" href="' + esc(copernicus(cExp[0], cExp[1])) + '" target="_blank" rel="noopener">' + 'NDVI da exploração</a>' : '';
     const leit = (p) => (Array.isArray(p.ndvi) ? p.ndvi.filter((x) => x && x.d && Number.isFinite(Number(x.v))).sort((a, b) => String(a.d).localeCompare(String(b.d))) : []);
@@ -304,7 +304,7 @@
       const ref = y.ate && y.ate < hoje() ? y.ate : hoje();
       setTimeout(() => desenharMapa(atvs, ref), 30);
     } else {
-      const subs = S.sub.filter((x) => !C.arquivado(x)).sort((a, b) => String(a.parcela).localeCompare(String(b.parcela), 'pt') || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt'));
+      const subs = S.sub.filter((x) => C.emUso(S, 'sub', x) || atvs.some((a) => (a.subs || []).includes(x.id))).sort((a, b) => String(a.parcela).localeCompare(String(b.parcela), 'pt') || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt'));
       const tarefas = (S.tarefa || []).filter((x) => x.data && C.inCamp(x.data, y, c));
       h = '<div class="scroll"><table class="gantt"><thead><tr><th>Subparcela</th>' + meses.map((m) => '<th>' + m.slice(5) + '/' + m.slice(2, 4) + '</th>').join('') + '</tr></thead><tbody>'
         + subs.map((sb) => '<tr><td><b>' + esc(sb.nome) + '</b><br><span class="mut" style="font-size:11px">' + esc([sb.parcela, sb.cultura].filter(Boolean).join(' · ')) + '</span></td>' + meses.map((m) => { const xs = atvs.filter((a) => (a.subs || []).includes(sb.id) && String(a.data).slice(0, 7) === m); const tf = tarefas.filter((t2) => (t2.subs || []).includes(sb.id) && String(t2.data).slice(0, 7) === m); return '<td>' + xs.slice(0, 12).map((a) => '<i class="pt" style="background:' + (CORT[a.tipo] || '#5b4636') + '" title="' + esc(AG.quandoTxt(a) + ' · ' + (a.operacao || TIPOS[a.tipo] || a.tipo)) + '"></i>').join('') + (xs.length > 12 ? '<small>+' + (xs.length - 12) + '</small>' : '') + tf.map((t2) => '<i class="pt tf" title="' + esc('Tarefa: ' + (t2.titulo || t2.desc || '') + ' · ' + dt(t2.data)) + '"></i>').join('') + '</td>'; }).join('') + '</tr>').join('')
@@ -410,7 +410,7 @@
           : '<p class="mut">Sem horas de mão de obra nas atividades do período.</p>');
     } else if (PF.aba === 'var') {
       const porV = {};
-      S.sub.filter((s) => !C.arquivado(s)).forEach((s) => { const k = [s.cultura, s.variedade].filter(Boolean).join(' · ') || s.nome; const g = (porV[k] = porV[k] || { area: 0, kg: 0, subs: new Set(), col: 0 }); g.area += N(s.area_ha); g.subs.add(s.id); });
+      S.sub.filter((s) => C.emUso(S, 'sub', s) || col.some((a) => (a.subs || []).includes(s.id))).forEach((s) => { const k = [s.cultura, s.variedade].filter(Boolean).join(' · ') || s.nome; const g = (porV[k] = porV[k] || { area: 0, kg: 0, subs: new Set(), col: 0 }); g.area += N(s.area_ha); g.subs.add(s.id); });
       col.forEach((a) => { const pes = C.pesos(a.subs, C.index(S)); pes.forEach(([s, w]) => { const x = sb[s]; if (!x) return; const k = [x.cultura, x.variedade].filter(Boolean).join(' · ') || x.nome; const g = porV[k]; if (g) { g.kg += N(a.kg) * w; g.col++; } }); });
       let custoSub = {}; try { const rpR = AG.relGerar('rentabilidade'); const sc = rpR.secoes.find((x2) => x2.cols && x2.cols.some((c3) => c3.h === 'Subparcela') && x2.cols.some((c3) => c3.h === 'Despesa')); if (sc) { const iS = sc.cols.findIndex((x2) => /^Subparcela/.test(x2.h)), iC = sc.cols.findIndex((x2) => /^(Despesa|Custo)$/.test(x2.h)), iR = sc.cols.findIndex((x2) => /^(Receita|Vendas)/.test(x2.h)); sc.rows.forEach((r) => { custoSub[r[iS]] = { c: iC >= 0 ? N(r[iC]) : 0, r: iR >= 0 ? N(r[iR]) : 0 }; }); } } catch (e) { custoSub = {}; }
       const rows = Object.entries(porV).map(([k, g]) => { let cu = 0, re = 0; g.subs.forEach((s) => { const v = custoSub[(sb[s] || {}).nome]; if (v) { cu += v.c; re += v.r; } }); return { k, ...g, cu, re }; }).filter((r) => r.area > 0).sort((a, b) => b.kg - a.kg);

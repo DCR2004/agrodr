@@ -134,13 +134,14 @@
     for (const x of repartir(setoresR, temL ? N(d.litros) : null)) {
       const id = 'rdrf-' + String(e.dispositivo).slice(0, 8) + '-' + e.chave + '-' + x.nome;
       if (AG.ST.data.atv.has(id) || apagada(id)) continue;
+      const onde = destino(x.st, ini.slice(0, 10) || hoje()); if (!onde) continue;
       const prods = temL ? prodsDep(e.dispositivo, d.deposito, ini.slice(0, 10)).map((p) => ({ p: p.p, q: Math.round(x.litros * N(p.q) * 1000) / 1000, ...(p.tanque ? { tanque: p.tanque } : {}) })) : [];
       const notas = 'Registado pelo ' + nomeD + ': ' + (d.deposito || 'depósito') + (x.nome ? ' · ' + x.nome : '') + (d.programa ? ' · ' + d.programa : '') + ' · ' + hhmm(ini) + '–' + hhmm(fim)
         + ' (' + num(d.minutos) + ' min' + (temL ? ' · cerca de ' + num(x.litros) + ' L, ' + origemL : ' · litros por indicar') + ')' + (d.vazio ? ' · o depósito ficou vazio' : '')
         + (temL && !prods.length ? ' · sem produtos configurados para este depósito (Definições › Rega)' : '');
       const ok = await AG.gravar('atv', { id, tipo: 'fertilizacao', operacao: 'Fertirrega', data: ini.slice(0, 10) || hoje(), hora_ini: hhmm(ini), data_fim: fim.slice(0, 10),
-        setor: x.st ? x.st.id : '', subs: x.st ? x.st.subs || [] : [], ...(prods.length ? { prods } : {}), notas, fonte: 'RegaDR', exportavel: 'Sim',
-        regadr: { dispositivo: e.dispositivo, deposito: d.deposito || '', setores: setoresR, setor: x.nome, programa: d.programa || '', inicio: ini, fim, minutos: N(d.minutos), ...(temL ? { litros: Math.round(x.litros * 100) / 100, litros_total: N(d.litros), origem_litros: origemL } : { litros_pendentes: true }), litros_estimados: true, ...(d.vazio ? { vazio: true } : {}) } });
+        setor: x.st ? x.st.id : '', subs: onde.subs, ...(prods.length ? { prods } : {}), notas, fonte: 'RegaDR', exportavel: 'Sim',
+        regadr: { dispositivo: e.dispositivo, deposito: d.deposito || '', setores: setoresR, setor: x.nome, programa: d.programa || '', inicio: ini, fim, minutos: N(d.minutos), ...(temL ? { litros: Math.round(x.litros * 100) / 100, litros_total: N(d.litros), origem_litros: origemL } : { litros_pendentes: true }), litros_estimados: true, ...(d.vazio ? { vazio: true } : {}) } }, { repor: 1 });
       if (ok) n++;
     }
     return n;
@@ -149,14 +150,22 @@
     const n = norm(nome);
     return L('setor').find((s) => norm(s.regadr_nome) === n) || L('setor').find((s) => norm(s.nome) === n) || null;
   }
+  // Um setor arquivado, ou que só rega subparcelas arquivadas, não recebe regas novas. As que aconteceram antes de o arquivar ainda entram.
+  const FORA = new Map(); // setores arquivados que o RegaDR continua a regar: a página da rega avisa
+  function destino(st, dia) {
+    if (!st) return { subs: [] };
+    const Sx = { parc: L('parc') }, subs = (st.subs || []).filter((id) => { const s = AG.ST.data.sub.get(id); return !s || C.usavaSe(Sx, 'sub', s, dia); });
+    if (!C.usavaSe(Sx, 'setor', st, dia) || ((st.subs || []).length && !subs.length)) { FORA.set(st.id, st.nome || ''); return null; }
+    return { subs };
+  }
   async function gravarRega(e) {
     const d = e.dados || {}, id = 'rdr-' + String(e.dispositivo).slice(0, 8) + '-' + e.chave;
     if (AG.ST.data.atv.has(id) || apagada(id)) return false;
     const st = setorDe(d.setor), ini = String(d.inicio || e.quando || ''), fim = String(d.fim || '');
-    const disp = (ST.disp || []).find((x) => x.id === e.dispositivo);
-    const ok = await AG.gravar('atv', { id, tipo: 'rega', data: ini.slice(0, 10) || hoje(), hora_ini: hhmm(ini), data_fim: fim.slice(0, 10), operacao: 'Rega', setor: st ? st.id : '', subs: st ? st.subs || [] : [],
+    const disp = (ST.disp || []).find((x) => x.id === e.dispositivo), onde = destino(st, ini.slice(0, 10) || hoje()); if (!onde) return false;
+    const ok = await AG.gravar('atv', { id, tipo: 'rega', data: ini.slice(0, 10) || hoje(), hora_ini: hhmm(ini), data_fim: fim.slice(0, 10), operacao: 'Rega', setor: st ? st.id : '', subs: onde.subs,
       horas_rega: Math.round((N(d.minutos) / 60) * 100) / 100, ...(N(d.m3) > 0 ? { m3: N(d.m3) } : {}), ...(d.ce != null && d.ce !== '' ? { ce: N(d.ce) } : {}), ...(d.ph != null && d.ph !== '' ? { ph: N(d.ph) } : {}), notas: 'Registado pelo ' + ((disp && disp.nome) || 'RegaDR') + ': ' + (d.setor || '') + (d.programa ? ' · ' + d.programa : '') + ' · ' + hhmm(ini) + '–' + hhmm(fim) + ' (' + String(N(d.minutos)).replace('.', ',') + ' min' + (N(d.m3) > 0 ? ' · ' + String(Math.round(N(d.m3) * 100) / 100).replace('.', ',') + ' m³' : '') + ')' + (Array.isArray(d.fertilizantes) && d.fertilizantes.length ? ' · fertilizantes: ' + d.fertilizantes.slice(0, 10).map((x) => String((x && x.nome) || '') + (x && x.litros ? ' ' + N(x.litros) + ' L' : '')).join(', ') : ''),
-      fonte: 'RegaDR', regadr: { dispositivo: e.dispositivo, setor: d.setor || '', programa: d.programa || '', inicio: ini, fim, minutos: N(d.minutos), ...(N(d.m3) > 0 ? { m3: N(d.m3) } : {}) }, exportavel: 'Sim' });
+      fonte: 'RegaDR', regadr: { dispositivo: e.dispositivo, setor: d.setor || '', programa: d.programa || '', inicio: ini, fim, minutos: N(d.minutos), ...(N(d.m3) > 0 ? { m3: N(d.m3) } : {}) }, exportavel: 'Sim' }, { repor: 1 });
     return !!ok;
   }
   setInterval(() => { if (ligado() && !document.hidden) carregar(false); }, 60000);
@@ -437,7 +446,7 @@
     const deps = ((d.estado || {}).catalogo || {}).depositos_fert || [];
     if (!deps.length) return '';
     const map = cfgFert().map || {}, dono = ST.papel === 'dono';
-    const ps = L('prod').slice().sort((a, b) => (a.tipo === 'Fertilizante' ? 0 : 1) - (b.tipo === 'Fertilizante' ? 0 : 1) || String(a.nome).localeCompare(String(b.nome)));
+    const ja = JSON.stringify(map), ps = L('prod').filter((p) => AG.emUso('prod', p) || ja.includes(p.id)).sort((a, b) => (a.tipo === 'Fertilizante' ? 0 : 1) - (b.tipo === 'Fertilizante' ? 0 : 1) || String(a.nome).localeCompare(String(b.nome)));
     const opt = (sel) => '<option value="">— produto —</option>' + ps.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === sel ? ' selected' : '') + '>' + esc(p.nome) + (p.tipo && p.tipo !== 'Fertilizante' ? ' (' + esc(p.tipo) + ')' : '') + '</option>').join('');
     let h = '<p style="margin:12px 0 4px"><b>Depósitos de fertirrega do RegaDR → produtos</b> <span class="mut" style="font-size:13px">(cada fertirrega entra no caderno de campo como fertilização; quantidade = litros de solução × quantidade por litro)</span></p><div class="scroll"><table class="lp-t stack"><thead><tr><th>Depósito</th><th>Litros por minuto (painel)</th><th>Produtos e quantidade por litro de solução</th></tr></thead><tbody>';
     h += deps.map((dep) => {
@@ -481,8 +490,8 @@
       else if (progs.length && !cfgM) h += '<div class="scroll"><table class="lp-t stack"><thead><tr><th>Programa</th><th>Hora</th><th>Dias</th><th>Setores</th><th>Duração</th><th></th></tr></thead><tbody>' + progs.map((p) => '<tr><td>' + esc(p.nome) + (p.ativo ? '' : ' <span class="tag">desativado</span>') + (p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now() ? ' <span class="tag">suspenso até ' + esc(INTL.dataHora(p.suspenso_ate)) + '</span>' : '') + (N(p.repeticoes) > 1 ? ' <span class="tag">' + N(p.repeticoes) + ' regas</span>' : '') + '</td><td>' + esc(INTL.hora(p.hora)) + '</td><td>' + (p.dias || []).map((x, i) => (x ? DS[i] : '·')).join(' ') + '</td><td>' + esc((p.setores || []).join(', ')) + '</td><td>' + esc(p.dur || '') + '</td><td>' + (podeCmd && !soProgramas(d) && p.ativo && e.modo === 'automatico' && !(e.pausa && e.pausa.desde) && !(p.suspenso_ate && Date.parse(p.suspenso_ate) > Date.now()) ? '<button class="b s p" data-act="rega-cmd" data-d="' + esc(d.id) + '" data-a="programa" data-p="' + esc(p.nome) + '">Iniciar agora</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
       const setR = e.setores || [];
       if (setR.length && cfgM) {
-        const opts = L('setor').sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
-        h += '<p style="margin:10px 0 4px"><b>Setores do RegaDR → setores do AgroDR</b> <span class="mut" style="font-size:13px">(cada rega entra no caderno de campo com as subparcelas do setor escolhido)</span></p><div class="scroll"><table class="lp-t"><tbody>' + setR.map((s) => { const at = setorDe(s); return '<tr><td>' + esc(s) + '</td><td><select data-rega-setor="' + esc(s) + '"><option value="">— sem setor —</option>' + opts.map((o) => '<option value="' + esc(o.id) + '"' + (at && at.id === o.id ? ' selected' : '') + '>' + esc(o.nome) + '</option>').join('') + '</select></td></tr>'; }).join('') + '</tbody></table></div>';
+        const opts = AG.usaveis('setor', setR.map((s) => (setorDe(s) || {}).id).filter(Boolean));
+        h += '<p style="margin:10px 0 4px"><b>Setores do RegaDR → setores do AgroDR</b> <span class="mut" style="font-size:13px">(cada rega entra no caderno de campo com as subparcelas do setor escolhido)</span></p><div class="scroll"><table class="lp-t"><tbody>' + setR.map((s) => { const at = setorDe(s); return '<tr><td>' + esc(s) + '</td><td><select data-rega-setor="' + esc(s) + '"><option value="">— sem setor —</option>' + opts.map((o) => '<option value="' + esc(o.id) + '"' + (at && at.id === o.id ? ' selected' : '') + '>' + AG.nomeUso('setor', o) + '</option>').join('') + '</select></td></tr>'; }).join('') + '</tbody></table></div>';
       }
       const cm = ST.cmds[d.id] || [];
       if (cm.length && !cfgM) h += '<p style="margin:10px 0 4px"><b>' + (soProgramas(d) ? 'Pedidos ao RegaDR' : 'Últimos comandos') + '</b></p><div class="scroll"><table class="lp-t"><tbody>' + cm.slice(0, 8).map((x) => '<tr><td>' + esc(INTL.dataHora(x.criado_em)) + '</td><td>' + esc(NOME_ACAO[x.pedido.acao] || x.pedido.acao) + (nomePedido(x.pedido) ? ' «' + esc(nomePedido(x.pedido)) + '»' : '') + '</td><td><span class="pill ' + (x.estado === 'executado' ? 'ok' : x.estado === 'recusado' || x.estado === 'expirado' ? 'no' : 'av') + '">' + esc(ESTADO_CMD[x.estado] || x.estado) + '</span></td><td class="mut">' + esc(x.resultado || (x.estado === 'pendente' ? 'À espera do RegaDR' + (d.estado_em && !online ? ' (sem ligação há ' + ha(d.estado_em).replace(/^há /, '') + ')' : '') : '')) + '</td><td>' + (dono && x.estado === 'pendente' ? '<button class="b s' + (ST.cancelar === x.id ? ' d' : '') + '" data-act="rega-cancelar" data-id="' + esc(x.id) + '">' + (ST.cancelar === x.id ? 'Confirmar o cancelamento' : 'Cancelar') + '</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
@@ -507,7 +516,8 @@
 
   // menu Rega: os sistemas ligados aparecem no topo
   const base = AG.RENDER.rega;
-  if (base) AG.RENDER.rega = (c) => { const r = base(c); return { ...r, h: cartao(false) + (r.h || '') }; };
+  const avisoFora = () => (FORA.size ? '<div class="warnbox" style="margin-bottom:12px">' + esc('O RegaDR está a regar com ' + (FORA.size === 1 ? 'um setor arquivado' : 'setores arquivados') + ': ' + [...FORA.values()].join(', ') + '. Essas regas não entram no caderno de campo enquanto estiver arquivado.') + '</div>' : '');
+  if (base) AG.RENDER.rega = (c) => { const r = base(c); return { ...r, h: avisoFora() + cartao(false) + (r.h || '') }; };
   // Definições › Rega: setores de rega e ligações aos programadores.
   if (!AG.VIEWS.some((v) => v[0] === 'cfgrega')) AG.VIEWS.push(['cfgrega', 'Definições de rega']);
   AG.RENDER.cfgrega = () => {

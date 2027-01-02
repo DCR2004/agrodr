@@ -11,7 +11,7 @@
   // bloco «Atribuir a» no formulário da recomendação
   AGDR.recAtribuirHtml = (r) => {
     const sel = new Set((r && r.atribuidos) || []);
-    const ts = L('trab').filter((t) => t.ativo !== 'Não' || sel.has(t.id)).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
+    const ts = AG.usaveis('trab', [...sel]);
     return '<div class="full rec-atr"><span class="lbl2">Atribuir a (recebem o relatório por e-mail)</span><div class="chips">'
       + (ts.length ? ts.map((t) => '<label class="chip' + (sel.has(t.id) ? ' on' : '') + '" title="' + esc(t.email || 'sem e-mail na ficha do trabalhador') + '"><input type="checkbox" value="' + esc(t.id) + '"' + (sel.has(t.id) ? ' checked' : '') + ' hidden>' + esc(t.nome) + (t.email ? '' : ' <small class="mut">(sem e-mail)</small>') + '</label>').join('') : '<span class="mut">Sem trabalhadores registados.</span>')
       + '</div><label style="margin-top:6px">Outros e-mails (separados por vírgula)<input class="rec-emails" type="text" inputmode="email" value="' + esc((r && r.emails_extra) || '') + '" placeholder="tecnico@exemplo.pt"></label></div>';

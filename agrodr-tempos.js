@@ -42,7 +42,7 @@
       + f.semanas.map((w) => f.dias.filter((x) => x.d >= w.seg && x.d <= w.dom).map(linha).join('') + sem(w)).join('') + '</tbody></table></div></div>';
   }
   RENDER.tempos = () => {
-    const mes = mesDe(), edita = podeEditar(), com = new Set(TT.mes(S(), AG.cfg(), mes).map((f) => f.t)), ts = L('trab').filter((t) => (t.ativo !== 'Não' && t.visivel !== 'Não') || com.has(t.id) || t.id === P.t).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
+    const mes = mesDe(), edita = podeEditar(), com = new Set(TT.mes(S(), AG.cfg(), mes).map((f) => f.t)), ts = L('trab').filter((t) => AG.emUso('trab', t) || com.has(t.id) || t.id === P.t).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
     if (P.t && !ST.data.trab.get(P.t)) P.t = '';
     const bt = ['pdf', 'xlsx'].map((f) => '<button class="b" data-act="tp-fich" data-f="' + f + '">' + (f === 'pdf' ? 'PDF' : 'Excel') + '</button>').join(' ');
     return { t: 'Registo de tempos', s: 'Início, intervalos e fim de cada dia de trabalho, a partir do caderno de campo e das ordens de trabalho', ctl: bt + (edita ? ' <button class="b p" data-act="tp-dia">' + I('mais') + '<span>Registar um dia</span></button>' : ''),
@@ -75,13 +75,13 @@
     const t = f.elements.trab.value, d = f.elements.data.value, x = t && d ? ((TT.registo(S(), AG.cfg(), d, d, { trab: new Set([t]) }).get(t) || new Map()).get(d) || null) : null, ps = t && d ? presDe(t, d) : [];
     f.dataset.pid = ps.length ? ps[0].id : '';
     f.querySelector('.tp-ls').innerHTML = (x && x.turnos.length ? x.turnos.map((q) => turno(TT.hhmm(q.i), TT.hhmm(q.f))) : [turno('', '')]).join('');
-    f.querySelector('.tp-j').innerHTML = AGDR.optsLista('justif_presenca', ['Falta justificada', 'Falta injustificada', 'Baixa médica', 'Férias'].concat(L('justif').map((j) => j.nome)).filter((v, i, a) => v && a.indexOf(v) === i), (x && x.just) || '', '+ Criar nova justificação…');
+    f.querySelector('.tp-j').innerHTML = AGDR.optsLista('justif_presenca', ['Falta justificada', 'Falta injustificada', 'Baixa médica', 'Férias'].concat(AG.usaveis('justif').map((j) => j.nome)).filter((v, i, a) => v && a.indexOf(v) === i), (x && x.just) || '', '+ Criar nova justificação…');
     f.elements.notas.value = (x && x.notas) || '';
     f.querySelector('.tp-o').innerHTML = x ? (x.avisos.length ? '<ul>' + x.avisos.map((a) => '<li>' + esc(TT.avisoTxt(a)) + '.</li>').join('') + '</ul>' : '') : '';
     f.querySelector('[data-tp="repor"]').hidden = !ps.length; resumo(f);
   }
   AG.ACTS['tp-dia'] = (b) => {
-    const t0 = b.dataset.id || P.t, d0 = b.dataset.d || (mesDe() === AG.hoje().slice(0, 7) ? AG.hoje() : mesDe() + '-01'), ts = L('trab').filter((t) => t.ativo !== 'Não' || t.id === t0).sort((x, y) => String(x.nome).localeCompare(String(y.nome), 'pt'));
+    const t0 = b.dataset.id || P.t, d0 = b.dataset.d || (mesDe() === AG.hoje().slice(0, 7) ? AG.hoje() : mesDe() + '-01'), ts = AG.usaveis('trab', t0);
     dlg().innerHTML = '<form method="dialog" id="ftempo" novalidate><header><h2>' + (b.dataset.d ? 'Corrigir o dia' : 'Registar um dia') + '</h2><button type="button" class="b x" data-act="fechar" aria-label="Fechar" title="Fechar">×</button></header><div class="body tp-d">'
       + '<div class="grid2"><label>Trabalhador *<select name="trab" data-ref="trab"><option value=""></option>' + ts.map((t) => '<option value="' + esc(t.id) + '"' + (t.id === t0 ? ' selected' : '') + '>' + esc(t.nome) + '</option>').join('') + '</select></label><label>Data *<input type="date" name="data" value="' + d0 + '" max="' + AG.hoje() + '"></label></div>'
       + '<div class="tp-o mut"></div><h3>Períodos de trabalho</h3><p class="mut" style="margin:0 0 8px">Um período de cada vez, sem o intervalo: por exemplo 08:00 a 12:00 e 13:00 a 17:00.</p><div class="tp-ls"></div><div class="row" style="justify-content:space-between"><button type="button" class="b s" data-tp="mais">+ Outro período</button><span class="tp-r"></span></div>'

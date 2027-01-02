@@ -42,7 +42,7 @@
     grupo('compra_valor', 'compra', lista('compra', (v) => N(v.q) > 0 && !(N(v.valor) > 0) && (ix.prod[v.prod] || {}).tipo !== 'Embalagem'));
     grupo('doc_ent', 'doc', lista('doc', (d) => !tx(d.entidade)));
     // fichas
-    const ativa = (x) => !C.arquivado(x), fic = (col, f) => (S[col] || []).filter((x) => ativa(x) && ve(col, x) && f(x)).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt', { numeric: true })).map((x) => ({ id: x.id, o: x }));
+    const fic = (col, f) => (S[col] || []).filter((x) => C.emUso(S, col, x) && ve(col, x) && f(x)).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt', { numeric: true })).map((x) => ({ id: x.id, o: x }));
     grupo('prod_ficha', 'prod', fic('prod', (p) => !tx(p.unidade) || !tx(p.tipo)));
     grupo('sub_area', 'sub', fic('sub', (s) => !(N(s.area_ha) > 0)));
     if (o.pt) grupo('sub_parc', 'sub', fic('sub', (s) => { const p = (S.parc || []).find((x) => x.nome === s.parcela) || {}; return !tx(s.parcelario) && !tx(p.parcelario); }));

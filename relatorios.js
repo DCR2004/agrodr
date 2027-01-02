@@ -15,6 +15,15 @@
   const soma = (rows, i) => rows.reduce((t, r) => t + (typeof r[i] === 'number' ? r[i] : 0), 0);
   // a linha de uma tabela guarda (sem aparecer no PDF/Excel) o registo de onde vem, para o ecrã mostrar ⋮ e «Detalhes»
   const comId = (r, a) => { if (r && a && a.id) Object.defineProperty(r, 'id', { value: a.id, enumerable: false }); return r; };
+  // linhas do mesmo registo (uma aplicação com vários produtos, um documento com vários artigos) formam um grupo:
+  // as colunas «l» são de cada linha; as outras são do registo e aparecem uma só vez («jr»: da linha, mas juntam-se nos ficheiros quando se repetem)
+  const doGrupo = (r, g) => { if (r && g) Object.defineProperty(r, 'gr', { value: String(g), enumerable: false }); return r; };
+  R.doGrupo = doGrupo;
+  R.juntas = (s) => !!(s.cols && s.cols.some((c) => c.l));
+  R.grupos = (s) => { const out = []; (s.rows || []).forEach((r) => { const u = out[out.length - 1]; if (u && r.gr && u[0].gr === r.gr) u.push(r); else out.push([r]); }); return out; };
+  // troços seguidos com o mesmo valor numa coluna do registo: [[primeira linha, quantas]]; vazio depois de um valor é o mesmo valor
+  // (uma coluna «sg» é da subparcela: não se junta à da subparcela seguinte, mesmo que o valor seja igual)
+  R.trocos = (g, i, c) => { const out = []; g.forEach((r, k) => { const u = out[out.length - 1]; if (u && !(c && c.sg && r.sg !== g[u[0]].sg) && (r[i] === g[u[0]][i] || r[i] === '' || r[i] == null)) u[1]++; else out.push([k, 1]); }); return out; };
   const nomesSubs = (ids, ix) => (ids || []).map((s) => (ix.sub[s] || {}).nome || '?').join(' + ');
   const porData = (a, b) => String(a.data || '').localeCompare(String(b.data || ''));
   const mes = (d) => String(d || '').slice(0, 7);
@@ -92,24 +101,27 @@
   R.FAZ = {};
   R.SEM_LOC = new Set(['fruta', 'tempos']);
 
+  // inimigo a combater: o da aplicação; quando os produtos têm inimigos diferentes, diz qual é o de cada um
+  const alvoDe = (a, ls, ix) => { const ms = ls.map((l) => String(l.mot || a.alvo || '').trim()), u = [...new Set(ms.filter(Boolean))]; return u.length < 2 ? u[0] || '' : u.map((m) => m + ' (' + ls.filter((l, i) => ms[i] === m).map((l) => (ix.prod[l.p] || {}).nome || '?').join(', ') + ')').join('; '); };
   R.FAZ.caderno = (rp, { S, ix, atvs, hoje, o }) => {
-    const cols = [T('Data', 'data'), T('Subparcela(s)'), T('Cultura'), T('Área (ha)', 'n3'), T('Produto comercial'), T('N.º autorização'), T('Substância ativa'), T('Quantidade', 'n3'), T('Un.'), T('Dose/ha', 'n3'), T('Calda (L)', 'n0'), T('Alvo'), T('IS (dias)', 'n0', { semTotal: 1 }), T('Colher a partir de', 'data'), T('Aplicador'), T('Equipamento'), T('Condições')];
+    const cols = [T('N.º', 'n0', { semTotal: 1, fich: 1, w: 8 }), T('Data', 'data'), T('Subparcela(s)'), T('Cultura', 'txt', { sob: 1 }), T('Área (ha)', 'n3', { sob: 1 }), T('Alvo'), T('Calda (L)', 'n0', { sob: 1 }), T('Produto comercial', 'txt', { l: 2.2, mw: 27 }), T('N.º autorização', 'txt', { l: 1, sob: 1 }), T('Substância ativa', 'txt', { l: 1, sob: 1 }), T('Quantidade', 'n3', { l: 1.1 }), T('Un.', 'txt', { l: 1, cola: 1 }), T('Dose/ha', 'n3', { l: 1 }), T('IS (dias)', 'n0', { semTotal: 1, l: 0.8 }), T('Colher a partir de', 'data', { l: 1.35 }), T('Aplicador', 'txt', { mw: 22 }), T('Equipamento', 'txt', { sob: 1 }), T('Condições', 'txt', { sob: 1 })];
     const rows = [];
+    let n = 0;
     atvs.filter((a) => (a.prods || []).some((l) => { const p = ix.prod[l.p]; return a.tipo === 'pulverizacao' || a.tipo === 'biologico' || (p && p.tipo === 'Fitossanitário'); })).forEach((a) => {
       const area = C.areaSubs(a.subs, ix);
       const cult = [...new Set((a.subs || []).map((s) => (ix.sub[s] || {}).cultura).filter(Boolean))].join(', ');
-      (a.prods || []).forEach((l) => {
-        const p = ix.prod[l.p] || {};
-        if (a.tipo === 'fertilizacao' && p.tipo !== 'Fitossanitário') return;
-        const isd = C.isSubs(p, a.subs, ix);
-        rows.push(comId([a.data, nomesSubs(a.subs, ix), cult, r3(area), p.nome || '?', p.num_aut || '', p.substancia || '', r3(l.q), p.unidade || '', area ? r3(N(l.q) / area) : '', a.calda ? Math.round(N(a.calda)) : '', a.alvo || '', isd || '', isd ? C.addDays(a.data, isd) : '',
+      // adubos e outros produtos na mesma aplicação só ficam de fora numa fertilização
+      const ls = (a.prods || []).filter((l) => a.tipo !== 'fertilizacao' || (ix.prod[l.p] || {}).tipo === 'Fitossanitário'), alvo = alvoDe(a, ls, ix); if (!ls.length) return; n++;
+      ls.forEach((l) => {
+        const p = ix.prod[l.p] || {}, isd = C.isSubs(p, a.subs, ix);
+        rows.push(comId(doGrupo([n, a.data, nomesSubs(a.subs, ix), cult, r3(area), alvo, a.calda ? Math.round(N(a.calda)) : '', p.nome || '?', p.num_aut || '', p.substancia || '', r3(l.q), p.unidade || '', area ? r3(N(l.q) / area) : '', isd || '', isd ? C.addDays(a.data, isd) : '',
           (a.trab || []).map((t) => { const w = ix.trab[t.t] || {}; return (w.nome || '?') + (w.num_aplicador ? ' (' + w.num_aplicador + ')' : ''); }).join(', '),
-          (a.maq || []).map((m) => (ix.maq[m.m] || {}).nome || '?').join(', '), [a.temp !== '' && a.temp != null ? a.temp + ' °C' : '', a.vento !== '' && a.vento != null ? a.vento + ' km/h' : '', a.hum !== '' && a.hum != null ? a.hum + ' % HR' : ''].filter(Boolean).join(' · ')], a));
+          (a.maq || []).map((m) => (ix.maq[m.m] || {}).nome || '?').join(', '), [a.temp !== '' && a.temp != null ? a.temp + ' °C' : '', a.vento !== '' && a.vento != null ? a.vento + ' km/h' : '', a.hum !== '' && a.hum != null ? a.hum + ' % HR' : ''].filter(Boolean).join(' · ')], a.id), a));
       });
     });
     rp.orientacao = 'l';
-    rp.kpis = [['Aplicações', String(rows.length)], ['Produtos diferentes', String(new Set(rows.map((r) => r[4])).size)], ['Substâncias ativas', String(new Set(rows.flatMap((r) => String(r[6]).split(/[,+]/).map((x) => x.trim()).filter(Boolean))).size)]];
-    rp.secoes.push({ titulo: 'Registo de aplicações de produtos fitofarmacêuticos', nota: 'Uma linha por produto aplicado. O n.º de autorização vem do catálogo SIFITO quando o produto foi adicionado a partir dele.', cols, rows });
+    rp.kpis = [['Aplicações', String(n)], ['Produtos diferentes', String(new Set(rows.map((r) => r[7])).size)], ['Substâncias ativas', String(new Set(rows.flatMap((r) => String(r[9]).split(/[,+]/).map((x) => x.trim()).filter(Boolean))).size)]];
+    rp.secoes.push({ titulo: 'Registo de aplicações de produtos fitofarmacêuticos', nota: 'Cada aplicação aparece uma vez, com todos os produtos que foram na mesma calda. O n.º de autorização vem do catálogo SIFITO quando o produto foi adicionado a partir dele.', cols, rows });
     const op = (S.trab || []).filter((t) => t.num_aplicador);
     if (op.length) rp.secoes.push({ titulo: 'Aplicadores habilitados', cols: [T('Nome'), T('N.º de aplicador'), T('Função')], rows: op.map((t) => [t.nome, t.num_aplicador, t.funcao || '']) });
     rp.assinatura = o.responsavel || '';
@@ -198,12 +210,12 @@
     const tf = tot(ca('Fruta'), pf); tf[3] = soma(pf, 1) ? r3(soma(pf, 2) / soma(pf, 1)) : '';
     rp.secoes.push({ titulo: 'Por fruta', cols: ca('Fruta'), rows: pf, tot: tf });
     rp.secoes.push({ titulo: 'Por cliente', cols: ca('Cliente'), rows: pc, tot: tot(ca('Cliente'), pc) });
-    // embalagens entregues com a fruta: na primeira fruta de cada venda, para não contarem duas vezes
-    const Ej = {}; C.vendasJuntas(vs, S).forEach((g) => { if (g.todas.length) Ej[g.id] = g.todas; });
-    const te = {}; Object.values(Ej).forEach((xs) => xs.forEach((e) => { te[e.tipo] = (te[e.tipo] || 0) + e.n; }));
+    // embalagens entregues com a fruta: uma vez por venda, para não contarem duas vezes
+    const juntas = C.vendasJuntas(vs, S), te = {}; juntas.forEach((g) => g.todas.forEach((e) => { te[e.tipo] = (te[e.tipo] || 0) + e.n; }));
     Object.entries(te).forEach(([t, n]) => rp.kpis.push([C.embPl(t, 2).replace(/^./, (z) => z.toUpperCase()) + ' entregues', INTL.loc(C.N(n))]));
-    const cv = [T('Data', 'data'), T('Documento'), T('Cliente'), T('Fruta'), T('Lote'), T('Embalagens entregues'), T('Quilos', 'n0'), T('Valor', 'eur'), T('€/kg', 'n3', { semTotal: 1 }), T('Recebido')];
-    const rv = vs.map((v) => [v.data, v.doc || '', v.cliente || '', v.fruta || '', v.lote || (v.sub ? nomesSubs([v.sub], ix) : ''), C.embTxt(Ej[v.id]), Math.round(N(v.kg)), r2(val(v)), N(v.kg) ? r3(val(v) / N(v.kg)) : '', v.pago || '']);
+    // as frutas da mesma fatura ou guia são uma só venda
+    const cv = [T('Data', 'data'), T('Documento'), T('Cliente'), T('Embalagens entregues'), T('Recebido'), T('Fruta', 'txt', { l: 1.5 }), T('Lote', 'txt', { l: 1.2 }), T('Quilos', 'n0', { l: 1 }), T('Valor', 'eur', { l: 1.2 }), T('€/kg', 'n3', { semTotal: 1, l: 0.8 })];
+    const rv = juntas.flatMap((g) => g.vs.map((v, i) => doGrupo([g.data, g.doc, g.cliente, i ? '' : C.embTxt(g.todas), [...new Set(g.vs.map((x) => x.pago || ''))].filter(Boolean).join(' / '), v.fruta || '', v.lote || (v.sub ? nomesSubs([v.sub], ix) : ''), Math.round(N(v.kg)), r2(val(v)), N(v.kg) ? r3(val(v) / N(v.kg)) : ''], g.k)));
     rp.secoes.push({ titulo: 'Vendas', cols: cv, rows: rv, tot: tot(cv, rv) });
     const cr = [T('Data', 'data'), T('Descrição'), T('Tipo'), T('Subparcelas'), T('Valor', 'eur')];
     const rr = rec.map((v) => [v.data, v.desc || '', v.tipo || '', nomesSubs(v.subs, ix) || 'Geral', r2(valR(v))]);
@@ -218,8 +230,10 @@
     const cc = [T('Empresa'), T('Embalagem'), T('Já tinha', 'n0'), T('Recebidas', 'n0'), T('Entregues com a fruta', 'n0'), T('Entregues sem venda', 'n0'), T('Acertos', 'n0'), T('Por devolver', 'n0'), T('Último movimento', 'data')];
     const rc = cs.map((x) => [x.empresa || 'Sem empresa indicada', cap(x.tipo), x.ant, x.rec, x.fruta, x.vazias, x.acerto, x.saldo, x.ult]);
     rp.secoes.push({ titulo: 'Conta por empresa', cols: cc, rows: rc, tot: tot(cc, rc), nota: 'Por devolver = já tinha + recebidas − entregues. Um número negativo quer dizer que saíram mais embalagens do que as que entraram: falta uma guia ou há um número errado.' });
-    const cm = [T('Data', 'data'), T('Movimento'), T('Empresa'), T('Documento'), T('Embalagem'), T('Entrou', 'n0'), T('Saiu', 'n0'), T('Fruta'), T('Quilos', 'n0'), T('kg por embalagem', 'n0', { semTotal: 1 })];
-    const rm = ms.map((x) => [x.data, M[x.modo], x.empresa || '', x.codigo || '', cap(x.tipo), x.s > 0 ? x.n : '', x.s < 0 ? x.n : '', x.fruta || '', x.kg ? Math.round(x.kg) : '', x.kg ? Math.round(x.kg / x.n) : '']);
+    const cm = [T('Data', 'data'), T('Movimento'), T('Empresa'), T('Documento'), T('Fruta'), T('Quilos', 'n0'), T('Embalagem', 'txt', { l: 1.4 }), T('Entrou', 'n0', { l: 0.8 }), T('Saiu', 'n0', { l: 0.8 }), T('kg por embalagem', 'n0', { semTotal: 1, l: 1.1 })];
+    // um documento com dois tipos de embalagem é um só movimento: a fruta e os quilos contam uma vez
+    const nd = {}; ms.forEach((x) => { const k = x.col + '|' + x.id; (nd[k] = nd[k] || []).push(x); });
+    const rm = [...new Set(ms.map((x) => x.col + '|' + x.id))].flatMap((k) => nd[k].map((x, i) => doGrupo([x.data, M[x.modo], x.empresa || '', x.codigo || '', i ? '' : x.fruta || '', x.kg && !i ? Math.round(x.kg) : '', cap(x.tipo), x.s > 0 ? x.n : '', x.s < 0 ? x.n : '', x.kg && nd[k].length === 1 ? Math.round(x.kg / x.n) : ''], k)));
     rp.secoes.push({ titulo: 'Movimentos', cols: cm, rows: rm, tot: tot(cm, rm) });
     rp.orientacao = 'l';
   };
@@ -253,9 +267,8 @@
     rp.kpis = [['N aplicado', soma(rows, 3), 'kg'], ['P₂O₅ aplicado', soma(rows, 4), 'kg'], ['K₂O aplicado', soma(rows, 5), 'kg']];
     rp.secoes.push({ tipo: 'grafico', titulo: 'Azoto (N) por hectare', itens: rows.map((r) => [r[0], N(r[6])]), un: 'kg N/ha' });
     rp.secoes.push({ titulo: 'Unidades fertilizantes por subparcela', cols, rows, tot: tot(cols, rows), nota: 'Calculado com a riqueza (%) de cada produto. Produtos em litros contam como quilos.' });
-    const cf = [T('Data', 'data'), T('Tipo'), T('Subparcelas'), T('Produto'), T('Quantidade', 'n3', { semTotal: 1 }), T('Un.'), T('N-P-K (%)')];
-    const rf = atvs.filter((a) => a.tipo === 'fertilizacao' || a.tipo === 'rega').flatMap((a) => (a.prods || []).map((l) => { const p = ix.prod[l.p] || {}; return [a.data, C.TIPOS[a.tipo], nomesSubs(a.subs, ix), p.nome || '?', r3(l.q), p.unidade || '', [p.n, p.p2o5, p.k2o].map((v) => N(v)).join('-')]; }));
-    const rfA = atvs.filter((a) => a.tipo === 'fertilizacao' || a.tipo === 'rega').flatMap((a) => (a.prods || []).map(() => a)); rf.forEach((r, i) => comId(r, rfA[i]));
+    const cf = [T('N.º', 'n0', { semTotal: 1, fich: 1, w: 9 }), T('Data', 'data'), T('Tipo'), T('Subparcelas'), T('Produto', 'txt', { l: 2.2 }), T('Quantidade', 'n3', { semTotal: 1, l: 1.1 }), T('Un.', 'txt', { l: 1, cola: 1 }), T('N-P-K (%)', 'txt', { l: 1 })];
+    const rf = atvs.filter((a) => (a.tipo === 'fertilizacao' || a.tipo === 'rega') && (a.prods || []).length).flatMap((a, n) => a.prods.map((l) => { const p = ix.prod[l.p] || {}; return comId(doGrupo([n + 1, a.data, C.tipoNome(a.tipo), nomesSubs(a.subs, ix), p.nome || '?', r3(l.q), p.unidade || '', [p.n, p.p2o5, p.k2o].map((v) => N(v)).join('-')], a.id), a); }));
     rp.secoes.push({ titulo: 'Fertilizações e fertirregas', cols: cf, rows: rf });
     rp.orientacao = 'l';
   };
@@ -287,37 +300,46 @@
     const RU = RUm(), ls = RU.linhas(S, atvs, ix), gs = RU.porTrat(ls), inc = gs.filter((g) => g.falta.size), id = (x) => ({ id: x.a });
     rp.orientacao = 'l';
     rp.kpis = [['Tratamentos', String(gs.length)], ['Com todos os dados', String(gs.length - inc.length)], ['Por completar', String(inc.length)]];
-    rp.secoes.push({ titulo: 'Tratamento de superfícies', nota: 'Uma linha por produto e por subparcela. * Localização: n.º de parcelário (iSIP) ou, quando não existe, latitude; longitude. Conservar pelo menos 3 anos (Lei n.º 26/2013, artigo 17.º).', cols: RU.CAB.map((h, i) => T(h, i === 5 ? 'n3' : i === 12 ? 'n0' : 'txt', { semTotal: 1 })), rows: ls.map((x) => comId(RU.linhaDgav(x), id(x))) });
+    // cada tratamento aparece uma vez, com as subparcelas e os produtos dele; as colunas são as do modelo da DGAV
+    const nt = new Map(gs.map((g, i) => [g.id, i + 1])), sub = new Set([1, 2, 3, 5, 12]), prod = new Set([7, 8, 9, 10, 11]), linha = (r, x) => { Object.defineProperty(r, 'sg', { value: String(x.s), enumerable: false }); return comId(doGrupo(r, x.a), id(x)); };
+    const repete = (x, i) => i > 0 && ls[i - 1].a === x.a && ls[i - 1].s === x.s;
+    rp.secoes.push({ titulo: 'Tratamento de superfícies', nota: 'Cada tratamento aparece uma vez, com as subparcelas e os produtos aplicados. * Localização: n.º de parcelário (iSIP) ou, quando não existe, latitude; longitude. Conservar pelo menos 3 anos (Lei n.º 26/2013, artigo 17.º).',
+      cols: [T('N.º', 'n0', { semTotal: 1, w: 8 })].concat(RU.CAB.map((h, i) => T(h, i === 5 ? 'n3' : i === 12 ? 'n0' : 'txt', { semTotal: 1, ...(sub.has(i) ? { sg: 1 } : prod.has(i) ? { l: 1 } : {}) }))), rows: ls.map((x) => linha([nt.get(x.a)].concat(RU.linhaDgav(x)), x)),
+      tela: { cols: [T('Data', 'data'), T('Inimigo'), T('N.º de aplicador'), T('Subparcela', 'txt', { l: 1.5 }), T('Cultura', 'txt', { l: 1, sob: 1 }), T('BBCH', 'txt', { l: 1, sob: 1, rot: 1 }), T('Área (ha)', 'n3', { l: 0.9 }), T('Calda (L)', 'n0', { l: 1, sob: 1 }), T('Produto', 'txt', { l: 2 }), T('N.º autorização', 'txt', { l: 1, sob: 1 }), T('Quantidade', 'n3', { l: 1 }), T('Un.', 'txt', { l: 1, cola: 1 }), T('Dose/ha', 'n3', { l: 1, sob: 1 }), T('Estabelecimento de venda', 'txt', { l: 1.6 }), T('N.º de autorização de exercício de atividade', 'txt', { l: 1, sob: 1 })],
+        rows: ls.map((x, i) => linha([x.data, x.inimigo, x.aplicador].concat(repete(x, i) ? ['', '', '', '', ''] : [x.sub, x.cultura + (x.oepp ? ' (' + x.oepp + ')' : ''), x.bbch, x.area, x.calda || ''], [x.produto, x.num_aut, x.q, x.un, x.dose || '', x.estab, x.estab_num]), x)) } });
     if (inc.length) rp.secoes.push({ titulo: 'Dados em falta', cols: [T('Data', 'data'), T('Subparcelas'), T('Produtos'), T('Falta')], rows: inc.map((g) => comId([g.data, [...new Set(g.linhas.map((x) => x.sub))].join(' + '), [...new Set(g.linhas.map((x) => x.produto))].join(', '), Object.keys(RU.FALTAS).filter((f) => g.falta.has(f)).map((f) => RU.FALTAS[f]).join(', ')], g)) });
     rp.folhas = RU.folhas(ls, rp.cab);
   };
 
   R.FAZ.conformidade = (rp, { S, cfg, ix, atvs }) => {
-    const colh = (S.atv || []).filter((a) => a.tipo === 'colheita').sort((a, b) => String(a.data || '').localeCompare(String(b.data || ''))), dias = {}, rows = [], falhas = [];
-    let semL = 0, dose = 0, aMais = 0, is = 0;
-    const cols = [T('Data', 'data'), T('Subparcela'), T('Cultura'), T('Produto'), T('N.º autorização'), T('Dose/ha', 'n3', { semTotal: 1 }), T('Dose máx.', 'n3', { semTotal: 1 }), T('Un.'), T('Aplicação n.º', 'n0', { semTotal: 1 }), T('Máx.', 'n0', { semTotal: 1 }), T('IS (dias)', 'n0', { semTotal: 1 }), T('Colher a partir de', 'data'), T('Primeira colheita', 'data'), T('Resultado')];
+    const colh = (S.atv || []).filter((a) => a.tipo === 'colheita').sort((a, b) => String(a.data || '').localeCompare(String(b.data || ''))), dias = {}, grupos = [];
+    const semL = new Set(), dose = new Set(), aMais = new Set(), is = new Set(); // contam-se aplicações, não produtos nem subparcelas
+    const cols = [T('N.º', 'n0', { semTotal: 1, fich: 1, w: 8 }), T('Data', 'data'), T('Produto', 'txt', { l: 1.9, jr: 1, mw: 27 }), T('N.º autorização', 'txt', { l: 1, sob: 1, jr: 1 }), T('Subparcelas', 'txt', { l: 1.9 }), T('Cultura', 'txt', { l: 1, sob: 1 }), T('Dose/ha', 'n3', { semTotal: 1, l: 1.1 }), T('Un.', 'txt', { l: 1, cola: 1 }), T('Dose máx.', 'n3', { semTotal: 1, l: 1, sob: 1 }), T('Aplicação n.º', 'n0', { semTotal: 1, l: 0.9 }), T('Máx.', 'n0', { semTotal: 1, l: 1, sob: 1 }), T('IS (dias)', 'n0', { semTotal: 1, l: 0.7 }), T('Colher a partir de', 'data', { l: 1.35 }), T('Primeira colheita', 'data', { l: 1, sob: 1 }), T('Resultado', 'txt', { l: 1.7 })];
     atvs.filter((a) => (a.prods || []).length && a.tipo !== 'fertilizacao' && a.tipo !== 'rega').sort((a, b) => String(a.data || '').localeCompare(String(b.data || ''))).forEach((a) => {
-      const area = C.areaAtv(a, ix);
+      const area = C.areaAtv(a, ix), g = { linhas: [], falhas: [] }, n = grupos.length + 1;
       (a.prods || []).forEach((l) => {
         const p = ix.prod[l.p]; if (!p || p.tipo !== 'Fitossanitário') return;
+        const iguais = new Map(); // subparcelas com a mesma cultura, os mesmos limites e o mesmo resultado ficam na mesma linha
         (a.subs || []).forEach((sid) => {
           const s = ix.sub[sid] || {}, k = l.p + '|' + sid + '|' + C.camp(a.data, cfg), ds = (dias[k] = dias[k] || new Set()); ds.add(a.data);
           const d = area > 0 ? N(l.q) / area : 0, mx = C.limDe(p, s, 'ha'), nx = C.limDe(p, s, 'n'), isd = C.limDe(p, s, 'is'), fim = isd ? C.addDays(a.data, isd) : '';
           const c1 = colh.find((c) => c.data >= a.data && (c.subs || []).includes(sid)), L = p.lim && p.lim.c && p.lim.c[C.chaveCult(s)], r = [];
           if (L && L.nao) r.push('Cultura sem uso autorizado no SIFITO');
-          if (mx && d > mx * 1.01) { r.push('Dose acima da máxima'); dose++; }
-          if (nx && ds.size > nx) { r.push('Acima do n.º de aplicações'); aMais++; }
-          if (fim && c1 && c1.data < fim) { r.push('Colhido dentro do IS'); is++; }
-          const sem = !mx && !nx && !isd; if (sem && !r.length) semL++;
-          const row = comId([a.data, s.nome || '?', s.cultura || '', p.nome, p.num_aut || '', d ? r3(d) : '', mx || '', p.unidade || '', ds.size, nx || '', isd || '', fim, c1 ? c1.data : '', r.length ? r.join(' · ') : sem ? 'Sem limites conhecidos' : 'Dentro dos limites'], a);
-          rows.push(row); if (r.length) falhas.push(row);
+          if (mx && d > mx * 1.01) { r.push('Dose acima da máxima'); dose.add(n); }
+          if (nx && ds.size > nx) { r.push('Acima do n.º de aplicações'); aMais.add(n); }
+          if (fim && c1 && c1.data < fim) { r.push('Colhido dentro do IS'); is.add(n); }
+          const sem = !mx && !nx && !isd; if (sem && !r.length) semL.add(n);
+          const row = [n, a.data, p.nome, p.num_aut || '', s.nome || '?', s.cultura || '', d ? r3(d) : '', p.unidade || '', mx || '', ds.size, nx || '', isd || '', fim, c1 ? c1.data : '', r.length ? r.join(' · ') : sem ? 'Sem limites conhecidos' : 'Dentro dos limites'];
+          const q = JSON.stringify(row.filter((v, i) => i !== 4)), ja = iguais.get(q); if (ja) { ja[4] += ' + ' + row[4]; return; }
+          iguais.set(q, comId(doGrupo(row, a.id), a)); g.linhas.push(row); if (r.length) g.falhas.push(row);
         });
       });
+      if (g.linhas.length) grupos.push(g);
     });
     rp.orientacao = 'l';
-    rp.kpis = [['Tratamentos verificados', String(rows.length)], ['Dose acima da máxima', String(dose)], ['Acima do n.º de aplicações', String(aMais)], ['Colhido dentro do IS', String(is)], ['Sem limites conhecidos', String(semL)]];
-    rp.secoes.push({ titulo: 'A confirmar', cols, rows: falhas.slice().reverse() }, { titulo: 'Todos os tratamentos', cols, rows: rows.slice().reverse() });
-    rp.nota = 'Limites de hoje do catálogo SIFITO (DGAV) para a cultura, ou os da ficha do produto quando são mais exigentes. Para tratamentos antigos conta o rótulo em vigor na data da aplicação, que pode ser diferente. Uma linha por produto e subparcela.';
+    rp.kpis = [['Tratamentos verificados', String(grupos.length)], ['Dose acima da máxima', String(dose.size)], ['Acima do n.º de aplicações', String(aMais.size)], ['Colhido dentro do IS', String(is.size)], ['Sem limites conhecidos', String(semL.size)]];
+    rp.secoes.push({ titulo: 'A confirmar', cols, rows: grupos.slice().reverse().flatMap((g) => g.falhas) }, { titulo: 'Todos os tratamentos', cols, rows: grupos.slice().reverse().flatMap((g) => g.linhas) });
+    rp.nota = 'Limites de hoje do catálogo SIFITO (DGAV) para a cultura, ou os da ficha do produto quando são mais exigentes. Para tratamentos antigos conta o rótulo em vigor na data da aplicação, que pode ser diferente. Cada aplicação aparece uma vez, com os produtos e as subparcelas, e os totais contam aplicações.';
   };
 
   R.FAZ.rega = (rp, { S, ix, atvs }) => {
@@ -471,8 +493,8 @@
     const cp = [T('Produto'), T('Movimento'), T('Quantidade', 'n3', { semTotal: 1 }), T('Un.'), T('Valor', 'eur'), T('Preço médio', 'n3', { semTotal: 1 })];
     rp.secoes.push({ titulo: 'Por produto', cols: cp, rows: rpd, tot: tot(cp, rpd) });
     rp.secoes.push({ titulo: 'Documentos', cols: cd, rows: rd, tot: tot(cd, rd) });
-    const rl = docs.flatMap((d) => (d.linhas || []).filter((l) => !C.embLinha(l, Eb) && (l.p || l.produto)).map((l) => { const m = medida(l), v = r2(vL(d, l)); return [d.data, d.codigo || '', d.entidade || '', pn(l.p) || l.produto || '', d.mov || '', r3(m.q), m.un, pUn(v, m.q), l.lote || '', v]; }));
-    if (rl.length) { const cl = [T('Data', 'data'), T('Documento'), T('Entidade'), T('Produto'), T('Movimento'), T('Quantidade', 'n3', { semTotal: 1 }), T('Un.'), T('Preço unitário', 'eur', { semTotal: 1 }), T('Lote'), T('Valor', 'eur')]; rp.secoes.push({ titulo: 'Produtos de cada documento', cols: cl, rows: rl, tot: tot(cl, rl) }); }
+    const rl = docs.flatMap((d) => (d.linhas || []).filter((l) => !C.embLinha(l, Eb) && (l.p || l.produto)).map((l) => { const m = medida(l), v = r2(vL(d, l)); return doGrupo([d.data, d.codigo || '', d.entidade || '', d.mov || '', pn(l.p) || l.produto || '', r3(m.q), m.un, pUn(v, m.q), l.lote || '', v], d.id); }));
+    if (rl.length) { const cl = [T('Data', 'data'), T('Documento'), T('Entidade'), T('Movimento', 'txt', { sob: 1 }), T('Produto', 'txt', { l: 2.2 }), T('Quantidade', 'n3', { semTotal: 1, l: 1.1 }), T('Un.', 'txt', { l: 1, cola: 1 }), T('Preço unitário', 'eur', { semTotal: 1, l: 1.1 }), T('Lote', 'txt', { l: 1, sob: 1 }), T('Valor', 'eur', { l: 1.1 })]; rp.secoes.push({ titulo: 'Produtos de cada documento', cols: cl, rows: rl, tot: tot(cl, rl) }); }
     if (cmp.length) { const cc = [T('Data', 'data'), T('Produto'), T('Fornecedor'), T('Quantidade', 'n3'), T('Un.'), T('Preço unitário', 'eur', { semTotal: 1 }), T('Lote'), T('Valor', 'eur')]; const rc = cmp.map((c) => { const v = r2(C.ivaOn(cfg) ? civa(c) : c.valor); return [c.data, pn(c.prod), c.fornecedor || '', r3(c.q), pu(c.prod), pUn(v, c.q), c.lote || '', v]; }); rp.secoes.push({ titulo: 'Compras registadas sem documento', cols: cc, rows: rc, tot: tot(cc, rc) }); }
   };
   R.FAZ.parcelas = (rp, { S }) => {
@@ -543,7 +565,9 @@
     const resumo = { nome: 'Resumo', titulo: rp.titulo, subtitulo: rp.subtitulo + ' · gerado a ' + R.fmt(rp.gerado.slice(0, 10), 'data'), cols: [T('Indicador'), T('Valor', 'n2'), T('Unidade')], rows: rp.kpis.map((k) => [k[0], typeof k[1] === 'number' ? { v: k[2] === 'pct' ? Math.round(k[1] * 10000) / 10000 : Math.round(k[1] * 1000) / 1000, f: k[2] === 'pct' ? 'pct' : k[2] === 'eur' ? 'eur' : k[2] === 'ha' ? 'n3' : k[2] === 'kg' ? 'n0' : 'n2' } : k[1], { eur: INTL.simb(), ha: 'ha', kg: 'kg', m3: 'm³', pct: '%', n1: 'h' }[k[2]] || '']) };
     (rp.avisos || []).forEach((a) => resumo.rows.push(['Aviso', a, '']));
     folhas.push(resumo);
-    rp.secoes.filter((s) => s.cols).forEach((s) => folhas.push({ nome: s.titulo, titulo: s.titulo, subtitulo: rp.titulo + ' · ' + rp.subtitulo, nota: s.nota, cols: s.cols, rows: s.rows, tot: s.tot }));
+    // as linhas do mesmo registo ficam juntas: as células do registo são uma só, ao lado de todos os seus produtos
+    const unir = (s) => { if (!R.juntas(s)) return undefined; const out = []; let k = 0; R.grupos(s).forEach((g) => { if (g.length > 1) s.cols.forEach((c, i) => { if (!c.l || c.jr) R.trocos(g, i, c).forEach(([a, n]) => { if (n > 1) out.push([i, k + a, n]); }); }); k += g.length; }); return out; };
+    rp.secoes.filter((s) => s.cols).forEach((s) => folhas.push({ nome: s.titulo, titulo: s.titulo, subtitulo: rp.titulo + ' · ' + rp.subtitulo, nota: s.nota, cols: s.cols, rows: s.rows, tot: s.tot, unir: unir(s) }));
     return XL.livro(folhas, { titulo: rp.titulo });
   };
 
@@ -561,12 +585,12 @@
   R.pdf = (rp, jsPDF, autoTable) => {
     const FT = R.FONTE ? 'AgroDR' : 'helvetica';
     const land = rp.orientacao === 'l' || (rp.orientacao !== 'p' && rp.secoes.some((s) => s.cols && s.cols.length > 8));
-    const doc = new jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
-    if (R.FONTE) [['normal', 'n'], ['bold', 'b']].forEach(([e, k]) => { doc.addFileToVFS('AgroDR-' + k + '.ttf', R.FONTE[k]); doc.addFont('AgroDR-' + k + '.ttf', 'AgroDR', e); });
+    const novo = () => { const d = new jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' }); if (R.FONTE) [['normal', 'n'], ['bold', 'b']].forEach(([e, k]) => { d.addFileToVFS('AgroDR-' + k + '.ttf', R.FONTE[k]); d.addFont('AgroDR-' + k + '.ttf', 'AgroDR', e); }); return d; };
+    const doc = novo();
     if (doc.setProperties) doc.setProperties({ title: INTL.t(String(rp.titulo || '')), creator: INTL.t('AgroDR (desenvolvedor: Diogo Rodrigues)') });
     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
     const VERDE = [47, 107, 72], CINZA = [100, 100, 100], VERM = [176, 58, 46];
-    const at = (opts) => (autoTable ? autoTable(doc, opts) : doc.autoTable(opts));
+    const at = (opts, d = doc) => (autoTable ? autoTable(d, opts) : d.autoTable(opts));
     // cabeçalho (todas as páginas): AgroDR à esquerda, unidade de exploração e NIF à direita, filete verde
     const cab = rp.cab || {};
     const cabecalho = () => {
@@ -645,7 +669,10 @@
       if (s.folha && y > M + 8 && rp.secoes[0] !== s) { doc.addPage(); y = M + 6; } // uma folha por trabalhador
       // no relatório de um registo, um quadro pequeno não se parte entre duas páginas
       if (rp.id === 'registo' && !s.texto) { const alt = 14 + (s.nota ? 5 : 0) + 6.4 * (s.pares ? Math.ceil(s.rows.length / (land ? 3 : 2)) : s.rows.length + 1 + (s.tot ? 1 : 0)); if (alt < (H - 2 * M) * 0.7 && y + alt > H - M) { doc.addPage(); y = M + 6; } }
+      const jt = R.juntas(s) && s.rows.length ? porGrupos(s) : null;
+      if (jt && y > M + 7 && y + 10 + (s.nota ? 9 : 0) + jt.cabH + jt.altura(jt.grupos[0]) > H - M - 4) { doc.addPage(); y = M + 6; } // o título não fica sozinho no fundo da página
       tituloSec(s.titulo, s.nota);
+      if (jt) { jt.desenhar(); return; }
       if (!s.rows.length) { doc.setFontSize(9); doc.setTextColor(...CINZA); doc.text(limpa('Sem registos.'), M, y + 3); y += 9; return; }
       if (s.texto) { doc.setFontSize(9); const ln = doc.splitTextToSize(limpa(s.texto), W - 2 * M); ln.forEach((t) => { if (y + 5 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(30, 30, 30); doc.text(t, M, y + 3); y += 4.2; }); y += 4; return; }
       if (s.pares) { // campo e valor lado a lado, vários por linha; um valor comprido fica com a linha toda
@@ -655,23 +682,49 @@
         at({ startY: y, margin: { left: M, right: M, top: M + 6, bottom: M + 4 }, theme: 'plain', body, columnStyles: st, styles: { font: FT, fontSize: 8.5, cellPadding: { top: 1.1, bottom: 1.1, left: 1.4, right: 1.4 }, overflow: 'linebreak', textColor: [30, 30, 30], lineColor: [225, 232, 226], lineWidth: { bottom: 0.15 } }, rowPageBreak: 'avoid' });
         y = doc.lastAutoTable.finalY + 6; return;
       }
-      const colStyles = {}; s.cols.forEach((c, i) => { if (c.f && c.f !== 'txt') colStyles[i] = { halign: c.f === 'data' ? 'left' : 'right', cellWidth: c.f === 'data' ? 18 : 'auto' }; if (c.w) colStyles[i] = { ...(colStyles[i] || {}), cellWidth: c.w }; if (c.dir) colStyles[i] = { ...(colStyles[i] || {}), halign: 'right' }; if (c.centro) colStyles[i] = { ...(colStyles[i] || {}), halign: 'center' }; });
-      at({
-        startY: y, margin: { left: M, right: M, top: M + 6, bottom: M + 4 }, theme: s.grelha ? 'grid' : 'striped',
+      at({ ...opcoes(s), startY: y, theme: s.grelha ? 'grid' : 'striped', body: s.rows.map((r) => r.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))), foot: s.tot ? [s.tot.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))] : undefined });
+      y = doc.lastAutoTable.finalY + 7;
+      if (s.visto) { if (y + 18 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(8.5); doc.setTextColor(50, 50, 50); doc.setDrawColor(120); const lg = (W - 2 * M - 10) / s.visto.length; s.visto.forEach((v, i) => { const x0 = M + i * (lg + 10); doc.line(x0, y + 9, x0 + lg, y + 9); doc.text(limpa(v), x0, y + 13); doc.text(limpa('Data: ____ / ____ / ______'), x0 + lg, y + 13, { align: 'right' }); }); y += 18; }
+    });
+    function opcoes(s) {
+      const colStyles = {}; s.cols.forEach((c, i) => { if (c.f && c.f !== 'txt') colStyles[i] = { halign: c.f === 'data' ? 'left' : 'right', cellWidth: c.f === 'data' ? 18 : 'auto' }; if (c.w) colStyles[i] = { ...(colStyles[i] || {}), cellWidth: c.w }; if (c.mw) colStyles[i] = { ...(colStyles[i] || {}), minCellWidth: c.mw }; if (c.dir) colStyles[i] = { ...(colStyles[i] || {}), halign: 'right' }; if (c.centro) colStyles[i] = { ...(colStyles[i] || {}), halign: 'center' }; });
+      return {
+        margin: { left: M, right: M, top: M + 6, bottom: M + 4 },
         head: [s.cols.map((c) => limpa(c.h))],
-        body: s.rows.map((r) => r.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))),
-        foot: s.tot ? [s.tot.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))] : undefined,
         showFoot: 'lastPage',
         styles: { font: FT, fontSize: s.cols.length > 12 ? 6.4 : s.cols.length > 9 ? 7 : 8, cellPadding: 1.4, overflow: 'linebreak', textColor: [30, 30, 30], ...(s.alt ? { minCellHeight: s.alt, valign: 'middle', lineColor: [170, 185, 175], lineWidth: 0.15 } : {}) },
         headStyles: { fillColor: VERDE, textColor: 255, fontStyle: 'bold', valign: 'middle', fontSize: s.cols.length > 12 ? 6.4 : s.cols.length > 9 ? 7 : 8 },
         footStyles: { fillColor: [232, 240, 233], textColor: [20, 20, 20], fontStyle: 'bold' },
         alternateRowStyles: { fillColor: [247, 249, 247] },
         columnStyles: colStyles,
-        didParseCell: (d) => { const cc = s.cols[d.column.index]; if (cc && cc.f && cc.f !== 'txt') d.cell.styles.halign = cc.f === 'data' ? 'left' : 'right'; if (cc && cc.dir) d.cell.styles.halign = 'right'; if (cc && cc.centro) { d.cell.styles.halign = 'center'; d.cell.styles.cellPadding = 0.6; } if ((d.section === 'body' || d.section === 'foot') && s.cols[d.column.index] && s.cols[d.column.index].f === 'eur' && /^-/.test(d.cell.raw)) d.cell.styles.textColor = VERM; if (s.sombra && d.section !== 'foot' && s.sombra.includes(d.column.index)) d.cell.styles.fillColor = d.section === 'head' ? [90, 140, 105] : [236, 240, 237]; },
-      });
-      y = doc.lastAutoTable.finalY + 7;
-      if (s.visto) { if (y + 18 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(8.5); doc.setTextColor(50, 50, 50); doc.setDrawColor(120); const lg = (W - 2 * M - 10) / s.visto.length; s.visto.forEach((v, i) => { const x0 = M + i * (lg + 10); doc.line(x0, y + 9, x0 + lg, y + 9); doc.text(limpa(v), x0, y + 13); doc.text(limpa('Data: ____ / ____ / ______'), x0 + lg, y + 13, { align: 'right' }); }); y += 18; }
-    });
+        didParseCell: (d) => { const cc = s.cols[d.column.index]; if (cc && cc.f && cc.f !== 'txt') d.cell.styles.halign = cc.f === 'data' ? 'left' : 'right'; if (cc && cc.dir) d.cell.styles.halign = 'right'; if (cc && cc.centro) { d.cell.styles.halign = 'center'; d.cell.styles.cellPadding = 0.6; } if ((d.section === 'body' || d.section === 'foot') && s.cols[d.column.index] && s.cols[d.column.index].f === 'eur' && /^-/.test(d.cell.text.join(''))) d.cell.styles.textColor = VERM; if (s.sombra && d.section !== 'foot' && s.sombra.includes(d.column.index)) d.cell.styles.fillColor = d.section === 'head' ? [90, 140, 105] : [236, 240, 237]; },
+      };
+    }
+    // Linhas do mesmo registo juntas: o que é do registo aparece uma vez, ao lado de todos os seus produtos.
+    // Mede-se primeiro cada linha numa folha à parte, para um registo nunca se partir entre duas páginas (só se for maior do que a página).
+    function porGrupos(s) {
+      const grupos = R.grupos(s), txt = (r, i) => limpa(R.fmt(r[i], s.cols[i].f)), op = opcoes(s), cor = new Map(), base = op.didParseCell; grupos.forEach((g, i) => g.forEach((r, k) => cor.set(r, [i % 2, !k])));
+      const corpo = (gs) => gs.flatMap((g) => { const ini = s.cols.map((c, i) => (c.l && !c.jr ? null : new Map(R.trocos(g, i, c)))); return g.map((r, k) => s.cols.flatMap((c, i) => (!ini[i] ? [txt(r, i)] : ini[i].has(k) ? [{ content: txt(r, i), rowSpan: ini[i].get(k) }] : []))); });
+      const pe = s.tot ? [s.tot.map((v, i) => limpa(R.fmt(v, s.cols[i].f)))] : undefined;
+      const com = (gs, ultimo) => { const rs = gs.flat(); return { ...op, theme: 'plain', alternateRowStyles: {}, body: corpo(gs), foot: ultimo ? pe : undefined, didParseCell: (d) => { base(d); const x = d.section === 'body' && cor.get(rs[d.row.index]); if (x) { if (!x[0]) d.cell.styles.fillColor = [247, 249, 247]; d.cell.styles.lineColor = x[1] ? [150, 175, 158] : [226, 233, 228]; d.cell.styles.lineWidth = { top: x[1] ? 0.25 : 0.1 }; } } }; };
+      const md = novo(); at({ ...com(grupos, true), startY: M + 6 }, md);
+      const m = md.lastAutoTable, alt = new Map(), larg = {}; grupos.flat().forEach((r, i) => alt.set(r, m.body[i].height)); m.columns.forEach((c) => { larg[c.index] = { ...(op.columnStyles[c.index] || {}), cellWidth: c.width }; });
+      const soma1 = (xs) => xs.reduce((t, r) => t + r.height, 0), cabH = soma1(m.head), peH = soma1(m.foot), altura = (g) => g.reduce((t, r) => t + alt.get(r), 0), lim = H - M - 4.2;
+      const desenhar = () => {
+        let resto = grupos.slice();
+        while (resto.length) {
+          let n = 0, usado = y + cabH; while (n < resto.length && usado + altura(resto[n]) + (n === resto.length - 1 ? peH : 0) <= lim) usado += altura(resto[n++]);
+          if (!n) {
+            if (y > M + 6.1) { doc.addPage(); y = M + 6; continue; }
+            const g = resto[0]; let k = 0; while (k < g.length && usado + alt.get(g[k]) <= lim) usado += alt.get(g[k++]); // registo maior do que uma página: continua na seguinte
+            if (k >= g.length) k = g.length - 1; k = Math.max(1, k); resto = (g.length > k ? [g.slice(0, k), g.slice(k)] : [g]).concat(resto.slice(1)); n = 1;
+          }
+          at({ ...com(resto.slice(0, n), n === resto.length), columnStyles: larg, startY: y }); y = doc.lastAutoTable.finalY; resto = resto.slice(n); if (resto.length) { doc.addPage(); y = M + 6; }
+        }
+        y += 7;
+      };
+      return { grupos, cabH, altura, desenhar };
+    }
     if (rp.assinatura !== undefined && (rp.id === 'caderno' || rp.id === 'folha_horas' || rp.id === 'recomendacao' || rp.id === 'registo')) { if (y + 22 > H - M) { doc.addPage(); y = M + 6; } doc.setFontSize(9); doc.setTextColor(50, 50, 50); doc.text(limpa('Responsável:') + ' ' + limpa(rp.assinatura || '______________________________'), M, y + 8); doc.text(limpa('Assinatura:') + ' ______________________________', M + (W - 2 * M) / 2, y + 8); }
     const n = doc.internal.getNumberOfPages();
     // rodapé (todas as páginas): filete, relatório e data em que foi gerado (e por quem), número da página

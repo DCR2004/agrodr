@@ -50,7 +50,8 @@
     const out = { regs: [], repetidas: 0, horas: 0, m3: 0, dias: 0, semCaudal: [], erro: '' }, de = dia(o.de), ate = dia(o.ate), h = N(o.horas);
     if (!de || !ate) { out.erro = 'Indique o primeiro e o último dia.'; return out; }
     if (ate < de) { out.erro = 'O último dia é anterior ao primeiro.'; return out; }
-    const alvos = (o.setores || []).length ? o.setores.map((id) => (S.setor || []).find((s) => s.id === id)).filter(Boolean).map((s) => ({ setor: s.id, subs: s.subs || [], s })) : (o.subs || []).length ? [{ setor: '', subs: o.subs, s: null }] : [];
+    const fora = new Set((S.sub || []).filter((s) => !C.emUso(S, 'sub', s)).map((s) => s.id)), soUso = (ids) => (ids || []).filter((id) => !fora.has(id)); // as arquivadas não levam regas novas
+    const alvos = (o.setores || []).length ? o.setores.map((id) => (S.setor || []).find((s) => s.id === id)).filter((s) => s && C.emUso(S, 'setor', s)).map((s) => ({ setor: s.id, subs: soUso(s.subs), s })) : soUso(o.subs).length ? [{ setor: '', subs: soUso(o.subs), s: null }] : [];
     if (!alvos.length) { out.erro = 'Escolha pelo menos um setor de rega ou uma subparcela.'; return out; }
     if (!(h > 0) && !(N(o.m3) > 0)) { out.erro = 'Indique as horas de cada rega ou o volume de água.'; return out; }
     const passo = Math.max(1, Math.round(N(o.cada)) || 1), sem = (o.semana || []).map(Number), ha = new Set();
@@ -107,7 +108,7 @@
   C.avisoColheita = (S, a, mem) => {
     if (!a || !a.data || a.tipo === 'colheita' || !(a.prods || []).length) return [];
     const ix = C.index(S), out = [], P = mem || {};
-    (a.subs || []).forEach((s) => { const x = ix.sub[s]; if (!x) return; const pr = C.colheitaPrev(S, s, dia(a.data), P); if (!pr) return;
+    (a.subs || []).forEach((s) => { const x = ix.sub[s]; if (!x || !C.emUso(S, 'sub', x)) return; const pr = C.colheitaPrev(S, s, dia(a.data), P); if (!pr) return;
       (a.prods || []).forEach((l) => { const p = ix.prod[l.p], is = p ? C.limDe(p, x, 'is') : 0; if (!is) return; const fim = C.addDays(a.data, is); if (fim > pr.data) out.push({ p, sub: x, is, fim, prev: pr, dias: dias(pr.data, fim) }); }); });
     return out.sort((x, y) => y.dias - x.dias);
   };
@@ -115,7 +116,7 @@
   // Colheitas previstas nos próximos dias, com o último dia para aplicar cada produto
   C.ultimosDias = (S, hoje, ate, prods) => {
     const P = {};
-    return (S.sub || []).map((s) => ({ s, prev: C.colheitaPrev(S, s.id, hoje, P) })).filter((x) => x.prev && x.prev.data >= hoje && dias(hoje, x.prev.data) <= ate).sort((a, b) => (a.prev.data < b.prev.data ? -1 : a.prev.data > b.prev.data ? 1 : String(a.s.nome).localeCompare(String(b.s.nome), 'pt')))
+    return (S.sub || []).filter((s) => C.emUso(S, 'sub', s)).map((s) => ({ s, prev: C.colheitaPrev(S, s.id, hoje, P) })).filter((x) => x.prev && x.prev.data >= hoje && dias(hoje, x.prev.data) <= ate).sort((a, b) => (a.prev.data < b.prev.data ? -1 : a.prev.data > b.prev.data ? 1 : String(a.s.nome).localeCompare(String(b.s.nome), 'pt')))
       .map((x) => ({ ...x, faltam: dias(hoje, x.prev.data), prods: prods.map((p) => ({ p, is: C.limDe(p, x.s, 'is') })).filter((y) => y.is).map((y) => ({ ...y, ate: C.addDays(x.prev.data, -y.is) })).sort((a, b) => (a.ate < b.ate ? -1 : a.ate > b.ate ? 1 : 0)) }));
   };
 

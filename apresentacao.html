@@ -122,8 +122,8 @@ footer{background:#2f3a33;color:#cfd8d2;padding:28px 0;font-size:14px}footer a{c
   var s = null; try { s = JSON.parse(localStorage.getItem('ag:sb_sess') || 'null'); } catch (e) {}
   if (!s || !s.access_token) return;
   var mail = (s.user && s.user.email) || '';
-  document.querySelectorAll('a[href="index.html#entrar"]').forEach(function (a) { a.textContent = 'Abrir o AgroDR'; a.href = 'index.html#unidades'; });
-  document.querySelectorAll('a[href="index.html#criar"]').forEach(function (a) { a.textContent = 'Abrir o AgroDR'; a.href = 'index.html#unidades'; });
+  document.querySelectorAll('a[href="index.html#entrar"]').forEach(function (a) { a.textContent = 'Abrir o AgroDR'; a.href = 'index.html#painel'; });
+  document.querySelectorAll('a[href="index.html#criar"]').forEach(function (a) { a.textContent = 'Abrir o AgroDR'; a.href = 'index.html#painel'; });
   var h = document.querySelector('header');
   if (h) {
     var d = document.createElement('div'); d.className = 'sessao';

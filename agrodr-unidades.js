@@ -65,15 +65,23 @@
     if (!p) { if (AGDR.contaRecarregar) AGDR.contaRecarregar(); return { t, s: 'A carregar…', h: '<p class="mut">A carregar as suas unidades…</p>' }; }
     const xs = p.exploracoes || [];
     const cartoes = xs.map((x) => '<div class="un-c' + (x.id === c.exp ? ' on' : '') + '"><div class="un-ic">' + I('exploracao', 34) + '</div><div class="un-t"><b>' + esc(x.nome) + '</b><span class="mut">' + esc(PAPEL[x.papel] || x.papel) + ' · ' + esc(resumoPerm(x)) + '</span></div>'
-      + (x.id === c.exp ? '<span class="pill ok">aberta</span><a class="b" href="#painel">Continuar</a>' : '<button class="b p" data-act="un-abrir" data-id="' + esc(x.id) + '">Abrir</button>') + (x.papel === 'dono' ? '<button class="b s d un-del" data-act="un-apagar" data-id="' + esc(x.id) + '" data-nome="' + esc(x.nome) + '" title="Apagar esta unidade de exploração">Apagar</button>' : '') + '</div>').join('');
+      + (x.id === c.exp ? '<span class="pill ok">aberta</span><a class="b" href="#painel">Continuar</a>' : '<button class="b p" data-act="un-abrir" data-id="' + esc(x.id) + '">Abrir</button>') + (podeMudar(x) ? '<button class="b" data-act="un-editar" data-id="' + esc(x.id) + '" title="Mudar o nome e os outros dados desta unidade de exploração">Editar</button>' : '') + (x.papel === 'dono' ? '<button class="b s d un-del" data-act="un-apagar" data-id="' + esc(x.id) + '" data-nome="' + esc(x.nome) + '" title="Apagar esta unidade de exploração">Apagar</button>' : '') + '</div>').join('');
     const nova = '<form id="fun-nova" class="un-nova"><h3>' + (xs.length ? 'Criar outra unidade de exploração' : 'Criar a sua unidade de exploração') + '</h3><p class="mut" style="margin-top:0">A unidade de exploração junta as parcelas, os registos, a equipa e os custos de uma exploração. Pode partilhá-la depois com outras pessoas.</p>'
       + '<div class="grid2"><label>Nome da unidade *<input name="nome" required maxlength="120" placeholder="Ex.: Quinta do Vale"></label><label>Titular<input name="titular" maxlength="120"></label><label>NIF<input name="nif" maxlength="20"></label><label>Morada<input name="morada" maxlength="200"></label><label>País' + AGDR.selPais('pais_c', INTL.adivinhar()) + '<small class="mut">Define a moeda, o fuso horário, as datas e o imposto. Pode mudar depois em Definições › País, hora e moeda.</small></label></div>'
       + '<div class="row" style="margin-top:10px"><button class="b p" type="submit">Criar unidade de exploração</button></div></form>';
-    return { t, ctl: '<button class="b" data-act="conta-sair">Sair</button>', s: xs.length ? xs.length + (xs.length === 1 ? ' unidade' : ' unidades') + ' na sua conta' : 'Ainda não tem nenhuma unidade de exploração',
+    return { t, ctl: (xs.length ? '<button class="b p" data-act="un-nova">' + I('mais', 18) + 'Nova unidade de exploração</button>' : '') + '<button class="b" data-act="conta-sair">Sair</button>', s: xs.length ? xs.length + (xs.length === 1 ? ' unidade' : ' unidades') + ' na sua conta' : 'Ainda não tem nenhuma unidade de exploração',
       h: '<section class="card"><h2>' + (xs.length ? 'Escolha a unidade de exploração' : 'Bem-vindo ao AgroDR') + '</h2>'
         + (xs.length ? '<div class="un-l" data-pag-lista>' + cartoes + '</div>' : '<p>Crie a sua unidade de exploração para começar. Se alguém já partilhou uma consigo, peça-lhe que o convide com o e-mail da sua conta (<b>' + esc(p.email || '') + '</b>) e carregue em «Atualizar».</p>')
-        + '<div class="row" style="margin-top:10px"><button class="b" data-act="un-atualizar">Atualizar</button></div></section><section class="card">' + nova + '</section>' };
+        + '<div class="row" style="margin-top:10px"><button class="b" data-act="un-atualizar">Atualizar</button></div></section><section class="card">' + nova + '</section>', after: irNova };
   };
+  // quem pode mudar os dados da unidade: o proprietário e os editores com «Editar» em Definições (a base de dados tem a mesma regra)
+  const podeMudar = (x) => x.papel === 'dono' || (x.papel === 'editor' && (!x.permissoes || String(x.permissoes.definicoes || '').includes('e')));
+  // «Criar nova unidade»: abre a página das unidades já no formulário, com o nome pronto a escrever
+  let NOVA = false;
+  function irNova() { if (!NOVA) return; setTimeout(() => { const f = document.getElementById('fun-nova'); if (!f || !NOVA) return; NOVA = false; f.scrollIntoView({ block: 'center' }); f.elements.nome.focus({ preventScroll: true }); }, 60); }
+  AG.ACTS['un-nova'] = () => { NOVA = true; setTimeout(() => { NOVA = false; }, 20000); if (location.hash !== '#unidades') location.hash = 'unidades'; else irNova(); };
+  // «Editar»: se não for a unidade aberta, abre-a primeiro
+  AG.ACTS['un-editar'] = async (b) => { const id = b.dataset.id; b.disabled = true; try { if (id !== conf().exp) await AG.trocarUnidade(id, { semIr: true }); } finally { b.disabled = false; } if (conf().exp === id) AG.ACTS['up-editar'](); };
   AG.ACTS['un-abrir'] = async (b) => { b.disabled = true; await AG.trocarUnidade(b.dataset.id); };
   // o proprietário apaga a unidade: fica guardada na administração do site, que a pode restaurar
   AG.ACTS['un-apagar'] = (b) => {
@@ -140,10 +148,10 @@
 
   // ---------- mudar de unidade no cabeçalho (lista suspensa) ----------
   AGDR.farmHTML = (nm) => {
-    const p = perfil(), xs = (p && p.exploracoes) || [], e = conf().exp;
-    return '<div class="novo farm-m"><button type="button" class="farm-l" data-ui="farm" title="Mudar de unidade de exploração">' + esc(nm) + ' <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>'
-      + '<div class="dropmenu" id="menufarm" hidden><div class="t">Unidades de exploração</div>' + xs.map((x) => '<button data-act="un-abrir" data-id="' + esc(x.id) + '"' + (x.id === e ? ' class="on" disabled' : '') + '>' + I('exploracao', 18) + '<span>' + esc(x.nome) + '</span>' + (x.id === e ? ' <span class="pill ok" style="margin-left:auto">aberta</span>' : '') + '</button>').join('')
-      + '<a href="#unidades">' + I('mais', 18) + '<span>Ver todas ou criar uma unidade</span></a></div></div>';
+    const p = perfil(), e = conf().exp, xs = p ? p.exploracoes || [] : e ? [{ id: e, nome: nm, papel: '' }] : [];
+    return '<div class="novo farm-m"><button type="button" class="farm-l" data-ui="farm" title="Editar, mudar ou criar uma unidade de exploração" aria-haspopup="menu"><span>' + esc(nm) + '</span> <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>'
+      + '<div class="dropmenu" id="menufarm" hidden><div class="t">Unidades de exploração</div>' + xs.map((x) => { const ed = podeMudar(x), ab = x.id === e; return '<div class="fm-l' + (ab ? ' on' : '') + '">' + (ab && !ed ? '<span class="fm-n">' : '<button class="fm-n" data-act="' + (ab ? 'un-editar' : 'un-abrir') + '" data-id="' + esc(x.id) + '" title="' + (ab ? 'Editar os dados desta unidade' : 'Abrir esta unidade') + '">') + I('exploracao', 18) + '<span>' + esc(x.nome) + '</span>' + (ab ? '<span class="pill ok">aberta</span>' : '') + (ab && !ed ? '</span>' : '</button>') + (ed ? '<button class="fm-e" data-act="un-editar" data-id="' + esc(x.id) + '">Editar</button>' : '') + '</div>'; }).join('')
+      + '<button class="fm-x" data-act="un-nova">' + I('mais', 18) + '<span>Criar nova unidade</span></button><a href="#unidades">' + I('exploracao', 18) + '<span>Ver todas as unidades</span></a></div></div>';
   };
 
   // no telemóvel o nome da unidade e a troca de unidade ficam no cimo do menu
@@ -151,7 +159,7 @@
     const p = perfil(), xs = (p && p.exploracoes) || [], e = conf().exp;
     if (!troca) return '<div class="nav-un">' + I('exploracao', 20) + '<span>' + esc(nm) + '</span></div>';
     return '<button type="button" class="nav-un" data-ui="navfarm" aria-expanded="false" aria-controls="navfarm">' + I('exploracao', 20) + '<span>' + esc(nm) + '</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>'
-      + '<div class="nav-un-l" id="navfarm" hidden>' + xs.filter((x) => x.id !== e).map((x) => '<button type="button" data-act="un-abrir" data-id="' + esc(x.id) + '">' + esc(x.nome) + '</button>').join('') + '<a href="#unidades">Ver todas ou criar uma unidade</a></div>';
+      + '<div class="nav-un-l" id="navfarm" hidden>' + (minha() && podeMudar(minha()) ? '<button type="button" data-act="un-editar" data-id="' + esc(e) + '">Editar os dados desta unidade</button>' : '') + xs.filter((x) => x.id !== e).map((x) => '<button type="button" data-act="un-abrir" data-id="' + esc(x.id) + '">Abrir «' + esc(x.nome) + '»</button>').join('') + '<button type="button" data-act="un-nova">Criar nova unidade</button><a href="#unidades">Ver todas as unidades</a></div>';
   };
 
   // ---------- editor de permissões (usado na Equipa) ----------

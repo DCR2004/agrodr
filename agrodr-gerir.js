@@ -9,7 +9,7 @@
   if (!AG) return;
   const { esc, L, $, SCH } = AG;
   const nomeCmp = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt');
-  const vis = (o) => o && o.visivel !== 'Não' && o.ativo !== 'Não';
+  const vis = (o) => !!o && AG.emUso('', o);
 
   // ---------- máquinas e alfaias ----------
   AGDR.TIPOS_MAQ = ['Trator', 'Adubadora automotriz', 'Atomizador', 'Bulldozer', 'Camião', 'Camião de água', 'Carrinha', 'Ceifeira debulhadora', 'Colhedora', 'Empilhadora', 'Enfardadeira', 'Ensiladora', 'Gadanheira', 'Máquina de plantação', 'Moedor', 'Pivô', 'Pré-podadora', 'Pulverizador automotriz', 'Retroescavadora', 'Roçadeira', 'Semeadora', 'Vindimadora', 'Veículo', 'Outro'];
@@ -219,7 +219,7 @@
   const usados = (col, k) => L(col).map((o) => o[k]);
   KIND.trabn = { col: 'trab', txt: '+ Registar novo trabalhador…', rota: 'recursos', aba: 'trab', novo: () => ({ ativo: 'Sim' }), valor: (o) => o.nome, quem: 'o trabalhador' };
   const selNomes = (k, lbl, v, nomes, gerir, req) => { const xs = uniq(nomes.concat(v ? [v] : [])); return '<label>' + esc(lbl) + '<select name="' + esc(k) + '"' + (gerir ? ' data-gerir="' + gerir + '"' : '') + (req ? ' required' : '') + '><option value=""></option>' + xs.map((x) => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + (gerir ? '<option value="__gerir__">' + esc(KIND[gerir].txt) + '</option>' : '') + '</select></label>'; };
-  AG.ctlExtra.trabnome = (k, lbl, v) => selNomes(k, lbl, v, L('trab').filter((x) => x.ativo !== 'Não').map((x) => x.nome), 'trabn');
+  AG.ctlExtra.trabnome = (k, lbl, v) => selNomes(k, lbl, v, AG.usaveis('trab').map((x) => x.nome), 'trabn');
   AG.ctlExtra.tecnome = (k, lbl, v) => '<label>' + esc(lbl) + AGDR.tecSelect(v).replace('<select ', '<select name="' + esc(k) + '" ') + '</label>';
   const PAISES = INTL.paises().map((x) => INTL.nomePais(x[0], 'pt'));
   const FORMULACOES = ['Concentrado para emulsão (EC)', 'Suspensão concentrada (SC)', 'Grânulos dispersíveis em água (WG)', 'Pó molhável (WP)', 'Concentrado solúvel (SL)', 'Emulsão de óleo em água (EW)', 'Suspensão de cápsulas (CS)', 'Microemulsão (ME)', 'Dispersão em óleo (OD)', 'Grânulos (GR)', 'Isco (RB)', 'Pó (DP)', 'Líquido', 'Sólido'];
@@ -241,13 +241,13 @@
     tarefa: { resp: 'trabnome' },
     rec: { tecnico: 'tecnome', alvo: L_('alvo', () => uniq(usados('rec', 'alvo').concat(L('atv').map((a) => a.alvo))), '+ Criar novo alvo…', 'Praga, doença ou objetivo') },
     setor: {
-      contador: L_('contador_cod', () => uniq(L('contador').map((c) => c.codigo || c.nome).concat(usados('setor', 'contador'))), '+ Criar novo código de contador…', 'Código do contador'),
+      contador: L_('contador_cod', () => { const fora = new Set(L('contador').filter((c) => !AG.emUso('contador', c)).map((c) => c.codigo || c.nome)); return uniq(AG.usaveis('contador').map((c) => c.codigo || c.nome).concat(usados('setor', 'contador').filter((x) => !fora.has(x)))); }, '+ Criar novo código de contador…', 'Código do contador'),
       sistema: L_('sistema_rega', ['Gota a gota', 'Microaspersão', 'Aspersão', 'Pivô', 'Gravidade'], '+ Criar novo sistema de rega…', 'Novo sistema de rega'),
       origem: L_('origem_agua', ['Furo', 'Poço', 'Barragem', 'Rede pública', 'Associação de regantes'], '+ Criar nova origem da água…', 'Nova origem da água'),
     },
     receita: { tipo: L_('tipo_receita', ['Subsídio', 'Serviço prestado', 'Venda de material', 'Indemnização de seguro', 'Outro'], '+ Criar novo tipo de receita…', 'Novo tipo de receita') },
     inv: { cat: L_('tipo_inv', ['Equipamento', 'Infraestrutura', 'Plantação', 'Rega', 'Outro'], '+ Criar novo tipo de investimento…', 'Novo tipo de investimento') },
-    presenca: { justificacao: L_('justif_presenca', () => uniq(['Falta justificada', 'Falta injustificada', 'Baixa médica', 'Férias'].concat(L('justif').map((j) => j.nome))), '+ Criar nova justificação…', 'Nova justificação') },
+    presenca: { justificacao: L_('justif_presenca', () => uniq(['Falta justificada', 'Falta injustificada', 'Baixa médica', 'Férias'].concat(AG.usaveis('justif').map((j) => j.nome))), '+ Criar nova justificação…', 'Nova justificação') },
     sub: {
       protecao: L_('protecao', ['Ar livre', 'Túnel', 'Estufa', 'Rede anti-granizo'], '+ Criar novo tipo de proteção…', 'Novo tipo de proteção'),
       sistema: L_('sistema_agricola', [], '+ Criar novo tipo de sistema agrícola…', 'Novo tipo de sistema agrícola'),

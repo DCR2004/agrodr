@@ -25,9 +25,9 @@
   SCH.justif = { t: 'Justificação', f: [['nome', 'Motivo (pausa ou falta)', 'text', 1], ['tipo', 'Tipo', ['Pausa', 'Falta']], ['remunerada', 'Remunerada', ['Sim', 'Não']], ['cor', 'Cor', 'color'], ['visivel', 'Visível', VIS]] };
   SCH.embal = { t: 'Tipo de embalagem', f: [['nome', 'Nome', 'text', 1], ['capacidade', 'Capacidade (kg)', 'number'], ['tara', 'Tara (kg)', 'number'], ['ordem', 'Ordenação', 'number'], ['cor', 'Cor', 'color'], ['visivel', 'Visível', VIS]] };
 
-  const visivel = (o) => o.visivel !== 'Não' && o.ativo !== 'Não';
+  const visivel = (o) => AG.emUso('', o); // não arquivado, não inativo e não escondido
   const chDe = (t) => (t && t.custo_hora !== '' && t.custo_hora != null ? N(t.custo_hora) : N(cfg().custo_hora));
-  const grupos = () => [...new Set(L('trab').map((t) => t.grupo).filter(Boolean).concat(AGDR.listaValores ? AGDR.listaValores('grupo_trab', []) : []))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const grupos = (soUso) => [...new Set((soUso ? AG.usaveis('trab') : L('trab')).map((t) => t.grupo).filter(Boolean).concat(AGDR.listaValores ? AGDR.listaValores('grupo_trab', []) : []))].sort((a, b) => a.localeCompare(b, 'pt'));
   const horasDia = () => (cfg().mo_horas_dia !== undefined && cfg().mo_horas_dia !== '' ? N(cfg().mo_horas_dia) : 8);
   const pausaDia = () => N(cfg().mo_pausa_h);
 
@@ -49,7 +49,7 @@
     const unico = l.ch !== undefined && l.ch !== '' && l.ch != null;
     return '<div class="lt-cab"><b>Mão de obra</b><span class="lt-res mut"></span><button type="button" class="b s lt-rm" data-act="rm-ln" aria-label="Remover linha">Remover</button></div>'
       + '<div class="lt-grid">'
-      + '<label>Grupo de trabalhadores<select class="lt-grupo"><option value=""></option>' + grupos().map((x) => '<option' + (l.grupo === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>'
+      + '<label>Grupo de trabalhadores<select class="lt-grupo"><option value=""></option>' + [...new Set(grupos(true).concat(l.grupo || []))].map((x) => '<option' + (l.grupo === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>'
       + '<div class="lt-trw"><span class="mut lt-lb">Trabalhadores</span><div class="subsel lt-trab">' + trs.map((t) => '<label><input type="checkbox" value="' + esc(t.id) + '" data-grupo="' + esc(t.grupo || '') + '"' + (sel.has(t.id) ? ' checked' : '') + '>' + esc(t.nome) + '</label>').join('') + '</div></div>'
       + '<label>Dias de trabalho<input type="number" class="lt-dias" min="0" step="any" value="' + esc(l.dias == null ? 1 : l.dias) + '"></label>'
       + '<label>Horas por dia<input type="number" class="lt-hd" min="0" step="any" value="' + esc(l.hd == null ? horasDia() : l.hd) + '"></label>'
@@ -326,15 +326,18 @@
   }
 
   const ac = (a) => '<td class="ac"><div class="kebab"><button class="b s ic" data-act="atv-menu" data-id="' + esc(a.id) + '" aria-label="Opções do registo" aria-haspopup="menu">⋮</button><div class="dropmenu" hidden role="menu"><button data-act="edit-atv" data-id="' + esc(a.id) + '">Editar</button><button data-act="dup-atv" data-id="' + esc(a.id) + '">Duplicar</button><button data-act="atv-rel" data-id="' + esc(a.id) + '">Relatório deste registo (PDF)</button></div></div><button class="b s bdet" data-act="edit-atv" data-id="' + esc(a.id) + '">Detalhes ›</button></td>';
+  // um trabalho feito por várias pessoas é um só registo: uma linha, com as horas de cada uma
   function tarefas(ls) {
     if (!ls.length) return '<p class="mut">Não existem registos a apresentar. Faça registos em Atividades de Campo (separador Mão de obra).</p>';
-    const um = new Map(); ls.forEach((x) => { if (!um.has(x.a.id)) um.set(x.a.id, x); }); // uma linha de cada registo
+    const um = new Map(), G = new Map(); ls.forEach((x) => { if (!um.has(x.a.id)) { um.set(x.a.id, x); G.set(x.a.id, []); } G.get(x.a.id).push(x); });
+    const junta = (g) => { const s = new Map(); g.forEach((x) => x.porSub.forEach(([k, h]) => s.set(k, N(s.get(k)) + h))); return { ...g[0], g, h: g.reduce((t, x) => t + x.h, 0), pausa: g.reduce((t, x) => t + x.pausa, 0), area: g.reduce((t, x) => t + x.area, 0), porSub: [...s] }; }, rs = [...G.values()].map(junta);
+    const quem = (x) => x.g.map((y) => '<div>' + esc(y.w.nome || '?') + (x.g.length > 1 ? ' <span class="mut">' + hm(y.h) + '</span>' : '') + (y.l.grupo || y.w.grupo ? ' <span class="mut" style="font-size:12px">' + esc(y.l.grupo || y.w.grupo) + '</span>' : '') + '</div>').join('');
     const tH = ls.reduce((t, x) => t + x.h, 0), tM = [...um.values()].reduce((t, x) => t + x.hMaq, 0);
     const tA = [...um.values()].reduce((t, x) => t + x.area * (x.a.trab || []).length, 0);
     const nT = new Set(ls.map((x) => x.l.t)).size, nO = new Set(ls.map((x) => x.a.operacao || '')).size, nM = new Set(ls.flatMap((x) => x.maqs)).size;
-    return '<div class="scroll"><table class="stack" data-lz="mo-tarefas"><thead><tr><th style="width:1%"></th><th>Início e fim</th><th class="n">Duração<br><small>Trabalhadores | Maquinaria</small></th><th>Trabalhador</th><th>Operação</th><th>Subparcelas (horas)</th><th>Maquinaria<br><small>Área trabalhada</small></th><th class="mo-at">Atualizado em</th></tr></thead><tbody>'
+    return '<div class="scroll"><table class="stack" data-lz="mo-tarefas"><thead><tr><th style="width:1%"></th><th>Início e fim</th><th class="n">Duração<br><small>Trabalhadores | Maquinaria</small></th><th>Trabalhadores</th><th>Operação</th><th>Subparcelas (horas)</th><th>Maquinaria<br><small>Área trabalhada</small></th><th class="mo-at">Atualizado em</th></tr></thead><tbody>'
       + '<tr class="tot"><td></td><td></td><td class="n">' + hm(tH) + ' | ' + hm(tM) + '</td><td>' + C.nq(nT, 'trabalhador', 'trabalhadores') + '</td><td>' + C.nq(nO, 'operação', 'operações') + '</td><td></td><td>' + nM + '<div>' + AG.fmt2.format(tA) + ' ha</div></td><td class="mo-at"></td></tr>'
-      + AGDR.linhasLz('mo-tarefas', ls, (x) => '<tr class="reg-l" data-id="' + esc(x.a.id) + '">' + ac(x.a) + '<td class="d">' + AG.quando(x.a) + (x.dias > 1 ? '<div class="mut" style="font-size:12px">' + x.dias + ' dias</div>' : '') + '</td><td class="n">' + hm(x.h) + (x.hMaq ? ' | ' + hm(x.hMaq) : '') + (x.pausa ? '<div class="mut" style="font-size:12px">pausa ' + hm(x.pausa) + '</div>' : '') + '</td><td>' + esc(x.w.nome || '?') + (x.l.grupo || x.w.grupo ? '<div class="mut" style="font-size:12px">' + esc(x.l.grupo || x.w.grupo) + '</div>' : '') + '</td><td>' + esc(x.a.operacao || 'Não definido') + (x.a.notas ? '<div class="mut mo-nt">' + esc(x.a.notas) + '</div>' : '') + '</td><td>' + (x.porSub.length ? x.porSub.map(([s, h]) => '<span class="tag">' + esc((ST.data.sub.get(s) || {}).nome || '?') + ' (' + hm(h) + ')</span>').join('') + '<div class="mut" style="font-size:12px">Divisão por área</div>' : '<span class="mut">Não alocado</span>') + '</td><td>' + esc(x.maqs.join(', ') || '-') + '<div class="mut" style="font-size:12px">' + AG.fmt2.format(x.area) + ' ha</div></td><td class="mut mo-at" style="font-size:12px">' + (x.a.por ? '<b>' + esc(x.a.por) + '</b><br>' : '') + esc(AG.dataHora(x.a.atualizado)) + '</td></tr>')
+      + AGDR.linhasLz('mo-tarefas', rs, (x) => '<tr class="reg-l" data-id="' + esc(x.a.id) + '">' + ac(x.a) + '<td class="d">' + AG.quando(x.a) + (x.dias > 1 ? '<div class="mut" style="font-size:12px">' + x.dias + ' dias</div>' : '') + '</td><td class="n">' + hm(x.h) + (x.hMaq ? ' | ' + hm(x.hMaq) : '') + (x.pausa ? '<div class="mut" style="font-size:12px">pausa ' + hm(x.pausa) + '</div>' : '') + '</td><td>' + quem(x) + '</td><td>' + esc(x.a.operacao || 'Não definido') + (x.a.notas ? '<div class="mut mo-nt">' + esc(x.a.notas) + '</div>' : '') + '</td><td>' + (x.porSub.length ? x.porSub.map(([s, h]) => '<span class="tag">' + esc((ST.data.sub.get(s) || {}).nome || '?') + ' (' + hm(h) + ')</span>').join('') + '<div class="mut" style="font-size:12px">Divisão por área</div>' : '<span class="mut">Não alocado</span>') + '</td><td>' + esc(x.maqs.join(', ') || '-') + '<div class="mut" style="font-size:12px">' + AG.fmt2.format(x.area) + ' ha</div></td><td class="mut mo-at" style="font-size:12px">' + (x.a.por ? '<b>' + esc(x.a.por) + '</b><br>' : '') + esc(AG.dataHora(x.a.atualizado)) + '</td></tr>')
       + '</tbody></table></div>';
   }
 
@@ -372,7 +375,7 @@
   const DIAS_S = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
   AG.ACTS['fh-abrir'] = () => {
     let d = document.getElementById('dlg-fh'); if (!d) { document.body.insertAdjacentHTML('beforeend', '<dialog id="dlg-fh" class="dlg2"></dialog>'); d = document.getElementById('dlg-fh'); }
-    const ts = L('trab').filter((t) => t.ativo !== 'Não').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
+    const ts = AG.usaveis('trab');
     const mes = AG.hoje().slice(0, 7);
     d.innerHTML = '<form method="dialog" id="ffh"><header><h2>Folha de horas em branco</h2><button type="button" class="b x" data-fh="x" aria-label="Fechar">×</button></header><div class="body grid2">'
       + '<label>Mês<input type="month" name="mes" value="' + mes + '" required></label><label>Linhas em branco a mais<input type="number" name="extra" min="0" max="30" value="' + (ts.length ? 3 : 10) + '"></label>'

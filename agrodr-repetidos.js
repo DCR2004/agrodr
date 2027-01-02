@@ -7,6 +7,7 @@
 (function () {
   'use strict';
   const AG = window.AG, AGDR = window.AGDR, RP = window.RP; if (!AG || !AGDR || !RP) return;
+  const G = (c, o) => AG.gravar(c, o, { repor: 1 }); // juntar repetidos só arruma registos que já existiam, mesmo os de fichas arquivadas
   const { L, S, esc, toast, RENDER, VIEWS, ST } = AG, N = (v) => C.N(v);
   const ligado = () => ((AG.cfg() || {}).auto || {}).repet !== false;
   const UM = { atv: 'um registo igual', doc: 'um documento igual', compra: 'uma compra igual', venda: 'uma venda igual', custo: 'um custo igual', receita: 'uma receita igual', inv: 'um investimento igual' };
@@ -122,8 +123,8 @@
   };
   const acharH = (b) => { const gs = horasMais(); return b.dataset.ids ? gs.filter((g) => g.rs.map((a) => a.id).join('|') === b.dataset.ids) : gs.filter((g) => (!b.dataset.causa || g.causa === b.dataset.causa) && !(g.rs.length === 1 && g.causa === 'igual') && g.rs.every((o) => pode('atv', o, 'e'))); };
   async function mudarH(gs, novos, msg) {
-    const velhos = gs.flatMap((g) => g.rs).map(copia); let n = 0; for (const o of novos) { if ((await AG.gravar('atv', o)) === null) break; n++; }
-    AG.render(); if (n) toast(msg, 'Desfazer', async () => { for (const o of velhos) await AG.gravar('atv', o); AG.render(); });
+    const velhos = gs.flatMap((g) => g.rs).map(copia); let n = 0; for (const o of novos) { if ((await G('atv', o)) === null) break; n++; }
+    AG.render(); if (n) toast(msg, 'Desfazer', async () => { for (const o of velhos) await G('atv', o); AG.render(); });
   }
   AG.ACTS['rep-hdiv'] = async (b) => {
     const gs = acharH(b), K = contexto(); if (!gs.length) return; const h = gs.reduce((t, g) => t + g.h, 0), v = poupa(gs, K);
@@ -170,9 +171,9 @@
     const a = soma(todos, (o) => valorIva('atv', o, K)), d = soma(pl, (x) => valorIva('atv', x.novo, K)), h = soma(todos, horas) - soma(pl, (x) => horas(x.novo));
     if (!(await AGDR.confirmar('Juntar as tarefas do trator?', gs.length + (gs.length === 1 ? ' tarefa do trator passa' : ' tarefas do trator passam') + ' para o registo do mesmo trabalho. ' + (Math.abs(a - d) < 0.05 ? 'O custo não muda (' + AG.eur2(d) + ' com IVA).' : 'O custo com IVA passa de ' + AG.eur2(a) + ' para ' + AG.eur2(d) + '.') + (h > 0.005 ? ' Saem ' + fh(h) + ' de mão de obra que estavam contadas duas vezes.' : '') + ' Pode desfazer logo a seguir.'))) return;
     const antigos = pl.map((x) => copia(x.f)), foras = pl.flatMap((x) => x.out.map(copia)), ligs = pl.flatMap((x) => x.out.flatMap((o) => ligacoes(o.id)).map(([c, o, k]) => [c, copia(o), k, x.f.id])); let n = 0;
-    for (const x of pl) { if ((await AG.gravar('atv', x.novo)) === null) break; for (const [c, o, k, id] of ligs.filter((y) => y[3] === x.f.id)) await AG.gravar(c, { ...o, [k]: id }); for (const o of x.out) await AG.apagar('atv', o.id, true); n++; }
+    for (const x of pl) { if ((await G('atv', x.novo)) === null) break; for (const [c, o, k, id] of ligs.filter((y) => y[3] === x.f.id)) await G(c, { ...o, [k]: id }); for (const o of x.out) await AG.apagar('atv', o.id, true); n++; }
     AG.render(); if (dlg()) desenharCasos();
-    toast(n + (n === 1 ? ' tarefa do trator junta ao seu registo.' : ' tarefas do trator juntas aos seus registos.'), 'Desfazer', async () => { for (const o of antigos.slice(0, n).concat(foras)) await AG.gravar('atv', o); for (const [c, o] of ligs) await AG.gravar(c, o); AG.render(); });
+    toast(n + (n === 1 ? ' tarefa do trator junta ao seu registo.' : ' tarefas do trator juntas aos seus registos.'), 'Desfazer', async () => { for (const o of antigos.slice(0, n).concat(foras)) await G('atv', o); for (const [c, o] of ligs) await G(c, o); AG.render(); });
   };
   const botaoTrator = () => { const n = gruposTrator().length; return n > 1 ? '<button class="b" data-act="rep-trator">Juntar as ' + n + ' tarefas do trator de uma vez</button>' : ''; };
   AG.ACTS['rep-juntar'] = async (b) => {
@@ -181,11 +182,11 @@
     const t = rs.reduce((a, o) => a + valorIva('atv', o, K), 0), t2 = valorIva('atv', novo, K);
     if (!(await AGDR.confirmar('Juntar num só registo?', 'Fica um registo com os dados dos ' + rs.length + '. ' + (Math.abs(t - t2) < 0.005 ? 'O custo não muda (' + AG.eur2(t2) + ' com IVA).' : 'O custo com IVA passa de ' + AG.eur2(t) + ' para ' + AG.eur2(t2) + '.') + ' Pode desfazer logo a seguir.'))) return;
     const antigo = copia(f), foras = out.map(copia), ligs = out.flatMap((o) => ligacoes(o.id)).map(([c, o, k]) => [c, copia(o), k]);
-    if ((await AG.gravar('atv', novo)) === null) return;
-    for (const [c, o, k] of ligs) await AG.gravar(c, { ...o, [k]: f.id });
+    if ((await G('atv', novo)) === null) return;
+    for (const [c, o, k] of ligs) await G(c, { ...o, [k]: f.id });
     for (const o of out) await AG.apagar('atv', o.id, true);
     AG.render();
-    toast('Registos juntos num só.', 'Desfazer', async () => { await AG.gravar('atv', antigo); for (const o of foras) await AG.gravar('atv', o); for (const [c, o] of ligs) await AG.gravar(c, o); AG.render(); });
+    toast('Registos juntos num só.', 'Desfazer', async () => { await G('atv', antigo); for (const o of foras) await G('atv', o); for (const [c, o] of ligs) await G(c, o); AG.render(); });
   };
   AG.ACTS['rep-apagar'] = async (b) => {
     const col = b.dataset.col, o = ST.data[col].get(b.dataset.id); if (!o) return;
@@ -196,8 +197,8 @@
   };
   AG.ACTS['rep-ok'] = async (b) => {
     const col = b.dataset.col, rs = b.dataset.ids.split('|').map((id) => ST.data[col].get(id)).filter(Boolean), velhos = rs.map(copia); if (rs.length < 2) return;
-    for (let i = 0; i < rs.length - 1; i++) if ((await AG.gravar(col, { ...rs[i], rep_ok: [...new Set([...(rs[i].rep_ok || []), ...rs.slice(i + 1).map((x) => x.id)])] })) === null) return;
-    AG.render(); toast('Ficam todos. Não volto a perguntar por estes.', 'Desfazer', async () => { for (const o of velhos.slice(0, -1)) await AG.gravar(col, o); AG.render(); });
+    for (let i = 0; i < rs.length - 1; i++) if ((await G(col, { ...rs[i], rep_ok: [...new Set([...(rs[i].rep_ok || []), ...rs.slice(i + 1).map((x) => x.id)])] })) === null) return;
+    AG.render(); toast('Ficam todos. Não volto a perguntar por estes.', 'Desfazer', async () => { for (const o of velhos.slice(0, -1)) await G(col, o); AG.render(); });
   };
 
   // fichas: tudo o que apontava para as outras passa a apontar para a que fica (a mais usada)
@@ -207,11 +208,11 @@
     const f = rs.slice().sort((x, y) => us.get(y.id) - us.get(x.id) || cheia(y) - cheia(x))[0], out = rs.filter((o) => o !== f), n = out.reduce((t, o) => t + us.get(o.id), 0);
     if (!(await AGDR.confirmar('Juntar numa só ficha?', 'Fica «' + (f.nome || '') + '» com os dados das ' + rs.length + '. ' + (n ? n + (n === 1 ? ' registo passa' : ' registos passam') + ' para esta ficha. ' : '') + 'Pode desfazer logo a seguir.'))) return;
     const antigo = copia(f), foras = out.map(copia), antes = new Map(); let ok = true;
-    if ((await AG.gravar(col, RP.juntarFicha(col, f, out))) === null) return;
-    for (const o of out) for (const [c, novo, velho] of RP.ligadosFicha(S(), col, o, f)) { const k = c + '|' + velho.id; if (!antes.has(k)) antes.set(k, [c, copia(velho)]); if ((await AG.gravar(c, novo)) === null) ok = false; }
+    if ((await G(col, RP.juntarFicha(col, f, out))) === null) return;
+    for (const o of out) for (const [c, novo, velho] of RP.ligadosFicha(S(), col, o, f)) { const k = c + '|' + velho.id; if (!antes.has(k)) antes.set(k, [c, copia(velho)]); if ((await G(c, novo)) === null) ok = false; }
     if (ok) for (const o of out) await AG.apagar(col, o.id, true);
     AG.render();
-    toast(ok ? 'Fichas juntas numa só.' : 'Juntei os dados, mas há registos que não tem permissão para mudar: as duas fichas continuam.', 'Desfazer', async () => { await AG.gravar(col, antigo); for (const o of foras) await AG.gravar(col, o); for (const [c, o] of antes.values()) await AG.gravar(c, o); AG.render(); });
+    toast(ok ? 'Fichas juntas numa só.' : 'Juntei os dados, mas há registos que não tem permissão para mudar: as duas fichas continuam.', 'Desfazer', async () => { await G(col, antigo); for (const o of foras) await G(col, o); for (const [c, o] of antes.values()) await G(c, o); AG.render(); });
   };
 
   // ---------- aparecem sozinhos ----------

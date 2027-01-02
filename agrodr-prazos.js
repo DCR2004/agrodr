@@ -18,8 +18,8 @@
       if (d < hoje) out.push({ n: 'erro', a, t: nome + ': ' + oQue + ' terminou a ' + dt(d) + '.' + (extra || ''), d });
       else if (d <= lim) out.push({ n: 'aviso', a, t: nome + ': ' + oQue + ' termina a ' + dt(d) + '.' + (extra || ''), d });
     };
-    (S.maq || []).filter((m) => m.visivel !== 'Não' && m.arquivado !== 'Sim').forEach((m) => ver(m.inspecao_validade, 'Máquinas', m.nome, 'a inspeção'));
-    (S.trab || []).filter((t) => t.ativo !== 'Não').forEach((t) => ver(t.aplicador_validade, 'Mão de obra', t.nome, 'a habilitação de aplicador de produtos fitofarmacêuticos'));
+    (S.maq || []).filter((m) => C.emUso(S, 'maq', m)).forEach((m) => ver(m.inspecao_validade, 'Máquinas', m.nome, 'a inspeção'));
+    (S.trab || []).filter((t) => C.emUso(S, 'trab', t)).forEach((t) => ver(t.aplicador_validade, 'Mão de obra', t.nome, 'a habilitação de aplicador de produtos fitofarmacêuticos'));
     const g = (S.cfg || []).find((c) => c.id === 'geral') || cfg || {};
     (Array.isArray(g.certificacoes) ? g.certificacoes : []).forEach((c) => ver(c.fim, 'Unidade de produção', c.cert || 'Certificação', 'a certificação' + (c.org ? ' (' + c.org + ')' : '')));
     (S.doc || []).forEach((d) => {

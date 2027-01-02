@@ -11,7 +11,7 @@
   const ROT = {
     data: 'Data', data_fim: 'Data de fim', hora_ini: 'Hora de início', hora_fim: 'Hora de fim', tipo: 'Tipo', operacao: 'Operação', subs: 'Subparcelas', prods: 'Produtos', trab: 'Mão de obra', maq: 'Equipamentos', serv: 'Serviços', servico: 'Serviço contratado (€)', notas: 'Notas', kg: 'Quilos', fruta: 'Fruta', lote: 'Lote', brix: 'Brix (º)', desperdicio: 'Desperdício (kg)', embalagens: 'Embalagens',
     alvo: 'Alvo (praga ou doença)', calda: 'Volume de calda (L)', temp: 'Temperatura (°C)', vento: 'Vento (km/h)', hum: 'Humidade (%)', setor: 'Setor de rega', horas_rega: 'Horas de rega', volume_m3: 'Volume de água (m³)', contador_id: 'Contador de rega', contador: 'Contador de rega', leitura: 'Leitura', estado: 'Estado', praga: 'Praga ou doença', nivel: 'Nível', capturas: 'Capturas em armadilha', lab: 'Laboratório', resultados: 'Resultados',
-    exportavel: 'Incluir no relatório', arquivado: 'Arquivado', ativo: 'Ativo', num: 'Número', tecnico: 'Técnico', validade: 'Validade', produtos: 'Produtos', atribuidos: 'Atribuída a', dados: 'Dados da recomendação', titulo: 'Tarefa', resp: 'Responsável', doc: 'Documento', cliente: 'Cliente', fornecedor: 'Fornecedor', valor: 'Valor sem IVA (€)', iva: 'Taxa de IVA (%)', pago: 'Pago',
+    exportavel: 'Incluir no relatório', arquivado: 'Arquivado', arquivado_em: 'Arquivado em', visivel: 'Visível', ativo: 'Ativo', num: 'Número', tecnico: 'Técnico', validade: 'Validade', produtos: 'Produtos', atribuidos: 'Atribuída a', dados: 'Dados da recomendação', titulo: 'Tarefa', resp: 'Responsável', doc: 'Documento', cliente: 'Cliente', fornecedor: 'Fornecedor', valor: 'Valor sem IVA (€)', iva: 'Taxa de IVA (%)', pago: 'Pago',
     mov: 'Movimento', tipo_doc: 'Tipo de documento', tipo_mov: 'Tipo de movimento', codigo: 'Código do documento', entidade: 'Entidade', nif: 'NIF', origem: 'Origem', destino: 'Destino', linhas: 'Produtos', servicos: 'Serviços', embs: 'Embalagens', data_venc: 'Data de vencimento', nome: 'Nome', area_ha: 'Área (ha)', plantas: 'Nº de plantas', cultura: 'Cultura', variedade: 'Variedade', grupo: 'Grupo (zona homogénea)', limites: 'Limites por cultura', turnos: 'Horário', geo: 'Desenho no mapa',
     ano: 'Ano', pr: 'Produtos', mo: 'Mão de obra', eq: 'Equipamentos', sv: 'Serviços', inf: 'Infraestruturas', out: 'Outros', receita: 'Receita prevista', anexos: 'Anexos', recorrencia: 'Repetir a cada (dias)', contactos: 'Contactos', funcoes: 'Funções',
   };
@@ -109,14 +109,14 @@
     const h = VISTOS.get(b.dataset.id), o = h && ST.data[h.colecao].get(h.registo); if (!o) return; const d = AGDR.histDif(h);
     if (!(await AGDR.confirmar('Desfazer esta alteração?', (d.ls.length ? 'O registo volta a ter: ' + d.ls.slice(0, 6).map((x) => INTL.t(x.l) + ': ' + (x.a || INTL.t('sem valor'))).join('; ') + '. ' : '') + 'O resto do registo não muda.'))) return;
     const antes = copia(o), n = copia(o); Object.entries(h.antes).forEach(([k, v]) => { if (v === null) delete n[k]; else n[k] = v; });
-    if ((await AG.gravar(h.colecao, n)) === null) return; fecharTudo(); sincroniza(); toast('Alteração desfeita.', 'Voltar atrás', async () => { await AG.gravar(h.colecao, antes); AG.render(); });
+    if ((await AG.gravar(h.colecao, n, { repor: 1 })) === null) return; fecharTudo(); sincroniza(); toast('Alteração desfeita.', 'Voltar atrás', async () => { await AG.gravar(h.colecao, antes, { repor: 1 }); AG.render(); });
   };
   AG.ACTS['hist-repor'] = async (b) => {
     const h = VISTOS.get(b.dataset.id); if (!h || ST.data[h.colecao].has(h.registo)) return; b.disabled = true;
     const lst = [[h.colecao, { ...h.antes, id: h.registo }]];
     // um documento volta com as compras e as vendas que foram apagadas com ele
     if (h.colecao === 'doc') { try { (await ler({ acao: 'apagado', n: 500 })).filter((x) => (x.antes || {}).doc_id === h.registo && Math.abs(new Date(x.em) - new Date(h.em)) < 6e4 && !ST.data[x.colecao].has(x.registo)).forEach((x) => { if (!lst.some((y) => y[1].id === x.registo)) lst.push([x.colecao, { ...x.antes, id: x.registo }]); }); } catch (e) { console.error(e); } }
-    for (const [c, o] of lst) if ((await AG.gravar(c, o)) === null) { b.disabled = false; return; }
+    for (const [c, o] of lst) if ((await AG.gravar(c, o, { repor: 1 })) === null) { b.disabled = false; return; }
     fecharTudo(); sincroniza(); toast('Registo reposto.'); const pg = document.getElementById('hs-p'); if (pg) carregar(true);
   };
 
