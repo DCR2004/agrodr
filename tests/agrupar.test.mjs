@@ -28,7 +28,7 @@ test('caderno de campo: cada aplicação é um grupo com todos os produtos e con
   assert.equal(rp.kpis.find((k) => k[0] === 'Aplicações')[1], '2'); assert.deepEqual(gs.map((g) => g.length), [3, 1]);
   assert.deepEqual(gs[0].map((r) => r[col(s, 'Produto comercial')]), ['Produto a', 'Produto b', 'Adubo N']); assert.ok(gs[0].every((r) => r[0] === 1) && gs[1][0][0] === 2, 'n.º da aplicação');
   assert.ok(s.cols.every((c, i) => c.l || R.trocos(gs[0], i, c).length === 1), 'o que é da aplicação é igual em todas as linhas');
-  assert.equal(gs[0][0][col(s, 'Alvo')], 'Pedrado (Produto a, Adubo N); Psila (Produto b)'); assert.equal(gs[1][0][col(s, 'Alvo')], 'Míldio');
+  assert.deepEqual(gs[0].map((r) => r[col(s, 'Alvo')]), ['Pedrado', 'Psila', 'Pedrado'], 'o inimigo de cada produto, ou o da aplicação'); assert.equal(gs[1][0][col(s, 'Alvo')], 'Míldio');
 });
 
 test('conformidade: conta aplicações e junta as subparcelas com o mesmo resultado', () => {
@@ -54,8 +54,8 @@ test('fertilizações, compras e vendas: um registo, várias linhas', () => {
 test('CSV com o número da aplicação; Excel com as células do registo juntas', () => {
   const rp = G('caderno', S), l = R.csv(rp).split('\r\n').filter((x) => /Produto [abc]|Adubo N/.test(x) && /Pomar|Vinha/.test(x)); assert.deepEqual(l.map((x) => x.split(';')[0]), ['1', '1', '1', '2']);
   const x = Buffer.from(R.xlsx(rp)), t = x.toString('latin1'); // o livro é guardado sem compressão
-  const juntas = [...t.matchAll(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)]; assert.ok(juntas.length >= 9 && juntas.every((m) => m[1] === m[3] && m[4] - m[2] === 2), 'três linhas juntas em cada coluna da aplicação');
-  const folha = t.slice(t.lastIndexOf('<worksheet', t.indexOf('<mergeCells')), t.indexOf('</worksheet>', t.indexOf('<mergeCells'))); assert.ok(!folha.includes('<autoFilter')); assert.equal(folha.split('Pedrado (Produto').length, 2, 'o alvo escreve-se uma só vez');
+  const juntas = [...t.matchAll(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)]; assert.ok(juntas.length >= 8 && juntas.every((m) => m[1] === m[3] && m[4] - m[2] === 2), 'três linhas juntas em cada coluna da aplicação');
+  const folha = t.slice(t.lastIndexOf('<worksheet', t.indexOf('<mergeCells')), t.indexOf('</worksheet>', t.indexOf('<mergeCells'))); assert.ok(!folha.includes('<autoFilter')); assert.equal(folha.split('Pomar A + Pomar B').length, 2, 'as subparcelas escrevem-se uma só vez');
 });
 
 test('PDF: uma aplicação nunca se parte entre duas páginas e as células do registo aparecem uma vez', (t) => {

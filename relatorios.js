@@ -101,26 +101,24 @@
   R.FAZ = {};
   R.SEM_LOC = new Set(['fruta', 'tempos']);
 
-  // inimigo a combater: o da aplicação; quando os produtos têm inimigos diferentes, diz qual é o de cada um
-  const alvoDe = (a, ls, ix) => { const ms = ls.map((l) => String(l.mot || a.alvo || '').trim()), u = [...new Set(ms.filter(Boolean))]; return u.length < 2 ? u[0] || '' : u.map((m) => m + ' (' + ls.filter((l, i) => ms[i] === m).map((l) => (ix.prod[l.p] || {}).nome || '?').join(', ') + ')').join('; '); };
   R.FAZ.caderno = (rp, { S, ix, atvs, hoje, o }) => {
-    const cols = [T('N.º', 'n0', { semTotal: 1, fich: 1, w: 8 }), T('Data', 'data'), T('Subparcela(s)'), T('Cultura', 'txt', { sob: 1 }), T('Área (ha)', 'n3', { sob: 1 }), T('Alvo'), T('Calda (L)', 'n0', { sob: 1 }), T('Produto comercial', 'txt', { l: 2.2, mw: 27 }), T('N.º autorização', 'txt', { l: 1, sob: 1 }), T('Substância ativa', 'txt', { l: 1, sob: 1 }), T('Quantidade', 'n3', { l: 1.1 }), T('Un.', 'txt', { l: 1, cola: 1 }), T('Dose/ha', 'n3', { l: 1 }), T('IS (dias)', 'n0', { semTotal: 1, l: 0.8 }), T('Colher a partir de', 'data', { l: 1.35 }), T('Aplicador', 'txt', { mw: 22 }), T('Equipamento', 'txt', { sob: 1 }), T('Condições', 'txt', { sob: 1 })];
+    const cols = [T('N.º', 'n0', { semTotal: 1, fich: 1, w: 8 }), T('Data', 'data'), T('Subparcela(s)', 'txt', { mw: 32 }), T('Cultura', 'txt', { sob: 1 }), T('Área (ha)', 'n3', { sob: 1 }), T('Calda (L)', 'n0', { sob: 1 }), T('Produto comercial', 'txt', { l: 2, mw: 24 }), T('N.º autorização', 'txt', { l: 1, sob: 1 }), T('Substância ativa', 'txt', { l: 1, sob: 1 }), T('Alvo', 'txt', { l: 1.5, jr: 1, mw: 17 }), T('Quantidade', 'n3', { l: 1.1 }), T('Un.', 'txt', { l: 1, cola: 1 }), T('Dose/ha', 'n3', { l: 1 }), T('IS (dias)', 'n0', { semTotal: 1, l: 0.8 }), T('Colher a partir de', 'data', { l: 1.35 }), T('Aplicador', 'txt', { mw: 19 }), T('Equipamento', 'txt', { sob: 1 }), T('Condições', 'txt', { sob: 1 })];
     const rows = [];
     let n = 0;
     atvs.filter((a) => (a.prods || []).some((l) => { const p = ix.prod[l.p]; return a.tipo === 'pulverizacao' || a.tipo === 'biologico' || (p && p.tipo === 'Fitossanitário'); })).forEach((a) => {
       const area = C.areaSubs(a.subs, ix);
       const cult = [...new Set((a.subs || []).map((s) => (ix.sub[s] || {}).cultura).filter(Boolean))].join(', ');
       // adubos e outros produtos na mesma aplicação só ficam de fora numa fertilização
-      const ls = (a.prods || []).filter((l) => a.tipo !== 'fertilizacao' || (ix.prod[l.p] || {}).tipo === 'Fitossanitário'), alvo = alvoDe(a, ls, ix); if (!ls.length) return; n++;
+      const ls = (a.prods || []).filter((l) => a.tipo !== 'fertilizacao' || (ix.prod[l.p] || {}).tipo === 'Fitossanitário'); if (!ls.length) return; n++;
       ls.forEach((l) => {
         const p = ix.prod[l.p] || {}, isd = C.isSubs(p, a.subs, ix);
-        rows.push(comId(doGrupo([n, a.data, nomesSubs(a.subs, ix), cult, r3(area), alvo, a.calda ? Math.round(N(a.calda)) : '', p.nome || '?', p.num_aut || '', p.substancia || '', r3(l.q), p.unidade || '', area ? r3(N(l.q) / area) : '', isd || '', isd ? C.addDays(a.data, isd) : '',
+        rows.push(comId(doGrupo([n, a.data, nomesSubs(a.subs, ix), cult, r3(area), a.calda ? Math.round(N(a.calda)) : '', p.nome || '?', p.num_aut || '', p.substancia || '', String(l.mot || a.alvo || '').trim(), r3(l.q), p.unidade || '', area ? r3(N(l.q) / area) : '', isd || '', isd ? C.addDays(a.data, isd) : '',
           (a.trab || []).map((t) => { const w = ix.trab[t.t] || {}; return (w.nome || '?') + (w.num_aplicador ? ' (' + w.num_aplicador + ')' : ''); }).join(', '),
           (a.maq || []).map((m) => (ix.maq[m.m] || {}).nome || '?').join(', '), [a.temp !== '' && a.temp != null ? a.temp + ' °C' : '', a.vento !== '' && a.vento != null ? a.vento + ' km/h' : '', a.hum !== '' && a.hum != null ? a.hum + ' % HR' : ''].filter(Boolean).join(' · ')], a.id), a));
       });
     });
     rp.orientacao = 'l';
-    rp.kpis = [['Aplicações', String(n)], ['Produtos diferentes', String(new Set(rows.map((r) => r[7])).size)], ['Substâncias ativas', String(new Set(rows.flatMap((r) => String(r[9]).split(/[,+]/).map((x) => x.trim()).filter(Boolean))).size)]];
+    rp.kpis = [['Aplicações', String(n)], ['Produtos diferentes', String(new Set(rows.map((r) => r[6])).size)], ['Substâncias ativas', String(new Set(rows.flatMap((r) => String(r[8]).split(/[,+]/).map((x) => x.trim()).filter(Boolean))).size)]];
     rp.secoes.push({ titulo: 'Registo de aplicações de produtos fitofarmacêuticos', nota: 'Cada aplicação aparece uma vez, com todos os produtos que foram na mesma calda. O n.º de autorização vem do catálogo SIFITO quando o produto foi adicionado a partir dele.', cols, rows });
     const op = (S.trab || []).filter((t) => t.num_aplicador);
     if (op.length) rp.secoes.push({ titulo: 'Aplicadores habilitados', cols: [T('Nome'), T('N.º de aplicador'), T('Função')], rows: op.map((t) => [t.nome, t.num_aplicador, t.funcao || '']) });
@@ -305,8 +303,8 @@
     const repete = (x, i) => i > 0 && ls[i - 1].a === x.a && ls[i - 1].s === x.s;
     rp.secoes.push({ titulo: 'Tratamento de superfícies', nota: 'Cada tratamento aparece uma vez, com as subparcelas e os produtos aplicados. * Localização: n.º de parcelário (iSIP) ou, quando não existe, latitude; longitude. Conservar pelo menos 3 anos (Lei n.º 26/2013, artigo 17.º).',
       cols: [T('N.º', 'n0', { semTotal: 1, w: 8 })].concat(RU.CAB.map((h, i) => T(h, i === 5 ? 'n3' : i === 12 ? 'n0' : 'txt', { semTotal: 1, ...(sub.has(i) ? { sg: 1 } : prod.has(i) ? { l: 1 } : {}) }))), rows: ls.map((x) => linha([nt.get(x.a)].concat(RU.linhaDgav(x)), x)),
-      tela: { cols: [T('Data', 'data'), T('Inimigo'), T('N.º de aplicador'), T('Subparcela', 'txt', { l: 1.5 }), T('Cultura', 'txt', { l: 1, sob: 1 }), T('BBCH', 'txt', { l: 1, sob: 1, rot: 1 }), T('Área (ha)', 'n3', { l: 0.9 }), T('Calda (L)', 'n0', { l: 1, sob: 1 }), T('Produto', 'txt', { l: 2 }), T('N.º autorização', 'txt', { l: 1, sob: 1 }), T('Quantidade', 'n3', { l: 1 }), T('Un.', 'txt', { l: 1, cola: 1 }), T('Dose/ha', 'n3', { l: 1, sob: 1 }), T('Estabelecimento de venda', 'txt', { l: 1.6 }), T('N.º de autorização de exercício de atividade', 'txt', { l: 1, sob: 1 })],
-        rows: ls.map((x, i) => linha([x.data, x.inimigo, x.aplicador].concat(repete(x, i) ? ['', '', '', '', ''] : [x.sub, x.cultura + (x.oepp ? ' (' + x.oepp + ')' : ''), x.bbch, x.area, x.calda || ''], [x.produto, x.num_aut, x.q, x.un, x.dose || '', x.estab, x.estab_num]), x)) } });
+      tela: { cols: [T('Data', 'data'), T('N.º de aplicador'), T('Subparcela', 'txt', { l: 1.5 }), T('Cultura', 'txt', { l: 1, sob: 1 }), T('BBCH', 'txt', { l: 1, sob: 1, rot: 1 }), T('Área (ha)', 'n3', { l: 0.9 }), T('Calda (L)', 'n0', { l: 1, sob: 1 }), T('Produto', 'txt', { l: 2 }), T('N.º autorização', 'txt', { l: 1, sob: 1 }), T('Inimigo', 'txt', { l: 1, sob: 1, rot: 1 }), T('Quantidade', 'n3', { l: 1 }), T('Un.', 'txt', { l: 1, cola: 1 }), T('Dose/ha', 'n3', { l: 1, sob: 1 }), T('Estabelecimento de venda', 'txt', { l: 1.6 }), T('N.º de autorização de exercício de atividade', 'txt', { l: 1, sob: 1 })],
+        rows: ls.map((x, i) => linha([x.data, x.aplicador].concat(repete(x, i) ? ['', '', '', '', ''] : [x.sub, x.cultura + (x.oepp ? ' (' + x.oepp + ')' : ''), x.bbch, x.area, x.calda || ''], [x.produto, x.num_aut, x.inimigo, x.q, x.un, x.dose || '', x.estab, x.estab_num]), x)) } });
     if (inc.length) rp.secoes.push({ titulo: 'Dados em falta', cols: [T('Data', 'data'), T('Subparcelas'), T('Produtos'), T('Falta')], rows: inc.map((g) => comId([g.data, [...new Set(g.linhas.map((x) => x.sub))].join(' + '), [...new Set(g.linhas.map((x) => x.produto))].join(', '), Object.keys(RU.FALTAS).filter((f) => g.falta.has(f)).map((f) => RU.FALTAS[f]).join(', ')], g)) });
     rp.folhas = RU.folhas(ls, rp.cab);
   };

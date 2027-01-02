@@ -302,7 +302,7 @@
   }
   async function gerarFicheiro(id, fmt, partilhar, y0, txt) {
     if (window.AGDR && AGDR.podeExportarAqui && !AGDR.podeExportarAqui()) { toast('Não tem permissão para exportar relatórios deste menu nesta unidade de exploração.'); return false; }
-    REL_ST.gerando = id + fmt; render(); let feito = false;
+    REL_ST.gerando = id + fmt; render(); let feito = false; await new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 120); }); // «A gerar…» aparece antes das contas, que num computador lento demoram segundos
     try {
       const rp = relAtual(id, false, y0); let blob, nome;
       if (fmt === 'pdf') { const [J, at] = await libsPdf(rp); const doc = REL.pdf(rp, J, at); blob = doc.output('blob'); nome = REL.nomeFicheiro(rp, 'pdf'); }
@@ -536,7 +536,7 @@
       const rc = REL.gerar('caderno', S(), c, y, h, { incluirNaoExp: true });
       const sc = rc.secoes.find((x) => /aplicações de produtos/i.test(x.titulo || ''));
       if (sc && sc.rows.length) {
-        const quer = ['Data', 'Subparcela(s)', 'Alvo', 'Produto comercial', 'Substância ativa', 'Quantidade', 'Un.', 'Dose/ha'];
+        const quer = ['Data', 'Subparcela(s)', 'Produto comercial', 'Substância ativa', 'Alvo', 'Quantidade', 'Un.', 'Dose/ha'];
         const ii = quer.map((q) => sc.cols.findIndex((x) => x.h === q)).filter((i) => i >= 0);
         const rows = sc.rows.map((r) => { const n = REL.doGrupo(ii.map((i) => r[i]), r.gr); if (r.id) Object.defineProperty(n, 'id', { value: r.id, enumerable: false }); return n; }).sort((a, b) => String(b[0]).localeCompare(String(a[0])));
         rp.secoes.unshift({ titulo: 'Tratamentos registados', cols: ii.map((i) => sc.cols[i]), rows });
